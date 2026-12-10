@@ -8,8 +8,7 @@ import { usePathname } from "next/navigation";
 import { Instagram, Youtube, Mail } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { FeatureFlags, SocialLinks } from "@/lib/featureFlags";
-import type { FooterSettings } from "@/lib/settings";
-import { FOOTER_DEFAULTS } from "@/lib/settings";
+import { FOOTER_DEFAULTS, type FooterSettings } from "@/lib/footerDefaults";
 import { useShopChrome } from "@/components/shared/ShopChromeProvider";
 import InquiryModal from "@/components/shared/InquiryModal";
 

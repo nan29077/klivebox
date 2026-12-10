@@ -40,25 +40,9 @@ export const FOOTER_PHONE_KEY = "footer.phone";
 export const FOOTER_ADDRESS_KEY = "footer.address";
 export const FOOTER_COPYRIGHT_KEY = "footer.copyright";
 
-export type FooterSettings = {
-  companyName: string;
-  ceoName: string;
-  bizNum: string;
-  mailOrderNum: string;
-  phone: string;
-  address: string;
-  copyright: string;
-};
-
-export const FOOTER_DEFAULTS: FooterSettings = {
-  companyName: PLATFORM_INFO.companyName,
-  ceoName: PLATFORM_INFO.ceoName,
-  bizNum: PLATFORM_INFO.bizNum,
-  mailOrderNum: PLATFORM_INFO.mailOrderNum,
-  phone: PLATFORM_INFO.phone,
-  address: PLATFORM_INFO.address,
-  copyright: "K LIVE BOX",
-};
+// 푸터 기본값은 클라이언트 화면에서도 쓰므로 DB 연결이 없는 파일에 둔다.
+export { FOOTER_DEFAULTS, type FooterSettings } from "@/lib/footerDefaults";
+import { FOOTER_DEFAULTS, type FooterSettings } from "@/lib/footerDefaults";
 
 
 // SocialLinks 타입은 featureFlags.ts에 정의됨 (클라이언트 공용)

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FOOTER_DEFAULTS, type FooterSettings } from "@/lib/settings";
+import { FOOTER_DEFAULTS, type FooterSettings } from "@/lib/footerDefaults";
 import { useSupportEmail } from "@/components/shared/useSupportEmail";
 
 // 전자상거래법(소비자보호법)상 서비스 초기 화면(로그인/회원가입 등 (public) 레이아웃 밖 화면)
