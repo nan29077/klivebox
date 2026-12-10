@@ -7,12 +7,10 @@ import { influencerApiBlock } from "@/lib/influencerApiGuard";
 
 export const dynamic = "force-dynamic";
 
-// 셀러 노출 공급가 = 공급가 + 파트너 마진 + 관리자 마진 (공급가 없으면 판매가로 폴백)
-function effectiveSupply(p: { supplyPrice: any; middleAdminMargin: any; basePrice: any; adminMargin?: any }): number {
-  const supply = p.supplyPrice != null ? Number(p.supplyPrice) : Number(p.basePrice);
-  const middleMargin = p.middleAdminMargin != null ? Number(p.middleAdminMargin) : 0;
-  const adminMargin = p.adminMargin != null ? Number(p.adminMargin) : 0;
-  return supply + middleMargin + adminMargin;
+// 셀러 노출 공급가 = 정산에 쓰는 공급가 그대로(공급가 없으면 판매가). 셀러 몫 = 판매가 − 공급가로 정산되므로
+// 파트너 마진·관리자 마진을 더해 보여 주면 실제 정산보다 마진이 작게 보인다(2026-12-10 구영 님 결정: 정산 유지, 표시만 맞춤).
+function effectiveSupply(p: { supplyPrice: any; basePrice: any }): number {
+  return p.supplyPrice != null ? Number(p.supplyPrice) : Number(p.basePrice);
 }
 
 // GET: 셀러가 사용할 수 있는 상품 목록

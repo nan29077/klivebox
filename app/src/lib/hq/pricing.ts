@@ -3,7 +3,7 @@
 // · 비로그인 / 구매자 / 브랜드 / 미들·총판 : 정상 판매가(소비자 권장가, comparePrice)만. 비어 있으면 판매가(basePrice)로 대신(2026-12-04).
 // · 셀러 / 최고관리자 : 라이브 판매가(basePrice) + 공급가(또는 수수료)
 //
-// 셀러 공급가 = 공급가 + 파트너 마진 + 관리자 마진 (공급가가 없으면 판매가로 대신한다)
+// 셀러 공급가 = 정산에 쓰는 공급가 그대로 (공급가가 없으면 판매가로 대신한다)
 // — app/api/seller/available-products 의 effectiveSupply 와 같은 계산이다.
 
 export type PriceMode = "product" | "supply" | "commission";
@@ -44,7 +44,7 @@ export function viewerOf(role?: string | null): Viewer {
 
 export function sellerSupplyPrice(p: PriceSource): number {
   const supply = toNumber(p.supplyPrice) ?? toNumber(p.basePrice) ?? 0;
-  return supply + (toNumber(p.middleAdminMargin) ?? 0) + (toNumber(p.adminMargin) ?? 0);
+  return supply; // 정산에 쓰는 공급가 그대로(파트너·관리자 마진은 셀러 정산에서 빠지지 않는다, 2026-12-10)
 }
 
 export function catalogPrice(p: PriceSource, viewer: Viewer, mode: PriceMode): CatalogPrice {

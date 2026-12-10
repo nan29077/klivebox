@@ -113,12 +113,8 @@ export async function GET(
     // - 브랜드 직접 등록 상품: "(브랜드명 + ...)" → "(브랜드명)" / 그대로 유지
     const isSeller = role === "SELLER";
 
-    // 셀러 노출 공급가 = 공급가 + 파트너 마진 + 관리자 마진 (공급가 없으면 판매가로 폴백)
-    // 셀러에게는 원본 공급가·마진 내역을 숨기고 합계만 공급가로 보여준다.
-    const sellerSupply =
-      (product.supplyPrice != null ? Number(product.supplyPrice) : Number(product.basePrice)) +
-      (product.middleAdminMargin != null ? Number(product.middleAdminMargin) : 0) +
-      (product.adminMargin != null ? Number(product.adminMargin) : 0);
+    // 셀러 노출 공급가 = 정산에 쓰는 공급가 그대로(공급가 없으면 판매가). 셀러 몫은 판매가 − 공급가로 정산된다.
+    const sellerSupply = product.supplyPrice != null ? Number(product.supplyPrice) : Number(product.basePrice);
 
     return NextResponse.json({
       product: {

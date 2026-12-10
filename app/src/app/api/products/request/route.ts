@@ -100,16 +100,15 @@ export async function GET(req: NextRequest) {
     });
 
     const products = rows.map((p) => {
-      // 셀러에게 노출할 공급가 = 공급가 + 파트너 마진. 판매가(basePrice)는 관리자가 확정하며
-      // 셀러 마진 = 판매가 − 이 공급가. (공급가 미설정이면 판매가로 폴백)
+      // 셀러에게 노출할 공급가 = 정산에 쓰는 공급가 그대로. 셀러 마진 = 판매가 − 공급가(실제 정산과 같음).
+      // (공급가 미설정이면 판매가로 폴백)
       const supply = p.supplyPrice != null ? Number(p.supplyPrice) : Number(p.basePrice);
-      const margin = p.middleAdminMargin != null ? Number(p.middleAdminMargin) : 0;
       return {
         id: p.id,
         name: formatProductNameForSeller(p.name, p.middleAdminId),
         thumbnail: p.thumbnail,
         basePrice: Number(p.basePrice),
-        supplyPrice: supply + margin,
+        supplyPrice: supply,
         // 제공 방식: SUPPLY(공급가 제공) / COMMISSION(수수료 제공)
         priceModel: p.priceModel === "COMMISSION" ? "COMMISSION" : "SUPPLY",
         commissionRate: p.commissionRate != null ? Number(p.commissionRate) : null,

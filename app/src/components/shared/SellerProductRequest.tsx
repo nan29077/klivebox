@@ -19,7 +19,7 @@ interface SellerProductRequestProps {
     name: string;
     thumbnail: string | null;
     basePrice: number;
-    // 셀러 노출 공급가 (공급가 + 파트너 마진). 판매가(basePrice)는 관리자가 확정.
+    // 셀러 노출 공급가(정산에 쓰는 공급가). 판매가(basePrice)는 관리자가 확정.
     supplyPrice?: number;
     // 제공 방식: SUPPLY(공급가 제공) / COMMISSION(수수료 제공)
     priceModel?: "SUPPLY" | "COMMISSION";
