@@ -13,6 +13,8 @@ import {
 } from "@/lib/mall/core";
 
 const url = process.env.KLIVEBOX_DATABASE_URL || "";
+// 몰 표 전체와 mall.*·fee.* 설정을 지우므로 개발 DB(klivebox_dev)에서는 실행하지 않는다.
+if (/\/klivebox_dev(\?|$)/.test(url)) throw new Error("개발 DB 자료를 지우는 시뮬레이션입니다. 별도 DB(예: klivebox_sim)를 만든 뒤 KLIVEBOX_DATABASE_URL을 그 DB로 바꿔 실행하세요.");
 if (!/localhost|127\.0\.0\.1/.test(url)) throw new Error("시뮬레이션은 로컬 DB에서만 실행합니다.");
 const db = new PrismaClient();
 
