@@ -185,9 +185,53 @@
 .roofSign :is(small, .arrow) { color: #dfe8c6; }
 .roofSign .floorNumber { color: #e2efb6; }
 
-/* 넓은 화면에서는 안내판이 건물 밖으로 반쯤 나와 건물 그림을 가리지 않는다. */
-@media (min-width: 1000px) {
-  .directory { right: calc(var(--side-inset, 3%) - 118px); }
+/* PC: 층 안내판을 건물 밖 오른쪽 여백에 각 층 높이로 나란히 둔다. 건물+안내판 묶음이 화면 가운데에 오도록 건물 오른쪽에 같은 폭만큼 자리를 비운다. */
+@media (min-width: 900px) {
+  .plaza { padding: 10px clamp(14px, 4vw, 52px) 26px; }
+  /* 건물은 화면 정중앙. 오른쪽 여백에 안내판이 들어갈 자리만큼 양쪽을 같이 비워 두고, 그 안에서 비율대로 최대한 크게 키운다. */
+  .building {
+    --directory-width: 232px;
+    --directory-gap: 30px;
+    --height-limit: clamp(460px, calc(100svh - 142px), 960px);
+    width: min(calc(100% - 2 * (var(--directory-width) + var(--directory-gap))), 780px, calc(var(--height-limit) * var(--facade-ratio)));
+  }
+  .directory {
+    left: calc(100% + var(--directory-gap));
+    right: auto;
+    width: var(--directory-width);
+  }
+  .level { justify-content: flex-start; }
+  .sign { position: relative; width: 100%; }
+  /* 건물 벽에서 안내판까지 이어지는 가는 선 */
+  .sign::before {
+    position: absolute;
+    top: 50%;
+    right: 100%;
+    width: calc(var(--directory-gap) - 4px);
+    height: 1px;
+    content: "";
+    background: linear-gradient(90deg, color-mix(in srgb, var(--ink) 10%, transparent), color-mix(in srgb, var(--ink) 45%, transparent));
+  }
+  .sign::after {
+    position: absolute;
+    top: calc(50% - 3px);
+    right: calc(100% + var(--directory-gap) - 8px);
+    width: 6px;
+    height: 6px;
+    content: "";
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--facade-accent) 60%, var(--ink));
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--facade-accent) 30%, #fff8);
+  }
+  .level:is(:hover, :focus-visible) .sign { transform: translateX(4px); }
+}
+
+/* 1200px보다 좁은 PC에서는 양쪽을 다 비우면 건물이 너무 작아지므로, 건물+안내판 묶음을 가운데에 둔다. */
+@media (min-width: 900px) and (max-width: 1199px) {
+  .building {
+    width: min(calc(100% - var(--directory-width) - var(--directory-gap)), 780px, calc(var(--height-limit) * var(--facade-ratio)));
+    margin-right: calc(var(--directory-width) + var(--directory-gap));
+  }
 }
 
 .activity, .interior { position: absolute; inset: 0; pointer-events: none; }
@@ -217,34 +261,11 @@
 .windowWalk[data-level="lobby"] span { animation: cross-window 16s -3s linear infinite; }
 .windowWalk img { width: auto; height: 100%; opacity: .62; animation: walking-step .63s ease-in-out infinite alternate; }
 .windowWalk[data-level="middle"] img { scale: -1 1; }
-.activity:has(input:checked) :is(.windowWalk span, .windowWalk img) { animation-play-state: paused; }
 
 @keyframes cross-window { from { left: -11%; } to { left: 100%; } }
 @keyframes walking-step { from { translate: 0 0; } to { translate: 0 -4%; } }
 
-.motionButton {
-  position: absolute;
-  z-index: 3;
-  left: 6%;
-  top: 2%;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 30px;
-  padding: 3px 8px;
-  border: 1px solid #fff8;
-  border-radius: 50px;
-  color: #f6f3e9;
-  background: #202622e8;
-  font-size: 10px;
-  font-weight: 650;
-  cursor: pointer;
-  pointer-events: auto;
-}
 
-.motionButton .play, .motionButton:has(input:checked) .pause { display: none; }
-.motionButton:has(input:checked) .play { display: block; }
-.motionButton:focus-within { outline: 2px solid #e4f5a2; outline-offset: 2px; }
 
 .legal {
   display: flex;
@@ -278,18 +299,31 @@
   .header .login { min-height: 28px; padding-inline: 9px; }
   .header .login svg { width: 10px; }
   .header img { max-width: 120px; }
-  .plaza { padding: 10px 6px 22px; place-items: center; }
-  .building { width: min(100%, 520px); }
-  .building::before { inset: 6% -6% 10%; }
-  .building::after { inset: auto 2% -12px; height: 24px; }
-  /* 비율을 크게 늘리지 않도록 화면 너비 기준 높이에서 최대 22%만 늘인다. */
-  .facadeImage { height: clamp(360px, min(calc(100svh - 112px), calc((100vw - 12px) / var(--facade-ratio) * 1.22)), 690px); object-fit: fill; }
-  .sign { grid-template-columns: 24px minmax(0, 1fr) 10px; width: 128px; min-height: 32px; gap: 5px; padding: 4px 7px 4px 6px; border-radius: 9px; }
+  /* 모바일: 헤더와 하단 사업자 정보 사이를 건물이 꽉 채운다.
+     세로로 최대 15%까지만 늘이고 나머지는 양옆을 잘라 비율이 크게 틀어지지 않게 한다. */
+  .scene { height: 100svh; min-height: 0; }
+  .plaza { padding: 0; place-items: stretch; overflow: hidden; }
+  .building { --fill-height: calc(100svh - 52px - 30px); width: 100%; height: var(--fill-height); overflow: hidden; }
+  .building::before, .building::after { display: none; }
+  .facadeImage {
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: max(100%, calc(var(--fill-height) * var(--facade-ratio) / 1.15));
+    max-width: none;
+    height: 100%;
+    object-fit: fill;
+    translate: -50% 0;
+    filter: none;
+  }
+  .activity { left: 50%; right: auto; width: max(100%, calc(var(--fill-height) * var(--facade-ratio) / 1.15)); translate: -50% 0; }
+  .directory { inset: 1% 8px 1% auto; width: 132px; }
+  .sign { grid-template-columns: 24px minmax(0, 1fr) 10px; width: 132px; min-height: 32px; gap: 5px; padding: 4px 7px 4px 6px; border-radius: 9px; }
   .sign:not(.roofSign) { background: #fffaf3e0; }
   .floorNumber { font-size: 13px; }
   .signText strong { font-size: 11.5px; }
   .signText small { display: none; }
-  .legal { min-height: 30px; color: #f4efe6; font-size: 9px; }
+  .legal { flex: none; min-height: 30px; color: #f4efe6; font-size: 9px; background: #1f1912cc; }
 }
 
 @media (prefers-reduced-motion: reduce) {
