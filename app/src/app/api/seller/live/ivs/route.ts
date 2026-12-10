@@ -1,0 +1,119 @@
+import { NextRequest, NextResponse } from "next/server";
+import { integrationMessage, integrationNotReady } from "@/lib/integrations";
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { ensureSellerIvsChannel, getIvsStreamState, isIvsConfigured, ivsIngestUrl, rotateSellerIvsStreamKey } from "@/lib/ivs";
+import { getIvsRates } from "@/lib/ivsUsage";
+import { effectiveMarginPct, pointsPerHourGuide } from "@/lib/ivsRatesShared";
+import { canIssueSellerStreamKey, walletBalance } from "@/lib/livePoints";
+import { influencerApiBlock } from "@/lib/influencerApiGuard";
+
+function keyBlockedMessage(r: { balance: number; pending: number; minStartPoints: number }) {
+  const pendingNote = r.pending > 0 ? `, 정산 대기 중인 사용분 약 ${Math.ceil(r.pending).toLocaleString()}P` : "";
+  return `포인트가 부족해 스트림 키를 발급하지 않았습니다. (잔액 ${Math.floor(r.balance).toLocaleString()}P${pendingNote} / 최소 ${r.minStartPoints.toLocaleString()}P 필요) 포인트를 충전하면 자동으로 발급됩니다.`;
+}
+
+export const dynamic = "force-dynamic";
+
+// 셀러 자체 송출(IVS) 정보.
+// GET  : 플랜 여부 + 송출 서버/스트림 키/재생 URL + 포인트 잔액·예상 차감·최근 내역 + 지금 송출 신호가 들어오는지(?state=1)
+// POST : { action: "rotate_key" } 스트림 키 재발급
+// 스트림 키는 포인트 잔액이 있을 때만 발급한다(잔액이 바닥나면 계량 크론이 회수, 충전하면 다시 발급).
+// 마진·원가는 셀러에게 보여 주지 않는다 — 안내는 마진이 포함된 최종 포인트만.
+async function requireSeller() {
+  const session = await auth();
+  if (await influencerApiBlock(session)) return { error: NextResponse.json({ error: "셀러 승인 후 이용할 수 있어요." }, { status: 403 }), seller: null };
+  if (!session) return { error: NextResponse.json({ error: "인증 필요" }, { status: 401 }), seller: null };
+  if (session.user?.role !== "SELLER") return { error: NextResponse.json({ error: "라이브 셀러만 접근 가능" }, { status: 403 }), seller: null };
+  const seller = await prisma.sellerProfile.findUnique({
+    where: { userId: session.user!.id },
+    select: {
+      id: true, selfStreamEnabled: true, ivsChannelArn: true, ivsIngestEndpoint: true, ivsPlaybackUrl: true, ivsStreamKey: true,
+      livePointBalance: true, livePointMarginPct: true,
+    },
+  });
+  if (!seller) return { error: NextResponse.json({ error: "라이브 셀러 프로필 없음" }, { status: 404 }), seller: null };
+  return { error: null, seller };
+}
+
+export async function GET(req: NextRequest) {
+  const { error, seller } = await requireSeller();
+  if (error) return error;
+  const configured = isIvsConfigured();
+  const base = {
+    configured, enabled: seller!.selfStreamEnabled,
+    channel: null as null | { ingestUrl: string; streamKey: string; playbackUrl: string },
+    channelError: null as string | null, stream: null as any, points: null as any,
+  };
+  if (!seller!.selfStreamEnabled) return NextResponse.json(base);
+
+  const [rates, recent] = await Promise.all([
+    getIvsRates(),
+    prisma.livePointLedger.findMany({
+      where: { sellerId: seller!.id },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+      select: { id: true, type: true, amount: true, balanceAfter: true, periodStart: true, periodEnd: true, liveStreamId: true, inputSeconds: true, deliveredSeconds: true, createdAt: true },
+    }),
+  ]);
+  // 2026-12-08 채널 방송실은 채널 지갑(방송실 1) 잔액을 보여 준다
+  const balance = await walletBalance(seller!.id);
+  const marginPct = effectiveMarginPct(seller!.livePointMarginPct == null ? null : Number(seller!.livePointMarginPct), rates);
+  const points = {
+    balance,
+    minStartPoints: rates.minStartPoints,
+    guide: pointsPerHourGuide(rates, marginPct),
+    recent: recent.map((r) => ({ ...r, amount: Number(r.amount), balanceAfter: Number(r.balanceAfter) })),
+  };
+  const withPoints = { ...base, points };
+  if (!configured) return NextResponse.json({ ...withPoints, channelError: integrationMessage("ivs", "seller"), integration: "NOT_READY" });
+
+  let channel = seller!.ivsChannelArn && seller!.ivsIngestEndpoint && seller!.ivsPlaybackUrl && seller!.ivsStreamKey
+    ? { ingestUrl: ivsIngestUrl(seller!.ivsIngestEndpoint), streamKey: seller!.ivsStreamKey, playbackUrl: seller!.ivsPlaybackUrl, channelArn: seller!.ivsChannelArn }
+    : null;
+  if (!channel) {
+    const issuable = await canIssueSellerStreamKey(seller!.id, { rates });
+    if (!issuable.ok) {
+      return NextResponse.json({ ...withPoints, channelError: keyBlockedMessage(issuable) });
+    }
+    // 플랜은 켜졌는데 채널·키가 없으면(관리자 토글 시 생성 실패, 충전 직후 등) 여기서 다시 시도
+    try {
+      const c = await ensureSellerIvsChannel(seller!.id);
+      channel = { ingestUrl: c.ingestUrl, streamKey: c.streamKey, playbackUrl: c.playbackUrl, channelArn: c.channelArn };
+    } catch (e: any) {
+      return NextResponse.json({ ...withPoints, channelError: `IVS 채널 준비 실패: ${e?.message || e}` });
+    }
+  }
+
+  const wantState = new URL(req.url).searchParams.get("state") === "1";
+  let stream = null;
+  if (wantState) {
+    stream = await getIvsStreamState(channel.channelArn).catch((e: any) => ({ live: false, error: String(e?.message || e) }));
+  }
+  const { channelArn: _arn, ...channelPublic } = channel;
+  return NextResponse.json({ ...withPoints, channel: channelPublic, stream });
+}
+
+export async function POST(req: NextRequest) {
+  const { error, seller } = await requireSeller();
+  if (error) return error;
+  const body = await req.json().catch(() => ({}));
+  if (body?.action === "rotate_key") {
+    if (!seller!.selfStreamEnabled) return NextResponse.json({ error: "자체 송출 플랜이 꺼져 있습니다." }, { status: 403 });
+    if (!isIvsConfigured()) return integrationNotReady("ivs", "SELLER");
+    const issuable = await canIssueSellerStreamKey(seller!.id);
+    if (!issuable.ok) return NextResponse.json({ error: keyBlockedMessage(issuable) }, { status: 402 });
+    try {
+      const c = await rotateSellerIvsStreamKey(seller!.id);
+      // 진행 중·예정 라이브에 저장된 키도 새 키로 맞춘다
+      await prisma.liveStream.updateMany({
+        where: { sellerId: seller!.id, platform: "IVS", status: { in: ["SCHEDULED", "LIVE"] } },
+        data: { streamKey: c.streamKey, rtmpUrl: c.ingestUrl },
+      });
+      return NextResponse.json({ ok: true, channel: { ingestUrl: c.ingestUrl, streamKey: c.streamKey, playbackUrl: c.playbackUrl } });
+    } catch (e: any) {
+      return NextResponse.json({ error: `스트림 키 재발급 실패: ${e?.message || e}` }, { status: 500 });
+    }
+  }
+  return NextResponse.json({ error: "알 수 없는 action" }, { status: 400 });
+}

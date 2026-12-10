@@ -1,0 +1,80 @@
+/**
+ * 셀러샵 판매 방식 (2026-11-07)
+ *
+ * 셀러가 "내 셀러샵에서 구매자가 무엇을 보게 할지" 하나만 고른다.
+ *   ORDER_FORM : 주문서로 받기      — 셀러샵 첫 화면이 곧 주문서. 상품 탭·장바구니를 숨긴다.
+ *   PRODUCTS   : 상품 진열해서 팔기 — 주문서 버튼을 숨긴다. 평생번호 구매링크(/o/{셀러}/3)
+ *                                    주문서는 셀러가 직접 만든 링크이므로 그대로 받는다.
+ *   BOTH       : 둘 다             — 예전 셀러샵 그대로.
+ *
+ * DB 값이 비어 있으면(아직 안 고름) BOTH 로 본다. 그래서 기존 셀러는 화면이 바뀌지 않는다.
+ * 이 파일은 서버·클라이언트 어디서나 import 할 수 있다(DB 접근 없음).
+ * DB 에서 읽는 함수는 lib/shopSalesModeServer.ts 에 있다.
+ */
+
+export const SHOP_SALES_MODE = {
+  ORDER_FORM: "ORDER_FORM",
+  PRODUCTS: "PRODUCTS",
+  BOTH: "BOTH",
+} as const;
+
+export type ShopSalesMode = (typeof SHOP_SALES_MODE)[keyof typeof SHOP_SALES_MODE];
+
+export const SHOP_SALES_MODE_VALUES: string[] = Object.values(SHOP_SALES_MODE);
+
+/** 알 수 없는 값·빈 값은 모두 BOTH(예전 화면 그대로) */
+export function normalizeShopSalesMode(raw: unknown): ShopSalesMode {
+  const v = String(raw ?? "").trim().toUpperCase();
+  if (v === SHOP_SALES_MODE.ORDER_FORM) return SHOP_SALES_MODE.ORDER_FORM;
+  if (v === SHOP_SALES_MODE.PRODUCTS) return SHOP_SALES_MODE.PRODUCTS;
+  return SHOP_SALES_MODE.BOTH;
+}
+
+/** 셀러가 판매 방식을 직접 고른 적이 있는지 (null·빈 값이면 아직 안 고름) */
+export function isShopSalesModeChosen(raw: unknown): boolean {
+  return SHOP_SALES_MODE_VALUES.includes(String(raw ?? "").trim().toUpperCase());
+}
+
+/** 셀러샵 주문서(버튼·주문서 주소)를 보여 주는가 */
+export function showsOrderForm(mode: ShopSalesMode): boolean {
+  return mode !== SHOP_SALES_MODE.PRODUCTS;
+}
+
+/** 셀러샵 상품 탭·장바구니를 보여 주는가 */
+export function showsProducts(mode: ShopSalesMode): boolean {
+  return mode !== SHOP_SALES_MODE.ORDER_FORM;
+}
+
+/** 셀러에게 보여 줄 이름·설명 — 카드 3장, 관리자 화면에서 같이 쓴다 */
+export const SHOP_SALES_MODE_OPTIONS: {
+  value: ShopSalesMode;
+  label: string;
+  short: string;
+  desc: string;
+}[] = [
+  {
+    value: SHOP_SALES_MODE.ORDER_FORM,
+    label: "주문서로 받기",
+    short: "주문서만",
+    desc: "셀러샵에 들어오면 바로 주문서가 보여요. 상품 목록과 장바구니는 없어요.",
+  },
+  {
+    value: SHOP_SALES_MODE.PRODUCTS,
+    label: "상품 진열해서 팔기",
+    short: "상품만",
+    desc: "등록한 상품만 진열해요. 주문서 버튼은 보이지 않아요.",
+  },
+  {
+    value: SHOP_SALES_MODE.BOTH,
+    label: "둘 다",
+    short: "둘 다",
+    desc: "주문서 버튼과 상품 진열을 함께 보여줘요. 지금까지의 셀러샵과 같아요.",
+  },
+];
+
+export function shopSalesModeLabel(mode: ShopSalesMode): string {
+  return SHOP_SALES_MODE_OPTIONS.find((o) => o.value === mode)?.label ?? "둘 다";
+}
+
+/** 셀러샵 주소에 붙는 안내 — 상품 진열 셀러의 빈 주문서 주소로 들어왔을 때 */
+export const SHOP_NOTICE_NO_ORDER_FORM = "no-order-form";

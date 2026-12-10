@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+<title>K 라이브 박스</title>
+<rect x="0" y="0" width="48" height="48" rx="12" fill="#171F3F"/>
+<path d="M12 19c0-2 1.6-3.6 3.6-3.6h16.8c2 0 3.6 1.6 3.6 3.6v15.1c0 2-1.6 3.6-3.6 3.6H15.6c-2 0-3.6-1.6-3.6-3.6z" fill="#DFFF65"/>
+<path d="M19 16v-3a5 5 0 0 1 10 0v3" fill="none" stroke="#DFFF65" stroke-width="3.4" stroke-linecap="round"/>
+<path d="M21 21.2a1 1 0 0 1 1.5-.9l7.4 4.5a1 1 0 0 1 0 1.7l-7.4 4.5a1 1 0 0 1-1.5-.9z" fill="#171F3F"/>
+<circle cx="36.8" cy="11.4" r="3" fill="#FF9B88"/>
+</svg>

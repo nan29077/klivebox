@@ -1,0 +1,158 @@
+/* ── 버튼 색 통일 (2026-11-24) ──
+   K 라이브 박스 톤: 연한 파랑 · 연한 분홍. 진한 꽉 찬 버튼을 연한 바탕 + 진한 글자로 바꾼다.
+   적용: 관리자·셀러 대시보드(.iz-admin-theme), 손님 화면(.public-app-surface, K 라이브 박스 틀 안의 상품 상세·라이브·셀러 목록 .iz-legacy).
+   제외: 셀러샵(data-shop, 셀러가 고른 테마), 결제·주문 핵심 버튼(data-strong), 사진·영상 위에 겹친 버튼(.absolute/.fixed).
+   brand-unify.css 보다 뒤에 불러오고, 같은 조건 + 더 높은 우선순위로 덮어쓴다. */
+
+html body :is(.iz-admin-theme, .public-app-surface:not([data-shop]), .iz-legacy, .iz-login-main) :is(button, a, [role="button"], input[type="submit"], input[type="button"]):is(.bg-gray-700, .bg-gray-800, .bg-gray-900, .bg-gray-950, .bg-slate-700, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-neutral-800, .bg-neutral-900, .bg-zinc-800, .bg-zinc-900, .bg-stone-900, .bg-black, .bg-obsidian, .bg-\[\#1a1a1a\], .bg-\[\#111\], .bg-\[\#111111\], .bg-\[\#222\], .bg-\[\#050505\]):not([role="switch"]):not(.rounded-full.h-6.w-11):not(.rounded-full.w-11.h-6):not(.rounded-full.h-9.w-16):not(.rounded-full.h-5.w-9):not([data-strong]):not([data-strong] *):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)) {
+  background-color: #dfeaff !important;
+  border-color: #bcd3f7 !important;
+  color: #0a3d91 !important;
+  box-shadow: inset 0 0 0 1px #bcd3f7 !important;
+}
+@media (hover: hover) {
+html body :is(.iz-admin-theme, .public-app-surface:not([data-shop]), .iz-legacy, .iz-login-main) :is(button, a, [role="button"], input[type="submit"], input[type="button"]):is(.bg-gray-700, .bg-gray-800, .bg-gray-900, .bg-gray-950, .bg-slate-700, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-neutral-800, .bg-neutral-900, .bg-zinc-800, .bg-zinc-900, .bg-stone-900, .bg-black, .bg-obsidian, .bg-\[\#1a1a1a\], .bg-\[\#111\], .bg-\[\#111111\], .bg-\[\#222\], .bg-\[\#050505\]):not([role="switch"]):not(.rounded-full.h-6.w-11):not(.rounded-full.w-11.h-6):not(.rounded-full.h-9.w-16):not(.rounded-full.h-5.w-9):not([data-strong]):not([data-strong] *):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)):hover:not(:disabled) {
+  background-color: #cfe0ff !important;
+  box-shadow: inset 0 0 0 1px #a6c4f3 !important;
+}
+}
+html body :is(.iz-admin-theme, .public-app-surface:not([data-shop]), .iz-legacy, .iz-login-main) :is(button, a, [role="button"], input[type="submit"], input[type="button"]):is(.bg-gray-700, .bg-gray-800, .bg-gray-900, .bg-gray-950, .bg-slate-700, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-neutral-800, .bg-neutral-900, .bg-zinc-800, .bg-zinc-900, .bg-stone-900, .bg-black, .bg-obsidian, .bg-\[\#1a1a1a\], .bg-\[\#111\], .bg-\[\#111111\], .bg-\[\#222\], .bg-\[\#050505\]):not([role="switch"]):not(.rounded-full.h-6.w-11):not(.rounded-full.w-11.h-6):not(.rounded-full.h-9.w-16):not(.rounded-full.h-5.w-9):not([data-strong]):not([data-strong] *):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)) :is(.text-white, .text-gray-100, .text-gray-200, .text-gray-300, .text-gray-900, .text-black, [class*="text-white/"]) {
+  color: #0a3d91 !important;
+}
+html body :is(.iz-admin-theme, .public-app-surface:not([data-shop]), .iz-legacy, .iz-login-main) :is(button, a, [role="button"], input[type="submit"], input[type="button"]):is(.bg-brand-400, .bg-brand-500, .bg-brand-600, .bg-brand-700, .bg-brand-800, .bg-volt, .bg-blue-400, .bg-blue-500, .bg-blue-600, .bg-blue-700, .bg-blue-800, .bg-indigo-400, .bg-indigo-500, .bg-indigo-600, .bg-indigo-700, .bg-sky-400, .bg-sky-500, .bg-sky-600, .bg-sky-700, .bg-cyan-500, .bg-cyan-600, .bg-cyan-700, .bg-purple-400, .bg-purple-500, .bg-purple-600, .bg-purple-700, .bg-violet-500, .bg-violet-600, .bg-violet-700, .bg-\[\#0050c8\], .bg-\[\#0050C8\], .bg-\[\#1f66d6\], .bg-\[\#0042a6\], .bg-\[\#003e9e\]):not([role="switch"]):not(.rounded-full.h-6.w-11):not(.rounded-full.w-11.h-6):not(.rounded-full.h-9.w-16):not(.rounded-full.h-5.w-9):not([data-strong]):not([data-strong] *):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)) {
+  background-color: #e8f1ff !important;
+  border-color: #c9dcfb !important;
+  color: #0050c8 !important;
+  box-shadow: inset 0 0 0 1px #c9dcfb !important;
+}
+@media (hover: hover) {
+html body :is(.iz-admin-theme, .public-app-surface:not([data-shop]), .iz-legacy, .iz-login-main) :is(button, a, [role="button"], input[type="submit"], input[type="button"]):is(.bg-brand-400, .bg-brand-500, .bg-brand-600, .bg-brand-700, .bg-brand-800, .bg-volt, .bg-blue-400, .bg-blue-500, .bg-blue-600, .bg-blue-700, .bg-blue-800, .bg-indigo-400, .bg-indigo-500, .bg-indigo-600, .bg-indigo-700, .bg-sky-400, .bg-sky-500, .bg-sky-600, .bg-sky-700, .bg-cyan-500, .bg-cyan-600, .bg-cyan-700, .bg-purple-400, .bg-purple-500, .bg-purple-600, .bg-purple-700, .bg-violet-500, .bg-violet-600, .bg-violet-700, .bg-\[\#0050c8\], .bg-\[\#0050C8\], .bg-\[\#1f66d6\], .bg-\[\#0042a6\], .bg-\[\#003e9e\]):not([role="switch"]):not(.rounded-full.h-6.w-11):not(.rounded-full.w-11.h-6):not(.rounded-full.h-9.w-16):not(.rounded-full.h-5.w-9):not([data-strong]):not([data-strong] *):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)):hover:not(:disabled) {
+  background-color: #d9e8ff !important;
+  box-shadow: inset 0 0 0 1px #aecbf6 !important;
+}
+}
+html body :is(.iz-admin-theme, .public-app-surface:not([data-shop]), .iz-legacy, .iz-login-main) :is(button, a, [role="button"], input[type="submit"], input[type="button"]):is(.bg-brand-400, .bg-brand-500, .bg-brand-600, .bg-brand-700, .bg-brand-800, .bg-volt, .bg-blue-400, .bg-blue-500, .bg-blue-600, .bg-blue-700, .bg-blue-800, .bg-indigo-400, .bg-indigo-500, .bg-indigo-600, .bg-indigo-700, .bg-sky-400, .bg-sky-500, .bg-sky-600, .bg-sky-700, .bg-cyan-500, .bg-cyan-600, .bg-cyan-700, .bg-purple-400, .bg-purple-500, .bg-purple-600, .bg-purple-700, .bg-violet-500, .bg-violet-600, .bg-violet-700, .bg-\[\#0050c8\], .bg-\[\#0050C8\], .bg-\[\#1f66d6\], .bg-\[\#0042a6\], .bg-\[\#003e9e\]):not([role="switch"]):not(.rounded-full.h-6.w-11):not(.rounded-full.w-11.h-6):not(.rounded-full.h-9.w-16):not(.rounded-full.h-5.w-9):not([data-strong]):not([data-strong] *):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)) :is(.text-white, .text-gray-100, .text-gray-200, .text-gray-300, .text-gray-900, .text-black, [class*="text-white/"]) {
+  color: #0050c8 !important;
+}
+html body :is(.iz-admin-theme, .public-app-surface:not([data-shop]), .iz-legacy, .iz-login-main) :is(button, a, [role="button"], input[type="submit"], input[type="button"]):is(.bg-emerald-500, .bg-emerald-600, .bg-emerald-700, .bg-green-500, .bg-green-600, .bg-green-700, .bg-teal-500, .bg-teal-600, .bg-teal-700):not([role="switch"]):not(.rounded-full.h-6.w-11):not(.rounded-full.w-11.h-6):not(.rounded-full.h-9.w-16):not(.rounded-full.h-5.w-9):not([data-strong]):not([data-strong] *):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)) {
+  background-color: #e8f1ff !important;
+  border-color: #c9dcfb !important;
+  color: #0050c8 !important;
+  box-shadow: inset 0 0 0 1px #c9dcfb !important;
+}
+@media (hover: hover) {
+html body :is(.iz-admin-theme, .public-app-surface:not([data-shop]), .iz-legacy, .iz-login-main) :is(button, a, [role="button"], input[type="submit"], input[type="button"]):is(.bg-emerald-500, .bg-emerald-600, .bg-emerald-700, .bg-green-500, .bg-green-600, .bg-green-700, .bg-teal-500, .bg-teal-600, .bg-teal-700):not([role="switch"]):not(.rounded-full.h-6.w-11):not(.rounded-full.w-11.h-6):not(.rounded-full.h-9.w-16):not(.rounded-full.h-5.w-9):not([data-strong]):not([data-strong] *):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)):hover:not(:disabled) {
+  background-color: #d9e8ff !important;
+  box-shadow: inset 0 0 0 1px #aecbf6 !important;
+}
+}
+html body :is(.iz-admin-theme, .public-app-surface:not([data-shop]), .iz-legacy, .iz-login-main) :is(button, a, [role="button"], input[type="submit"], input[type="button"]):is(.bg-emerald-500, .bg-emerald-600, .bg-emerald-700, .bg-green-500, .bg-green-600, .bg-green-700, .bg-teal-500, .bg-teal-600, .bg-teal-700):not([role="switch"]):not(.rounded-full.h-6.w-11):not(.rounded-full.w-11.h-6):not(.rounded-full.h-9.w-16):not(.rounded-full.h-5.w-9):not([data-strong]):not([data-strong] *):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)) :is(.text-white, .text-gray-100, .text-gray-200, .text-gray-300, .text-gray-900, .text-black, [class*="text-white/"]) {
+  color: #0050c8 !important;
+}
+html body :is(.iz-admin-theme, .public-app-surface:not([data-shop]), .iz-legacy, .iz-login-main) :is(button, a, [role="button"], input[type="submit"], input[type="button"]):is(.bg-red-400, .bg-red-500, .bg-red-600, .bg-red-700, .bg-rose-400, .bg-rose-500, .bg-rose-600, .bg-rose-700, .bg-pink-400, .bg-pink-500, .bg-pink-600, .bg-pink-700, .bg-fuchsia-500, .bg-fuchsia-600, .bg-amber-400, .bg-amber-500, .bg-amber-600, .bg-orange-400, .bg-orange-500, .bg-orange-600, .bg-yellow-400, .bg-yellow-500):not([role="switch"]):not(.rounded-full.h-6.w-11):not(.rounded-full.w-11.h-6):not(.rounded-full.h-9.w-16):not(.rounded-full.h-5.w-9):not([data-strong]):not([data-strong] *):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)) {
+  background-color: #fff0f5 !important;
+  border-color: #f6d3e0 !important;
+  color: #c7356b !important;
+  box-shadow: inset 0 0 0 1px #f6d3e0 !important;
+}
+@media (hover: hover) {
+html body :is(.iz-admin-theme, .public-app-surface:not([data-shop]), .iz-legacy, .iz-login-main) :is(button, a, [role="button"], input[type="submit"], input[type="button"]):is(.bg-red-400, .bg-red-500, .bg-red-600, .bg-red-700, .bg-rose-400, .bg-rose-500, .bg-rose-600, .bg-rose-700, .bg-pink-400, .bg-pink-500, .bg-pink-600, .bg-pink-700, .bg-fuchsia-500, .bg-fuchsia-600, .bg-amber-400, .bg-amber-500, .bg-amber-600, .bg-orange-400, .bg-orange-500, .bg-orange-600, .bg-yellow-400, .bg-yellow-500):not([role="switch"]):not(.rounded-full.h-6.w-11):not(.rounded-full.w-11.h-6):not(.rounded-full.h-9.w-16):not(.rounded-full.h-5.w-9):not([data-strong]):not([data-strong] *):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)):hover:not(:disabled) {
+  background-color: #ffe4ee !important;
+  box-shadow: inset 0 0 0 1px #efbcd0 !important;
+}
+}
+html body :is(.iz-admin-theme, .public-app-surface:not([data-shop]), .iz-legacy, .iz-login-main) :is(button, a, [role="button"], input[type="submit"], input[type="button"]):is(.bg-red-400, .bg-red-500, .bg-red-600, .bg-red-700, .bg-rose-400, .bg-rose-500, .bg-rose-600, .bg-rose-700, .bg-pink-400, .bg-pink-500, .bg-pink-600, .bg-pink-700, .bg-fuchsia-500, .bg-fuchsia-600, .bg-amber-400, .bg-amber-500, .bg-amber-600, .bg-orange-400, .bg-orange-500, .bg-orange-600, .bg-yellow-400, .bg-yellow-500):not([role="switch"]):not(.rounded-full.h-6.w-11):not(.rounded-full.w-11.h-6):not(.rounded-full.h-9.w-16):not(.rounded-full.h-5.w-9):not([data-strong]):not([data-strong] *):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)) :is(.text-white, .text-gray-100, .text-gray-200, .text-gray-300, .text-gray-900, .text-black, [class*="text-white/"]) {
+  color: #c7356b !important;
+}
+html body :is(.iz-admin-theme, .public-app-surface:not([data-shop]), .iz-legacy, .iz-login-main) .btn-primary:not([role="switch"]):not(.rounded-full.h-6.w-11):not(.rounded-full.w-11.h-6):not(.rounded-full.h-9.w-16):not(.rounded-full.h-5.w-9):not([data-strong]):not([data-strong] *):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)) {
+  background-color: #e8f1ff !important;
+  color: #0050c8 !important;
+  box-shadow: inset 0 0 0 1px #c9dcfb !important;
+}
+@media (hover: hover) {
+html body :is(.iz-admin-theme, .public-app-surface:not([data-shop]), .iz-legacy, .iz-login-main) .btn-primary:not([role="switch"]):not(.rounded-full.h-6.w-11):not(.rounded-full.w-11.h-6):not(.rounded-full.h-9.w-16):not(.rounded-full.h-5.w-9):not([data-strong]):not([data-strong] *):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)):hover:not(:disabled) {
+  background-color: #d9e8ff !important;
+  box-shadow: inset 0 0 0 1px #aecbf6 !important;
+}
+}
+html body :is(.iz-admin-theme, .public-app-surface:not([data-shop]), .iz-legacy, .iz-login-main) .btn-primary:not([role="switch"]):not(.rounded-full.h-6.w-11):not(.rounded-full.w-11.h-6):not(.rounded-full.h-9.w-16):not(.rounded-full.h-5.w-9):not([data-strong]):not([data-strong] *):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)) :is(.text-white, .text-gray-100, .text-gray-200, .text-gray-300, .text-gray-900, .text-black, [class*="text-white/"]) {
+  color: #0050c8 !important;
+}
+html body :is(.iz-admin-theme, .public-app-surface:not([data-shop]), .iz-legacy, .iz-login-main) .btn-secondary:not([role="switch"]):not(.rounded-full.h-6.w-11):not(.rounded-full.w-11.h-6):not(.rounded-full.h-9.w-16):not(.rounded-full.h-5.w-9):not([data-strong]):not([data-strong] *):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)) {
+  background-color: #dfeaff !important;
+  color: #0a3d91 !important;
+  box-shadow: inset 0 0 0 1px #bcd3f7 !important;
+}
+@media (hover: hover) {
+html body :is(.iz-admin-theme, .public-app-surface:not([data-shop]), .iz-legacy, .iz-login-main) .btn-secondary:not([role="switch"]):not(.rounded-full.h-6.w-11):not(.rounded-full.w-11.h-6):not(.rounded-full.h-9.w-16):not(.rounded-full.h-5.w-9):not([data-strong]):not([data-strong] *):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)):hover:not(:disabled) {
+  background-color: #cfe0ff !important;
+  box-shadow: inset 0 0 0 1px #a6c4f3 !important;
+}
+}
+html body :is(.iz-admin-theme, .public-app-surface:not([data-shop]), .iz-legacy, .iz-login-main) .btn-secondary:not([role="switch"]):not(.rounded-full.h-6.w-11):not(.rounded-full.w-11.h-6):not(.rounded-full.h-9.w-16):not(.rounded-full.h-5.w-9):not([data-strong]):not([data-strong] *):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)) :is(.text-white, .text-gray-100, .text-gray-200, .text-gray-300, .text-gray-900, .text-black, [class*="text-white/"]) {
+  color: #0a3d91 !important;
+}
+html body :is(.iz-admin-theme, .public-app-surface:not([data-shop]), .iz-legacy, .iz-login-main) :is(button, a, [role="button"], input[type="submit"], input[type="button"]):is(.tone-on, [aria-pressed="true"], [aria-selected="true"]):is(.bg-gray-700, .bg-gray-800, .bg-gray-900, .bg-gray-950, .bg-slate-700, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-neutral-800, .bg-neutral-900, .bg-zinc-800, .bg-zinc-900, .bg-stone-900, .bg-black, .bg-obsidian, .bg-\[\#1a1a1a\], .bg-\[\#111\], .bg-\[\#111111\], .bg-\[\#222\], .bg-\[\#050505\], .bg-brand-400, .bg-brand-500, .bg-brand-600, .bg-brand-700, .bg-brand-800, .bg-volt, .bg-blue-400, .bg-blue-500, .bg-blue-600, .bg-blue-700, .bg-blue-800, .bg-indigo-400, .bg-indigo-500, .bg-indigo-600, .bg-indigo-700, .bg-sky-400, .bg-sky-500, .bg-sky-600, .bg-sky-700, .bg-cyan-500, .bg-cyan-600, .bg-cyan-700, .bg-purple-400, .bg-purple-500, .bg-purple-600, .bg-purple-700, .bg-violet-500, .bg-violet-600, .bg-violet-700, .bg-\[\#0050c8\], .bg-\[\#0050C8\], .bg-\[\#1f66d6\], .bg-\[\#0042a6\], .bg-\[\#003e9e\], .bg-emerald-500, .bg-emerald-600, .bg-emerald-700, .bg-green-500, .bg-green-600, .bg-green-700, .bg-teal-500, .bg-teal-600, .bg-teal-700):not([role="switch"]):not(.rounded-full.h-6.w-11):not(.rounded-full.w-11.h-6):not(.rounded-full.h-9.w-16):not(.rounded-full.h-5.w-9):not([data-strong]):not([data-strong] *):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)) {
+  background-color: #cfe0ff !important;
+  color: #0a3d91 !important;
+  font-weight: 700;
+  box-shadow: inset 0 0 0 1.5px #0050c8 !important;
+}
+html body :is(.iz-admin-theme, .public-app-surface:not([data-shop]), .iz-legacy, .iz-login-main) :is(button, a, [role="button"], input[type="submit"], input[type="button"]):is(.tone-on, [aria-pressed="true"], [aria-selected="true"]):is(.bg-gray-700, .bg-gray-800, .bg-gray-900, .bg-gray-950, .bg-slate-700, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-neutral-800, .bg-neutral-900, .bg-zinc-800, .bg-zinc-900, .bg-stone-900, .bg-black, .bg-obsidian, .bg-\[\#1a1a1a\], .bg-\[\#111\], .bg-\[\#111111\], .bg-\[\#222\], .bg-\[\#050505\], .bg-brand-400, .bg-brand-500, .bg-brand-600, .bg-brand-700, .bg-brand-800, .bg-volt, .bg-blue-400, .bg-blue-500, .bg-blue-600, .bg-blue-700, .bg-blue-800, .bg-indigo-400, .bg-indigo-500, .bg-indigo-600, .bg-indigo-700, .bg-sky-400, .bg-sky-500, .bg-sky-600, .bg-sky-700, .bg-cyan-500, .bg-cyan-600, .bg-cyan-700, .bg-purple-400, .bg-purple-500, .bg-purple-600, .bg-purple-700, .bg-violet-500, .bg-violet-600, .bg-violet-700, .bg-\[\#0050c8\], .bg-\[\#0050C8\], .bg-\[\#1f66d6\], .bg-\[\#0042a6\], .bg-\[\#003e9e\], .bg-emerald-500, .bg-emerald-600, .bg-emerald-700, .bg-green-500, .bg-green-600, .bg-green-700, .bg-teal-500, .bg-teal-600, .bg-teal-700):not([role="switch"]):not(.rounded-full.h-6.w-11):not(.rounded-full.w-11.h-6):not(.rounded-full.h-9.w-16):not(.rounded-full.h-5.w-9):not([data-strong]):not([data-strong] *):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)) :is(.text-white, .text-gray-100, .text-gray-200, .text-gray-300, .text-gray-900, .text-black, [class*="text-white/"]) {
+  color: #0a3d91 !important;
+}
+html body :is(.iz-admin-theme, .public-app-surface:not([data-shop]), .iz-legacy, .iz-login-main) :is(button, a, [role="button"], input[type="submit"], input[type="button"]):is(.bg-gray-700, .bg-gray-800, .bg-gray-900, .bg-gray-950, .bg-slate-700, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-neutral-800, .bg-neutral-900, .bg-zinc-800, .bg-zinc-900, .bg-stone-900, .bg-black, .bg-obsidian, .bg-\[\#1a1a1a\], .bg-\[\#111\], .bg-\[\#111111\], .bg-\[\#222\], .bg-\[\#050505\], .bg-brand-400, .bg-brand-500, .bg-brand-600, .bg-brand-700, .bg-brand-800, .bg-volt, .bg-blue-400, .bg-blue-500, .bg-blue-600, .bg-blue-700, .bg-blue-800, .bg-indigo-400, .bg-indigo-500, .bg-indigo-600, .bg-indigo-700, .bg-sky-400, .bg-sky-500, .bg-sky-600, .bg-sky-700, .bg-cyan-500, .bg-cyan-600, .bg-cyan-700, .bg-purple-400, .bg-purple-500, .bg-purple-600, .bg-purple-700, .bg-violet-500, .bg-violet-600, .bg-violet-700, .bg-\[\#0050c8\], .bg-\[\#0050C8\], .bg-\[\#1f66d6\], .bg-\[\#0042a6\], .bg-\[\#003e9e\], .bg-emerald-500, .bg-emerald-600, .bg-emerald-700, .bg-green-500, .bg-green-600, .bg-green-700, .bg-teal-500, .bg-teal-600, .bg-teal-700, .bg-red-400, .bg-red-500, .bg-red-600, .bg-red-700, .bg-rose-400, .bg-rose-500, .bg-rose-600, .bg-rose-700, .bg-pink-400, .bg-pink-500, .bg-pink-600, .bg-pink-700, .bg-fuchsia-500, .bg-fuchsia-600, .bg-amber-400, .bg-amber-500, .bg-amber-600, .bg-orange-400, .bg-orange-500, .bg-orange-600, .bg-yellow-400, .bg-yellow-500):not([role="switch"]):not(.rounded-full.h-6.w-11):not(.rounded-full.w-11.h-6):not(.rounded-full.h-9.w-16):not(.rounded-full.h-5.w-9):not([data-strong]):not([data-strong] *):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)):is(:disabled, [aria-disabled="true"]) {
+  background-color: #eef1f5 !important;
+  color: #9aa3af !important;
+  box-shadow: inset 0 0 0 1px #e3e7ee !important;
+  cursor: not-allowed;
+}
+html body :is(.iz-admin-theme, .public-app-surface:not([data-shop]), .iz-legacy, .iz-login-main) :is(button, a, [role="button"], input[type="submit"], input[type="button"]):is(.bg-gray-700, .bg-gray-800, .bg-gray-900, .bg-gray-950, .bg-slate-700, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-neutral-800, .bg-neutral-900, .bg-zinc-800, .bg-zinc-900, .bg-stone-900, .bg-black, .bg-obsidian, .bg-\[\#1a1a1a\], .bg-\[\#111\], .bg-\[\#111111\], .bg-\[\#222\], .bg-\[\#050505\], .bg-brand-400, .bg-brand-500, .bg-brand-600, .bg-brand-700, .bg-brand-800, .bg-volt, .bg-blue-400, .bg-blue-500, .bg-blue-600, .bg-blue-700, .bg-blue-800, .bg-indigo-400, .bg-indigo-500, .bg-indigo-600, .bg-indigo-700, .bg-sky-400, .bg-sky-500, .bg-sky-600, .bg-sky-700, .bg-cyan-500, .bg-cyan-600, .bg-cyan-700, .bg-purple-400, .bg-purple-500, .bg-purple-600, .bg-purple-700, .bg-violet-500, .bg-violet-600, .bg-violet-700, .bg-\[\#0050c8\], .bg-\[\#0050C8\], .bg-\[\#1f66d6\], .bg-\[\#0042a6\], .bg-\[\#003e9e\], .bg-emerald-500, .bg-emerald-600, .bg-emerald-700, .bg-green-500, .bg-green-600, .bg-green-700, .bg-teal-500, .bg-teal-600, .bg-teal-700, .bg-red-400, .bg-red-500, .bg-red-600, .bg-red-700, .bg-rose-400, .bg-rose-500, .bg-rose-600, .bg-rose-700, .bg-pink-400, .bg-pink-500, .bg-pink-600, .bg-pink-700, .bg-fuchsia-500, .bg-fuchsia-600, .bg-amber-400, .bg-amber-500, .bg-amber-600, .bg-orange-400, .bg-orange-500, .bg-orange-600, .bg-yellow-400, .bg-yellow-500):not([role="switch"]):not(.rounded-full.h-6.w-11):not(.rounded-full.w-11.h-6):not(.rounded-full.h-9.w-16):not(.rounded-full.h-5.w-9):not([data-strong]):not([data-strong] *):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)):is(:disabled, [aria-disabled="true"]) :is(.text-white, .text-gray-100, .text-gray-200, .text-gray-300, .text-gray-900, .text-black, [class*="text-white/"]) {
+  color: #9aa3af !important;
+}
+html body :is(.iz-admin-theme, .public-app-surface:not([data-shop]), .iz-legacy, .iz-login-main) :is(button, a, [role="button"], input[type="submit"], input[type="button"]):not([role="switch"]):not(.rounded-full.h-6.w-11):not(.rounded-full.w-11.h-6):not(.rounded-full.h-9.w-16):not(.rounded-full.h-5.w-9):not([data-strong]):not([data-strong] *):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)) .border-white.animate-spin {
+  border-color: currentColor !important;
+  border-top-color: transparent !important;
+}
+
+/* ── K 라이브 박스 전용 화면(메인·라이브·셀러 목록·로그인·메뉴) 버튼도 같은 톤으로 ── */
+html body .iz-site[data-brand="izbeau"] :is(.button.primary, .landing-button.primary, .landing-start-button.primary, .iz-login-card .btn-primary):not([data-strong]),
+html body .iz-site[data-brand="izbeau"][data-concept] :is(.primary, .landing-button.primary):not([data-strong]),
+html body .iz-site[data-brand="izbeau"][data-concept] .dialog[data-mode="menu"] .menu-account a:first-child,
+html body .iz-directory .directory-primary {
+  background: #dfeaff !important;
+  border-color: #bcd3f7 !important;
+  color: #0a3d91 !important;
+  box-shadow: inset 0 0 0 1px #bcd3f7 !important;
+}
+@media (hover: hover) {
+html body .iz-site[data-brand="izbeau"] :is(.button.primary, .landing-button.primary, .landing-start-button.primary, .iz-login-card .btn-primary):not([data-strong]):hover,
+html body .iz-site[data-brand="izbeau"][data-concept] :is(.primary, .landing-button.primary):not([data-strong]):hover,
+html body .iz-site[data-brand="izbeau"][data-concept] .dialog[data-mode="menu"] .menu-account a:first-child:hover,
+html body .iz-directory .directory-primary:hover {
+  background: #cfe0ff !important;
+  border-color: #a6c4f3 !important;
+}
+}
+/* 선택된 보기·필터 탭: 연한 파랑 + 진한 파랑 글자 */
+html body .iz-site[data-brand="izbeau"] :is(.iz-view-toggle a[aria-current="true"], .filterbar a[aria-current]),
+html body .iz-directory .directory-view button[aria-pressed="true"] {
+  background: #e8f1ff !important;
+  border-color: #c9dcfb !important;
+  color: #0050c8 !important;
+  box-shadow: inset 0 0 0 1px #c9dcfb !important;
+}
+
+/* 전체/방송 중 같은 상태 탭: 회색 바탕 위에서 선택된 칸을 흰 카드 + 파란 테두리·굵은 글씨로 확실히 구분 */
+html body .iz-directory .directory-status button[aria-pressed="true"] {
+  background: #fff !important;
+  color: #0050c8 !important;
+  font-weight: 800 !important;
+  box-shadow:
+    inset 0 0 0 1.5px #0050c8,
+    0 3px 10px #0050c829 !important;
+}
+html body .iz-directory .directory-status button[aria-pressed="false"],
+html body .iz-directory .directory-status button:not([aria-pressed="true"]) {
+  color: #7a8699;
+}

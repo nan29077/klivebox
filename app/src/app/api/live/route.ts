@@ -1,0 +1,950 @@
+import { liveCouponExpired } from "@/lib/live/couponExpiry";
+import { NextRequest, NextResponse } from "next/server";
+import { integrationNotReady } from "@/lib/integrations";
+import { liveProductProblemMessage, liveSaleStates } from "@/lib/productAccess";
+import { shownLivePrice } from "@/lib/live/price";
+import { livePriceInputProblem, livePriceToSave, hasLivePriceInput, viewerLivePrices } from "@/lib/live/priceServer";
+import { startSimulcast, stopSimulcast } from "@/lib/simulcast";
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { notifyLiveStartToFollowers, type LiveNotifyResult } from "@/lib/liveNotify";
+import { createLiveStartNotifications } from "@/lib/notifications";
+import { forwardSiteChatToYoutube } from "@/lib/youtubeChatForward";
+import { detectLivePlatform, isFacebookMessage, isFacebookUrl } from "@/lib/livePlatform";
+import { facebookForwardFlags, forwardSiteChatToFacebook, resetFacebookSync, setFacebookForward } from "@/lib/facebook/chat";
+import { sellerProfileImage } from "@/lib/sellerLive";
+import { getYoutubeVideoId, isYoutubeVideoAvailable } from "@/lib/youtubeAvailability";
+import { getYoutubeActualStart } from "@/lib/youtubeLiveTiming";
+import { countLiveViewers, clearLiveViewers } from "@/lib/liveViewers";
+import { ensureSellerIvsChannel, isIvsConfigured } from "@/lib/ivs";
+import { collectLiveUsage, getIvsRates, recordingPlaybackUrl } from "@/lib/ivsUsage";
+import { IVS_PLATFORM } from "@/lib/ivsRatesShared";
+import { canIssueSellerStreamKey, walletBalance } from "@/lib/livePoints";
+import { channelLiveInfo, type ChannelLiveInfo, slotOf, walletMembers, appearanceOfLive, checkAppearSeller, LiveChannelError, personalLiveBlock, setAppearance, startLiveProblem, syncChannelOf } from "@/lib/liveChannel";
+import { hotCached, invalidateHotCache } from "@/lib/hotCache";
+import { canViewOriginalVod } from "@/lib/vodAccess";
+import { influencerApiBlock } from "@/lib/influencerApiGuard";
+
+// 공개 시청 페이지 라이브 상세 캐시 (공유코드별)
+const LIVE_DETAIL_CACHE = "live-detail:";
+const LIVE_DETAIL_TTL_MS = 2000;
+
+// 공개 시청 페이지용 라이브 상세 — 모든 시청자에게 같은 값(사용자별 데이터 없음). 시청자 수는 호출부에서 실시간으로 채운다.
+async function loadLiveDetail(code: string) {
+  const live = await prisma.liveStream.findUnique({
+    where: { shareCode: code },
+    include: {
+      seller: { select: { id: true, shopName: true, shopLogo: true, user: { select: { avatar: true } }, slug: true, totalFans: true, ivsPlaybackUrl: true, _count: { select: { followers: true, liveStreams: true } } } },
+      // 셀러가 노출을 끈 상품은 시청 화면에 내려보내지 않는다(2026-12-03)
+      products: {
+        where: { isVisible: true },
+        include: { product: { select: { id: true, name: true, thumbnail: true, basePrice: true, comparePrice: true, badges: true, shippingFee: true, freeShipping: true, freeShippingThreshold: true, _count: { select: { variants: { where: { isActive: true } } } } } } },
+        orderBy: { sortOrder: "asc" },
+      },
+      // 스팸 필터로 숨김 처리된 메시지는 공개 시청 페이지에서 제외
+      chatMessages: { where: { isHidden: false }, orderBy: { createdAt: "desc" }, take: 50 },
+      coupons: {
+        select: { id: true, code: true, discountType: true, discountValue: true, validDays: true, maxCount: true, minOrderAmount: true, issuedCount: true },
+      },
+    },
+  });
+  if (!live) return null;
+  // 스트림 키는 송출용 비밀값 — 공개 시청 페이지 응답에서 제외
+  const { streamKey: _sk2, ...liveSafe } = live;
+  const { user: _sellerUser, ivsPlaybackUrl, ...sellerRest } = live.seller;
+  // 지난 방송: 유튜브에서 영상을 내렸으면(삭제·비공개) 시청 페이지가 노시그널 화면을 띄운다
+  const ytVideoId = live.status === "ENDED" ? getYoutubeVideoId(live.externalUrl) : null;
+  const ytUnavailable = ytVideoId ? !(await isYoutubeVideoAvailable(ytVideoId)) : false;
+  // 자체 송출(IVS): 진행 중·예정이면 채널 HLS, 종료면 녹화 다시보기(있을 때만)
+  const playbackUrl = live.platform === IVS_PLATFORM
+    ? (live.status === "ENDED" ? (live.vodUrl && /^https?:\/\//.test(live.vodUrl) ? live.vodUrl : null) : ivsPlaybackUrl)
+    : null;
+  // 방송 특가(2026-12-02) — 시청자에게는 "방송 중이고 결제에도 실제로 적용되는 값"만 내려준다.
+  // 예정 방송은 정가로 팔고 upcomingLivePrice(방송 중 특가 예정)로만 알린다.
+  // 끝난 방송은 예전 그대로 둔다(아래 GET 에서 셀러 본인·최고관리자가 아니면 비운다).
+  const viewerPrices = live.status === "ENDED"
+    ? null
+    : await viewerLivePrices({ sellerId: live.sellerId, status: live.status }, live.products.map((p) => ({ productId: p.productId, livePrice: p.livePrice })));
+  // 판매 상태(품절·판매 종료) — 끝난 방송은 표시하지 않는다(2026-12-03)
+  const saleStates = live.status === "ENDED" ? null : await liveSaleStates(live.sellerId, live.products.map((p) => p.productId));
+  // 채널 방송실 방송이면 채널(방송실 1) 이름·사진으로 보여 준다. seller.id(주문 기준)는 방송실 그대로
+  const chInfo = (await channelLiveInfo([{ id: live.id, sellerId: live.sellerId }]).catch(() => new Map<string, ChannelLiveInfo>())).get(live.id) ?? null;
+  const chRoot = chInfo && chInfo.root.id !== live.sellerId
+    ? await prisma.sellerProfile.findUnique({ where: { id: chInfo.root.id }, select: { shopName: true, slug: true, totalFans: true, shopLogo: true, user: { select: { avatar: true } }, _count: { select: { followers: true, liveStreams: true } } } }).catch(() => null)
+    : null;
+  return {
+    ...liveSafe,
+    // Facebook 댓글에서 온 채팅 표시(FB 배지) — 2026-11-30
+    chatMessages: live.chatMessages.map((m) => ({ ...m, isFacebook: isFacebookMessage(m) })),
+    ytUnavailable,
+    playbackUrl,
+    seller: chRoot
+      ? { ...sellerRest, shopName: chRoot.shopName, slug: chRoot.slug, totalFans: chRoot.totalFans, _count: chRoot._count, shopLogo: sellerProfileImage(chRoot as any) }
+      : { ...sellerRest, shopLogo: sellerProfileImage(live.seller) },
+    // 2026-12-08 2차: 채널 방송이면 진행 셀러·채널 이름
+    appearSeller: chInfo?.appear ? { shopName: chInfo.appear.shopName, image: chInfo.appear.image, slug: chInfo.appear.slug } : null,
+    channelName: chInfo ? chInfo.root.shopName : null,
+    products: live.products.map(p => ({
+      ...p,
+      product: { ...p.product, hasVariants: p.product._count.variants > 0, shippingFee: Number(p.product.shippingFee), freeShippingThreshold: p.product.freeShippingThreshold == null ? null : Number(p.product.freeShippingThreshold), basePrice: Number(p.product.basePrice), comparePrice: p.product.comparePrice ? Number(p.product.comparePrice) : null },
+      livePrice: viewerPrices ? (viewerPrices.get(p.productId)?.livePrice ?? null) : (p.livePrice ? Number(p.livePrice) : null),
+      upcomingLivePrice: viewerPrices ? (viewerPrices.get(p.productId)?.upcomingLivePrice ?? null) : null,
+      saleState: saleStates ? (saleStates.get(p.productId) ?? "ON") : "ON",
+    })),
+    coupons: live.coupons.map(c => ({ ...c, discountValue: Number(c.discountValue), minOrderAmount: c.minOrderAmount ? Number(c.minOrderAmount) : null })),
+  };
+}
+
+/** 채팅 한 번에 보낼 수 있는 글자 수 */
+const CHAT_MAX = 300;
+
+// B방식(OBS/PRISM → YouTube 송출)용 고정 RTMP 서버 주소
+const YOUTUBE_RTMP_URL = "rtmp://a.rtmp.youtube.com/live2";
+
+function generateShareCode(): string {
+  const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
+  let code = "";
+  for (let i = 0; i < 8; i++) code += chars[Math.floor(Math.random() * chars.length)];
+  return code;
+}
+
+// datetime-local 값은 timezone 정보가 없어 Node.js 에서 UTC 로 해석됨.
+// 셀러는 KST 기준으로 입력하므로 +09:00 을 명시해 파싱한다.
+function parseKstDateTime(value: string | null | undefined): Date | null {
+  if (!value) return null;
+  const hasTimezone = /[zZ]|[+-]\d{2}:?\d{2}$/.test(value);
+  if (hasTimezone) return new Date(value);
+  const withSeconds = /T\d{2}:\d{2}:\d{2}/.test(value) ? value : `${value}:00`;
+  return new Date(`${withSeconds}+09:00`);
+}
+
+// 요청자가 해당 라이브의 소유 셀러인지 검증한다.
+// 통과하면 error 가 null, 실패하면 error 에 그대로 반환할 응답이 담긴다.
+async function requireLiveOwner(
+  userId: string,
+  role: string | undefined,
+  liveId: string | undefined,
+): Promise<{ error: NextResponse | null; sellerId: string | null }> {
+  if (role !== "SELLER") {
+    return { error: NextResponse.json({ error: "라이브 셀러만 가능" }, { status: 403 }), sellerId: null };
+  }
+  if (!liveId || typeof liveId !== "string") {
+    return { error: NextResponse.json({ error: "liveId 가 필요합니다." }, { status: 400 }), sellerId: null };
+  }
+  const seller = await prisma.sellerProfile.findUnique({ where: { userId } });
+  if (!seller) {
+    return { error: NextResponse.json({ error: "라이브 셀러 프로필 없음" }, { status: 404 }), sellerId: null };
+  }
+  const live = await prisma.liveStream.findUnique({ where: { id: liveId }, select: { sellerId: true } });
+  if (!live) {
+    return { error: NextResponse.json({ error: "라이브를 찾을 수 없습니다." }, { status: 404 }), sellerId: null };
+  }
+  if (live.sellerId !== seller.id) {
+    return { error: NextResponse.json({ error: "권한 없음" }, { status: 403 }), sellerId: null };
+  }
+  return { error: null, sellerId: seller.id };
+}
+
+// GET: 셀러의 라이브 목록 또는 라이브 검색
+export async function GET(req: NextRequest) {
+  const { searchParams } = new URL(req.url);
+  const mode = searchParams.get("mode"); // "seller" | "search" | "detail"
+  const code = searchParams.get("code");
+  const query = searchParams.get("q");
+
+  if (mode === "claimed_coupons" && code) {
+    const userId = (await auth())?.user?.id;
+    const rows = userId ? await prisma.userCoupon.findMany({
+      where: { userId, liveCoupon: { liveStream: { shareCode: code } } }, select: { liveCouponId: true },
+    }) : [];
+    return NextResponse.json({ ids: rows.map(row => row.liveCouponId) }, { headers: { "Cache-Control": "private, no-store" } });
+  }
+
+  // 채팅 다시보기: 유튜브 영상 재생 위치에 맞춰 채팅을 보여주기 위한 전체 채팅 + 유튜브 실제 방송 시작 시각
+  if (mode === "chat_replay" && code) {
+    const live = await prisma.liveStream.findUnique({
+      where: { shareCode: code },
+      select: { id: true, sellerId: true, platform: true, externalUrl: true },
+    });
+    if (!live) return NextResponse.json({ error: "라이브를 찾을 수 없습니다." }, { status: 404 });
+    const videoId = getYoutubeVideoId(live.externalUrl);
+    const ytStartedAt = videoId ? await getYoutubeActualStart(videoId, live.sellerId) : null;
+    if (!ytStartedAt) return NextResponse.json({ ytStartedAt: null, messages: [] });
+    const messages = await prisma.liveChatMessage.findMany({
+      where: { liveStreamId: live.id, isHidden: false },
+      select: { id: true, nickname: true, message: true, isManager: true, isSystem: true, isBot: true, isYoutube: true, isSms: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+      take: 5000,
+    });
+    return NextResponse.json({ ytStartedAt, messages });
+  }
+
+  // 라이브 상세 (liveId 직접 조회 - 셀러 채팅관리용)
+  const liveId = searchParams.get("liveId");
+  if (mode === "detail" && liveId) {
+    // 셀러 채팅 관리용 — 숨긴 채팅·예정 특가가 들어 있어 방송 주인 셀러·최고관리자만 (2026-12-03)
+    const viewer = await auth();
+    if (!viewer) return NextResponse.json({ error: "인증 필요" }, { status: 401 });
+    if (viewer.user?.role !== "SUPER_ADMIN") {
+      const me = viewer.user?.role === "SELLER" ? await prisma.sellerProfile.findUnique({ where: { userId: viewer.user!.id }, select: { id: true } }) : null;
+      const owner = await prisma.liveStream.findUnique({ where: { id: liveId }, select: { sellerId: true } });
+      if (!owner) return NextResponse.json({ error: "라이브를 찾을 수 없습니다." }, { status: 404 });
+      if (!me || me.id !== owner.sellerId) return NextResponse.json({ error: "권한 없음" }, { status: 403 });
+    }
+    const live = await prisma.liveStream.findUnique({
+      where: { id: liveId },
+      include: {
+        chatMessages: { orderBy: { createdAt: "desc" }, take: 100 },
+        products: {
+          include: { product: { select: { id: true, name: true, thumbnail: true, basePrice: true, comparePrice: true, badges: true } } },
+          orderBy: { sortOrder: "asc" },
+        },
+      },
+    });
+    if (!live) return NextResponse.json({ error: "라이브를 찾을 수 없습니다." }, { status: 404 });
+    // 스트림 키는 송출용 비밀값 — 인증 없는 상세 조회 응답에서 제외
+    const { streamKey: _sk1, ...liveSafe } = live;
+    return NextResponse.json({
+      live: {
+        ...liveSafe,
+        chatMessages: live.chatMessages.map((m) => ({ ...m, isFacebook: isFacebookMessage(m) })),
+        products: live.products.map(p => ({
+          ...p,
+          product: { ...p.product, basePrice: Number(p.product.basePrice), comparePrice: p.product.comparePrice ? Number(p.product.comparePrice) : null },
+          livePrice: p.livePrice ? Number(p.livePrice) : null,
+        })),
+      },
+    });
+  }
+
+  // 라이브 상세 (공유코드로)
+  // 시청 페이지가 시청자마다 8초 간격으로 다시 부르므로, 같은 공유코드는 2초 동안 한 번만 DB 에서 읽는다(사용자별 데이터 없음).
+  // 라이브를 바꾸는 POST 가 끝나면 캐시를 비워 셀러·채팅 변경은 바로 반영된다. 시청자 수만 매 요청 실시간으로 채운다.
+  if (mode === "detail" && code) {
+    const result = await hotCached(`${LIVE_DETAIL_CACHE}${code}`, LIVE_DETAIL_TTL_MS, () => loadLiveDetail(code));
+    if (!result) return NextResponse.json({ error: "라이브를 찾을 수 없습니다." }, { status: 404 });
+    // 지난 방송 원본은 셀러 본인·최고관리자만 — 시청자에게는 녹화·유튜브 다시보기와 라이브 특가를 주지 않는다(2026-11-22)
+    if (result.status === "ENDED" && !(await canViewOriginalVod(result.seller.id))) {
+      return NextResponse.json({
+        live: {
+          ...result,
+          playbackUrl: null,
+          externalUrl: null,
+          isVodSaved: false,
+          vodPrivate: true,
+          products: result.products.map((p) => ({ ...p, livePrice: null })),
+        },
+      });
+    }
+    return NextResponse.json({
+      live: { ...result, viewerCount: result.status === "LIVE" ? countLiveViewers(result.id) : result.viewerCount },
+    });
+  }
+
+  // 라이브 검색 (공유코드 또는 키워드, 빈 쿼리일 경우 진행중인 라이브 반환)
+  if (mode === "search") {
+    const searchWhere = query ? {
+      OR: [
+        { shareCode: { contains: query } },
+        { title: { contains: query } },
+        { seller: { shopName: { contains: query } } },
+      ],
+      status: { in: ["LIVE", "SCHEDULED", "ENDED"] as any },
+    } : {
+      status: { in: ["LIVE", "SCHEDULED"] as any },
+    };
+    const lives = await prisma.liveStream.findMany({
+      where: searchWhere,
+      include: {
+        seller: { select: { shopName: true, shopLogo: true, user: { select: { avatar: true } }, slug: true } },
+        products: { where: { isVisible: true }, include: { product: { select: { name: true, thumbnail: true, basePrice: true } } }, take: 3 },
+        _count: { select: { products: { where: { isVisible: true } } } },
+      },
+      orderBy: [{ status: "asc" }, { createdAt: "desc" }],
+      take: 20,
+    });
+    return NextResponse.json({
+      lives: lives.map(l => {
+        const { user: _u, ...sellerRest } = l.seller;
+        return {
+          ...l,
+          seller: { ...sellerRest, shopLogo: sellerProfileImage(l.seller) },
+          // 방송 중인 방송만 특가를 내려준다(예정·지난 방송은 정가)
+          products: l.products.map(p => ({ ...p, product: { ...p.product, basePrice: Number(p.product.basePrice) }, livePrice: shownLivePrice(l.status, p.livePrice, p.product.basePrice) })),
+        };
+      }),
+    });
+  }
+
+  // 셀러 자신의 라이브 목록
+  const session = await auth();
+  if (!session) return NextResponse.json({ error: "인증 필요" }, { status: 401 });
+
+  const role = session.user?.role;
+  if (role !== "SELLER") return NextResponse.json({ error: "라이브 셀러만 접근 가능" }, { status: 403 });
+  { const __inf = await influencerApiBlock(session); if (__inf) return __inf; }
+
+  const seller = await prisma.sellerProfile.findUnique({ where: { userId: session.user!.id } });
+  if (!seller) return NextResponse.json({ error: "라이브 셀러 프로필 없음" }, { status: 404 });
+
+  const lives = await prisma.liveStream.findMany({
+    where: { sellerId: seller.id },
+    include: {
+      products: {
+        include: { product: { select: { id: true, name: true, thumbnail: true, basePrice: true, comparePrice: true } } },
+        orderBy: { sortOrder: "asc" },
+      },
+      _count: { select: { chatMessages: true, products: true } },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  // Facebook 방송: 댓글 보내기 켜짐 여부·최근 연동 오류 (표가 없으면 기본값 켜짐)
+  const fbFlags = await facebookForwardFlags(lives.filter((l) => l.platform === "FACEBOOK").map((l) => l.id));
+  return NextResponse.json({
+    lives: lives.map(l => ({
+      ...l,
+      ...(l.platform === "FACEBOOK" ? { fbChatForward: fbFlags[l.id]?.forward ?? true, fbLastError: fbFlags[l.id]?.lastError ?? null } : {}),
+      products: l.products.map(p => ({ ...p, product: { ...p.product, basePrice: Number(p.product.basePrice), comparePrice: p.product.comparePrice ? Number(p.product.comparePrice) : null }, livePrice: p.livePrice ? Number(p.livePrice) : null })),
+    })),
+  });
+}
+
+// POST: 라이브 생성 / 시작 / 종료 / 상품관리 / 채팅
+// 라이브를 바꾸는 요청(채팅·상품 교체·시작/종료·쿠폰 등)이 끝나면 시청 페이지 상세 캐시를 비워 바로 반영되게 한다.
+// 쓰기는 조회보다 훨씬 드물어 전체 비우기로 충분하다.
+export async function POST(req: NextRequest) {
+  try {
+    return await handlePost(req);
+  } finally {
+    invalidateHotCache(LIVE_DETAIL_CACHE);
+  }
+}
+
+async function handlePost(req: NextRequest) {
+  const session = await auth();
+  if (!session) return NextResponse.json({ error: "인증 필요" }, { status: 401 });
+
+  const body = await req.json();
+  const { action } = body;
+
+  if (action === "create") {
+    const role = session.user?.role;
+    if (role !== "SELLER") return NextResponse.json({ error: "라이브 셀러만 라이브 생성 가능" }, { status: 403 });
+    { const __inf = await influencerApiBlock(session); if (__inf) return __inf; }
+
+    const seller = await prisma.sellerProfile.findUnique({ where: { userId: session.user!.id } });
+    if (!seller) return NextResponse.json({ error: "라이브 셀러 프로필 없음" }, { status: 404 });
+
+    // 2026-12-08 K 라이브 박스: 소속 파트너·에이전시가 개인 방송을 꺼 두었으면 만들 수 없다 / 채널 방송실이면 진행 셀러 확인
+    const personalBlock = await personalLiveBlock(seller.id);
+    if (personalBlock) return NextResponse.json({ error: personalBlock }, { status: 403 });
+    await syncChannelOf(seller.id); // 방송실이면 채널 스튜디오 설정을 먼저 맞춘다(2026-12-08 2차)
+    let appear: Awaited<ReturnType<typeof checkAppearSeller>> = null;
+    try {
+      appear = await checkAppearSeller(seller.id, body.appearSellerId);
+    } catch (e) {
+      if (e instanceof LiveChannelError) return NextResponse.json({ error: e.message }, { status: e.status });
+      throw e;
+    }
+
+    // 방송 제목 길이(2026-12-03 — 너무 길면 이유 없이 실패하던 문제)
+    const titleText = typeof body.title === "string" ? body.title.trim() : "";
+    if (titleText.length > 100) return NextResponse.json({ error: "방송 제목은 100자까지 넣을 수 있어요." }, { status: 400 });
+    // 같은 상품이 두 번 와도 한 번만 올린다
+    if (Array.isArray(body.productIds)) body.productIds = Array.from(new Set(body.productIds.map((x: unknown) => String(x)).filter(Boolean)));
+
+    let shareCode = generateShareCode();
+    while (await prisma.liveStream.findUnique({ where: { shareCode } })) {
+      shareCode = generateShareCode();
+    }
+
+    // 외부 플랫폼: YOUTUBE | FACEBOOK | INSTAGRAM | TIKTOK, 자체 송출: IVS(유료 셀러만)
+    // 링크를 넣으면 링크로 서비스를 정한다(셀러는 링크 칸 하나에 YouTube·Facebook 링크를 넣는다 — 2026-11-30)
+    const allowedPlatforms = ["YOUTUBE", "FACEBOOK", "INSTAGRAM", "TIKTOK", IVS_PLATFORM] as const;
+    let platform: string | null = typeof body.platform === "string" && (allowedPlatforms as readonly string[]).includes(body.platform)
+      ? body.platform
+      : null;
+    const isIvs = platform === IVS_PLATFORM;
+    const externalUrl = !isIvs && typeof body.externalUrl === "string" && body.externalUrl.trim().length > 0
+      ? body.externalUrl.trim()
+      : null;
+    if (externalUrl && externalUrl.length > 1000) return NextResponse.json({ error: "방송 링크가 너무 길어요. 주소를 다시 확인해 주세요." }, { status: 400 });
+    const detectedPlatform = externalUrl ? detectLivePlatform(externalUrl) : null;
+    if (detectedPlatform) platform = detectedPlatform;
+    if (platform === "FACEBOOK" && externalUrl && !isFacebookUrl(externalUrl)) {
+      return NextResponse.json({ error: "Facebook 방송 링크가 아니에요. 주소를 다시 확인해 주세요." }, { status: 400 });
+    }
+    // YouTube 라이브(B방식): 셀러가 입력한 YouTube 스트림 키 + 유튜브 고정 RTMP 서버 저장
+    const isYoutube = platform === "YOUTUBE";
+    const youtubeStreamKey = typeof body.streamKey === "string" && body.streamKey.trim().length > 0
+      ? body.streamKey.trim()
+      : null;
+
+    // 자체 송출(IVS): 플랜이 켜진 셀러만. 셀러 채널(1개 재사용)의 RTMPS 주소·스트림 키를 라이브에 복사해 송출 설정에 보여 준다.
+    let rtmpUrl = isYoutube ? YOUTUBE_RTMP_URL : (process.env.KLIVEBOX_RTMP_URL || "");
+    let streamKey: string | null = isYoutube ? youtubeStreamKey : `sk_${seller.id}_${Date.now()}`;
+    if (isIvs) {
+      if (!seller.selfStreamEnabled) return NextResponse.json({ error: "자체 송출은 유료 플랜 셀러만 사용할 수 있습니다." }, { status: 403 });
+      if (!isIvsConfigured()) return integrationNotReady("ivs", "SELLER");
+      const issuable = await canIssueSellerStreamKey(seller.id);
+      if (!issuable.ok) {
+        return NextResponse.json({ error: `자체 송출 포인트가 부족합니다. (최소 ${issuable.minStartPoints.toLocaleString()}P 필요) 포인트를 충전한 뒤 만들어 주세요.` }, { status: 402 });
+      }
+      try {
+        const ch = await ensureSellerIvsChannel(seller.id);
+        rtmpUrl = ch.ingestUrl;
+        streamKey = ch.streamKey;
+      } catch (e: any) {
+        return NextResponse.json({ error: `송출 채널 준비 실패: ${e?.message || e}` }, { status: 500 });
+      }
+    }
+
+    // 라이브에 올릴 상품 확인 (2026-11-26) — 본인 등록 상품 또는 승인된 내 샵 상품만
+    if (Array.isArray(body.productIds) && body.productIds.length > 0) {
+      const productError = await liveProductProblemMessage(seller.id, body.productIds);
+      if (productError) return NextResponse.json({ error: productError }, { status: 400 });
+      // 방송 특가 확인 (2026-12-02) — 판매가보다 낮은지, 옵션가가 같은 상품인지, 공급가 아래로 내려가지 않는지
+      const priceError = await livePriceInputProblem(seller.id, body.productIds, body.livePrices);
+      if (priceError) return NextResponse.json({ error: priceError }, { status: 400 });
+    }
+
+    // 함께 만드는 쿠폰 확인 (2026-12-03) — 쿠폰 따로 만들기(seller/live/[id]/coupon)와 같은 규칙
+    if (body.coupon?.code && body.coupon?.discountValue) {
+      const v = parseFloat(body.coupon.discountValue);
+      if (!(v > 0)) return NextResponse.json({ error: "쿠폰 할인 값을 확인해 주세요." }, { status: 400 });
+      if (body.coupon.discountType !== "AMOUNT" && v > 100) {
+        return NextResponse.json({ error: "정률 할인은 100%를 초과할 수 없습니다." }, { status: 400 });
+      }
+      // 이미 쓰인 쿠폰 코드면 방송을 만들기 전에 막는다(예전에는 방송만 만들어지고 오류가 났다)
+      const dupCode = await prisma.liveCoupon.findUnique({ where: { code: String(body.coupon.code).toUpperCase() }, select: { id: true } });
+      if (dupCode) return NextResponse.json({ error: "이미 사용 중인 쿠폰 코드입니다. 다른 코드를 넣어 주세요." }, { status: 409 });
+    }
+
+    const live = await prisma.liveStream.create({
+      data: {
+        sellerId: seller.id,
+        title: titleText || "새 라이브",
+        description: body.description || null,
+        thumbnailImage: body.thumbnailImage || null,
+        scheduledAt: parseKstDateTime(body.scheduledAt),
+        platform,
+        externalUrl,
+        shareCode,
+        rtmpUrl,
+        streamKey,
+      },
+    });
+
+    // 채널 방송의 진행 셀러
+    if (appear) await setAppearance(live.id, appear.slot, appear.appearSellerId);
+
+    // 상품 추가
+    if (body.productIds?.length > 0) {
+      await prisma.liveStreamProduct.createMany({
+        data: body.productIds.map((pid: string, idx: number) => ({
+          liveStreamId: live.id,
+          productId: pid,
+          sortOrder: idx,
+          livePrice: livePriceToSave(body.livePrices?.[pid]),
+          // 처음에는 첫 상품만 '지금 소개 중'(예전에는 전부 켜져 모든 상품에 LIVE 표시가 붙었다)
+          isActive: idx === 0,
+          isVisible: true,
+        })),
+      });
+    }
+
+    // 쿠폰 생성 (코드와 할인값이 있을 때만)
+    if (body.coupon?.code && body.coupon?.discountValue) {
+      await prisma.liveCoupon.create({
+        data: {
+          liveStreamId: live.id,
+          code: String(body.coupon.code).toUpperCase(),
+          discountType: body.coupon.discountType === "AMOUNT" ? "AMOUNT" : "PERCENT",
+          discountValue: parseFloat(body.coupon.discountValue),
+          validDays: parseInt(body.coupon.validDays) || 7,
+          maxCount: body.coupon.maxCount ? parseInt(body.coupon.maxCount) : null,
+          minOrderAmount: body.coupon.minOrderAmount ? parseFloat(body.coupon.minOrderAmount) : null,
+        },
+      });
+    }
+
+    return NextResponse.json({ live });
+  }
+
+  if (action === "start") {
+    const owned = await requireLiveOwner(session.user!.id, session.user?.role, body.liveId);
+    if (owned.error) return owned.error;
+    // 2026-12-03: 끝난 방송은 다시 시작하지 않고, 한 셀러는 한 번에 방송 하나만
+    const cur = await prisma.liveStream.findUnique({ where: { id: body.liveId }, select: { status: true } });
+    if (cur?.status === "ENDED" || cur?.status === "CANCELLED") {
+      return NextResponse.json({ error: "끝난 방송은 다시 시작할 수 없어요. 새 방송을 만들어 주세요." }, { status: 400 });
+    }
+    if (cur?.status === "LIVE") {
+      return NextResponse.json({ error: "이미 방송 중이에요." }, { status: 409 });
+    }
+    const running = await prisma.liveStream.findFirst({ where: { sellerId: owned.sellerId!, status: "LIVE", id: { not: body.liveId } }, select: { id: true } });
+    if (running) {
+      return NextResponse.json({ error: "진행 중인 방송이 있어요. 그 방송을 먼저 종료해 주세요." }, { status: 409 });
+    }
+    // 2026-12-08 K 라이브 박스: 개인 방송 허용·한 셀러 한 방송(채널 출연 포함) 확인
+    const channelProblem = await startLiveProblem(body.liveId, owned.sellerId!);
+    if (channelProblem) return NextResponse.json({ error: channelProblem }, { status: 409 });
+    // 자체 송출: 최소 잔액 이상이어야 시작 가능 (방송 중 잔액이 바닥나면 계량 크론이 송출을 끊는다)
+    const target = await prisma.liveStream.findUnique({
+      where: { id: body.liveId },
+      select: { platform: true, seller: { select: { livePointBalance: true, ivsStreamKey: true } } },
+    });
+    if (target?.platform === IVS_PLATFORM) {
+      const rates = await getIvsRates();
+      const balance = await walletBalance(owned.sellerId!);
+      if (balance < rates.minStartPoints) {
+        return NextResponse.json({ error: `자체 송출 포인트가 부족합니다. (잔액 ${Math.floor(balance).toLocaleString()}P / 시작에 필요한 최소 ${rates.minStartPoints.toLocaleString()}P)` }, { status: 402 });
+      }
+      if (!target.seller.ivsStreamKey) {
+        return NextResponse.json({ error: "스트림 키가 없습니다. 송출 설정을 열어 새 키를 확인한 뒤 OBS 에 입력해 주세요." }, { status: 409 });
+      }
+    }
+    await syncChannelOf(owned.sellerId!); // 방송실이면 채널 스튜디오 설정을 먼저 맞춘다(2026-12-08 2차)
+    // 2026-12-08 2차: 같은 셀러가 두 방송을 동시에 시작하지 못하게 — 진행 셀러(채널 방송) 또는 본인(개인 방송) 행을 잠그고 다시 확인한 뒤 시작
+    const lockSellerId = (await appearanceOfLive(body.liveId)) ?? owned.sellerId!;
+    let startConflict: string | null = null;
+    const live = await prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM seller_profiles WHERE id = ${lockSellerId} FOR UPDATE`;
+        startConflict = await startLiveProblem(body.liveId, owned.sellerId!);
+        if (!startConflict) {
+          const again = await tx.liveStream.findFirst({ where: { sellerId: owned.sellerId!, status: "LIVE", id: { not: body.liveId } }, select: { id: true } });
+          if (again) startConflict = "진행 중인 방송이 있어요. 그 방송을 먼저 종료해 주세요.";
+        }
+        if (startConflict) return null;
+        const r = await tx.liveStream.updateMany({ where: { id: body.liveId, status: { notIn: ["LIVE", "ENDED", "CANCELLED"] } }, data: { status: "LIVE", startedAt: new Date() } });
+        if (r.count === 0) {
+          startConflict = "이미 방송 중이거나 끝난 방송이에요.";
+          return null;
+        }
+        return tx.liveStream.findUnique({ where: { id: body.liveId } });
+      },
+      { timeout: 15000, maxWait: 10000 },
+    );
+    if (!live) return NextResponse.json({ error: startConflict || "방송을 시작하지 못했어요." }, { status: 409 });
+    // 라이브커머스 시작 시 샵관리 수동 라이브 스위치 자동 OFF (중복 배지 방지)
+    // 구매 알림 오버레이의 구매 리스트도 이 방송부터 새로 쌓이게 비운다.
+    await prisma.sellerProfile.update({
+      where: { id: live.sellerId },
+      data: { isManualLive: false, purchaseOverlayResetAt: new Date() },
+    }).catch(() => {});
+    // 방송 시작 시 팔로워에게 카카오 알림톡 자동 발송 (실패해도 방송 시작은 막지 않음)
+    const notify = await notifyLiveStartToFollowers(body.liveId).catch((e): LiveNotifyResult => {
+      console.error("[live:start] 알림톡 발송 오류:", e);
+      return { notified: false, reason: String(e?.message || e) };
+    });
+    // 인앱 알림 생성 (알림톡과 별개로 항상 저장 — 알림 벨/목록에 노출)
+    await createLiveStartNotifications(body.liveId).catch((e) => {
+      console.error("[live:start] 인앱 알림 생성 오류:", e);
+    });
+    // 자체 송출 → YouTube 동시 송출(셀러가 켜 둔 경우만). 응답을 기다리지 않고, 실패해도 방송 시작에는 영향 없음.
+    if (live.platform === IVS_PLATFORM) void startSimulcast(live.id);
+    return NextResponse.json({ live, notify });
+  }
+
+  if (action === "end") {
+    const owned = await requireLiveOwner(session.user!.id, session.user?.role, body.liveId);
+    if (owned.error) return owned.error;
+    const before = await prisma.liveStream.findUnique({ where: { id: body.liveId }, select: { platform: true, ivsRecordPrefix: true, externalUrl: true, status: true } });
+    if (before?.status === "ENDED") return NextResponse.json({ error: "이미 끝난 방송이에요." }, { status: 400 });
+    const isIvs = before?.platform === IVS_PLATFORM;
+    // 자체 송출은 녹화 prefix(IVS Recording End 이벤트)가 있어야 다시보기 URL 이 생긴다. 없으면 비워 둔다.
+    const ivsVod = isIvs ? (before?.ivsRecordPrefix ? recordingPlaybackUrl(before.ivsRecordPrefix) : null) : null;
+    const live = await prisma.liveStream.update({
+      where: { id: body.liveId },
+      data: {
+        status: "ENDED", endedAt: new Date(), viewerCount: 0,
+        // 다시보기: 자체 송출은 녹화가 있을 때, 외부 방송(YouTube·Facebook)은 방송 링크가 있을 때만 (2026-12-03)
+        //  vodUrl 은 자체 송출 녹화 주소만 넣는다(예전 '/vod/방송ID' 는 없는 화면이었다)
+        isVodSaved: isIvs ? Boolean(ivsVod) : Boolean(before?.externalUrl),
+        vodUrl: isIvs ? ivsVod : null,
+      },
+    });
+    clearLiveViewers(body.liveId);
+    if (isIvs) void stopSimulcast(body.liveId);
+    // 자체 송출: 종료 직후 사용량·추정 비용 1차 집계 (지표 지연분은 크론이 48시간 안에 재집계)
+    if (isIvs) {
+      collectLiveUsage(body.liveId).catch((e) => console.error("[live:end] IVS 사용량 집계 실패:", e?.message || e));
+    }
+    return NextResponse.json({ live });
+  }
+
+  if (action === "update_products") {
+    // 라이브 중 상품 교체
+    const { liveId, productIds, livePrices, visible } = body;
+    const owned = await requireLiveOwner(session.user!.id, session.user?.role, liveId);
+    if (owned.error) return owned.error;
+    // 방송 상품 저장 (2026-12-02) — 있는 줄은 고쳐 쓰고, 빠진 상품만 지우고, 새 상품만 만든다.
+    //  · livePrices 에 그 상품 값이 오면 그 값으로(빈 칸·0 = 특가 지움), 안 오면 기존 특가를 그대로 둔다
+    // 2026-12-03
+    //  · '지금 소개 중'(isActive)·노출 스위치(isVisible)는 저장해도 그대로 둔다(예전에는 전부 켜졌다)
+    //  · visible 에 그 상품 값이 오면 노출 스위치를 그 값으로 저장한다. 새 상품은 켜짐
+    //  · 올릴 수 있는지 확인은 새로 넣는 상품만 한다 — 이미 올라가 있다가 판매 중지·품절된 상품 때문에 저장이 막히지 않게
+    //    (그런 상품은 시청 화면에 '판매 종료·품절'로 보인다)
+    const ids: string[] = Array.from(new Set((Array.isArray(productIds) ? productIds : []).map((x: unknown) => String(x)).filter(Boolean)));
+    const priceMap: Record<string, unknown> = livePrices && typeof livePrices === "object" ? livePrices : {};
+    const visibleMap: Record<string, unknown> = visible && typeof visible === "object" ? visible : {};
+    const existing = await prisma.liveStreamProduct.findMany({ where: { liveStreamId: liveId }, select: { id: true, productId: true, livePrice: true, isActive: true, isVisible: true } });
+    const existingByProduct = new Map(existing.map((r) => [r.productId, r]));
+    const newIds = ids.filter((pid) => !existingByProduct.has(pid));
+    if (newIds.length > 0) {
+      const productError = await liveProductProblemMessage(owned.sellerId!, newIds);
+      if (productError) return NextResponse.json({ error: productError }, { status: 400 });
+    }
+    const hasInput = (pid: string) => Object.prototype.hasOwnProperty.call(priceMap, pid);
+    // 저장될 최종 특가(새 입력 또는 유지되는 기존 값)를 같은 규칙으로 확인한다
+    const finalPrices: Record<string, unknown> = {};
+    for (const pid of ids) {
+      if (hasInput(pid)) { if (hasLivePriceInput(priceMap[pid])) finalPrices[pid] = priceMap[pid]; }
+      else if (existingByProduct.get(pid)?.livePrice != null) finalPrices[pid] = Number(existingByProduct.get(pid)!.livePrice);
+    }
+    const priceError = await livePriceInputProblem(owned.sellerId!, ids, finalPrices);
+    if (priceError) return NextResponse.json({ error: priceError }, { status: 400 });
+    const visibleOf = (pid: string) => {
+      if (Object.prototype.hasOwnProperty.call(visibleMap, pid)) return Boolean(visibleMap[pid]);
+      return existingByProduct.get(pid)?.isVisible ?? true;
+    };
+    await prisma.$transaction([
+      prisma.liveStreamProduct.deleteMany({ where: { liveStreamId: liveId, productId: { notIn: ids } } }),
+      ...ids.map((pid, idx) => {
+        const vis = visibleOf(pid);
+        const prevActive = existingByProduct.get(pid)?.isActive ?? false;
+        return prisma.liveStreamProduct.upsert({
+          where: { liveStreamId_productId: { liveStreamId: liveId, productId: pid } },
+          update: { sortOrder: idx, livePrice: livePriceToSave(finalPrices[pid]), isVisible: vis, isActive: vis ? prevActive : false },
+          create: { liveStreamId: liveId, productId: pid, sortOrder: idx, livePrice: livePriceToSave(finalPrices[pid]), isActive: false, isVisible: vis },
+        });
+      }),
+    ]);
+    return NextResponse.json({ success: true });
+  }
+
+  if (action === "toggle_visible") {
+    // 셀러 노출 스위치(2026-12-03) — 켜면 시청 화면에 보이고 이 방송 특가로 살 수 있다. 끄면 숨김(특가·순서는 보관)
+    const owned = await requireLiveOwner(session.user!.id, session.user?.role, body.liveId);
+    if (owned.error) return owned.error;
+    const vis = Boolean(body.visible);
+    const row = await prisma.liveStreamProduct.findUnique({
+      where: { liveStreamId_productId: { liveStreamId: String(body.liveId), productId: String(body.productId ?? "") } },
+      select: { id: true },
+    });
+    if (!row) return NextResponse.json({ error: "방송에 없는 상품이에요." }, { status: 404 });
+    await prisma.liveStreamProduct.update({
+      where: { id: row.id },
+      // 숨기면 '지금 소개 중' 표시도 내린다
+      data: vis ? { isVisible: true } : { isVisible: false, isActive: false },
+    });
+    return NextResponse.json({ success: true, isVisible: vis });
+  }
+
+  if (action === "update_external_url") {
+    // SCHEDULED/LIVE 상태일 때만 외부 라이브 URL(및 플랫폼) 수정 허용.
+    const role = session.user?.role;
+    if (role !== "SELLER") return NextResponse.json({ error: "라이브 셀러만 가능" }, { status: 403 });
+    { const __inf = await influencerApiBlock(session); if (__inf) return __inf; }
+    const seller = await prisma.sellerProfile.findUnique({ where: { userId: session.user!.id } });
+    if (!seller) return NextResponse.json({ error: "라이브 셀러 프로필 없음" }, { status: 404 });
+
+    const target = await prisma.liveStream.findUnique({ where: { id: body.liveId } });
+    if (!target || target.sellerId !== seller.id) {
+      return NextResponse.json({ error: "권한 없음" }, { status: 403 });
+    }
+    if (target.status !== "SCHEDULED" && target.status !== "LIVE") {
+      return NextResponse.json({ error: "진행 중이거나 예정된 라이브만 수정 가능합니다" }, { status: 400 });
+    }
+
+    const data: { externalUrl?: string | null; platform?: string | null } = {};
+    if (Object.prototype.hasOwnProperty.call(body, "externalUrl")) {
+      data.externalUrl = typeof body.externalUrl === "string" && body.externalUrl.trim().length > 0
+        ? body.externalUrl.trim()
+        : null;
+    }
+    if (Object.prototype.hasOwnProperty.call(body, "platform")) {
+      const allowedPlatforms = ["YOUTUBE", "FACEBOOK", "INSTAGRAM", "TIKTOK"] as const;
+      data.platform = typeof body.platform === "string" && (allowedPlatforms as readonly string[]).includes(body.platform)
+        ? body.platform
+        : null;
+    }
+    // 자체 송출 방송은 링크로 서비스를 바꾸지 않는다. 그 밖에는 링크로 서비스를 정한다(2026-11-30)
+    if (target.platform === "IVS") delete data.platform;
+    else if (data.externalUrl) {
+      const detected = detectLivePlatform(data.externalUrl);
+      if (detected) data.platform = detected;
+    }
+
+    const updated = await prisma.liveStream.update({ where: { id: body.liveId }, data });
+    // 링크가 바뀌면 Facebook 댓글 읽기 위치를 처음부터 다시 잡는다
+    if (data.externalUrl !== undefined && data.externalUrl !== target.externalUrl) await resetFacebookSync(body.liveId);
+    return NextResponse.json({ live: updated });
+  }
+
+  if (action === "update_stream_key") {
+    // B방식(OBS/PRISM → YouTube 송출)용 스트림 키 저장. 셀러 본인 라이브만 가능.
+    const role = session.user?.role;
+    if (role !== "SELLER") return NextResponse.json({ error: "라이브 셀러만 가능" }, { status: 403 });
+    { const __inf = await influencerApiBlock(session); if (__inf) return __inf; }
+    const seller = await prisma.sellerProfile.findUnique({ where: { userId: session.user!.id } });
+    if (!seller) return NextResponse.json({ error: "라이브 셀러 프로필 없음" }, { status: 404 });
+
+    const target = await prisma.liveStream.findUnique({ where: { id: body.liveId } });
+    if (!target || target.sellerId !== seller.id) {
+      return NextResponse.json({ error: "권한 없음" }, { status: 403 });
+    }
+    if (target.status !== "SCHEDULED" && target.status !== "LIVE") {
+      return NextResponse.json({ error: "진행 중이거나 예정된 라이브만 수정 가능합니다" }, { status: 400 });
+    }
+
+    const streamKey = typeof body.streamKey === "string" && body.streamKey.trim().length > 0
+      ? body.streamKey.trim()
+      : null;
+    const updated = await prisma.liveStream.update({
+      where: { id: body.liveId },
+      data: { streamKey, rtmpUrl: YOUTUBE_RTMP_URL },
+    });
+    return NextResponse.json({ live: updated });
+  }
+
+  if (action === "switch_product") {
+    // 라이브 중 특정 상품 활성화/비활성화
+    const owned = await requireLiveOwner(session.user!.id, session.user?.role, body.liveId);
+    if (owned.error) return owned.error;
+    if (body.productId) {
+      const target = await prisma.liveStreamProduct.findFirst({ where: { liveStreamId: body.liveId, productId: body.productId }, select: { isVisible: true } });
+      if (!target) return NextResponse.json({ error: "방송에 없는 상품이에요." }, { status: 404 });
+      if (!target.isVisible) return NextResponse.json({ error: "노출이 꺼진 상품이에요. 노출을 먼저 켜 주세요." }, { status: 400 });
+    }
+    await prisma.liveStreamProduct.updateMany({ where: { liveStreamId: body.liveId }, data: { isActive: false } });
+    if (body.productId) {
+      await prisma.liveStreamProduct.updateMany({
+        where: { liveStreamId: body.liveId, productId: body.productId },
+        data: { isActive: true },
+      });
+    }
+    return NextResponse.json({ success: true });
+  }
+
+  if (action === "toggle_past_in_shop") {
+    // 종료된 방송을 셀러샵 "지난 방송 상품" 영역에 노출할지 셀러가 방송별로 on/off
+    const role = session.user?.role;
+    if (role !== "SELLER") return NextResponse.json({ error: "라이브 셀러만 가능" }, { status: 403 });
+    { const __inf = await influencerApiBlock(session); if (__inf) return __inf; }
+    const seller = await prisma.sellerProfile.findUnique({ where: { userId: session.user!.id } });
+    if (!seller) return NextResponse.json({ error: "라이브 셀러 프로필 없음" }, { status: 404 });
+
+    const target = await prisma.liveStream.findUnique({ where: { id: body.liveId } });
+    // 2026-12-08 2차: 채널 스튜디오(방송실 1)는 공식 샵에 보일 모든 방송실의 지난 방송을 고른다
+    const canToggle = !!target && (target.sellerId === seller.id || ((await slotOf(seller.id))?.slotNo === 1 && (await walletMembers(seller.id)).includes(target.sellerId)));
+    if (!target || !canToggle) {
+      return NextResponse.json({ error: "권한 없음" }, { status: 403 });
+    }
+
+    await prisma.liveStream.update({
+      where: { id: body.liveId },
+      data: { showPastInShop: Boolean(body.show) },
+    });
+    return NextResponse.json({ success: true, showPastInShop: Boolean(body.show) });
+  }
+
+  if (action === "chat") {
+    const target = await prisma.liveStream.findUnique({ where: { id: body.liveId } });
+    if (!target) return NextResponse.json({ error: "라이브를 찾을 수 없습니다." }, { status: 404 });
+    // 2026-12-03: 빈 채팅·너무 긴 채팅·끝난 방송 채팅 막기
+    const text = typeof body.message === "string" ? body.message.trim() : "";
+    if (!text) return NextResponse.json({ error: "채팅 내용을 입력해 주세요." }, { status: 400 });
+    if (text.length > CHAT_MAX) return NextResponse.json({ error: `채팅은 ${CHAT_MAX}자까지 보낼 수 있어요.` }, { status: 400 });
+    if (target.status === "ENDED" || target.status === "CANCELLED") {
+      return NextResponse.json({ error: "끝난 방송에는 채팅을 남길 수 없어요." }, { status: 400 });
+    }
+    body.message = text;
+    if (typeof body.nickname === "string") body.nickname = body.nickname.trim().slice(0, 30);
+
+    // 매니저/공지 배지는 클라이언트 값을 믿지 않고 서버가 판정한다.
+    // 해당 라이브를 소유한 셀러 본인일 때만 isManager/isSystem 을 허용.
+    let isOwner = false;
+    if (session.user?.role === "SELLER") {
+      const seller = await prisma.sellerProfile.findUnique({ where: { userId: session.user!.id } });
+      isOwner = !!seller && seller.id === target.sellerId;
+    }
+
+    const msg = await prisma.liveChatMessage.create({
+      data: {
+        liveStreamId: body.liveId,
+        userId: session.user!.id,
+        nickname: body.nickname || session.user!.name || "익명",
+        message: body.message,
+        isManager: isOwner ? Boolean(body.isManager) : false,
+        isSystem: isOwner ? Boolean(body.isSystem) : false,
+      },
+    });
+    // 사이트 채팅 → YouTube 라이브 채팅 전달 (시스템 메시지 제외, 실패해도 채팅 저장에 영향 없음)
+    if (!msg.isSystem) {
+      if (target.platform === "FACEBOOK") {
+        // 사이트 채팅 → Facebook 댓글(셀러 페이지 이름으로 "[닉네임] 내용") — 실패해도 채팅 저장에 영향 없음
+        await forwardSiteChatToFacebook(body.liveId, msg.nickname, msg.message).catch((e) =>
+          console.error("[live:chat] Facebook 댓글 전달 오류:", e),
+        );
+      } else {
+        await forwardSiteChatToYoutube(body.liveId, msg.nickname, msg.message).catch((e) =>
+          console.error("[live:chat] YouTube 채팅 전달 오류:", e),
+        );
+      }
+    }
+    return NextResponse.json({ message: msg });
+  }
+
+  if (action === "toggle_yt_forward") {
+    // 사이트 채팅 → YouTube 전달 on/off (셀러 본인 라이브만)
+    const role = session.user?.role;
+    if (role !== "SELLER") return NextResponse.json({ error: "라이브 셀러만 가능" }, { status: 403 });
+    { const __inf = await influencerApiBlock(session); if (__inf) return __inf; }
+    const seller = await prisma.sellerProfile.findUnique({ where: { userId: session.user!.id } });
+    if (!seller) return NextResponse.json({ error: "라이브 셀러 프로필 없음" }, { status: 404 });
+
+    const target = await prisma.liveStream.findUnique({ where: { id: body.liveId } });
+    if (!target || target.sellerId !== seller.id) {
+      return NextResponse.json({ error: "권한 없음" }, { status: 403 });
+    }
+
+    const updated = await prisma.liveStream.update({
+      where: { id: body.liveId },
+      data: { ytChatForward: Boolean(body.enabled) },
+    });
+    return NextResponse.json({ success: true, ytChatForward: updated.ytChatForward });
+  }
+
+  if (action === "toggle_fb_forward") {
+    // 사이트 채팅 → Facebook 댓글 보내기 on/off (셀러 본인 Facebook 방송만, 2026-11-30)
+    const owner = await requireLiveOwner(session.user!.id, session.user?.role, body.liveId);
+    if (owner.error) return owner.error;
+    { const __inf = await influencerApiBlock(session); if (__inf) return __inf; }
+    const enabled = Boolean(body.enabled);
+    try {
+      await setFacebookForward(body.liveId, enabled);
+    } catch {
+      return NextResponse.json({ error: "Facebook 연동을 준비하고 있어요. 준비되면 바로 켤 수 있어요." }, { status: 503 });
+    }
+    return NextResponse.json({ success: true, fbChatForward: enabled });
+  }
+
+  if (action === "kakao_notify") {
+    // 카카오 알림톡 수동 발송/재발송 (force: 이미 발송된 라이브도 다시 전송)
+    const owned = await requireLiveOwner(session.user!.id, session.user?.role, body.liveId);
+    if (owned.error) return owned.error;
+    const result = await notifyLiveStartToFollowers(body.liveId, { force: true }).catch((e): LiveNotifyResult => {
+      console.error("[live:kakao_notify] 알림톡 발송 오류:", e);
+      return { notified: false, reason: String(e?.message || e) };
+    });
+    if (!result.notified) {
+      return NextResponse.json(
+        { success: false, message: `알림톡 발송 실패: ${result.reason || "알 수 없는 오류"}`, result },
+        { status: 400 },
+      );
+    }
+    return NextResponse.json({
+      success: true,
+      message: `알림톡 발송 요청 완료 (접수 ${result.successCount}/${result.attempted}건)`,
+      result,
+    });
+  }
+
+  if (action === "claim_coupon") {
+    if (!session) return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
+
+    const coupon = await prisma.liveCoupon.findUnique({ where: { id: body.couponId }, include: { liveStream: { select: { endedAt: true } } } });
+    if (!coupon) return NextResponse.json({ error: "쿠폰을 찾을 수 없습니다." }, { status: 404 });
+
+    // 2026-12-09 이미 받은 사람은 수량이 다 찼어도 '이미 받은 쿠폰'으로 안내한다(예전엔 소진 확인이 먼저라 '모두 소진'으로 보였다)
+    const existing = await prisma.userCoupon.findUnique({
+      where: { liveCouponId_userId: { liveCouponId: body.couponId, userId: session.user!.id } },
+    });
+    if (existing) {
+      return NextResponse.json({ alreadyClaimed: true, message: "이미 받으신 쿠폰입니다.", couponCode: coupon.code });
+    }
+
+    if (liveCouponExpired(coupon.liveStream.endedAt, coupon.validDays)) {
+      return NextResponse.json({ error: "만료된 쿠폰입니다." }, { status: 410 });
+    }
+
+    // 수량 소진 확인(빠른 안내용 — 실제 잠금은 아래 트랜잭션)
+    if (coupon.maxCount !== null && coupon.issuedCount >= coupon.maxCount) {
+      return NextResponse.json({ error: "쿠폰이 모두 소진되었습니다.", soldOut: true }, { status: 400 });
+    }
+
+    // 쿠폰 발급 — 2026-12-09 수량 한정 쿠폰을 여러 명이 동시에 받으면 초과 발급되던 문제:
+    // 남은 수량이 있을 때만 발급 수를 올리고(조건부 증가), 실패하면 소진으로 돌려보낸다. 같은 사람이 동시에 두 번 누르면 한 장만.
+    const claimResult = await prisma
+      .$transaction(async (tx) => {
+        const bumped = await tx.liveCoupon.updateMany({
+          where: { id: body.couponId, ...(coupon.maxCount !== null ? { issuedCount: { lt: coupon.maxCount } } : {}) },
+          data: { issuedCount: { increment: 1 } },
+        });
+        if (bumped.count !== 1) return "SOLD_OUT" as const;
+        await tx.userCoupon.create({ data: { liveCouponId: body.couponId, userId: session.user!.id } });
+        return "OK" as const;
+      })
+      .catch((e: any) => {
+        if (e?.code === "P2002") return "ALREADY" as const;
+        throw e;
+      });
+    if (claimResult === "SOLD_OUT") {
+      return NextResponse.json({ error: "쿠폰이 모두 소진되었습니다.", soldOut: true }, { status: 400 });
+    }
+    if (claimResult === "ALREADY") {
+      return NextResponse.json({ alreadyClaimed: true, message: "이미 받으신 쿠폰입니다.", couponCode: coupon.code });
+    }
+
+    return NextResponse.json({ success: true, couponCode: coupon.code });
+  }
+
+  if (action === "delete") {
+    const owned = await requireLiveOwner(session.user!.id, session.user?.role, body.liveId);
+    if (owned.error) return owned.error;
+    // 진행 중인 방송은 시청자가 보고 있으므로 삭제 불가 — 종료 후 지난 방송에서 삭제한다
+    const target = await prisma.liveStream.findUnique({ where: { id: body.liveId }, select: { status: true } });
+    if (target?.status === "LIVE") {
+      return NextResponse.json({ error: "진행 중인 라이브는 삭제할 수 없습니다. 먼저 종료해 주세요." }, { status: 400 });
+    }
+    // 구매자가 받아 두고 아직 쓰지 않은(기한 안) 쿠폰이 있으면 지우지 않는다 — 방송을 지우면 받은 쿠폰도 사라지기 때문(2026-12-03)
+    //  쿠폰 기한 = 방송 종료 시각 + 쿠폰 유효 일수(주문·쿠폰 확인과 같은 규칙). 아직 안 끝난 방송이면 기한 안으로 본다
+    const liveInfo = await prisma.liveStream.findUnique({ where: { id: body.liveId }, select: { endedAt: true } });
+    const unused = await prisma.userCoupon.findMany({
+      where: { usedAt: null, liveCoupon: { liveStreamId: body.liveId } },
+      select: { liveCoupon: { select: { validDays: true } } },
+    });
+    if (unused.length > 0) {
+      const maxDays = unused.reduce((m, c) => Math.max(m, c.liveCoupon.validDays || 0), 0);
+      const until = liveInfo?.endedAt ? new Date(liveInfo.endedAt).getTime() + maxDays * 86_400_000 : Infinity;
+      if (until > Date.now()) {
+        const untilText = Number.isFinite(until) ? `(${new Date(until + 9 * 3600_000).toISOString().slice(0, 10)}까지)` : "";
+        return NextResponse.json({ error: `구매자가 받아 둔 쿠폰을 아직 쓸 수 있어 방송을 지울 수 없어요${untilText}. 쿠폰 기한이 지난 뒤 지워 주세요.` }, { status: 400 });
+      }
+    }
+    await prisma.liveChatMessage.deleteMany({ where: { liveStreamId: body.liveId } });
+    await prisma.liveStreamProduct.deleteMany({ where: { liveStreamId: body.liveId } });
+    await prisma.liveStream.delete({ where: { id: body.liveId } });
+    return NextResponse.json({ success: true });
+  }
+
+  if (action === "update") {
+    const owned = await requireLiveOwner(session.user!.id, session.user?.role, body.liveId);
+    if (owned.error) return owned.error;
+    const live = await prisma.liveStream.update({
+      where: { id: body.liveId },
+      data: {
+        title: body.title,
+        description: body.description,
+        thumbnailImage: body.thumbnailImage,
+        scheduledAt: body.scheduledAt ? parseKstDateTime(body.scheduledAt) : undefined,
+      },
+    });
+    return NextResponse.json({ live });
+  }
+
+  return NextResponse.json({ error: "알 수 없는 액션" }, { status: 400 });
+}

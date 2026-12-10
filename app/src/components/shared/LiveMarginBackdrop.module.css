@@ -1,0 +1,37 @@
+.backdrop {
+  display: none;
+}
+
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
+  .backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .shop {
+    z-index: -10;
+    --live-margin-content-width: var(--app-w, 560px);
+  }
+
+  .left,
+  .right {
+    position: absolute;
+    inset-block: 0;
+    width: calc((100% - var(--live-margin-content-width, 480px)) / 2);
+    background-image: var(--live-margin-image);
+    background-repeat: no-repeat;
+    background-size: max(100vw, 150vh) auto;
+  }
+
+  .left {
+    left: 0;
+    background-position: left center;
+  }
+
+  .right {
+    right: 0;
+    background-position: right center;
+  }
+}

@@ -1,0 +1,113 @@
+{
+  "version": "20261122",
+  "license": "https://www.pexels.com/license/",
+  "lives": [
+    {
+      "title": "데일리 크림, 촉촉한 사용감 살펴보기",
+      "seller": "데일리 뷰티",
+      "category": "스킨케어",
+      "videoUrl": "/mall/live-demo/v2/live-1.mp4",
+      "coverUrl": "/mall/live-demo/v2/live-1.jpg",
+      "durationSec": 12,
+      "sourceId": 8996179,
+      "sourceUrl": "https://www.pexels.com/video/8996179/",
+      "author": "Alena Darmel"
+    },
+    {
+      "title": "세럼 한 방울로 시작하는 스킨케어",
+      "seller": "스킨케어 노트",
+      "category": "스킨케어",
+      "videoUrl": "/mall/live-demo/v2/live-2.mp4",
+      "coverUrl": "/mall/live-demo/v2/live-2.jpg",
+      "durationSec": 12,
+      "sourceId": 8131889,
+      "sourceUrl": "https://www.pexels.com/video/8131889/",
+      "author": "Ron Lach"
+    },
+    {
+      "title": "거울 앞에서 완성하는 데일리 케어",
+      "seller": "케어 스튜디오",
+      "category": "스킨케어",
+      "videoUrl": "/mall/live-demo/v2/live-3.mp4",
+      "coverUrl": "/mall/live-demo/v2/live-3.jpg",
+      "durationSec": 12,
+      "sourceId": 7615045,
+      "sourceUrl": "https://www.pexels.com/video/7615045/",
+      "author": "Tima Miroshnichenko"
+    },
+    {
+      "title": "잔에 담는 여유, 티웨어 셀렉션",
+      "seller": "오늘의 티웨어",
+      "category": "푸드·티",
+      "videoUrl": "/mall/live-demo/v2/live-4.mp4",
+      "coverUrl": "/mall/live-demo/v2/live-4.jpg",
+      "durationSec": 10,
+      "sourceId": 5929432,
+      "sourceUrl": "https://www.pexels.com/video/5929432/",
+      "author": "Charlotte May"
+    },
+    {
+      "title": "향긋한 티타임과 일상의 도구들",
+      "seller": "티타임 셀렉트",
+      "category": "푸드·티",
+      "videoUrl": "/mall/live-demo/v2/live-5.mp4",
+      "coverUrl": "/mall/live-demo/v2/live-5.jpg",
+      "durationSec": 10,
+      "sourceId": 7118109,
+      "sourceUrl": "https://www.pexels.com/video/7118109/",
+      "author": "Michael Burrows"
+    }
+  ],
+  "shorts": [
+    {
+      "title": "오늘의 코스메틱, 가까이 들여다보기",
+      "seller": "뷰티 셀렉트",
+      "videoUrl": "/mall/short-demo/v2/short-1.mp4",
+      "coverUrl": "/mall/short-demo/v2/short-1.jpg",
+      "durationSec": 10,
+      "sourceId": 5925305,
+      "sourceUrl": "https://www.pexels.com/video/5925305/",
+      "author": "Sora Shimazaki"
+    },
+    {
+      "title": "가벼운 스킨케어 한 병",
+      "seller": "데일리 글로우",
+      "videoUrl": "/mall/short-demo/v2/short-2.mp4",
+      "coverUrl": "/mall/short-demo/v2/short-2.jpg",
+      "durationSec": 7,
+      "sourceId": 8141576,
+      "sourceUrl": "https://www.pexels.com/video/8141576/",
+      "author": "Ron Lach"
+    },
+    {
+      "title": "매일 입는 셔츠의 디테일",
+      "seller": "스타일 노트",
+      "videoUrl": "/mall/short-demo/v2/short-3.mp4",
+      "coverUrl": "/mall/short-demo/v2/short-3.jpg",
+      "durationSec": 15,
+      "sourceId": 7668407,
+      "sourceUrl": "https://www.pexels.com/video/7668407/",
+      "author": "MART PRODUCTION"
+    },
+    {
+      "title": "집에서 즐기는 데일리 케어",
+      "seller": "셀프케어 룸",
+      "videoUrl": "/mall/short-demo/v2/short-4.mp4",
+      "coverUrl": "/mall/short-demo/v2/short-4.jpg",
+      "durationSec": 10,
+      "sourceId": 12322647,
+      "sourceUrl": "https://www.pexels.com/video/12322647/",
+      "author": "RDNE Stock project"
+    },
+    {
+      "title": "하루 끝, 나를 위한 케어",
+      "seller": "케어 모먼트",
+      "videoUrl": "/mall/short-demo/v2/short-5.mp4",
+      "coverUrl": "/mall/short-demo/v2/short-5.jpg",
+      "durationSec": 17,
+      "sourceId": 8143138,
+      "sourceUrl": "https://www.pexels.com/video/8143138/",
+      "author": "Ron Lach"
+    }
+  ]
+}

@@ -1,0 +1,167 @@
+[
+  {
+    "key": "A1",
+    "design": "A",
+    "index": 0,
+    "mode": "built-in image_gen",
+    "prompt": "Use case: photorealistic-natural. Asset type: mobile full-screen live-commerce website hero background. Create ONE original photorealistic portrait photo, aspect ratio 9:19.5, intended canvas 1080x2340. Scene and palette: cinematic charcoal and dark walnut broadcast studio, warm champagne practical lights, refined professional Korean female hosts, realistic skin and fabric textures. Main subject: Cosmetics live commerce: one host naturally presents an ivory skincare serum with gold cap at chest height to a small professional live camera. A few elegant skincare jars sit together on the tabletop. The host's complete head, hands and serum must all fit together comfortably near the upper center. A portrait phone on a tripod at the side makes the live broadcast context clear. No food or clothing as featured products. Composition is critical: pull the camera back, keep every face, head, hand and highlighted product fully visible in the UPPER 38 percent of the tall canvas, with at least 8 percent breathing room above the heads and 12 percent side margins. Do not zoom into or crop any head or product. The LOWER 62 percent must continue the very same photographed studio, counter front or floor with natural texture, shadows and quiet uncluttered space for later HTML text/buttons overlaid ON the photo. Keep the photo full bleed from top to bottom, never divide it into a photo panel and a blank graphic/text panel. No collage, no inset, no border, no mockup screen, no text, no logos, no letters, no watermark. Natural anatomy and believable fingers; premium editorial live-commerce photography. This is concept A, scene 1; make a distinct real-looking image.",
+    "file": "app/public/izbeau/A/mobile-0-20261119.webp",
+    "width": 720,
+    "height": 1561,
+    "bytes": 91554
+  },
+  {
+    "key": "A2",
+    "design": "A",
+    "index": 1,
+    "mode": "built-in image_gen",
+    "prompt": "Use case: photorealistic-natural. Asset type: mobile full-screen live-commerce website hero background. Create ONE original photorealistic portrait photo, aspect ratio 9:19.5, intended canvas 1080x2340. Scene and palette: cinematic charcoal and dark walnut broadcast studio, warm champagne practical lights, refined professional Korean female hosts, realistic skin and fabric textures. Main subject: Fashion live commerce: two adult hosts side by side naturally present an ivory knit cardigan on a wooden hanger, one holds the hanger and the other gestures to the texture. Both complete heads and the entire cardigan must fit together within the central safe area. A tidy clothing rack, camera tripod and folded garments establish a real fashion live showroom. No food products. Composition is critical: pull the camera back, keep every face, head, hand and highlighted product fully visible in the UPPER 38 percent of the tall canvas, with at least 8 percent breathing room above the heads and 12 percent side margins. Do not zoom into or crop any head or product. The LOWER 62 percent must continue the very same photographed studio, counter front or floor with natural texture, shadows and quiet uncluttered space for later HTML text/buttons overlaid ON the photo. Keep the photo full bleed from top to bottom, never divide it into a photo panel and a blank graphic/text panel. No collage, no inset, no border, no mockup screen, no text, no logos, no letters, no watermark. Natural anatomy and believable fingers; premium editorial live-commerce photography. This is concept A, scene 2; make a distinct real-looking image.",
+    "file": "app/public/izbeau/A/mobile-1-20261119.webp",
+    "width": 720,
+    "height": 1560,
+    "bytes": 101080
+  },
+  {
+    "key": "A3",
+    "design": "A",
+    "index": 2,
+    "mode": "built-in image_gen",
+    "prompt": "Use case: photorealistic-natural. Asset type: mobile full-screen live-commerce website hero background. Create ONE original photorealistic portrait photo, aspect ratio 9:19.5, intended canvas 1080x2340. Scene and palette: cinematic charcoal and dark walnut broadcast studio, warm champagne practical lights, refined professional Korean female hosts, realistic skin and fabric textures. Main subject: Food live commerce and seller operations: one host presents an artisan food jar or premium fresh-food box to a camera, with a small laptop and two portrait phones subtly showing abstract blank messaging/live layouts nearby. Complete head, hands and featured food fit together within the central safe area. A tasteful food presentation, a real live broadcast atmosphere, no readable screen text. Composition is critical: pull the camera back, keep every face, head, hand and highlighted product fully visible in the UPPER 38 percent of the tall canvas, with at least 8 percent breathing room above the heads and 12 percent side margins. Do not zoom into or crop any head or product. The LOWER 62 percent must continue the very same photographed studio, counter front or floor with natural texture, shadows and quiet uncluttered space for later HTML text/buttons overlaid ON the photo. Keep the photo full bleed from top to bottom, never divide it into a photo panel and a blank graphic/text panel. No collage, no inset, no border, no mockup screen, no text, no logos, no letters, no watermark. Natural anatomy and believable fingers; premium editorial live-commerce photography. This is concept A, scene 3; make a distinct real-looking image.",
+    "file": "app/public/izbeau/A/mobile-2-20261119.webp",
+    "width": 720,
+    "height": 1560,
+    "bytes": 105688
+  },
+  {
+    "key": "B1",
+    "design": "B",
+    "index": 0,
+    "mode": "built-in image_gen",
+    "prompt": "Use case: photorealistic-natural. Asset type: mobile full-screen live-commerce website hero background. Create ONE original photorealistic portrait photo, aspect ratio 9:19.5, intended canvas 1080x2340. Scene and palette: bright ivory daylight editorial showroom, pale stone counter, natural cream fabrics and soft window light, refined Korean female hosts. Main subject: Cosmetics live commerce: one host naturally presents an ivory skincare serum with gold cap at chest height to a small professional live camera. A few elegant skincare jars sit together on the tabletop. The host's complete head, hands and serum must all fit together comfortably near the upper center. A portrait phone on a tripod at the side makes the live broadcast context clear. No food or clothing as featured products. Composition is critical: pull the camera back, keep every face, head, hand and highlighted product fully visible in the UPPER 38 percent of the tall canvas, with at least 8 percent breathing room above the heads and 12 percent side margins. Do not zoom into or crop any head or product. The LOWER 62 percent must continue the very same photographed studio, counter front or floor with natural texture, shadows and quiet uncluttered space for later HTML text/buttons overlaid ON the photo. Keep the photo full bleed from top to bottom, never divide it into a photo panel and a blank graphic/text panel. No collage, no inset, no border, no mockup screen, no text, no logos, no letters, no watermark. Natural anatomy and believable fingers; premium editorial live-commerce photography. This is concept B, scene 1; make a distinct real-looking image.",
+    "file": "app/public/izbeau/B/mobile-0-20261119.webp",
+    "width": 720,
+    "height": 1560,
+    "bytes": 118140
+  },
+  {
+    "key": "B2",
+    "design": "B",
+    "index": 1,
+    "mode": "built-in image_gen",
+    "prompt": "Use case: photorealistic-natural. Asset type: mobile full-screen live-commerce website hero background. Create ONE original photorealistic portrait photo, aspect ratio 9:19.5, intended canvas 1080x2340. Scene and palette: bright ivory daylight editorial showroom, pale stone counter, natural cream fabrics and soft window light, refined Korean female hosts. Main subject: Fashion live commerce: two adult hosts side by side naturally present an ivory knit cardigan on a wooden hanger, one holds the hanger and the other gestures to the texture. Both complete heads and the entire cardigan must fit together within the central safe area. A tidy clothing rack, camera tripod and folded garments establish a real fashion live showroom. No food products. Composition is critical: pull the camera back, keep every face, head, hand and highlighted product fully visible in the UPPER 38 percent of the tall canvas, with at least 8 percent breathing room above the heads and 12 percent side margins. Do not zoom into or crop any head or product. The LOWER 62 percent must continue the very same photographed studio, counter front or floor with natural texture, shadows and quiet uncluttered space for later HTML text/buttons overlaid ON the photo. Keep the photo full bleed from top to bottom, never divide it into a photo panel and a blank graphic/text panel. No collage, no inset, no border, no mockup screen, no text, no logos, no letters, no watermark. Natural anatomy and believable fingers; premium editorial live-commerce photography. This is concept B, scene 2; make a distinct real-looking image.",
+    "file": "app/public/izbeau/B/mobile-1-20261119.webp",
+    "width": 720,
+    "height": 1560,
+    "bytes": 109476
+  },
+  {
+    "key": "B3",
+    "design": "B",
+    "index": 2,
+    "mode": "built-in image_gen",
+    "prompt": "Use case: photorealistic-natural. Asset type: mobile full-screen live-commerce website hero background. Create ONE original photorealistic portrait photo, aspect ratio 9:19.5, intended canvas 1080x2340. Scene and palette: bright ivory daylight editorial showroom, pale stone counter, natural cream fabrics and soft window light, refined Korean female hosts. Main subject: Food live commerce and seller operations: one host presents an artisan food jar or premium fresh-food box to a camera, with a small laptop and two portrait phones subtly showing abstract blank messaging/live layouts nearby. Complete head, hands and featured food fit together within the central safe area. A tasteful food presentation, a real live broadcast atmosphere, no readable screen text. Composition is critical: pull the camera back, keep every face, head, hand and highlighted product fully visible in the UPPER 38 percent of the tall canvas, with at least 8 percent breathing room above the heads and 12 percent side margins. Do not zoom into or crop any head or product. The LOWER 62 percent must continue the very same photographed studio, counter front or floor with natural texture, shadows and quiet uncluttered space for later HTML text/buttons overlaid ON the photo. Keep the photo full bleed from top to bottom, never divide it into a photo panel and a blank graphic/text panel. No collage, no inset, no border, no mockup screen, no text, no logos, no letters, no watermark. Natural anatomy and believable fingers; premium editorial live-commerce photography. This is concept B, scene 3; make a distinct real-looking image.",
+    "file": "app/public/izbeau/B/mobile-2-20261119.webp",
+    "width": 720,
+    "height": 1560,
+    "bytes": 122554
+  },
+  {
+    "key": "C1",
+    "design": "C",
+    "index": 0,
+    "mode": "built-in image_gen",
+    "prompt": "Use case: photorealistic-natural. Asset type: mobile full-screen live-commerce website hero background. Create ONE original photorealistic portrait photo, aspect ratio 9:19.5, intended canvas 1080x2340. Scene and palette: soft rose pink contemporary studio with curved architectural details, blush plaster, gentle natural light, friendly Korean female host and cohost. Main subject: Cosmetics live commerce: one host naturally presents an ivory skincare serum with gold cap at chest height to a small professional live camera. A few elegant skincare jars sit together on the tabletop. The host's complete head, hands and serum must all fit together comfortably near the upper center. A portrait phone on a tripod at the side makes the live broadcast context clear. No food or clothing as featured products. Composition is critical: pull the camera back, keep every face, head, hand and highlighted product fully visible in the UPPER 38 percent of the tall canvas, with at least 8 percent breathing room above the heads and 12 percent side margins. Do not zoom into or crop any head or product. The LOWER 62 percent must continue the very same photographed studio, counter front or floor with natural texture, shadows and quiet uncluttered space for later HTML text/buttons overlaid ON the photo. Keep the photo full bleed from top to bottom, never divide it into a photo panel and a blank graphic/text panel. No collage, no inset, no border, no mockup screen, no text, no logos, no letters, no watermark. Natural anatomy and believable fingers; premium editorial live-commerce photography. This is concept C, scene 1; make a distinct real-looking image.",
+    "file": "app/public/izbeau/C/mobile-0-20261119.webp",
+    "width": 720,
+    "height": 1560,
+    "bytes": 74212
+  },
+  {
+    "key": "C2",
+    "design": "C",
+    "index": 1,
+    "mode": "built-in image_gen",
+    "prompt": "Use case: photorealistic-natural. Asset type: mobile full-screen live-commerce website hero background. Create ONE original photorealistic portrait photo, aspect ratio 9:19.5, intended canvas 1080x2340. Scene and palette: soft rose pink contemporary studio with curved architectural details, blush plaster, gentle natural light, friendly Korean female host and cohost. Main subject: Fashion live commerce: two adult hosts side by side naturally present an ivory knit cardigan on a wooden hanger, one holds the hanger and the other gestures to the texture. Both complete heads and the entire cardigan must fit together within the central safe area. A tidy clothing rack, camera tripod and folded garments establish a real fashion live showroom. No food products. Composition is critical: pull the camera back, keep every face, head, hand and highlighted product fully visible in the UPPER 38 percent of the tall canvas, with at least 8 percent breathing room above the heads and 12 percent side margins. Do not zoom into or crop any head or product. The LOWER 62 percent must continue the very same photographed studio, counter front or floor with natural texture, shadows and quiet uncluttered space for later HTML text/buttons overlaid ON the photo. Keep the photo full bleed from top to bottom, never divide it into a photo panel and a blank graphic/text panel. No collage, no inset, no border, no mockup screen, no text, no logos, no letters, no watermark. Natural anatomy and believable fingers; premium editorial live-commerce photography. This is concept C, scene 2; make a distinct real-looking image.",
+    "file": "app/public/izbeau/C/mobile-1-20261119.webp",
+    "width": 720,
+    "height": 1560,
+    "bytes": 102730
+  },
+  {
+    "key": "C3",
+    "design": "C",
+    "index": 2,
+    "mode": "built-in image_gen",
+    "prompt": "Use case: photorealistic-natural. Asset type: mobile full-screen live-commerce website hero background. Create ONE original photorealistic portrait photo, aspect ratio 9:19.5, intended canvas 1080x2340. Scene and palette: soft rose pink contemporary studio with curved architectural details, blush plaster, gentle natural light, friendly Korean female host and cohost. Main subject: Food live commerce and seller operations: one host presents an artisan food jar or premium fresh-food box to a camera, with a small laptop and two portrait phones subtly showing abstract blank messaging/live layouts nearby. Complete head, hands and featured food fit together within the central safe area. A tasteful food presentation, a real live broadcast atmosphere, no readable screen text. Composition is critical: pull the camera back, keep every face, head, hand and highlighted product fully visible in the UPPER 38 percent of the tall canvas, with at least 8 percent breathing room above the heads and 12 percent side margins. Do not zoom into or crop any head or product. The LOWER 62 percent must continue the very same photographed studio, counter front or floor with natural texture, shadows and quiet uncluttered space for later HTML text/buttons overlaid ON the photo. Keep the photo full bleed from top to bottom, never divide it into a photo panel and a blank graphic/text panel. No collage, no inset, no border, no mockup screen, no text, no logos, no letters, no watermark. Natural anatomy and believable fingers; premium editorial live-commerce photography. This is concept C, scene 3; make a distinct real-looking image.",
+    "file": "app/public/izbeau/C/mobile-2-20261119.webp",
+    "width": 720,
+    "height": 1560,
+    "bytes": 84612
+  },
+  {
+    "key": "D1",
+    "design": "D",
+    "index": 0,
+    "mode": "built-in image_gen",
+    "prompt": "Use case: photorealistic-natural. Asset type: mobile full-screen live-commerce website hero background. Create ONE original photorealistic portrait photo, aspect ratio 9:19.5, intended canvas 1080x2340. Scene and palette: premium navy technical broadcast studio, restrained sky-blue LED lighting, dark blue walls, a friendly Korean male host; second scene may have a female cohost. Main subject: Cosmetics live commerce: one host naturally presents an ivory skincare serum with gold cap at chest height to a small professional live camera. A few elegant skincare jars sit together on the tabletop. The host's complete head, hands and serum must all fit together comfortably near the upper center. A portrait phone on a tripod at the side makes the live broadcast context clear. No food or clothing as featured products. Composition is critical: pull the camera back, keep every face, head, hand and highlighted product fully visible in the UPPER 38 percent of the tall canvas, with at least 8 percent breathing room above the heads and 12 percent side margins. Do not zoom into or crop any head or product. The LOWER 62 percent must continue the very same photographed studio, counter front or floor with natural texture, shadows and quiet uncluttered space for later HTML text/buttons overlaid ON the photo. Keep the photo full bleed from top to bottom, never divide it into a photo panel and a blank graphic/text panel. No collage, no inset, no border, no mockup screen, no text, no logos, no letters, no watermark. Natural anatomy and believable fingers; premium editorial live-commerce photography. This is concept D, scene 1; make a distinct real-looking image.",
+    "file": "app/public/izbeau/D/mobile-0-20261119.webp",
+    "width": 720,
+    "height": 1560,
+    "bytes": 67024
+  },
+  {
+    "key": "D2",
+    "design": "D",
+    "index": 1,
+    "mode": "built-in image_gen",
+    "prompt": "Use case: photorealistic-natural. Asset type: mobile full-screen live-commerce website hero background. Create ONE original photorealistic portrait photo, aspect ratio 9:19.5, intended canvas 1080x2340. Scene and palette: premium navy technical broadcast studio, restrained sky-blue LED lighting, dark blue walls, a friendly Korean male host; second scene may have a female cohost. Main subject: Fashion live commerce: two adult hosts side by side naturally present an ivory knit cardigan on a wooden hanger, one holds the hanger and the other gestures to the texture. Both complete heads and the entire cardigan must fit together within the central safe area. A tidy clothing rack, camera tripod and folded garments establish a real fashion live showroom. No food products. Composition is critical: pull the camera back, keep every face, head, hand and highlighted product fully visible in the UPPER 38 percent of the tall canvas, with at least 8 percent breathing room above the heads and 12 percent side margins. Do not zoom into or crop any head or product. The LOWER 62 percent must continue the very same photographed studio, counter front or floor with natural texture, shadows and quiet uncluttered space for later HTML text/buttons overlaid ON the photo. Keep the photo full bleed from top to bottom, never divide it into a photo panel and a blank graphic/text panel. No collage, no inset, no border, no mockup screen, no text, no logos, no letters, no watermark. Natural anatomy and believable fingers; premium editorial live-commerce photography. This is concept D, scene 2; make a distinct real-looking image.",
+    "file": "app/public/izbeau/D/mobile-1-20261119.webp",
+    "width": 720,
+    "height": 1560,
+    "bytes": 96590
+  },
+  {
+    "key": "D3",
+    "design": "D",
+    "index": 2,
+    "mode": "built-in image_gen",
+    "prompt": "Use case: photorealistic-natural. Asset type: mobile full-screen live-commerce website hero background. Create ONE original photorealistic portrait photo, aspect ratio 9:19.5, intended canvas 1080x2340. Scene and palette: premium navy technical broadcast studio, restrained sky-blue LED lighting, dark blue walls, a friendly Korean male host; second scene may have a female cohost. Main subject: Food live commerce and seller operations: one host presents an artisan food jar or premium fresh-food box to a camera, with a small laptop and two portrait phones subtly showing abstract blank messaging/live layouts nearby. Complete head, hands and featured food fit together within the central safe area. A tasteful food presentation, a real live broadcast atmosphere, no readable screen text. Composition is critical: pull the camera back, keep every face, head, hand and highlighted product fully visible in the UPPER 38 percent of the tall canvas, with at least 8 percent breathing room above the heads and 12 percent side margins. Do not zoom into or crop any head or product. The LOWER 62 percent must continue the very same photographed studio, counter front or floor with natural texture, shadows and quiet uncluttered space for later HTML text/buttons overlaid ON the photo. Keep the photo full bleed from top to bottom, never divide it into a photo panel and a blank graphic/text panel. No collage, no inset, no border, no mockup screen, no text, no logos, no letters, no watermark. Natural anatomy and believable fingers; premium editorial live-commerce photography. This is concept D, scene 3; make a distinct real-looking image.",
+    "file": "app/public/izbeau/D/mobile-2-20261119.webp",
+    "width": 720,
+    "height": 1560,
+    "bytes": 83420
+  },
+  {
+    "key": "E1",
+    "design": "E",
+    "index": 0,
+    "mode": "built-in image_gen",
+    "prompt": "Use case: photorealistic-natural. Asset type: mobile full-screen live-commerce website hero background. Create ONE original photorealistic portrait photo, aspect ratio 9:19.5, intended canvas 1080x2340. Scene and palette: olive sage green natural-light showroom, warm oak counter and indoor plants, cream wardrobe, soft golden daylight, refined Korean female hosts. Main subject: Cosmetics live commerce: one host naturally presents an ivory skincare serum with gold cap at chest height to a small professional live camera. A few elegant skincare jars sit together on the tabletop. The host's complete head, hands and serum must all fit together comfortably near the upper center. A portrait phone on a tripod at the side makes the live broadcast context clear. No food or clothing as featured products. Composition is critical: pull the camera back, keep every face, head, hand and highlighted product fully visible in the UPPER 38 percent of the tall canvas, with at least 8 percent breathing room above the heads and 12 percent side margins. Do not zoom into or crop any head or product. The LOWER 62 percent must continue the very same photographed studio, counter front or floor with natural texture, shadows and quiet uncluttered space for later HTML text/buttons overlaid ON the photo. Keep the photo full bleed from top to bottom, never divide it into a photo panel and a blank graphic/text panel. No collage, no inset, no border, no mockup screen, no text, no logos, no letters, no watermark. Natural anatomy and believable fingers; premium editorial live-commerce photography. This is concept E, scene 1; make a distinct real-looking image.",
+    "file": "app/public/izbeau/E/mobile-0-20261119.webp",
+    "width": 720,
+    "height": 1560,
+    "bytes": 134592
+  },
+  {
+    "key": "E2",
+    "design": "E",
+    "index": 1,
+    "mode": "built-in image_gen",
+    "prompt": "Use case: photorealistic-natural. Asset type: mobile full-screen live-commerce website hero background. Create ONE original photorealistic portrait photo, aspect ratio 9:19.5, intended canvas 1080x2340. Scene and palette: olive sage green natural-light showroom, warm oak counter and indoor plants, cream wardrobe, soft golden daylight, refined Korean female hosts. Main subject: Fashion live commerce: two adult hosts side by side naturally present an ivory knit cardigan on a wooden hanger, one holds the hanger and the other gestures to the texture. Both complete heads and the entire cardigan must fit together within the central safe area. A tidy clothing rack, camera tripod and folded garments establish a real fashion live showroom. No food products. Composition is critical: pull the camera back, keep every face, head, hand and highlighted product fully visible in the UPPER 38 percent of the tall canvas, with at least 8 percent breathing room above the heads and 12 percent side margins. Do not zoom into or crop any head or product. The LOWER 62 percent must continue the very same photographed studio, counter front or floor with natural texture, shadows and quiet uncluttered space for later HTML text/buttons overlaid ON the photo. Keep the photo full bleed from top to bottom, never divide it into a photo panel and a blank graphic/text panel. No collage, no inset, no border, no mockup screen, no text, no logos, no letters, no watermark. Natural anatomy and believable fingers; premium editorial live-commerce photography. This is concept E, scene 2; make a distinct real-looking image.",
+    "file": "app/public/izbeau/E/mobile-1-20261119.webp",
+    "width": 720,
+    "height": 1560,
+    "bytes": 155206
+  },
+  {
+    "key": "E3",
+    "design": "E",
+    "index": 2,
+    "mode": "built-in image_gen",
+    "prompt": "Use case: photorealistic-natural. Asset type: mobile full-screen live-commerce website hero background. Create ONE original photorealistic portrait photo, aspect ratio 9:19.5, intended canvas 1080x2340. Scene and palette: olive sage green natural-light showroom, warm oak counter and indoor plants, cream wardrobe, soft golden daylight, refined Korean female hosts. Main subject: Food live commerce and seller operations: one host presents an artisan food jar or premium fresh-food box to a camera, with a small laptop and two portrait phones subtly showing abstract blank messaging/live layouts nearby. Complete head, hands and featured food fit together within the central safe area. A tasteful food presentation, a real live broadcast atmosphere, no readable screen text. Composition is critical: pull the camera back, keep every face, head, hand and highlighted product fully visible in the UPPER 38 percent of the tall canvas, with at least 8 percent breathing room above the heads and 12 percent side margins. Do not zoom into or crop any head or product. The LOWER 62 percent must continue the very same photographed studio, counter front or floor with natural texture, shadows and quiet uncluttered space for later HTML text/buttons overlaid ON the photo. Keep the photo full bleed from top to bottom, never divide it into a photo panel and a blank graphic/text panel. No collage, no inset, no border, no mockup screen, no text, no logos, no letters, no watermark. Natural anatomy and believable fingers; premium editorial live-commerce photography. This is concept E, scene 3; make a distinct real-looking image.",
+    "file": "app/public/izbeau/E/mobile-2-20261119.webp",
+    "width": 720,
+    "height": 1560,
+    "bytes": 123928
+  }
+]

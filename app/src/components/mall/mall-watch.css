@@ -1,0 +1,177 @@
+.mall-watch-nav {
+  position: fixed;
+  left: 18px;
+  right: 378px;
+  top: 46%;
+  z-index: 110;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.mall-watch-nav button {
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  height: 62px;
+  width: 42px;
+  border: 1px solid #ffffff35;
+  border-radius: 9px;
+  color: #fff;
+  background: #0e244b90;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 5px 25px #0002;
+  transition: background 0.2s;
+}
+.mall-watch-nav button:hover {
+  background: #0050c8;
+}
+.mall-watch-nav button:disabled {
+  opacity: 0.2;
+  cursor: default;
+}
+.mall-watch-nav svg {
+  height: 29px;
+  width: 29px;
+  stroke-width: 1.6;
+}
+.mall-watch-back {
+  position: fixed;
+  left: 20px;
+  bottom: 15px;
+  z-index: 110;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #0b1b34b5;
+  color: #dfeaff;
+  border: 1px solid #ffffff30;
+  border-radius: 22px;
+  padding: 7px 13px;
+  font-size: 10px;
+  backdrop-filter: blur(8px);
+}
+.mall-watch-back > span {
+  margin-left: 6px;
+  color: #b7cbed;
+  font-size: 9px;
+}
+.mall-watch-guide {
+  display: none;
+}
+@media (max-width: 1023px) {
+  .mall-watch-nav {
+    display: none;
+  }
+  .mall-watch-back {
+    bottom: auto;
+    top: calc(72px + env(safe-area-inset-top));
+    left: 12px;
+    padding: 6px 10px;
+    font-size: 9px;
+    z-index: 90;
+  }
+  .mall-watch-guide {
+    position: fixed;
+    inset: 0;
+    z-index: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    background: #0b172ab5;
+    backdrop-filter: blur(4px);
+    text-align: center;
+    color: white;
+  }
+  .mall-watch-guide-close {
+    position: absolute;
+    right: 20px;
+    top: calc(25px + env(safe-area-inset-top));
+    padding: 8px;
+    border: 1px solid #ffffff40;
+    border-radius: 50%;
+    color: #fff;
+    background: #ffffff15;
+  }
+  .mall-watch-guide-close svg {
+    height: 18px;
+    width: 18px;
+  }
+  .mall-watch-gesture {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-bottom: 26px;
+    animation: mallWatchSwipe 1.8s ease-in-out infinite;
+  }
+  .mall-watch-gesture > svg {
+    height: 43px;
+    width: 43px;
+    stroke-width: 1.4;
+  }
+  .mall-watch-gesture > span {
+    display: block;
+    width: 28px;
+    height: 55px;
+    border: 2px solid white;
+    border-radius: 20px;
+    background: #ffffff15;
+    margin-top: 8px;
+    position: relative;
+  }
+  .mall-watch-gesture > span:after {
+    content: "";
+    height: 8px;
+    width: 8px;
+    background: #ffd2d7;
+    border-radius: 50%;
+    position: absolute;
+    top: 10px;
+    left: 8px;
+  }
+  .mall-watch-guide h2 {
+    font-size: 27px;
+    font-weight: 750;
+    letter-spacing: -0.05em;
+  }
+  .mall-watch-guide p {
+    font-size: 13px;
+    color: #d9e5fa;
+    line-height: 1.9;
+    margin-top: 13px;
+  }
+  .mall-watch-guide-confirm {
+    border: 1px solid #ffffff80;
+    border-radius: 30px;
+    background: #ffffff20;
+    color: #fff;
+    font-size: 12px;
+    min-width: 140px;
+    padding: 11px 25px;
+    margin-top: 28px;
+  }
+  .mall-watch-guide button:focus-visible {
+    outline: 3px solid #80aff7;
+    outline-offset: 4px;
+  }
+}
+@keyframes mallWatchSwipe {
+  0%,
+  100% {
+    transform: translateY(10px);
+    opacity: 0.6;
+  }
+  50% {
+    transform: translateY(-12px);
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mall-watch-gesture {
+    animation: none;
+  }
+  .mall-watch-nav button {
+    transition: none;
+  }
+}

@@ -1,0 +1,294 @@
+"use client";
+
+import { Icon } from '@/components/shared/Icon';
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
+import { formatPrice } from "@/lib/utils";
+import AddToCartButton from "@/components/shared/AddToCartButton";
+import BuyNowButton from "@/components/shared/BuyNowButton";
+import WishlistButton from "@/components/shared/WishlistButton";
+import GuestPurchaseModal from "@/components/shared/GuestPurchaseModal";
+import { useAppDialog } from "@/components/shared/AppDialog";
+import { LIVE_CART_ENABLED } from "@/lib/live/price";
+
+interface Variant {
+  id: string;
+  name: string;
+  price: number;
+}
+
+interface OptionGroup {
+  groupName: string;
+  options: string[];
+}
+
+interface ProductBuySectionProps {
+  productId: string;
+  basePrice: number;
+  variants: Variant[];
+  optionGroups?: OptionGroup[];
+  defaultSellerId: string | null;
+  children: React.ReactNode;
+  fromLive?: boolean;
+  productName?: string;
+  productPrice?: number;
+  /** 방송 특가가 적용된 화면이면 방송 ID·특가 — 결제 화면으로 넘긴다 */
+  liveStreamId?: string | null;
+  livePrice?: number | null;
+  /** 결제 화면에 넘길 수량(기본 1개) */
+  quantity?: number;
+}
+
+export default function ProductBuySection({
+  productId,
+  basePrice,
+  variants,
+  optionGroups = [],
+  defaultSellerId,
+  children,
+  fromLive = false,
+  productName,
+  productPrice,
+  liveStreamId = null,
+  livePrice = null,
+  quantity = 1,
+}: ProductBuySectionProps) {
+  const { status } = useSession();
+  const router = useRouter();
+  const { appAlert } = useAppDialog();
+  const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
+  const [groupSelections, setGroupSelections] = useState<(string | null)[]>(
+    () => optionGroups.map(() => null)
+  );
+  const [guestModalOpen, setGuestModalOpen] = useState(false);
+
+  const isGroupMode = optionGroups.length > 0;
+  const allGroupsSelected = isGroupMode && groupSelections.every((s) => s !== null);
+  const combinedName = groupSelections.filter(Boolean).join("/");
+  const selectedVariantByGroup = allGroupsSelected
+    ? variants.find((v) => v.name === combinedName) ?? null
+    : null;
+
+  const effectiveVariant = isGroupMode
+    ? selectedVariantByGroup
+    : selectedVariantId
+    ? variants.find((v) => v.id === selectedVariantId) ?? null
+    : null;
+
+  const requireVariant = variants.length > 0;
+  const ready = isGroupMode ? !!selectedVariantByGroup : !requireVariant || !!selectedVariantId;
+  const finalVariantId = isGroupMode ? (selectedVariantByGroup?.id ?? null) : selectedVariantId;
+
+  const sellerId = defaultSellerId || null;
+  // 방송에서 들어온 상세도 장바구니에 담을 수 있다(2026-12-09) — 담은 방송을 기억해 장바구니로 살 때도 방송 특가가 이어진다
+  const showCart = (!liveStreamId && !fromLive) || LIVE_CART_ENABLED;
+
+  const notifySelectOption = () =>
+    appAlert({ title: "옵션 선택", message: "옵션을 선택해 주세요.", type: "honeybee" });
+
+  // 비회원 구매 — 회원 바로구매(BuyNowButton)와 동일한 체크아웃 URL 로 이동.
+  // 체크아웃·주문 API 가 세션 없이 게스트 주문으로 처리한다.
+  const goGuestCheckout = () => {
+    setGuestModalOpen(false);
+    if (!sellerId) return;
+    const params = new URLSearchParams({ productId, sellerId, quantity: String(Math.max(1, Math.floor(quantity) || 1)) });
+    if (finalVariantId) params.set("variantId", finalVariantId);
+    if (fromLive) params.set("from", "live");
+    if (liveStreamId) params.set("live", liveStreamId);
+    router.push(`/checkout?${params.toString()}`);
+  };
+
+  const selectGroup = (gi: number, opt: string) => {
+    setGroupSelections((prev) => {
+      const next = [...prev];
+      next[gi] = next[gi] === opt ? null : opt;
+      return next;
+    });
+  };
+
+  const renderButtons = (layout: "row" | "col") => {
+    const rowClass = layout === "row";
+    const notReady = requireVariant && !ready;
+    const cartClass = `${rowClass ? "flex-1 h-12" : "w-full h-10"} border border-gray-900 text-gray-900 font-semibold text-sm rounded-lg hover:bg-gray-50 transition-colors flex items-center justify-center`;
+    const buyClass = `${rowClass ? "flex-1 h-12" : "w-full h-10"} bg-black text-white font-semibold text-sm rounded-lg hover:bg-gray-800 transition-colors flex items-center justify-center gap-1.5`;
+    return (
+      <>
+        <WishlistButton
+          productId={productId}
+          className={`${rowClass ? "w-12 h-12" : "w-full h-10"} flex items-center justify-center border border-gray-200 rounded-lg text-gray-500 hover:text-black transition-colors`}
+          size={20}
+        />
+        {sellerId ? (
+          notReady ? (
+            <>
+              {showCart && (
+              <button type="button" onClick={notifySelectOption} className={cartClass}>
+                장바구니
+              </button>
+              )}
+              <button data-strong type="button" onClick={notifySelectOption} className={buyClass}>
+                구매하기
+              </button>
+            </>
+          ) : status === "loading" ? (
+            <>
+              {showCart && (
+              <button type="button" disabled className={`${cartClass} opacity-50 cursor-not-allowed`}>
+                장바구니
+              </button>
+              )}
+              <button data-strong type="button" disabled className={`${buyClass} opacity-50 cursor-not-allowed`}>
+                구매하기
+              </button>
+            </>
+          ) : status === "unauthenticated" ? (
+            <>
+              {showCart && (
+              <button type="button" onClick={() => setGuestModalOpen(true)} className={cartClass}>
+                장바구니
+              </button>
+              )}
+              <button data-strong type="button" onClick={() => setGuestModalOpen(true)} className={buyClass}>
+                구매하기
+              </button>
+            </>
+          ) : (
+            <>
+              {showCart && (
+              <AddToCartButton
+                productId={productId}
+                variantId={finalVariantId}
+                sellerId={sellerId}
+                liveStreamId={liveStreamId}
+                quantity={quantity}
+                className={cartClass}
+                label="장바구니"
+                hideIcon
+              />
+              )}
+              <BuyNowButton
+                productId={productId}
+                variantId={finalVariantId}
+                sellerId={sellerId}
+                fromLive={fromLive}
+                liveStreamId={liveStreamId}
+                quantity={quantity}
+                price={liveStreamId && livePrice != null ? `방송 특가 ${formatPrice(livePrice)}` : undefined}
+                label="구매하기"
+                className={buyClass}
+                hideIcon
+              />
+            </>
+          )
+        ) : (
+          <button
+            type="button"
+            disabled
+            className={`${rowClass ? "flex-1 h-12" : "w-full h-10"} bg-gray-200 text-gray-500 font-semibold text-sm rounded-lg flex items-center justify-center gap-1.5 cursor-not-allowed`}
+          >
+            <Icon name="Cart" size={16} strokeWidth={1.5} />
+            판매 준비 중
+          </button>
+        )}
+      </>
+    );
+  };
+
+  return (
+    <>
+      {variants.length > 0 && (
+        <>
+          <div className="px-4 py-4">
+            <h2 className="text-[15px] font-bold text-gray-900 mb-3">옵션 선택</h2>
+
+            {isGroupMode ? (
+              <div className="space-y-4">
+                {optionGroups.map((group, gi) => (
+                  <div key={gi}>
+                    <p className="text-xs font-semibold text-gray-500 mb-2">{group.groupName}</p>
+                    <div className="flex flex-wrap gap-2">
+                      {group.options.map((opt) => {
+                        const selected = groupSelections[gi] === opt;
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            onClick={() => selectGroup(gi, opt)}
+                            className={`px-4 py-2.5 text-sm border rounded-lg transition-all ${
+                              selected
+                                ? "border-black bg-black text-white tone-on"
+                                : "border-gray-200 text-gray-900 hover:border-black active:bg-gray-50"
+                            }`}
+                          >
+                            {opt}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+                {allGroupsSelected && !selectedVariantByGroup && (
+                  <p className="text-xs text-red-500">선택한 조합은 품절이거나 존재하지 않습니다.</p>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-wrap gap-2">
+                {variants.map((v) => {
+                  const selected = v.id === selectedVariantId;
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      onClick={() => setSelectedVariantId(selected ? null : v.id)}
+                      className={`px-4 py-2.5 text-sm border rounded-lg transition-all ${
+                        selected
+                          ? "border-black bg-black text-white tone-on"
+                          : "border-gray-200 text-gray-900 hover:border-black active:bg-gray-50"
+                      }`}
+                    >
+                      {v.name}
+                      {v.price !== basePrice && (
+                        <span className={`text-xs ml-1 ${selected ? "text-gray-300" : "text-gray-400"}`}>
+                          ({formatPrice(v.price)})
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          <div className="h-2 bg-gray-50" />
+        </>
+      )}
+
+      {children}
+
+      <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[var(--app-w)] bg-white border-t border-gray-200 z-[65] safe-area-bottom">
+        {requireVariant && !ready && (
+          <p className="px-4 pt-2 text-[11px] text-gray-500">옵션을 선택해 주세요.</p>
+        )}
+        {effectiveVariant && (
+          <div className="mx-3 mt-3 bg-brand-50 border border-brand-200 rounded-lg p-3">
+            <p className="text-sm font-medium text-brand-800">
+              선택된 옵션: {effectiveVariant.name}
+            </p>
+            <p className="text-xs text-brand-700 mt-0.5">수량: {Math.max(1, Math.floor(quantity) || 1)}개</p>
+                  </div>
+        )}
+        <div className="flex items-center gap-2 p-3">
+          {renderButtons("row")}
+        </div>
+      </div>
+
+      {/* 비회원 구매 모달 */}
+      <GuestPurchaseModal
+        open={guestModalOpen}
+        onClose={() => setGuestModalOpen(false)}
+        onGuestPurchase={goGuestCheckout}
+        returnUrl={typeof window !== "undefined" ? window.location.href : `/products/${productId}`}
+      />
+    </>
+  );
+}

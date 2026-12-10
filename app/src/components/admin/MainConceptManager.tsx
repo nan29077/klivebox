@@ -1,0 +1,65 @@
+"use client";
+import { useState } from "react";
+import { Building2,ExternalLink,ImageIcon,Layers3 } from "lucide-react";
+import { buildingDesigns, facadeImage, sideScenes, sideImage, type MainConcept } from "@/lib/klivebox/mainConcept";
+
+export default function MainConceptManager({initial}:{initial:MainConcept}) {
+  const [draft,setDraft]=useState(initial);
+  const [saved,setSaved]=useState(initial);
+  const [pending,setPending]=useState(false);
+  const [message,setMessage]=useState("");
+  const change=(value:Partial<MainConcept>)=>{setDraft(previous=>({...previous,...value}));setMessage("");};
+  const params=new URLSearchParams(draft);
+  const preview="/main-preview?"+params;
+  const cardClass = (selected: boolean) => "relative flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-white transition outline-offset-2 focus-within:outline focus-within:outline-2 focus-within:outline-[#52725e] " + (selected ? "border-[#344a3a] ring-1 ring-[#344a3a]" : "border-[#e5e2d9] hover:border-[#a6ac9c]");
+  const radioClass = "absolute left-2 top-2 z-10 h-[18px] w-[18px] cursor-pointer appearance-none rounded-full border-2 border-[#c7cdc2] bg-white shadow-sm checked:border-[#eac25b] checked:bg-[#eac25b] checked:shadow-[inset_0_0_0_3px_#fffaf0]";
+  async function save() {
+    setPending(true);setMessage("");
+    try {
+      const response=await fetch("/api/admin/site/main-concept",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(draft)});
+      if (!response.ok) throw new Error("설정을 저장할 수 없습니다. 다시 시도해 주세요.");
+      setSaved(draft);setMessage("메인 콘셉트를 저장했습니다.");
+    } catch(e) {setMessage(e instanceof Error ? e.message : "설정을 저장하지 못했습니다.");}
+    finally {setPending(false);}
+  }
+  return <div className="space-y-5 rounded-2xl border border-gray-100 bg-white p-4 sm:p-6">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div><h2 className="text-lg font-bold">메인 콘셉트 관리</h2><p className="text-sm text-gray-600">현재 대문은 {saved.layout==="building"?"건물형":"스크롤형"}입니다.</p></div>
+      <a href={preview} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold">새 창 미리보기 <ExternalLink size={15}/></a>
+    </div>
+    <fieldset className="space-y-2"><legend className="font-semibold">대문 방식</legend><div className="grid grid-cols-2 gap-3">
+      {([{id:"scroll",name:"스크롤형",text:"전체 화면 섹션 8개",Icon:Layers3},{id:"building",name:"건물형",text:"1층부터 루프탑까지",Icon:Building2}] as const).map(({id,name,text,Icon})=>
+        <label key={id} className={"flex cursor-pointer items-center gap-3 rounded-xl border p-3 "+(draft.layout===id?"border-indigo-500 bg-indigo-50":"border-gray-200")}>
+          <input type="radio" name="main-layout" value={id} checked={draft.layout===id} onChange={()=>change({layout:id})}/><Icon size={20}/><span><b className="block">{name}</b><small>{text}</small></span>
+        </label>)}</div>
+    </fieldset>
+    <div className="flex flex-wrap items-center gap-3">
+      <button onClick={save} disabled={pending} className="min-h-11 w-full rounded-xl bg-[#263a33] px-5 text-sm font-bold text-white disabled:opacity-60 sm:w-auto">{pending?"저장 중":"메인 콘셉트 적용"}</button>
+      <p role="status" className="text-sm text-gray-700">{message}</p>
+    </div>
+    {draft.layout==="building" && <>
+      <fieldset className="space-y-3"><legend className="text-base font-bold">건물 외관 시안</legend>
+        <div className="grid grid-cols-2 gap-2 min-[365px]:grid-cols-3 lg:grid-cols-5">{buildingDesigns.map(d=>
+          <label key={d.id} className={cardClass(draft.building===d.id)}>
+            <input className={radioClass} type="radio" name="building-design" value={d.id} checked={draft.building===d.id} onChange={()=>change({building:d.id})}/>
+            <span className="block aspect-[5/4] overflow-hidden" style={{background:`color-mix(in srgb, ${d.color} 21%, #f5efe4)`}}>
+              <img src={facadeImage(d.id,"thumb")} alt="" width={330} height={320} loading="lazy" className="h-full w-full object-cover object-top"/>
+            </span>
+            <span className="grid gap-1 px-2.5 py-2.5 sm:px-3">
+              <b className="break-keep text-[12px] leading-tight text-[#28342d] sm:text-sm">{d.name}</b>
+              <small className="break-keep text-[10px] leading-snug text-[#666b60] sm:text-xs">{d.material}</small>
+            </span>
+          </label>)}</div>
+      </fieldset>
+      <fieldset className="space-y-3"><legend className="flex items-center gap-2 text-base font-bold"><ImageIcon size={17}/> PC 좌우 배경</legend>
+        <div className="grid grid-cols-2 gap-2 min-[365px]:grid-cols-3 lg:grid-cols-5">{sideScenes.map(pic=>
+          <label key={pic.id} className={cardClass(draft.side===pic.id)}>
+            <input className={radioClass} type="radio" name="building-side" value={pic.id} checked={draft.side===pic.id} onChange={()=>change({side:pic.id})}/>
+            <img src={sideImage(pic.id)} alt="" loading="lazy" className="aspect-[5/4] w-full object-cover"/>
+            <span className="px-2.5 py-2 text-[12px] font-semibold leading-tight text-[#28342d] sm:text-sm">{pic.name}</span>
+          </label>)}</div>
+      </fieldset>
+      <iframe title="건물형 대문 미리보기" src={preview} className="h-[520px] w-full rounded-2xl border bg-[#f6efe1] sm:h-[620px]"/>
+    </>}
+  </div>;
+}

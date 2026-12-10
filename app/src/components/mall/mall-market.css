@@ -1,0 +1,59 @@
+/* 쿠팡·네이버 최저가 (2026-11-23) — 몰 톤(--mall-*)을 따른다 */
+.mall-market-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--mall-muted, #657186);
+}
+.mall-market-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mall-market-row b { font-weight: 600; color: var(--mall-ink, #14223c); }
+.mall-market i { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 999px; }
+.mall-market .is-coupang i { background: #e52528; }
+.mall-market .is-naver i { background: #03c75a; }
+.mall-market-detail {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--mall-line, #e8edf4);
+  border-radius: 14px;
+  background: #fafbfd;
+}
+.mall-market-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--mall-ink, #14223c);
+}
+.mall-market-head small { font-size: 11px; font-weight: 500; color: var(--mall-muted, #657186); }
+.mall-market-detail ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.mall-market-detail li { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+.mall-market-name { display: inline-flex; align-items: center; gap: 6px; color: var(--mall-muted, #657186); }
+.mall-market-detail li a,
+.mall-market-detail li b { font-weight: 700; color: var(--mall-ink, #14223c); }
+.mall-market-detail li a:hover { color: var(--mall-blue, #0050c8); }
+.mall-market-save { margin: 10px 0 0; font-size: 12px; font-weight: 600; color: var(--mall-blue, #0050c8); }
+.mall-market-save b { font-size: 14px; }
+.mall-market-sample {
+  align-self: flex-start;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #fff4d6;
+  color: #8a5a00;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+}

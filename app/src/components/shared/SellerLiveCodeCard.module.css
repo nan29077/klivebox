@@ -1,0 +1,9 @@
+.card { background:#17254a; color:#f8f9ff; border:1px solid #263966; }
+.title,.card .code { color:#fff; }
+.card .code { background:#25375f; }
+.card .support,.card .caption { color:#d0daf2; }
+.card .support b { color:#fff; }
+.card .rule { border-color:#46557b; }
+.card .url { background:#20345e; border-color:#4a6495; }
+.card .url a,.card .url svg,.signal { color:#cfe4ff; }
+.card .url a:hover { color:#fff; text-decoration:underline; }

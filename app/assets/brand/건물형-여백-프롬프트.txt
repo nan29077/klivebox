@@ -1,0 +1,35 @@
+K 라이브 박스 건물형 대문 여백 이미지 10종
+내장 imagegen에서 생성한 이미지는 app/public/klivebox/building-sides/에 있습니다.
+
+공통 프롬프트
+Photorealistic 16:9 premium urban editorial background for a Korean commerce-building directory website. {scene}. The image will be visible as left and right gutters around a wide centered interactive building, so visually engaging and coherent across outer edges, medium contrast and hazy depth, cleaner open middle, no large prominent central structure, no writing, no logos, no people in foreground, no watermark. Full bleed single image.
+
+dawn.webp
+Seoul neighborhood market before sunrise, muted navy plums and tungsten shop lights, wet cobbled street and winter mist
+
+courtyard.webp
+quiet modern Korean courtyard framing pale stucco and grasses, celadon daylight, landscaped cream granite
+
+market.webp
+an upscale Korean open-air produce market street, rich amber fruit stands and brick facades in early evening
+
+night.webp
+cinematic blue-hour Seoul design district, violet skies, understated amber lights, subtle reflections and clean streets
+
+terrace.webp
+lush rooftop greenery and white fabric shades in a peaceful Seoul rooftop cafe at sunrise, warm ivory sky
+
+harbor.webp
+small Korean coastal market street near sea, steel grey teal woodwork and silver morning surf, a glimpse of blue fishing boats
+
+spring.webp
+flowering plum trees around a modern Seoul atelier street, subtle pale rose blossoms, moss and soft cloud light
+
+desert.webp
+architectural contemporary Korean shopping plaza in sandy tones, sunlight creating diagonal shadows over minimal stone
+
+studio.webp
+clean Seoul studio neighborhood with dark navy glass and cobalt accents, abstract reflections and restrained city styling
+
+orchard.webp
+an orchard-adjacent collective produce market in Jeju, green canopies, basalt stone walls and early morning sunlight

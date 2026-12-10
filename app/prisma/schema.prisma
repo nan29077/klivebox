@@ -1,0 +1,4018 @@
+// K 라이브 박스 전용 스키마
+generator client {
+  provider      = "prisma-client-js"
+  output        = "../src/generated/prisma"
+  binaryTargets = ["native"]
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("KLIVEBOX_DATABASE_URL")
+}
+
+// ─────────────────────────────────────────────
+// 사용자 & 역할
+// ─────────────────────────────────────────────
+
+enum Role {
+  SUPER_ADMIN
+  NODE
+  MIDDLE_ADMIN
+  BRAND_ADMIN
+  SELLER
+  BUYER
+}
+
+// 중간관리자 마진 산정 방식
+enum MarginMethod {
+  PERCENTAGE // 퍼센테이지: marginRate(%) x 기준가(공급가 or 판매가)
+  SUPPLY_BASE // 공급가 베이스(직접입력): 상품마다 공급가/마진/판매가를 직접 입력
+}
+
+// 퍼센테이지 방식일 때 기준이 되는 가격
+enum MarginBase {
+  SUPPLY // 공급가 기준
+  SALE // 판매가 기준
+}
+
+// 상품 제공 방식
+enum PriceModel {
+  SUPPLY // 공급가로 제공: 브랜드는 공급가만 입력, 셀러가 판매가 직접 결정
+  COMMISSION // 수수료로 제공: 브랜드가 판매가·수수료 지정, 셀러는 고정 판매가로만 판매
+}
+
+model User {
+  groupMemberships GroupMember[]
+  id                     String              @id @default(cuid())
+  email                  String              @unique
+  name                   String
+  password               String?
+  role                   Role                @default(BUYER)
+  avatar                 String?
+  image                  String?
+  gender                 String?
+  phone                  String?
+  birthday               String? // 생년월일 (YYYY-MM-DD)
+  // 회원 기본 주소 (가입 시 선택 입력) — 배송지(Address)와 별개의 프로필 주소
+  zipCode                String? // 우편번호
+  address1               String? // 도로명/지번 주소
+  address2               String? // 상세주소
+  isActive               Boolean             @default(true)
+  // 임시 비밀번호(비밀번호 초기화) 발급 시 true → 로그인 직후 강제 재설정
+  mustResetPassword      Boolean             @default(false)
+  // 최고관리자 Google OTP(TOTP) 시크릿 — AES-256-GCM 암호화 저장, null 이면 미등록(첫 로그인 시 QR 등록)
+  totpSecret             String?             @db.VarChar(255)
+  // 셀러 정산 계좌 정보
+  bankName               String?
+  bankAccount            String?
+  bankHolder             String?
+  // 셀러 추천인(멘토-멘티) 시스템
+  sellerReferralCode     String?             @unique // 셀러가입 추천인코드 (셀러 계정 생성 시 자동 발급, 예: SB4K9M2X)
+  referredBySellerCode   String? // 가입 시 입력한 셀러가입 추천인코드
+  mentorId               String? // 추천인(멘토) 셀러의 userId
+  mentor                 User?               @relation("MentorMentee", fields: [mentorId], references: [id])
+  mentees                User[]              @relation("MentorMentee")
+  managedByMiddleAdminId String?
+  managedByMiddleAdmin   MiddleAdminProfile? @relation("MiddleAdminManagedUsers", fields: [managedByMiddleAdminId], references: [id])
+  emailVerified          DateTime?
+  createdAt              DateTime            @default(now())
+  updatedAt              DateTime            @updatedAt
+
+  buyerProfile       BuyerProfile?
+  sellerProfile      SellerProfile?
+  brandProfile       BrandProfile?
+  middleAdminProfile MiddleAdminProfile?
+
+  accounts Account[]
+  sessions Session[]
+
+  orders                  Order[]
+  reviews                 Review[]
+  cartItems               CartItem[]
+  addresses               Address[]
+  notifications           Notification[]
+  wishlists               Wishlist[]
+  couponClaims            UserCoupon[]
+  contentLikes            ContentLike[]
+  contentComments         ContentComment[]
+  gameParticipations      GameParticipant[]
+  gameCoupons             UserGameCoupon[]
+  // 노드가 마진 설정 후 최종 등록(승인)한 상품들
+  nodeApprovedProducts    Product[]               @relation("NodeApprovedProducts")
+  // 노드가 관리하는 중간관리자 / 브랜드
+  nodeManagedMiddleAdmins MiddleAdminProfile[]    @relation("NodeManagedMiddleAdmins")
+  nodeManagedBrands       BrandProfile[]          @relation("NodeManagedBrands")
+  // 노드가 받는 정산 내역
+  nodeSettlements         NodeSettlement[]        @relation("NodeUserSettlements")
+  // 관리자가 생성한 수기 정산 내역
+  adminManualSettlements  ManualSettlement[]      @relation("AdminManualSettlements")
+  // 멘토로서 받는 커미션
+  mentorCommissions       MentorCommission[]      @relation("MentorCommissions")
+  // 멘티로서 발생한 커미션
+  menteeCommissions       MentorCommission[]      @relation("MenteeCommissions")
+  // 패키지 상품 (등록자)
+  packageProducts         PackageProduct[]        @relation("PackageCreator")
+  // 패키지 발주서 수신자
+  packagePurchaseOrders   PackagePurchaseOrder[]  @relation("PackagePurchaseOrderRecipient")
+  // 셀러 간편상품에서 "이 구매자에게만 공개" 로 지정된 목록
+  quickProductPicks       SellerQuickProductFan[]
+
+  @@map("users")
+}
+
+// ─────────────────────────────────────────────
+// 중간관리자 프로필 (브랜드.셀러 모집/관리)
+// ─────────────────────────────────────────────
+
+model MiddleAdminProfile {
+  id             String  @id @default(cuid())
+  userId         String  @unique
+  user           User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name           String
+  contactPhone   String?
+  isActive       Boolean @default(true)
+  isApproved     Boolean @default(true)
+  commissionRate Decimal @default(5) @db.Decimal(5, 2)
+
+  // 사업자 정보 (정산용)
+  bizNumber     String?
+  companyName   String?
+  bankName      String?
+  accountNumber String?
+  accountHolder String?
+
+  // 담당 노드 (NODE 계정 User.id)
+  assignedNodeId String?
+  assignedNode   User?   @relation("NodeManagedMiddleAdmins", fields: [assignedNodeId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  brands             BrandProfile[]
+  sellers            SellerProfile[]
+  commissions        MiddleAdminCommission[]
+  settlements        MiddleAdminSettlement[]
+  managerSettlements MiddleManagerSettlement[]
+  brandSettlements   BrandSettlement[]         @relation("MiddleAdminBrandSettlements")
+  managedUsers       User[]                    @relation("MiddleAdminManagedUsers")
+  products           Product[]                 @relation("MiddleAdminProducts")
+
+  @@map("middle_admin_profiles")
+}
+
+// ─────────────────────────────────────────────
+// 구매회원 프로필 (셀러 귀속)
+// ─────────────────────────────────────────────
+
+model BuyerProfile {
+  id                 String         @id @default(cuid())
+  userId             String         @unique
+  user               User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  primarySellerId    String?
+  primarySeller      SellerProfile? @relation("PrimarySellerFans", fields: [primarySellerId], references: [id])
+  referralCode       String?
+  referredBySellerId String?
+  referredBySeller   SellerProfile? @relation("ReferredBuyers", fields: [referredBySellerId], references: [id])
+  liveAlimtalkOptIn  Boolean        @default(true)
+  notifyOrder        Boolean        @default(true)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  follows              SellerFollower[]
+  channelVerifications ChannelVerification[]
+
+  @@map("buyer_profiles")
+}
+
+// ─────────────────────────────────────────────
+// 셀러 프로필 (인플루언서)
+// ─────────────────────────────────────────────
+
+model SellerProfile {
+  groupStore GroupStore?
+  groupListings GroupListing[]
+  id                   String    @id @default(cuid())
+  userId               String    @unique
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  slug                 String    @unique
+  shopName             String
+  shopDescription      String?   @db.Text
+  shopBanner           String?
+  shopLogo             String?
+  category             String?
+  mood                 String?
+  shopThemeColor       String?   @default("#f5a700")
+  instagramUrl         String?
+  youtubeUrl           String?
+  tiktokUrl            String?
+  facebookUrl          String?
+  twitterUrl           String?
+  youtubeChannelId     String?
+  // YouTube OAuth 2.0 (채팅 쓰기·채널 자동 감지용 — youtube.force-ssl 스코프)
+  youtubeAccessToken   String?   @db.Text
+  youtubeRefreshToken  String?   @db.Text
+  youtubeTokenExpiry   DateTime?
+  youtubeChannelTitle  String?
+  isManualLive         Boolean   @default(false)
+  livePlatform         String?
+  liveLink             String?
+  manualLiveProductIds String?   @db.Text
+  isApproved           Boolean   @default(false)
+  // 2026-12-06 셀러다 핵심 지표(신규 셀러 유입): 승인된 시각. 옛 승인 셀러는 가입일(createdAt)로 채운다
+  approvedAt           DateTime?
+  isRecommended        Boolean   @default(false)
+  commissionRate       Decimal   @default(5) @db.Decimal(5, 2)
+  totalFans            Int       @default(0)
+  totalSales           Decimal   @default(0) @db.Decimal(12, 2)
+
+  middleAdminId         String?
+  middleAdmin           MiddleAdminProfile? @relation(fields: [middleAdminId], references: [id])
+  middleAdminMarginRate Decimal             @default(0) @db.Decimal(5, 2)
+
+  businessType           String? @default("non_business")
+  // 사업자 여부 (true=사업자, false=비사업자) — 출금 시 원천징수 3.3% 적용 판단 기준
+  isBusinessOperator     Boolean @default(false)
+  representativeName     String?
+  businessRegistrationNo String?
+  telecomSalesLicenseNo  String?
+  businessAddress        String?
+  businessCategory       String?
+  // 셀러 고객센터 운영시간 — 구매자에게 보여 준다. 전화번호는 User.phone(계정 연락처) 하나로 통일.
+  csHours                String?
+
+  // ── 자체 송출(Amazon IVS) — 유료 셀러 전용 ──────────────────────
+  // 최고관리자가 켜 주면 라이브 생성 시 "이즈뷰셀러다 송출" 플랫폼을 고를 수 있다.
+  // 채널은 셀러당 1개를 만들어 재사용하고(sellerId 태그 → AWS 비용 할당), 라이브별 구분은 LiveUsage 로 한다.
+  selfStreamEnabled   Boolean   @default(false)
+  selfStreamEnabledAt DateTime?
+  ivsChannelArn       String?
+  ivsIngestEndpoint   String? // 예: abcd.global-contribute.live-video.net
+  ivsPlaybackUrl      String?   @db.Text // HLS 재생 URL (시청 페이지)
+  ivsStreamKeyArn     String?
+  ivsStreamKey        String? // 송출용 비밀값 — 셀러 본인 외 응답에 싣지 않는다
+  // 자체 송출 포인트: 관리자가 지급(충전)하고, 채널 사용량(원가 × (1+마진))만큼 계량 크론이 차감한다.
+  livePointBalance    Decimal   @default(0) @db.Decimal(14, 2)
+  livePointMarginPct  Decimal?  @db.Decimal(7, 2) // 셀러별 마진(%). 비우면 관리자 기본 마진
+  ivsMeteredUntil     DateTime? // 채널 사용량을 이 시각까지 차감 완료 (다음 계량은 여기서 이어 붙인다)
+
+  // ── 세무관리(SUPER_ADMIN /admin/tax) ─────────────────────────────
+  // 과세유형: 세금계산서 발행·비사업자 모니터링 판단 기준. businessRegistrationNo(위)를
+  // 사업자등록번호로 그대로 재사용하고, 아래는 세무관리 전용으로 새로 추가하는 필드.
+  taxType         TaxType @default(INDIVIDUAL)
+  taxInvoiceEmail String? // 세금계산서 수신 이메일
+
+  referralCode           String? @unique
+  referralCommissionRate Decimal @default(0) @db.Decimal(5, 2)
+  referralDiscountRate   Decimal @default(0) @db.Decimal(5, 2)
+  pickDiscountRate       Decimal @default(0) @db.Decimal(5, 2)
+  totalReferralEarnings  Decimal @default(0) @db.Decimal(12, 2)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  fans                  BuyerProfile[]         @relation("PrimarySellerFans")
+  referredBuyers        BuyerProfile[]         @relation("ReferredBuyers")
+  followers             SellerFollower[]
+  shopProducts          SellerShopProduct[]
+  registeredProducts    Product[]              @relation("SellerRegisteredProducts")
+  settlements           Settlement[]
+  contentPosts          ContentPost[]
+  orders                Order[]                @relation("SellerOrders")
+  referralCommissions   ReferralCommission[]
+  channelVerifications  ChannelVerification[]
+  liveStreams           LiveStream[]
+  liveChannelNotices    LiveChannelNotice[]
+  liveUsages            LiveUsage[]
+  awsCostDailies        SellerAwsCostDaily[]
+  livePointLedgers      LivePointLedger[]
+  games                 Game[]
+  partialCancelRequests PartialCancelRequest[]
+  taxInvoices           SellerTaxInvoice[]
+  taxNoticeLogs         TaxNoticeLog[]
+
+  featureContent      Boolean @default(true)
+  featureLiveCommerce Boolean @default(false)
+  shopDirectExpose    Boolean @default(false)
+  shopNumbering       Boolean @default(false)
+
+  // ─── MO 평생번호 (유입 전용 — 결제 아님) ───────────────────────────
+  // 셀러마다 하나씩 부여되는 문자 수신 번호. 구독자가 이 번호로 문자를 보내면
+  // 방송 중에는 유튜브 채팅에 노출되고, 동시에 MT 안내 문자가 회신된다.
+  moNumber       String?     @unique @db.VarChar(30)
+  // 1588 대표번호 뒤에 붙는 셀러 고유번호 4자리. 수신 문자를 이 값으로 셀러와 연결한다.
+  // 대표번호(1588-XXXX)는 환경변수 MO_REPRESENTATIVE_NUMBER 에 두고 여기엔 코드만 저장한다.
+  moCode         String?     @unique @db.VarChar(8)
+  moEnabled      Boolean     @default(true)
+  // 셀러가 직접 작성하는 MT 회신 문구. {{주문서}} {{셀러샵}} {{셀러명}} 을 쓸 수 있다.
+  moMtTemplate   String?     @db.Text
+  // 구매링크 회신 문구 — 시청자가 "3번" 처럼 상품 번호를 보냈을 때 나가는 문자.
+  // 비어 있으면 코드 기본값(DEFAULT_MO_LINK_TEMPLATE)을 쓴다.
+  moLinkTemplate String?     @db.Text
+  // 셀러가 등록한 금칙어 (줄바꿈/쉼표 구분)
+  moBannedWords  String?     @db.Text
+  moMessages     MoMessage[]
+  // 셀러가 직접 보내는 MT(문자) 발송 이력
+  mtSendLogs     MtSendLog[]
+
+  // 장바구니 할인 (셀러 부담) — 셀러별 소계가 기준금액 이상이면 % 할인. 할인액은 셀러 정산에서 차감.
+  cartDiscountEnabled   Boolean @default(false)
+  cartDiscountThreshold Decimal @default(0) @db.Decimal(12, 2)
+  cartDiscountRate      Decimal @default(0) @db.Decimal(5, 2)
+
+  // 라이브 채널 사이트 설정 (JSON 직렬화)
+  liveSiteSettings String? @db.Text
+
+  // ─── 구매 알림 오버레이 (OBS 브라우저 소스) ───────────────────────
+  // OBS 는 로그인 세션을 실을 수 없어 주소에 담는 셀러 전용 열쇠. 처음 설정 화면을 열 때 발급한다.
+  purchaseOverlayToken   String?   @unique @db.VarChar(64)
+  // 구매 리스트를 비운 시각 — 이 시각 이후 구매만 '이번 방송' 으로 보여준다. 라이브 시작 시에도 갱신.
+  purchaseOverlayResetAt DateTime?
+  // 감사 알림 효과음
+  purchaseOverlaySound   Boolean   @default(true)
+
+  payoutRequests  PayoutRequest[]
+  alimtalkAccount AlimtalkAccount?
+  chatBotConfig   ChatBotConfig?
+  aligoSendLogs   AligoSendLog[]
+
+  // 셀러 직접 등록 일반상품 & 셀러샵 노출 설정
+  directProducts DirectProduct[]
+  shopExposure   ShopDirectProductExposure?
+
+  // ─── 주문서 상품 입력 방식 ──────────────────────────────────────
+  // NONE  : 상품명 미입력 — 구매자 주문서에 상품명 입력 칸이 표시되지 않는다 (기본값)
+  // TEXT  : 구매자가 닉네임 아래에 상품명을 직접 입력
+  // QUICK : 셀러가 등록해 둔 간편 상품을 드롭다운에서 고른다
+  productInputMode           String               @default("NONE")
+  // ─── 셀러샵 판매 방식 (2026-11-07) ─────────────────────────────
+  // 구매자 셀러샵에 무엇을 보일지 셀러가 고른다. 값은 lib/shopSalesMode.ts 참고.
+  // ORDER_FORM : 주문서로 받기 — 셀러샵 첫 화면이 주문서 (상품 탭·장바구니 숨김)
+  // PRODUCTS   : 상품 진열해서 팔기 — 주문서 버튼 숨김 (평생번호 구매링크 주문서는 그대로 받음)
+  // BOTH       : 둘 다 — 예전 셀러샵 그대로
+  // null(비어 있음) = 아직 안 고름 → BOTH 로 취급한다. 기존 셀러는 모두 null 이라 화면 변화가 없다.
+  shopSalesMode              String?              @db.VarChar(20)
+  // 주문서 송장 입력 시 구매자에게 배송 시작 알림톡(SHIPPING_START)을 보낼지 — 셀러가 켠 경우에만 발송
+  shippingAlimtalkEnabled    Boolean              @default(false)
+  // 구매자 결제 완료 시 셀러 본인에게 주문 접수 알림톡(ORDER_PLACED)을 보낼지 — 셀러 크레딧이 차감되므로 끌 수 있다
+  orderPlacedAlimtalkEnabled Boolean              @default(true)
+  // 조건부 무료배송 기준액(원). null·0 이면 조건부 무료 없음.
+  // 한 주문서의 '상품금액' 합계가 이 값 이상이면 '함께 보냄' 배송비를 받지 않는다.
+  freeShippingThreshold      Int?
+  // 구매자 결제창에 노출할 결제수단 (JSON 배열, 예: ["CARD","BANK"]). null 이면 기본값(카드+간편계좌).
+  // 허용 값·준비중 여부는 lib/payMethods.ts 참고.
+  enabledPayMethods          String?              @db.Text
+  quickProducts              SellerQuickProduct[]
+
+  @@map("seller_profiles")
+}
+
+// ─────────────────────────────────────────────
+// 셀러 일반상품 (셀러가 직접 등록하는 자체 상품 — 관리자 승인 불필요)
+// ─────────────────────────────────────────────
+
+model DirectProduct {
+  id          String        @id @default(cuid())
+  sellerId    String
+  seller      SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  name        String
+  price       Decimal       @db.Decimal(10, 2)
+  description String?       @db.Text
+  images      String?       @db.Text // JSON 배열 (이미지 URL)
+  stock       Int           @default(0)
+  shippingFee Decimal       @default(0) @db.Decimal(10, 2) // 배송비 (원, 0=무료배송)
+  // 옵션 JSON: [{ name, values: [{ label, addPrice, soldOut }] }] — SellerQuickProduct.options 와 같은 형식.
+  // null 또는 빈 배열이면 옵션 없는 상품. 재고는 옵션별이 아니라 상품 전체(stock)로 센다.
+  options     String?       @db.Text
+  isActive    Boolean       @default(true)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([sellerId])
+  @@map("direct_products")
+}
+
+// 셀러샵 "일반상품" 탭 노출 설정 (셀러당 1개)
+// productIds: 노출할 DirectProduct id 배열 (JSON, MySQL 배열 미지원)
+model ShopDirectProductExposure {
+  id              String        @id @default(cuid())
+  sellerProfileId String        @unique
+  sellerProfile   SellerProfile @relation(fields: [sellerProfileId], references: [id], onDelete: Cascade)
+  isEnabled       Boolean       @default(false)
+  productIds      String?       @db.Text // JSON 배열 (선택된 상품 id)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@map("shop_direct_product_exposures")
+}
+
+// ─────────────────────────────────────────────
+// 주문서 간편 상품 등록 (셀러가 미리 등록해 두는 주문서용 상품)
+//  - productInputMode = "QUICK" 인 셀러의 주문서에서 드롭다운으로 선택된다.
+//  - 상품 카탈로그(Product/DirectProduct)와는 무관한, 주문서 전용 목록이다.
+// ─────────────────────────────────────────────
+
+model SellerQuickProduct {
+  id             String        @id @default(cuid())
+  // ★ SellerProfile.userId(=User.id) 를 가리킨다. SocialOrder.sellerId(SellerProfile.id) 와 다르므로 주의.
+  sellerId       String
+  seller         SellerProfile @relation(fields: [sellerId], references: [userId], onDelete: Cascade)
+  name           String
+  price          Decimal       @db.Decimal(12, 2)
+  // 노출할 주문서 유형: ACCOUNT(계좌입금) | CARD(카드결제) | ALL(둘 다)
+  orderType      String        @default("ALL") @db.VarChar(20)
+  // true = 전체 팬 공개 / false = fans 에 지정된 구매자에게만 공개
+  isAllFans      Boolean       @default(true)
+  // ─── 재고 ───
+  // useStock=false 면 수량 제한 없이 판매한다(기존 동작). 켠 상품만 stock 을 본다.
+  // 기존 상품이 재고 0 으로 품절 처리되지 않도록 기본값을 false 로 둔다.
+  useStock       Boolean       @default(false)
+  stock          Int           @default(0)
+  // 결제창 연동 — 켜면 이 상품이 담긴 카드 주문서에 즉시 결제(PG) 버튼이 붙는다.
+  payEnabled     Boolean       @default(false)
+  // ─── 배송비 ───
+  // 0 이면 배송비 없음(기본). 셀러 1명에게 주문하므로 묶음배송 개념은 없고,
+  // 한 주문서 안에서는 '함께 보냄' 상품끼리 가장 비싼 배송비 한 번만 받는다.
+  shippingFee    Decimal       @default(0) @db.Decimal(12, 2)
+  // true 면 단독 배송 — 냉장·대형·산지직송처럼 반드시 따로 나가는 상품.
+  // 이 배송비는 다른 상품과 합쳐지지 않고, 조건부 무료 대상에서도 빠진다.
+  shipSeparately Boolean       @default(false)
+  // 1인 최대 구매수량. 방송 판매는 1개가 기본이라 1 로 둔다.
+  // 소모품처럼 여러 개가 필요한 상품만 셀러가 올려 준다. 재고를 켠 상품은 재고 이내로 한 번 더 조인다.
+  maxQty         Int           @default(1)
+  // ─── 구매링크 번호 ───
+  // 평생번호로 "3번" 이라고 문자가 오면 이 번호로 상품을 찾는다.
+  // 셀러별로 등록 순서대로 1, 2, 3… 이 붙고, 삭제해도 남은 번호는 바뀌지 않는다
+  // (방송에서 이미 "3번" 이라고 말한 뒤 번호가 밀리면 엉뚱한 상품이 나간다).
+  linkNo         Int?
+  sortOrder      Int           @default(0)
+  isActive       Boolean       @default(true)
+  // 옵션 JSON: [{ name: string, values: [{ label: string, addPrice: number, soldOut: boolean }] }]
+  // null 또는 빈 배열이면 옵션 없는 상품
+  options        String?       @db.Text
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  fans SellerQuickProductFan[]
+
+  @@unique([sellerId, linkNo])
+  @@index([sellerId, isActive])
+  @@map("seller_quick_products")
+}
+
+// 간편 상품을 특정 구매자에게만 공개할 때의 대상 목록
+model SellerQuickProductFan {
+  id             String             @id @default(cuid())
+  quickProductId String
+  quickProduct   SellerQuickProduct @relation(fields: [quickProductId], references: [id], onDelete: Cascade)
+  buyerUserId    String
+  buyer          User               @relation(fields: [buyerUserId], references: [id], onDelete: Cascade)
+  createdAt      DateTime           @default(now())
+
+  @@unique([quickProductId, buyerUserId])
+  @@index([buyerUserId])
+  @@map("seller_quick_product_fans")
+}
+
+model SellerFollower {
+  id        String        @id @default(cuid())
+  buyerId   String
+  buyer     BuyerProfile  @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  sellerId  String
+  seller    SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  createdAt DateTime      @default(now())
+
+  @@unique([buyerId, sellerId])
+  @@map("seller_followers")
+}
+
+// ─────────────────────────────────────────────
+// 추천인 커미션 (레퍼럴 수입)
+// ─────────────────────────────────────────────
+
+enum CommissionStatus {
+  PENDING
+  CONFIRMED
+  PAID
+  CANCELLED
+}
+
+model ReferralCommission {
+  id               String           @id @default(cuid())
+  sellerId         String
+  seller           SellerProfile    @relation(fields: [sellerId], references: [id])
+  orderId          String
+  order            Order            @relation(fields: [orderId], references: [id])
+  buyerUserId      String
+  orderAmount      Decimal          @db.Decimal(12, 2)
+  commissionRate   Decimal          @db.Decimal(5, 2)
+  commissionAmount Decimal          @db.Decimal(12, 2)
+  source           String           @default("referral")
+  status           CommissionStatus @default(PENDING)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@map("referral_commissions")
+}
+
+// ─────────────────────────────────────────────
+// 채널 인증 (유튜브/인스타 구독 인증)
+// ─────────────────────────────────────────────
+
+enum VerificationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model ChannelVerification {
+  id            String             @id @default(cuid())
+  buyerId       String
+  buyer         BuyerProfile       @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  sellerId      String
+  seller        SellerProfile      @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  channelType   String
+  screenshotUrl String?            @db.LongText
+  status        VerificationStatus @default(PENDING)
+  verifiedAt    DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@unique([buyerId, sellerId, channelType])
+  @@map("channel_verifications")
+}
+
+// ─────────────────────────────────────────────
+// 브랜드 프로필
+// ─────────────────────────────────────────────
+
+model BrandProfile {
+  id                     String  @id @default(cuid())
+  userId                 String  @unique
+  user                   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  brandName              String
+  brandLogo              String?
+  brandBanner            String?
+  description            String? @db.Text
+  isApproved             Boolean @default(false)
+  businessRegistrationNo String?
+  representativeName     String?
+  businessAddress        String?
+  businessType           String?
+  businessCategory       String?
+  contactPhone           String?
+  contactEmail           String?
+
+  // 정산용 계좌 정보
+  bankName      String?
+  accountNumber String?
+  accountHolder String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  middleAdminId  String?
+  middleAdmin    MiddleAdminProfile? @relation(fields: [middleAdminId], references: [id])
+  marginMethod   MarginMethod        @default(PERCENTAGE)
+  marginBase     MarginBase          @default(SUPPLY)
+  marginRate     Decimal             @default(0) @db.Decimal(5, 2)
+  commissionRate Decimal             @default(5) @db.Decimal(5, 2)
+
+  // 담당 노드 (중간관리자 없이 노드에 직접 귀속된 브랜드)
+  assignedNodeId String?
+  assignedNode   User?   @relation("NodeManagedBrands", fields: [assignedNodeId], references: [id])
+
+  products    Product[]
+  settlements BrandSettlement[]
+
+  @@map("brand_profiles")
+}
+
+// ─────────────────────────────────────────────
+// 브랜드 정산 (수기 처리)
+// ─────────────────────────────────────────────
+
+model BrandSettlement {
+  id                 String              @id @default(cuid())
+  brandId            String
+  brand              BrandProfile        @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  periodLabel        String
+  totalSupply        Decimal             @db.Decimal(12, 2)
+  totalSales         Decimal             @db.Decimal(12, 2)
+  // 실지급액 = 공급가 − 플랫폼 수수료(brandFeeRate × 1.1). 브랜드 정산 가용액에서 차감하는 기준값.
+  // (totalSupply 는 수수료 차감 전 공급가라 지급액과 단위가 달라 차감 기준으로 쓸 수 없다)
+  settlementAmount   Decimal?            @db.Decimal(12, 2)
+  orderCount         Int                 @default(0)
+  isPaid             Boolean             @default(false)
+  memo               String?             @db.Text
+  paidAt             DateTime?
+  // 세금계산서
+  invoiceStatus      String              @default("NONE") // NONE | REQUESTED | ISSUED
+  invoiceRequestedAt DateTime?
+  invoiceIssuedAt    DateTime?
+  invoiceNumber      String?
+  // 생성 주체: null=최고관리자, 값있음=중간관리자 직접 생성
+  middleAdminId      String?
+  middleAdmin        MiddleAdminProfile? @relation("MiddleAdminBrandSettlements", fields: [middleAdminId], references: [id])
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  @@map("brand_settlements")
+}
+
+// ─────────────────────────────────────────────
+// 카테고리 (계층 구조 지원)
+// ─────────────────────────────────────────────
+
+model Category {
+  id          String     @id @default(cuid())
+  name        String     @unique
+  slug        String     @unique
+  icon        String?
+  image       String?
+  description String?
+  sortOrder   Int        @default(0)
+  isActive    Boolean    @default(true)
+  parentId    String?
+  parent      Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children    Category[] @relation("CategoryTree")
+  createdAt   DateTime   @default(now())
+
+  products Product[]
+
+  @@index([parentId])
+  @@map("categories")
+}
+
+// ─────────────────────────────────────────────
+// 상품 (브랜드/관리자가 등록)
+// ─────────────────────────────────────────────
+
+model Product {
+  saleChannel String @default("LIVE") @db.VarChar(12)
+  groupLimit Int?
+  groupReserved Int @default(0)
+  groupEndsAt DateTime?
+  id                     String              @id @default(cuid())
+  name                   String
+  slug                   String              @unique
+  description            String?             @db.Text
+  detailContent          String?             @db.Text
+  basePrice              Decimal             @db.Decimal(12, 2)
+  comparePrice           Decimal?            @db.Decimal(12, 2)
+  supplyPrice            Decimal?            @db.Decimal(12, 2)
+  middleAdminMargin      Decimal?            @db.Decimal(12, 2)
+  adminMargin            Int                 @default(0) // 관리자가 설정한 마진 금액 (원)
+  // 제공 방식: SUPPLY(공급가 제공 - 셀러가 판매가 결정) / COMMISSION(수수료 제공 - 판매가·수수료 고정)
+  priceModel             PriceModel          @default(SUPPLY)
+  commissionRate         Decimal?            @db.Decimal(5, 2) // 수수료 제공 시 셀러 수수료율(%)
+  sellerCommissionAmount Decimal?            @db.Decimal(12, 2) // 수수료 제공 시 셀러 수수료 금액(정액)
+  categoryId             String?
+  category               Category?           @relation(fields: [categoryId], references: [id])
+  brandId                String?
+  brand                  BrandProfile?       @relation(fields: [brandId], references: [id])
+  middleAdminId          String?
+  middleAdmin            MiddleAdminProfile? @relation("MiddleAdminProducts", fields: [middleAdminId], references: [id])
+  // ── 노드(NODE) 마진 단계 (nodeEnabled=true 일 때 사용) ──
+  nodeMargin             Decimal?            @db.Decimal(12, 2) // 노드가 설정한 마진 (금액 또는 비율)
+  nodeMarginType         String? // "AMOUNT" | "RATE"
+  nodeApprovedAt         DateTime? // 노드가 최종 등록(마진 설정 완료)한 시각
+  nodeId                 String? // 최종 등록한 노드 계정 (User.id)
+  node                   User?               @relation("NodeApprovedProducts", fields: [nodeId], references: [id])
+  sellerId               String?
+  registrarSeller        SellerProfile?      @relation("SellerRegisteredProducts", fields: [sellerId], references: [id])
+  isActive               Boolean             @default(true)
+  isApproved             Boolean             @default(false)
+  allowLiveCommerce      Boolean             @default(false) // (사용 안 함, 2026-12-03 메뉴 없앰 — 값만 보관)
+  // 셀러 판매 승인 받기(2026-12-03): 켜면 셀러가 담을 때 상품 주인의 승인이 필요. 기본은 꺼짐 = 담으면 바로 판매
+  requireSellerApproval  Boolean             @default(false)
+  badges                 String?
+
+  shippingFee           Decimal  @default(0) @db.Decimal(12, 2)
+  freeShipping          Boolean  @default(false)
+  freeShippingThreshold Decimal? @db.Decimal(12, 2)
+  remoteAreaFee         Decimal  @default(0) @db.Decimal(12, 2)
+
+  totalStock         Int      @default(0)
+  soldCount          Int      @default(0)
+  thumbnail          String?
+  // 다차원 옵션 그룹 메타데이터 (JSON): [{groupName: string, options: string[]}]
+  // variants는 ProductVariant 테이블에 flat하게 저장 (예: "빨강/S")
+  optionGroups       String?  @db.Text
+  // 외부 플랫폼 최저가 참고용 (셀러 상품 신청 화면에 표시)
+  coupangLowestPrice Decimal? @db.Decimal(12, 2)
+  naverLowestPrice   Decimal? @db.Decimal(12, 2)
+  // 2026-12-06 셀러다 핵심 지표(이즈뷰 마진율): 이즈뷰 원가(매입가, 1개당). 최고관리자만 입력·조회
+  izbeauCostPrice    Decimal? @db.Decimal(12, 2)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  variants           ProductVariant[]
+  images             ProductImage[]
+  sellerProducts     SellerShopProduct[]
+  reviews            Review[]
+  wishlists          Wishlist[]
+  cartItems          CartItem[]
+  shoppingTags       ShoppingTag[]
+  liveStreamProducts LiveStreamProduct[]
+  chats              ProductChat[]
+  packageItems       PackageItem[]
+
+  @@map("products")
+}
+
+// ─────────────────────────────────────────────
+// 위시리스트 (찜 목록)
+// ─────────────────────────────────────────────
+
+model Wishlist {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([userId, productId])
+  @@map("wishlists")
+}
+
+model ProductVariant {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  name      String
+  sku       String?
+  price     Decimal  @db.Decimal(12, 2)
+  stock     Int      @default(0)
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  orderItems OrderItem[]
+  cartItems  CartItem[]
+
+  @@map("product_variants")
+}
+
+model ProductImage {
+  id        String   @id @default(cuid())
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  url       String
+  alt       String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@map("product_images")
+}
+
+// ─────────────────────────────────────────────
+// 셀러 샵 상품 (셀러가 자기 샵에 추가)
+// ─────────────────────────────────────────────
+
+model SellerShopProduct {
+  id              String        @id @default(cuid())
+  sellerId        String
+  seller          SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  productId       String
+  product         Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  displayOrder    Int           @default(0)
+  shopNumber      Int?
+  sellerNote      String?       @db.Text
+  isActive        Boolean       @default(true)
+  isApproved      Boolean       @default(false)
+  // 셀러가 신청 시 직접 입력한 판매가 (공급가 제공 상품)
+  sellerPrice     Decimal?      @db.Decimal(10, 2)
+  // 반려/거절 사유 (값이 있으면 반려된 신청 → 셀러에게 사유 표시)
+  rejectionReason String?       @db.VarChar(500)
+  // 승인 주체: SUPER_ADMIN | MIDDLE_ADMIN | BRAND_ADMIN
+  approverType    String?
+  // 승인 주체 식별자: MIDDLE_ADMIN→MiddleAdminProfile.id, BRAND_ADMIN→BrandProfile.id, SUPER_ADMIN→null
+  approverId      String?
+  createdAt       DateTime      @default(now())
+
+  @@unique([sellerId, productId])
+  @@map("seller_shop_products")
+}
+
+// ─────────────────────────────────────────────
+// 주문
+// ─────────────────────────────────────────────
+
+enum OrderStatus {
+  PENDING
+  PAID
+  CONFIRMED
+  SHIPPING
+  DELIVERED
+  CANCELLED
+  REFUND_REQUESTED
+  REFUNDED
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+model Order {
+  cardRateSnap       Decimal?      @db.Decimal(5, 2)
+  id                 String        @id @default(cuid())
+  agencyIdSnap       String? // 주문 당시 소속. 미소속이면 null
+  agencyRateSnap     Decimal?      @db.Decimal(5, 2)
+  agencyBaseSnap     String?       @db.VarChar(10)
+  orderNumber        String        @unique
+  // 비회원(게스트) 주문은 userId 가 null — 주문자 식별은 shippingName/shippingPhone 로 한다.
+  userId             String?
+  user               User?         @relation(fields: [userId], references: [id])
+  // 비회원 주문 접근 토큰 — 주문 생성 시 발급해 httpOnly 쿠키로 내려주고,
+  // 결제 준비/이탈 abort/상태 폴링/완료 페이지에서 쿠키 값과 대조해 본인 확인한다.
+  guestToken         String?
+  sellerId           String
+  seller             SellerProfile @relation("SellerOrders", fields: [sellerId], references: [id])
+  status             OrderStatus   @default(PENDING)
+  paymentStatus      PaymentStatus @default(PENDING)
+  totalAmount        Decimal       @db.Decimal(12, 2)
+  shippingFee        Decimal       @default(0) @db.Decimal(12, 2)
+  discountAmount     Decimal       @default(0) @db.Decimal(12, 2)
+  discountType       String?
+  // 장바구니 할인액(셀러 부담) — discountAmount(회사 부담 추천인/픽)와 분리해 정산에서 차감
+  cartDiscountAmount Decimal       @default(0) @db.Decimal(12, 2)
+  finalAmount        Decimal       @db.Decimal(12, 2)
+  shippingName       String?
+  shippingPhone      String?
+  shippingAddress    String?
+  shippingMemo       String?
+  snsAccounts        String?       @db.Text
+  paymentMethod      String?
+  pgProvider         String?
+  pgTid              String?
+  pgAuthData         String?       @db.Text
+  paidAt             DateTime?
+  shippedAt          DateTime?
+  deliveredAt        DateTime?
+  cancelledAt        DateTime?
+  refundedAt         DateTime?
+  // 배송 상태 관리 (상품 등록자가 업데이트, 판매 셀러/최고관리자는 조회만)
+  // 기본값 없음 — 주문 생성 시점엔 null 이고, PG 결제 성공 콜백이 PAYMENT_COMPLETED 로 채운다.
+  // (기본값이 PAYMENT_COMPLETED 였던 탓에 미결제 주문이 마이페이지에 "결제 완료"로 표시되던 버그가 있었음)
+  deliveryStatus     String? // PAYMENT_COMPLETED | PREPARING | SHIPPED | DELIVERING | DELIVERED | CANCELLED | CANCEL_REQUESTED | CANCEL_COMPLETED
+  deliveryTracking   String? // 운송장 번호
+  deliveryCourier    String? // 택배사명
+  deliveryUpdatedAt  DateTime? // 배송 상태 마지막 업데이트 시각
+  deliveryUpdatedBy  String? // 업데이트한 사용자 email
+
+  // ── 결제취소 (셀러 요청 → 관리자 승인) ─────────────────────────────────
+  cancelRequestedAt        DateTime?
+  cancelRequestedBy        String? // 요청한 셀러 userId
+  cancelReason             String?   @db.Text
+  cancelType               String? // "SAME_DAY" | "POST_DAY"
+  cancelStatus             String? // "REQUESTED" | "DEPOSIT_CONFIRMED" | "APPROVED" | "COMPLETED"
+  cancelAmount             Decimal?  @db.Decimal(12, 2)
+  cancelDepositConfirmedAt DateTime?
+  cancelApprovedAt         DateTime?
+  cancelFromSettlement     Boolean   @default(false) // 정산금 차감 여부
+
+  // ── 부분취소 ─────────────────────────────────────────────────────────
+  // PG(시드페이) 부분환불 성공 시 누적 가산되는 환불액. 주문 status 는 PAID 를 유지하고,
+  // 정산(settlement.ts / adminSellers.ts)에서 이 금액의 셀러 몫(수수료 차감 후)을 차감한다.
+  partialCancelAmount Decimal   @default(0) @db.Decimal(12, 2)
+  partialCancelledAt  DateTime? // 마지막 부분취소 시각
+
+  // 주문 시점 셀러 플랫폼 수수료율(%) 스냅샷.
+  // OrderItem 이 없는 주문(수기/소셜 주문서 등 상품 매핑 없이 결제된 건)은 아이템 단위
+  // 스냅샷을 저장할 곳이 없어, 요율을 바꾸면 과거 정산액이 소급 변동한다. 그 구멍을 막는다.
+  sellerFeeRateSnap Decimal? @db.Decimal(5, 2)
+
+  // 2026-12-06 라방 구매 전환율: 주문한 브라우저의 라이브 시청자 키(시청 화면 쿠키 sd_vk). 시청 기록과 주문을 잇는다
+  viewerKey    String? @db.VarChar(64)
+  // 2026-12-06 라방 구매 전환율 보완: 방송 화면에서 담아 결제한 주문이면 그 방송(특가가 없어도). 셀러 본인 방송만 저장
+  liveStreamId String? @db.VarChar(191)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items                  OrderItem[]
+  referralCommissions    ReferralCommission[]
+  middleAdminCommissions MiddleAdminCommission[]
+  partialCancelRequests  PartialCancelRequest[]
+
+  @@index([agencyIdSnap, paidAt])
+  @@map("orders")
+}
+
+// ── 부분취소 요청 (셀러 → 관리자 승인) ─────────────────────────────────
+// 전액취소 워크플로(Order.cancelStatus)와 달리 한 주문에 여러 번 요청할 수 있어
+// Order 컬럼이 아닌 이력형 별도 테이블로 관리한다. 승인 시 시드페이 취소 API가
+// PG 부분환불 + partialCancelAmount 누적 + 정산 차감을 수행하고 이 레코드를 APPROVED 로 마감한다.
+// orderId: 일반 주문서(Order) / socialOrderId: 카드결제 주문서(SocialOrder) — 둘 중 하나만 값이 들어간다.
+model PartialCancelRequest {
+  id            String        @id @default(cuid())
+  orderId       String?
+  order         Order?        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  socialOrderId String? // SocialOrder.id — 카드결제 주문서 부분취소 요청 시 사용
+  socialOrder   SocialOrder?  @relation(fields: [socialOrderId], references: [id], onDelete: Cascade)
+  sellerId      String
+  seller        SellerProfile @relation(fields: [sellerId], references: [id])
+  amount        Decimal       @db.Decimal(12, 2)
+  reason        String        @db.Text
+  status        String        @default("REQUESTED") // REQUESTED | PROCESSING(관리자 승인 처리 중, PG 취소 호출 선점) | APPROVED | REJECTED | WITHDRAWN
+  requestedBy   String // 요청 셀러 userId
+  processedBy   String? // 승인/반려한 관리자 userId
+  processedAt   DateTime?
+  rejectReason  String?       @db.Text
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  @@index([orderId])
+  @@index([socialOrderId])
+  @@index([sellerId, status])
+  @@map("partial_cancel_requests")
+}
+
+model OrderItem {
+  id          String          @id @default(cuid())
+  orderId     String
+  order       Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  // productId 는 FK 가 아니다. itemType 에 따라 가리키는 테이블이 다르다.
+  //   PRODUCT → Product.id  (브랜드/관리자/셀러가 등록한 카탈로그 상품)
+  //   DIRECT  → DirectProduct.id (셀러가 "일반상품(빠른상품)"으로 직접 등록한 상품)
+  // 따라서 productId 로 Product 를 조회하는 코드는 반드시 itemType 을 먼저 확인할 것.
+  itemType    String          @default("PRODUCT")
+  productId   String
+  variantId   String?
+  variant     ProductVariant? @relation(fields: [variantId], references: [id])
+  productName String
+  variantName String?
+  price       Decimal         @db.Decimal(12, 2)
+  quantity    Int
+  totalPrice  Decimal         @db.Decimal(12, 2)
+  createdAt   DateTime        @default(now())
+
+  // ── 정산 스냅샷 (주문 시점 고정) ──────────────────────────────────
+  // 정산액은 요율·공급가·상품 소유자에 의존하는데 이 값들은 전부 가변이라,
+  // 스냅샷이 없으면 나중에 요율을 바꾸는 순간 과거 주문의 정산액이 소급 재계산된다.
+  // (2026-07-12 셀러 수수료율 7%→5% 변경으로 6월 정산액이 136,507원 이동한 사고)
+  // 아래 값이 있으면 settlement.ts 가 Product 를 다시 읽지 않고 이 값만으로 계산한다.
+  // 덕분에 상품이 하드 삭제돼도 정산액이 0원으로 사라지지 않는다.
+  // 전부 nullable — 스냅샷 도입 이전 주문은 null 이며, 그 경우에만 라이브 조회로 폴백한다.
+  supplyPriceSnap           Decimal? @db.Decimal(12, 2) // 그때의 공급가(단가)
+  priceModelSnap            String? // 그때의 priceModel (SUPPLY | COMMISSION | DIRECT=셀러 일반상품)
+  productCommissionRateSnap Decimal? @db.Decimal(5, 2) // COMMISSION 상품의 셀러 커미션율(%)
+  sellerFeeRateSnap         Decimal? @db.Decimal(5, 2) // 그때의 셀러 플랫폼 수수료율(%)
+  supplierFeeRateSnap       Decimal? @db.Decimal(5, 2) // 그때의 공급자 플랫폼 수수료율(%)
+  isSellerProductSnap       Boolean? // 판매 셀러가 직접 등록한 상품인지(Case 1 판정)
+  recipientRole             String? // 공급분 정산 수취인 역할: SELLER | MIDDLE_ADMIN | BRAND
+  recipientId               String? // 공급분 정산 수취인 ID
+  // 2026-12-06 이즈뷰 원가 스냅샷(1개당). 원가를 입력한 뒤 처음 지표를 계산할 때 고정 — 나중에 원가를 바꿔도 이 주문은 그대로
+  izbeauCostSnap            Decimal? @db.Decimal(12, 2)
+
+  sourceCartItemId String?
+  liveOriginId     String?
+  appearSellerId   String?
+  appearHostType   String?  @db.VarChar(10)
+  appearHostId     String?
+  appearRate       Decimal? @db.Decimal(5, 2)
+
+  @@index([appearSellerId])
+  @@index([appearHostType, appearHostId])
+  @@map("order_items")
+}
+
+// ─────────────────────────────────────────────
+// 장바구니
+// ─────────────────────────────────────────────
+
+model CartItem {
+  id        String          @id @default(cuid())
+  userId    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variantId String?
+  variant   ProductVariant? @relation(fields: [variantId], references: [id])
+  sellerId  String
+  quantity  Int             @default(1)
+  // 2026-12-09 방송 화면에서 담은 상품이면 그 방송 id — 장바구니로 살 때도 방송 특가·출연 수수료를 이어 간다(외래키 없음, 방송이 지워져도 장바구니는 그대로)
+  liveStreamId String?
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@index([userId, productId])
+  @@map("cart_items")
+}
+
+// ─────────────────────────────────────────────
+// 배송지
+// ─────────────────────────────────────────────
+
+model Address {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  phone     String
+  zipCode   String?
+  address1  String
+  address2  String?
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@map("addresses")
+}
+
+// ─────────────────────────────────────────────
+// 리뷰
+// ─────────────────────────────────────────────
+
+model Review {
+  id                String    @id @default(cuid())
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId         String
+  product           Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  rating            Int
+  content           String    @db.Text
+  images            String?   @db.Text
+  isVisible         Boolean   @default(true)
+  isHidden          Boolean   @default(false)
+  sellerComment     String?   @db.Text
+  sellerCommentedAt DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@map("reviews")
+}
+
+// ─────────────────────────────────────────────
+// 정산
+// ─────────────────────────────────────────────
+
+enum SettlementStatus {
+  PENDING
+  CALCULATED
+  APPROVED
+  PAID
+  REJECTED
+}
+
+model Settlement {
+  id               String           @id @default(cuid())
+  sellerId         String
+  seller           SellerProfile    @relation(fields: [sellerId], references: [id])
+  periodStart      DateTime
+  periodEnd        DateTime
+  totalSales       Decimal          @db.Decimal(12, 2)
+  commissionRate   Decimal          @db.Decimal(5, 2)
+  commissionAmount Decimal          @db.Decimal(12, 2)
+  settlementAmount Decimal          @db.Decimal(12, 2)
+  status           SettlementStatus @default(PENDING)
+  paidAt           DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@map("settlements")
+}
+
+// ─────────────────────────────────────────────
+// 멘토 커미션 (셀러 추천인 시스템)
+// ─────────────────────────────────────────────
+
+model MentorCommission {
+  id               String           @id @default(cuid())
+  mentorId         String // 추천인(멘토) 셀러의 userId
+  menteeId         String // 멘티 셀러의 userId
+  orderId          String? // 연관 주문 ID
+  baseAmount       Decimal          @db.Decimal(12, 2) // 멘티의 해당 주문 결제금액
+  commissionRate   Decimal          @db.Decimal(5, 4) // 커미션율 (예: 0.0100 = 1%)
+  commissionAmount Decimal          @db.Decimal(12, 2) // 실제 커미션 금액
+  status           CommissionStatus @default(PENDING)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  mentor User @relation("MentorCommissions", fields: [mentorId], references: [id])
+  mentee User @relation("MenteeCommissions", fields: [menteeId], references: [id])
+
+  @@index([mentorId])
+  @@index([menteeId])
+  @@map("mentor_commissions")
+}
+
+// ─────────────────────────────────────────────
+// 출금 요청 (셀러가 정산 가능 금액에 대해 출금 신청)
+// ─────────────────────────────────────────────
+
+enum PayoutStatus {
+  REQUESTED
+  APPROVED
+  PAID
+  REJECTED
+}
+
+model PayoutRequest {
+  id                   String        @id @default(cuid())
+  sellerId             String
+  seller               SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  amount               Decimal       @db.Decimal(12, 2)
+  netAmount            Decimal       @db.Decimal(12, 2)
+  orderCount           Int           @default(0)
+  // 출금 수수료율(%) — 최고관리자 설정값(Setting: payoutFeeRate), 없으면 0
+  commissionRate       Decimal       @default(0) @db.Decimal(5, 2)
+  // 수수료 차감액 = 출금신청금액 × 수수료율
+  commissionAmount     Decimal       @default(0) @db.Decimal(12, 2)
+  // 원천징수액 = (출금신청금액 - 수수료차감액) × 0.033 (비사업자 셀러만, 사업자는 0)
+  withholdingTaxAmount Decimal       @default(0) @db.Decimal(12, 2)
+  // 실제 입금액 = 출금신청금액 - 수수료차감액 - 원천징수액
+  actualPayoutAmount   Decimal       @default(0) @db.Decimal(12, 2)
+  status               PayoutStatus  @default(REQUESTED)
+  isBusiness           Boolean       @default(false)
+  bizNumber            String?
+  companyName          String?
+  bankName             String?
+  accountNumber        String?
+  accountHolder        String?
+  note                 String?       @db.Text
+  requestedAt          DateTime      @default(now())
+  processedAt          DateTime?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  orders PayoutRequestOrder[]
+
+  @@index([sellerId])
+  @@index([status])
+  @@map("payout_requests")
+}
+
+// 출금 신청 시점의 주문별 정산 스냅샷 (docs/SETTLEMENT_ISSUES.md #3)
+// - 어떤 주문의 정산분이 어느 출금에 얼마나 포함됐는지 고정 기록한다.
+// - 신청 금액을 정산일이 빠른 주문부터 FIFO로 배분(allocatedAmount)한다.
+// - 이후 수수료율/공급가가 바뀌어도 출금 당시의 근거가 남는다.
+model PayoutRequestOrder {
+  id               String        @id @default(cuid())
+  payoutRequestId  String
+  payoutRequest    PayoutRequest @relation(fields: [payoutRequestId], references: [id], onDelete: Cascade)
+  orderId          String // Order.id (스냅샷 성격이라 FK 미설정)
+  orderNumber      String // 조회 편의용 주문번호 스냅샷
+  settlementAmount Decimal       @db.Decimal(12, 2) // 신청 시점 이 주문의 정산액(세전)
+  allocatedAmount  Decimal       @db.Decimal(12, 2) // 이 출금이 커버하는 금액(부분 출금 배분)
+  createdAt        DateTime      @default(now())
+
+  @@unique([payoutRequestId, orderId])
+  @@index([orderId])
+  @@map("payout_request_orders")
+}
+
+// ─────────────────────────────────────────────
+// 세무관리 (SUPER_ADMIN /admin/tax)
+// ─────────────────────────────────────────────
+
+enum TaxType {
+  GENERAL // 일반과세자
+  SIMPLIFIED // 간이과세자
+  EXEMPT // 면세사업자
+  INDIVIDUAL // 비사업자(개인)
+}
+
+// 셀러 대상 중개수수료 세금계산서 발행 이력 (월 1건)
+model SellerTaxInvoice {
+  id           String        @id @default(cuid())
+  sellerId     String
+  seller       SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  yearMonth    String // "2026-06" 형식
+  supplyAmount Decimal       @db.Decimal(15, 2) // 공급가액
+  vatAmount    Decimal       @db.Decimal(15, 2) // VAT
+  totalAmount  Decimal       @db.Decimal(15, 2) // 합계
+  status       String        @default("PENDING") // PENDING | ISSUED | CANCELLED
+  issuedAt     DateTime?
+  memo         String?       @db.Text
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@unique([sellerId, yearMonth])
+  @@index([yearMonth])
+  @@index([status])
+  @@map("seller_tax_invoices")
+}
+
+// 세무 캘린더(부가세 신고 등 고정 일정) 처리 완료 체크
+model TaxCalendarCheck {
+  id        String    @id @default(cuid())
+  year      Int
+  eventKey  String // "VAT_1ST_PRELIM", "VAT_1ST_FINAL" 등
+  isDone    Boolean   @default(false)
+  doneAt    DateTime?
+  memo      String?   @db.Text
+  createdAt DateTime  @default(now())
+
+  @@unique([year, eventKey])
+  @@map("tax_calendar_checks")
+}
+
+// 비사업자 셀러 사업자등록 안내 발송 이력
+model TaxNoticeLog {
+  id         String        @id @default(cuid())
+  sellerId   String
+  seller     SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  noticeType String // "BUSINESS_REG_REQUIRED"
+  sentAt     DateTime      @default(now())
+  memo       String?       @db.Text
+
+  @@index([sellerId])
+  @@map("tax_notice_logs")
+}
+
+// ─────────────────────────────────────────────
+// 쿠콘 입금이체PG 거래 로그 (최고관리자 송금)
+// ─────────────────────────────────────────────
+
+enum DepositTransferStatus {
+  REQUESTED // 요청 직후 (응답 대기)
+  SUCCESS // 이체 정상 완료
+  FAILED // 이체 실패
+  PROCESSING // 은행 처리중 (6170 STS=6)
+  UNKNOWN // 타임아웃/001/9980 — 반드시 결과조회(6170) 필요
+}
+
+model DepositTransfer {
+  id              String                @id @default(cuid())
+  trscSeqNo       String // 거래일련번호 (거래일별 고유 12자리)
+  reqDate         String // 거래요청일 YYYYMMDD
+  rcvBnkCd        String // 입금은행코드
+  rcvAcctNo       String // 입금계좌번호
+  rcvAcctNm       String? // 입금계좌성명 (예금주)
+  amount          Decimal               @db.Decimal(13, 0) // 입금금액(원)
+  wdrwAcctNm      String? // 의뢰인명 (상대 통장 인자)
+  status          DepositTransferStatus @default(REQUESTED)
+  respCd          String? // 처리결과코드
+  respMsg         String?               @db.Text
+  balAmt          String? // 거래후 출금계좌 잔액
+  memo            String?               @db.Text
+  createdById     String? // 실행한 관리자 userId
+  // 셀러 출금요청(PayoutRequest) 자동이체 연동 건이면 해당 출금요청 id.
+  // 이 값으로 중복 이체를 차단하고, 결과조회(6170)에서 성공 확인 시 출금건을 PAID로 자동 전이한다.
+  payoutRequestId String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  @@unique([reqDate, trscSeqNo])
+  @@index([status])
+  @@index([createdAt])
+  @@index([payoutRequestId])
+  @@map("deposit_transfers")
+}
+
+// ─────────────────────────────────────────────
+// 중간관리자 마진 적립 (주문별) & 정산
+// ─────────────────────────────────────────────
+
+model MiddleAdminCommission {
+  id            String             @id @default(cuid())
+  middleAdminId String
+  middleAdmin   MiddleAdminProfile @relation(fields: [middleAdminId], references: [id])
+  orderId       String
+  order         Order              @relation(fields: [orderId], references: [id])
+  source        String
+  brandId       String?
+  sellerId      String?
+  orderAmount   Decimal            @db.Decimal(12, 2)
+  marginAmount  Decimal            @db.Decimal(12, 2)
+  status        CommissionStatus   @default(PENDING)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@index([middleAdminId])
+  @@index([orderId])
+  @@map("middle_admin_commissions")
+}
+
+model MiddleAdminSettlement {
+  id                 String             @id @default(cuid())
+  middleAdminId      String
+  middleAdmin        MiddleAdminProfile @relation(fields: [middleAdminId], references: [id])
+  periodStart        DateTime
+  periodEnd          DateTime
+  totalSales         Decimal            @db.Decimal(12, 2)
+  marginAmount       Decimal            @db.Decimal(12, 2)
+  settlementAmount   Decimal            @db.Decimal(12, 2)
+  status             SettlementStatus   @default(PENDING)
+  paidAt             DateTime?
+  // 세금계산서
+  invoiceStatus      String             @default("NONE") // NONE | REQUESTED | ISSUED
+  invoiceRequestedAt DateTime?
+  invoiceIssuedAt    DateTime?
+  invoiceNumber      String?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  @@index([middleAdminId])
+  @@map("middle_admin_settlements")
+}
+
+// ─────────────────────────────────────────────
+// 노드 정산 (관리자 → 노드)
+// ─────────────────────────────────────────────
+
+model NodeSettlement {
+  id          String           @id @default(cuid())
+  nodeUserId  String
+  nodeUser    User             @relation("NodeUserSettlements", fields: [nodeUserId], references: [id])
+  periodLabel String // 정산 기간 표시 (예: "2025년 1월")
+  totalAmount Decimal          @db.Decimal(12, 2)
+  status      SettlementStatus @default(PENDING)
+  memo        String?          @db.Text
+  paidAt      DateTime?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@index([nodeUserId])
+  @@map("node_settlements")
+}
+
+// 파트너(NODE) 자동 커미션 (2026-11-22)
+// 파트너에게 배정된 중간관리자(바이어)·브랜드 아래 주문의 실결제금액(배송비 제외) × 파트너 수익률.
+// 플랫폼 몫에서 부담하며 셀러·브랜드 정산액은 바뀌지 않는다.
+// status: PENDING(적립) → CONFIRMED(정산 묶음 생성) → PAID(지급) / CANCELLED(취소)
+// source: seller | brand | adjust(취소 차감, 음수)
+// 기존 표와 외래키를 걸지 않는다(새 표만 추가 — 기존 표·데이터 변경 없음).
+model PartnerCommission {
+  id               String           @id @default(cuid())
+  partnerUserId    String
+  orderId          String
+  source           String
+  sellerId         String?
+  brandId          String?
+  middleAdminId    String?
+  baseAmount       Decimal          @db.Decimal(12, 2)
+  commissionRate   Decimal          @db.Decimal(5, 2)
+  commissionAmount Decimal          @db.Decimal(12, 2)
+  status           CommissionStatus @default(PENDING)
+  settlementId     String? // 자동 정산으로 묶인 NodeSettlement.id
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([partnerUserId, status])
+  @@index([orderId])
+  @@index([settlementId])
+  @@map("partner_commissions")
+}
+
+// 파트너별 수익률(%) — 없으면 최고관리자 기본값(Setting "partner.defaultCommissionRate")
+model PartnerRate {
+  userId         String   @id
+  commissionRate Decimal  @db.Decimal(5, 2)
+  updatedAt      DateTime @updatedAt
+
+  @@map("partner_rates")
+}
+
+// ─────────────────────────────────────────────
+// 중간관리자 직접 정산 (관리자 → 중간관리자)
+// ─────────────────────────────────────────────
+
+model MiddleManagerSettlement {
+  id            String             @id @default(cuid())
+  middleAdminId String
+  middleAdmin   MiddleAdminProfile @relation(fields: [middleAdminId], references: [id])
+  periodLabel   String // 정산 기간 표시 (예: "2025년 1월")
+  totalAmount   Decimal            @db.Decimal(12, 2)
+  status        SettlementStatus   @default(PENDING)
+  memo          String?            @db.Text
+  payoutBank    Json?              // 파트너 출금 신청 당시 은행·계좌번호·예금주
+  paidAt        DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  @@index([middleAdminId])
+  @@map("middle_manager_settlements")
+}
+
+// ─────────────────────────────────────────────
+// 배너 (CMS)
+// ─────────────────────────────────────────────
+
+model Banner {
+  id        String    @id @default(cuid())
+  title     String
+  subtitle  String?
+  imageUrl  String
+  linkUrl   String?
+  position  String    @default("hero")
+  sortOrder Int       @default(0)
+  isActive  Boolean   @default(true)
+  startDate DateTime?
+  endDate   DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@map("banners")
+}
+
+// ─────────────────────────────────────────────
+// 콘텐츠/룩북
+// ─────────────────────────────────────────────
+
+model ContentPost {
+  id          String        @id @default(cuid())
+  sellerId    String
+  seller      SellerProfile @relation(fields: [sellerId], references: [id])
+  title       String
+  content     String?       @db.Text
+  images      String?       @db.Text
+  category    String?
+  hashtags    String?       @db.Text
+  productTags String?       @db.Text
+  isPublished Boolean       @default(false)
+  isApproved  Boolean       @default(false)
+  viewCount   Int           @default(0)
+  likeCount   Int           @default(0)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  shoppingTags ShoppingTag[]
+  likes        ContentLike[]
+  comments     ContentComment[]
+
+  @@map("content_posts")
+}
+
+// ─────────────────────────────────────────────
+// 쇼핑 태그 (이미지 위 상품 태그)
+// ─────────────────────────────────────────────
+
+model ShoppingTag {
+  id         String      @id @default(cuid())
+  contentId  String
+  content    ContentPost @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  productId  String
+  product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  imageIndex Int         @default(0)
+  posX       Float
+  posY       Float
+  label      String?
+  createdAt  DateTime    @default(now())
+
+  @@map("shopping_tags")
+}
+
+// ─────────────────────────────────────────────
+// 콘텐츠 좋아요
+// ─────────────────────────────────────────────
+
+model ContentLike {
+  id        String      @id @default(cuid())
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contentId String
+  content   ContentPost @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  createdAt DateTime    @default(now())
+
+  @@unique([userId, contentId])
+  @@map("content_likes")
+}
+
+// ─────────────────────────────────────────────
+// 콘텐츠 댓글
+// ─────────────────────────────────────────────
+
+model ContentComment {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  contentId String
+  content   ContentPost      @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  text      String           @db.Text
+  parentId  String?
+  parent    ContentComment?  @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies   ContentComment[] @relation("CommentReplies")
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@index([contentId])
+  @@map("content_comments")
+}
+
+// ─────────────────────────────────────────────
+// 알림
+// ─────────────────────────────────────────────
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  message   String
+  type      String
+  isRead    Boolean  @default(false)
+  linkUrl   String?
+  createdAt DateTime @default(now())
+
+  @@map("notifications")
+}
+
+// ─────────────────────────────────────────────
+// 라이브 커머스
+// ─────────────────────────────────────────────
+
+enum LiveStreamStatus {
+  SCHEDULED
+  LIVE
+  ENDED
+  CANCELLED
+}
+
+// 재연결 전 세션도 원래 방송으로 역조회한다.
+model IvsStreamBinding {
+  sellerId     String
+  streamId     String
+  liveStreamId String
+  signalAt     DateTime
+  @@id([sellerId, streamId])
+  @@map("ivs_stream_bindings")
+}
+
+model LiveStream {
+  id              String           @id @default(cuid())
+  sellerId        String
+  seller          SellerProfile    @relation(fields: [sellerId], references: [id])
+  title           String
+  description     String?          @db.Text
+  thumbnailImage  String?
+  status          LiveStreamStatus @default(SCHEDULED)
+  scheduledAt     DateTime?
+  startedAt       DateTime?
+  endedAt         DateTime?
+  vodUrl          String?
+  rtmpUrl         String?
+  streamKey       String?
+  platform        String?
+  externalUrl     String?          @db.Text
+  shareCode       String           @unique
+  viewerCount     Int              @default(0)
+  peakViewerCount Int              @default(0)
+  likeCount       Int              @default(0)
+  isVodSaved      Boolean          @default(false)
+  kakaoNotified   Boolean          @default(false)
+  showPastInShop  Boolean          @default(false)
+  // 채널 페이지: 방송 종료(OFF) 상태 설정
+  offThumbnailUrl String? // 방송 종료 후 표시 썸네일
+  offLinkUrl      String? // 종료 후 링크 URL
+  offLinkText     String?          @default("자세히 보기") // 링크 버튼 텍스트
+  // YouTube 실시간 채팅 수집 커서 (셀러 API 키로 폴링해 앱 채팅에 병합)
+  ytLiveChatId    String? // videos.list 로 조회한 activeLiveChatId 캐시
+  ytNextPageToken String?          @db.Text // liveChat/messages 다음 페이지 커서
+  ytSyncedAt      DateTime? // 마지막 YouTube 채팅 폴링 시각 (throttle 용)
+  ytChatForward   Boolean          @default(true) // 사이트 채팅 → YouTube 라이브 채팅 전달 (셀러 OAuth 계정 명의로 게시)
+  // 자체 송출(platform = "IVS"): IVS 스트림 세션 ID·마지막 송출 신호 시각·자동 녹화 S3 키 prefix
+  ivsStreamId     String?
+  ivsSignalAt     DateTime?
+  ivsRecordPrefix String?          @db.Text
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  products     LiveStreamProduct[]
+  chatMessages LiveChatMessage[]
+  coupons      LiveCoupon[]
+  usage        LiveUsage?
+
+  @@index([sellerId])
+  @@index([shareCode])
+  @@index([status])
+  @@map("live_streams")
+}
+
+// 자체 송출(IVS) 라이브 1건의 사용량과 추정 비용.
+// 방송 종료 시 CloudWatch(AWS/IVS) 지표를 읽어 저장하고, 단가는 관리자 설정(Setting ivs.rate.*) 스냅샷을 함께 남긴다.
+// 실제 청구액은 SellerAwsCostDaily(Cost Explorer, sellerId 태그 기준)에서 따로 맞춰 본다.
+model LiveUsage {
+  id               String        @id @default(cuid())
+  liveStreamId     String        @unique
+  liveStream       LiveStream    @relation(fields: [liveStreamId], references: [id], onDelete: Cascade)
+  sellerId         String
+  seller           SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  periodStart      DateTime
+  periodEnd        DateTime
+  inputSeconds     Int           @default(0) // 송출 입력 시간(LiveInputTime 합)
+  deliveredSeconds Int           @default(0) // 시청자에게 전달된 시간 합(LiveDeliveredTime 합)
+  recordedSeconds  Int           @default(0) // 녹화 시간(RecordedTime 합)
+  peakConcurrent   Int           @default(0) // 최대 동시 시청자(ConcurrentViews 최대)
+  storageMb        Decimal       @default(0) @db.Decimal(14, 2) // 녹화 파일 용량(MB)
+  inputCostUsd     Decimal       @default(0) @db.Decimal(12, 4)
+  outputCostUsd    Decimal       @default(0) @db.Decimal(12, 4)
+  storageCostUsd   Decimal       @default(0) @db.Decimal(12, 4) // 월 보관 기준 추정
+  totalCostUsd     Decimal       @default(0) @db.Decimal(12, 4)
+  ratesSnapshot    String?       @db.Text // 계산에 쓴 단가 JSON
+  collectedAt      DateTime
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  @@index([sellerId])
+  @@map("live_usages")
+}
+
+// 셀러별 AWS 실제 청구액(일 단위). Cost Explorer 를 sellerId 비용 할당 태그로 그룹화해 크론이 채운다.
+model SellerAwsCostDaily {
+  id       String        @id @default(cuid())
+  sellerId String
+  seller   SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  date     DateTime      @db.Date
+  service  String // 예: "Amazon Interactive Video Service"
+  costUsd  Decimal       @db.Decimal(12, 4)
+  syncedAt DateTime
+
+  @@unique([sellerId, date, service])
+  @@index([date])
+  @@map("seller_aws_cost_daily")
+}
+
+// 자체 송출 포인트 원장. 잔액(SellerProfile.livePointBalance)은 이 원장의 합계와 항상 같게 같은 트랜잭션에서 갱신한다.
+// GRANT(지급) / ADJUST(관리자 조정, ±) / USAGE(사용 차감: 채널 사용량 1구간 = 1행, periodStart 로 중복 차감 방지)
+model LivePointLedger {
+  id               String        @id @default(cuid())
+  sellerId         String
+  seller           SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  type             String        @db.VarChar(16)
+  amount           Decimal       @db.Decimal(14, 2) // 지급 +, 차감 -
+  balanceAfter     Decimal       @db.Decimal(14, 2)
+  periodStart      DateTime?
+  periodEnd        DateTime?
+  liveStreamId     String? // 이 구간이 속한 라이브(표시용). 라이브 밖 송출이면 비움
+  inputSeconds     Int           @default(0)
+  deliveredSeconds Int           @default(0)
+  costUsd          Decimal       @default(0) @db.Decimal(12, 6) // AWS 원가 추정
+  marginPct        Decimal?      @db.Decimal(7, 2)
+  usdKrw           Decimal?      @db.Decimal(10, 2)
+  memo             String?       @db.VarChar(500)
+  createdById      String?
+  createdAt        DateTime      @default(now())
+
+  @@unique([sellerId, type, periodStart])
+  @@index([sellerId, createdAt])
+  @@index([liveStreamId])
+  @@map("live_point_ledger")
+}
+
+model LiveStreamProduct {
+  id           String     @id @default(cuid())
+  liveStreamId String
+  liveStream   LiveStream @relation(fields: [liveStreamId], references: [id], onDelete: Cascade)
+  productId    String
+  product      Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sortOrder    Int        @default(0)
+  isActive     Boolean    @default(true) // 지금 소개 중(방송 화면에 크게 띄우는 상품) 표시
+  // 셀러 노출 스위치(2026-12-03): 꺼지면 시청 화면에서 숨기고 이 방송 특가로 팔지 않는다. 특가·순서는 보관
+  isVisible    Boolean    @default(true)
+  livePrice    Decimal?   @db.Decimal(12, 2)
+  createdAt    DateTime   @default(now())
+
+  @@unique([liveStreamId, productId])
+  @@map("live_stream_products")
+}
+
+model LiveChatMessage {
+  id           String     @id @default(cuid())
+  liveStreamId String
+  liveStream   LiveStream @relation(fields: [liveStreamId], references: [id], onDelete: Cascade)
+  userId       String?
+  nickname     String     @default("익명")
+  message      String     @db.Text
+  isManager    Boolean    @default(false)
+  isSystem     Boolean    @default(false)
+  isBot        Boolean    @default(false) // AI 챗봇이 발송한 메시지
+  isHidden     Boolean    @default(false) // 스팸/금지어 필터로 숨김 처리된 메시지
+  isYoutube    Boolean    @default(false) // YouTube 라이브 채팅에서 수집한 메시지 (YT 배지 표시)
+  isSms        Boolean    @default(false) // MO 평생번호로 받은 문자 (SELLER:DA 문자 배지 표시)
+  ytMessageId  String?    @db.VarChar(191) // YouTube 메시지 ID (중복 수집 방지용)
+  createdAt    DateTime   @default(now())
+
+  @@unique([liveStreamId, ytMessageId])
+  @@index([liveStreamId])
+  @@map("live_chat_messages")
+}
+
+// 라이브 채널 공지사항 (셀러 단위)
+model LiveChannelNotice {
+  id        String        @id @default(cuid())
+  sellerId  String
+  seller    SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  title     String
+  content   String        @db.Text
+  isPinned  Boolean       @default(false)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([sellerId])
+  @@map("live_channel_notices")
+}
+
+// AI YouTube 채팅 봇 설정 (셀러당 1개)
+// keywords/bannedWords/faqs 는 String? @db.Text 에 JSON 직렬화 저장 (MySQL 배열 미지원)
+model ChatBotConfig {
+  id       String        @id @default(cuid())
+  sellerId String        @unique
+  seller   SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  enabled Boolean @default(false) // 봇 전체 ON/OFF
+
+  // 1. 자동 인사 (시청자 첫 채팅 감지 시 환영 메시지)
+  greetingEnabled Boolean @default(true)
+  greetingMessage String? @db.Text
+
+  // 2. 키워드 자동 응답 — JSON: [{ keyword, response }]
+  keywordEnabled Boolean @default(true)
+  keywords       String? @db.Text
+
+  // 3. 상품 정보 자동 안내 ("N번 상품", "가격", "재고" 질문 자동 응답)
+  productInfoEnabled Boolean @default(true)
+
+  // 4. 스팸/욕설 필터 — JSON: [금지어]
+  spamFilterEnabled Boolean @default(true)
+  bannedWords       String? @db.Text
+
+  // 5. FAQ 자동 응답 — JSON: [{ question, answer }]
+  faqEnabled Boolean @default(true)
+  faqs       String? @db.Text
+
+  // 6. 구매 유도 메시지 (분 단위 주기)
+  purchaseNudgeEnabled  Boolean @default(false)
+  purchaseNudgeMessage  String? @db.Text
+  purchaseNudgeInterval Int     @default(5)
+
+  // 7. 라이브 통계 공지 (분 단위 주기)
+  statsEnabled  Boolean @default(false)
+  statsInterval Int     @default(10)
+
+  // 8. 쿠폰 코드 자동 공지 (분 단위 주기)
+  couponEnabled  Boolean @default(false)
+  couponInterval Int     @default(10)
+
+  // 9. 봇 메시지 YouTube 채팅 동시 전송 (셀러 YouTube OAuth 연결 시에만 동작)
+  youtubeSendEnabled Boolean @default(false)
+
+  // 셀러 개인 YouTube Data API v3 키 (라이브 방송 YouTube 채팅 읽기용, 미설정 시 서버 공용 키 사용)
+  youtubeApiKey String? @db.Text
+
+  // 봇 엔진 런타임 커서 (라이브별 처리 위치 — 라이브가 바뀌면 리셋)
+  activeLiveId    String?
+  lastProcessedAt DateTime?
+  lastNudgeAt     DateTime?
+  lastStatsAt     DateTime?
+  lastCouponAt    DateTime?
+  ytLiveChatId    String?
+  ytPageToken     String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("chat_bot_configs")
+}
+
+model LiveCoupon {
+  id             String     @id @default(cuid())
+  liveStreamId   String
+  liveStream     LiveStream @relation(fields: [liveStreamId], references: [id], onDelete: Cascade)
+  code           String     @unique
+  discountType   String // "PERCENT" | "AMOUNT"
+  discountValue  Decimal    @db.Decimal(10, 2)
+  validDays      Int        @default(7)
+  maxCount       Int?
+  minOrderAmount Decimal?   @db.Decimal(12, 2)
+  issuedCount    Int        @default(0)
+  createdAt      DateTime   @default(now())
+
+  claims UserCoupon[]
+
+  @@index([liveStreamId])
+  @@index([code])
+  @@map("live_coupons")
+}
+
+model UserCoupon {
+  id           String     @id @default(cuid())
+  liveCouponId String
+  liveCoupon   LiveCoupon @relation(fields: [liveCouponId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  claimedAt    DateTime   @default(now())
+  usedAt       DateTime?
+
+  @@unique([liveCouponId, userId])
+  @@index([userId])
+  @@map("user_coupons")
+}
+
+// 주문이 쓴 쿠폰 기록 (2026-12-03) — 결제 전에 무효가 된 주문(결제 실패·이탈·30분 방치)의 쿠폰을 되돌리는 데 쓴다.
+// 주문 표와 외래키를 걸지 않는다(표가 없어도 주문·결제는 그대로, lib/orderCoupon.ts).
+model OrderCouponUse {
+  id                String    @id @default(cuid())
+  orderId           String    @unique
+  userId            String
+  liveCouponId      String?
+  userCouponId      String?
+  userGameCouponId  String?
+  createdUserCoupon Boolean   @default(false)
+  restoredAt        DateTime?
+  createdAt         DateTime  @default(now())
+
+  @@index([userId])
+  @@map("order_coupon_uses")
+}
+
+// ─────────────────────────────────────────────
+// 상품별 채팅 (공급자-셀러 간 대화)
+// ─────────────────────────────────────────────
+
+model ProductChat {
+  id         String   @id @default(cuid())
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  senderId   String
+  senderRole String
+  senderName String
+  message    String   @db.Text
+  isRead     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([productId])
+  @@index([senderId])
+  @@map("product_chats")
+}
+
+// ─────────────────────────────────────────────
+// 결제 로그 (PG 통합)
+// ─────────────────────────────────────────────
+
+model PaymentLog {
+  id        String   @id @default(cuid())
+  orderId   String?
+  provider  String
+  stage     String
+  status    String
+  message   String   @db.Text
+  payload   String?  @db.LongText
+  pgTid     String?
+  createdAt DateTime @default(now())
+
+  @@index([orderId])
+  @@index([provider, stage])
+  @@index([createdAt])
+  @@map("payment_logs")
+}
+
+// ─────────────────────────────────────────────
+// NextAuth OAuth 표준 모델
+// ─────────────────────────────────────────────
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ─────────────────────────────────────────────
+// 전역 설정
+// ─────────────────────────────────────────────
+
+model Setting {
+  key       String   @id
+  value     String   @db.Text
+  updatedAt DateTime @updatedAt
+
+  @@map("settings")
+}
+
+// 시스템 전역 스위치 (노드 시스템 ON/OFF 등, 단일 레코드 id=1)
+model SystemConfig {
+  id            Int      @id @default(1)
+  nodeEnabled   Boolean  @default(true)
+  sellerOnlyFee Boolean  @default(false) // true: 플랫폼 수수료 전액 셀러 부담 (공급자 수수료 없음)
+  updatedAt     DateTime @updatedAt
+
+  @@map("system_config")
+}
+
+// 역할별 플랫폼 수수료율 설정 (최고관리자 전용, 단일 레코드)
+model PlatformFeeSettings {
+  id                   Int      @id @default(autoincrement())
+  sellerFeeRate        Decimal  @default(5.00) @db.Decimal(5, 2)
+  middleAdminFeeRate   Decimal  @default(5.00) @db.Decimal(5, 2)
+  brandFeeRate         Decimal  @default(5.00) @db.Decimal(5, 2)
+  nodeFeeRate          Decimal  @default(5.00) @db.Decimal(5, 2)
+  mentorCommissionRate Decimal  @default(1.00) @db.Decimal(5, 2) // 멘토 셀러 추천인 커미션율 (기본 1%)
+  updatedAt            DateTime @updatedAt
+
+  @@map("platform_fee_settings")
+}
+
+// ─────────────────────────────────────────────
+// 게임 관리 (OBS 오버레이용)
+// ──────────
+model Game {
+  id           String        @id @default(cuid())
+  sellerId     String
+  seller       SellerProfile @relation(fields: [sellerId], references: [id])
+  // "ROULETTE" | "LADDER" | "DRAW" | "KEYWORD" | "NUMBER_GUESS"
+  // | "QUIZ" | "VOTE" | "GOAL_GAUGE" | "BOX_OPEN" | "SEQUENTIAL"
+  type         String
+  title        String
+  items        String        @db.Text // JSON array of items
+  config       String?       @db.Text // JSON: 타입별 설정 (정답/선택지/보상/확률 등)
+  status       String        @default("IDLE") // IDLE, RUNNING, FINISHED
+  result       String?       @db.Text // JSON result
+  // OBS 오버레이 전용 열쇠. 방송 화면은 정답·키워드·확률을 보여줘야 하는데
+  // 브라우저 소스는 로그인 세션을 실을 수 없어, 주소에 담아 신원을 증명한다.
+  // 이 열쇠가 없으면 공개 API 는 정답을 뺀 config 만 내려보낸다.
+  overlayToken String?       @unique @db.VarChar(64)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  participants GameParticipant[]
+  gameCoupons  GameCoupon[]
+
+  @@index([sellerId])
+  @@map("games")
+}
+
+// 게임 쿠폰 (셀러가 게임에 연결한 쿠폰 정의) — 당첨자에게 발급
+model GameCoupon {
+  id             String   @id @default(cuid())
+  gameId         String
+  game           Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  code           String? // null 이면 발급 시 자동 생성
+  discountType   String // "PERCENT" | "AMOUNT" | "PURCHASE"
+  discountValue  Int // PERCENT: 할인율(%), AMOUNT: 할인액(원), PURCHASE: 상품 할인권 — 지정 상품 1개 할인액(원)
+  minOrderAmount Int      @default(0)
+  maxIssueCount  Int? // null = 무제한
+  validDays      Int      @default(7) // 게임 종료 후 N일 유효
+  productId      String? // PURCHASE 타입에서만 사용 — 특정 상품 ID
+  createdAt      DateTime @default(now())
+
+  issuedCoupons UserGameCoupon[]
+
+  @@index([gameId])
+  @@map("game_coupons")
+}
+
+// 발급된 게임 쿠폰 (당첨자 개인 소유) — 특정 셀러 샵에서만 사용 가능
+model UserGameCoupon {
+  id           String     @id @default(cuid())
+  userId       String
+  user         User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gameCouponId String
+  gameCoupon   GameCoupon @relation(fields: [gameCouponId], references: [id], onDelete: Cascade)
+  gameId       String // 어느 게임에서 받았는지
+  sellerId     String // 어느 셀러 샵에서만 사용 가능
+  code         String // 실제 사용 코드 (자동 생성, 유니크)
+  usedAt       DateTime? // null 이면 미사용
+  expiresAt    DateTime // 만료일
+  createdAt    DateTime   @default(now())
+
+  @@unique([userId, gameCouponId]) // 같은 게임 쿠폰은 1인 1회
+  @@unique([code])
+  @@index([userId])
+  @@index([sellerId])
+  @@map("user_game_coupons")
+}
+
+// 게임 참여자 (익명/로그인 모두 가능, QR·오버레이 참여)
+model GameParticipant {
+  id        String   @id @default(cuid())
+  gameId    String
+  game      Game     @relation(fields: [gameId], references: [id], onDelete: Cascade)
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  name      String // 참여자 표시명
+  entry     String? // 입력값 (숫자, 키워드 등)
+  createdAt DateTime @default(now())
+
+  @@index([gameId])
+  @@map("game_participants")
+}
+
+// ─────────────────────────────────────────────
+// Alimtalk (Kakao Business Message)
+// ─────────────────────────────────────────────
+
+model AlimtalkAccount {
+  id        String           @id @default(cuid())
+  sellerId  String           @unique
+  seller    SellerProfile    @relation(fields: [sellerId], references: [id])
+  apiKey    String? // Alimtalk service API key
+  senderKey String? // Kakao channel sender profile key
+  balance   Int              @default(0) // remaining credits (units)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+  charges   AlimtalkCharge[]
+  logs      AlimtalkLog[]
+
+  @@map("alimtalk_accounts")
+}
+
+model AlimtalkCharge {
+  id          String          @id @default(cuid())
+  accountId   String
+  account     AlimtalkAccount @relation(fields: [accountId], references: [id])
+  amount      Int // charge amount in KRW
+  vat         Int // VAT in KRW
+  totalAmount Int // actual payment amount in KRW
+  credits     Int // number of credits charged
+  payMethod   String // "card" | "easy_pay" | "bank_transfer"
+  payStatus   String          @default("PENDING") // PENDING, PAID, FAILED
+  pgTid       String? // PG transaction ID
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@map("alimtalk_charges")
+}
+
+model AlimtalkLog {
+  id             String          @id @default(cuid())
+  accountId      String
+  account        AlimtalkAccount @relation(fields: [accountId], references: [id])
+  templateCode   String // template code
+  recipientCount Int // number of recipients
+  costPerMsg     Int             @default(15) // 15 KRW per message
+  totalCost      Int // total deducted amount
+  status         String          @default("SENT") // SENT | FAILED
+  createdAt      DateTime        @default(now())
+
+  @@map("alimtalk_logs")
+}
+
+// 알림톡 용도(purpose)별 사용할 알리고 템플릿 매핑 — 관리자 알림톡 화면에서 설정.
+// 발송 엔진(lib/alimtalkEngine.ts)이 발송 시점에 알리고에서 템플릿 원문을 조회해
+// 변수만 치환하므로, 여기에는 어떤 템플릿을 쓸지(tplCode)와 on/off만 저장한다.
+model AlimtalkTemplateSetting {
+  id        String   @id @default(cuid())
+  purpose   String   @unique // LIVE_START | ORDER_PLACED | SHIPPING_START | SIGNUP_WELCOME
+  tplCode   String
+  enabled   Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("alimtalk_template_settings")
+}
+
+// 알리고 실발송 기록 — 알림톡/SMS가 실제로 알리고에 접수될 때마다 1건 기록.
+// 플랫폼 공용 계정으로 발송하므로 셀러 귀속은 sellerId로 남긴다 (시스템 발송은 null).
+model AligoSendLog {
+  id             String         @id @default(cuid())
+  sellerId       String? // 발송을 유발한 셀러 (비밀번호 문자 등 시스템 발송은 null)
+  seller         SellerProfile? @relation(fields: [sellerId], references: [id], onDelete: SetNull)
+  kind           String // "ALIMTALK" | "SMS"
+  purpose        String // "LIVE_START" | "PASSWORD_RESET" 등 발송 사유 코드
+  templateCode   String? // 알림톡 템플릿 코드 (SMS는 null)
+  recipientCount Int // 발송 시도 수신자 수
+  acceptedCount  Int // 알리고 접수 성공 수 (실제 전달 성공과는 다름)
+  failCount      Int            @default(0)
+  cost           Decimal?       @db.Decimal(10, 2) // 알리고 차감 비용(원), 응답에 없으면 null
+  aligoMids      String?        @db.Text // 알리고 mid JSON 배열 — 전달 결과 사후 대조용
+  errorMessage   String?        @db.Text
+  liveStreamId   String? // 라이브 방송 알림이면 해당 라이브 id
+  createdAt      DateTime       @default(now())
+
+  @@index([sellerId])
+  @@index([createdAt])
+  @@map("aligo_send_logs")
+}
+
+// 문의하기 > 챗봇 FAQ 대화 기록 — 방문자가 입력한 질문과 봇 응답을 세션(채팅창 1회 열림) 단위로 남긴다.
+// 최고관리자 문의 관리 > 챗봇 FAQ 대화 탭에서 열람. FAQ 에 없어 상담원 안내로 떨어진 질문(matched=false)이 FAQ 보강 대상.
+model FaqChatMessage {
+  id        String   @id @default(cuid())
+  sessionId String   @db.VarChar(64) // 채팅창을 연 단위로 클라이언트가 만든 uuid
+  role      String   @db.VarChar(8) // "USER" | "BOT"
+  source    String   @db.VarChar(16) // "TYPED" 직접 입력 | "FAQ_CLICK" 자주 묻는 질문 버튼 | "SYSTEM" 종료 등
+  text      String   @db.Text
+  matched   Boolean? // BOT 응답이 FAQ 에 매칭됐는지 (USER/SYSTEM 은 null)
+  userId    String? // 로그인 사용자면 기록 (비회원 null)
+  userName  String?
+  userEmail String?
+  pagePath  String?  @db.VarChar(255) // 대화를 시작한 페이지
+  userAgent String?  @db.VarChar(255)
+  createdAt DateTime @default(now())
+
+  @@index([sessionId])
+  @@index([createdAt])
+  @@map("faq_chat_messages")
+}
+
+model FooterContent {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  title     String
+  content   String   @db.Text
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("footer_contents")
+}
+
+// ─────────────────────────────────────────────
+// 소셜(카카오) 주문
+// ─────────────────────────────────────────────
+
+// MO 평생번호로 수신한 문자 한 건.
+// 유튜브 노출 여부 / MT 회신 여부 / 금칙어 차단 여부를 함께 기록한다.
+model MoMessage {
+  id                String        @id @default(cuid())
+  sellerId          String
+  seller            SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  // 수신 번호(셀러의 MO 번호) — 배정이 바뀌어도 당시 값을 남긴다
+  toNumber          String        @db.VarChar(30)
+  // 발신자 전화번호. 화면에는 끝 4자리만 노출한다.
+  fromPhone         String        @db.VarChar(30)
+  body              String        @db.Text
+  // 제공업체 메시지 ID — 중복 수신(webhook 재시도) 방지용
+  providerMessageId String?       @db.VarChar(191)
+
+  // 처리 결과
+  blocked      Boolean   @default(false) // 금칙어 등으로 차단
+  blockReason  String?   @db.VarChar(100)
+  ytPosted     Boolean   @default(false) // 유튜브 채팅 게시 완료
+  ytSkipReason String?   @db.VarChar(100)
+  mtSent       Boolean   @default(false) // MT 회신 발송 완료
+  mtSkipReason String?   @db.VarChar(100)
+  mtSentAt     DateTime?
+  // 구매링크 회신 — 문자에서 읽어낸 상품 번호("3" 또는 "3,5"). 값이 있으면 감사문자가 아니라
+  // 구매링크가 나간 건이다. 하루 1회 제한(감사문자)에서 이 건은 세지 않는다.
+  linkNos      String?   @db.VarChar(100)
+
+  receivedAt DateTime @default(now())
+
+  @@unique([sellerId, providerMessageId])
+  @@index([sellerId, receivedAt])
+  @@index([sellerId, fromPhone, mtSentAt])
+  @@map("mo_messages")
+}
+
+// ─────────────────────────────────────────────
+// MT 능동 발송 로그
+//  - MoMessage 는 "구독자→셀러(MO 수신)+자동 회신" 기록이고,
+//    MtSendLog 는 셀러가 화면에서 직접 대상 번호를 지정해 보낸 MT(발신) 이력이다.
+// ─────────────────────────────────────────────
+model MtSendLog {
+  id                String        @id @default(cuid())
+  sellerId          String
+  seller            SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  toPhone           String        @db.VarChar(30)
+  body              String        @db.Text
+  quickProductId    String?
+  ok                Boolean       @default(false)
+  errorMessage      String?       @db.VarChar(200)
+  providerMessageId String?       @db.VarChar(191)
+  sentAt            DateTime      @default(now())
+
+  @@index([sellerId, sentAt])
+  @@map("mt_send_logs")
+}
+
+model SocialOrder {
+  cardRateSnap      Decimal?  @db.Decimal(5, 2)
+  id                String    @id @default(cuid())
+  // 셀러샵 주문서로 전환되면서 상품에 묶이지 않는다 (금액은 셀러가 직접 입력).
+  // 상품상세에서 작성된 과거 주문서는 값이 남아 있으므로 nullable 로만 완화한다.
+  productId         String?
+  sellerId          String
+  name              String
+  address           String
+  phone             String
+  depositorName     String?
+  snsAccounts       String?   @db.Text
+  snsPlatform       String?
+  snsHandle         String?
+  snsNickname       String?
+  quantity          Int?
+  status            String?
+  // 주문서 유형: ACCOUNT(계좌 입금) | CARD(카드 결제)
+  orderType         String?   @default("ACCOUNT") @db.VarChar(20)
+  // "작성일 + 닉네임(이름) 주문건" 형식으로 생성 시점에 확정 저장
+  title             String?   @db.VarChar(191)
+  // 셀러가 입력하는 금액 — 계좌: 실제 입금 확인 금액 / 카드: 청구 금액
+  amount            Decimal?  @db.Decimal(12, 2)
+  // 카드 결제 주문서 전용 — 셀러가 남기는 메모. 구매자 결제창에 그대로 보인다.
+  sellerMemo        String?   @db.Text
+  // 주문서를 작성한 구매자 계정. 결제 링크를 연 사람과 대조해 본인만 결제하게 한다.
+  // 셀러샵은 로그인해야 주문서를 쓸 수 있으므로 신규 주문서에는 항상 값이 들어간다.
+  buyerUserId       String?   @db.VarChar(191)
+  // 결제 상태: PENDING | PAID
+  paymentStatus     String?   @default("PENDING") @db.VarChar(20)
+  // 배송 상태: AWAITING_PAYMENT | PAID | PENDING | PREPARING | SHIPPING | DELIVERED (lib/shopOrderForm.ts)
+  shippingStatus    String?   @default("PENDING") @db.VarChar(20)
+  // ─── 배송 추적 (일반 주문 Order.deliveryCourier/deliveryTracking 과 같은 이름) ───
+  // 택배사 코드(lib/courier.ts) 또는 '기타' 자유 입력 라벨
+  deliveryCourier   String?   @db.VarChar(50)
+  // 운송장 번호 (공백·하이픈 제거해 저장)
+  deliveryTracking  String?   @db.VarChar(50)
+  // 송장을 처음 입력한 시각 = 발송일 (배송 시작 알림톡의 '택배발송 날짜')
+  shippedAt         DateTime?
+  // 카드 결제 링크 토큰 (구매자에게 전달되는 /pay/form/[token] 주소)
+  payToken          String?   @unique @db.VarChar(64)
+  pgTid             String?   @db.VarChar(100)
+  // 시드페이 승인 응답의 할부개월(quotaMon: "00"=일시불, "06"=6개월). 할부 건은 카드사가
+  // 부분취소를 거절하는 경우가 많아 요청·승인 화면에 미리 안내하는 데 쓴다.
+  // 결제 완료 시 저장하고, 옛 주문서는 결제 로그에서 한 번 찾아 채운다("" = 로그 없음).
+  pgQuotaMon        String?   @db.VarChar(2)
+  paidAt            DateTime?
+  // 주문서 알림톡을 마지막으로 보낸 시각·횟수.
+  // 반복 발송은 구매자에게 스팸이 되고 카카오 채널 차단으로 이어질 수 있어
+  // 목록에 "보냄"을 표시하고 재발송 시 확인을 받는 근거로 쓴다.
+  alimtalkSentAt    DateTime?
+  alimtalkSentCount Int       @default(0)
+
+  // ─── 취소 처리 ────────────────────────────────────────────────
+  // 카드 결제 주문서: 셀러 요청(REQUESTED) → 관리자 승인 시 시드페이 취소 → COMPLETED
+  //                   관리자가 반려하면 REJECTED
+  // 계좌 입금 주문서: 결제 연동이 없으므로 셀러가 환불 후 바로 COMPLETED 로 기록
+  cancelStatus           String?   @db.VarChar(20)
+  cancelRequestedAt      DateTime?
+  cancelRequestedBy      String?   @db.VarChar(191) // 요청한 셀러 userId
+  cancelReason           String?   @db.Text
+  cancelApprovedAt       DateTime?
+  cancelProcessedBy      String?   @db.VarChar(191) // 승인/반려한 관리자 userId
+  cancelRejectReason     String?   @db.Text
+  cancelAmount           Decimal?  @db.Decimal(12, 2)
+  cancelledAt            DateTime?
+  // 부분취소 누적액(원) -- 전액취소 승인 시 이미 환불된 금액을 차감하는 데 쓴다.
+  partialCancelledAmount Int       @default(0)
+  // 결제 시점 셀러 수수료율 스냅샷 -- 정산 요율 변경 시 과거 주문서 소급 방지.
+  settlementRateSnapshot Decimal?  @db.Decimal(5, 2)
+
+  // ─── 주문서 상품 (셀러별 productInputMode 에 따라 둘 중 하나만 채워진다) ───
+  // QUICK 모드: 구매자가 고른 간편 상품 스냅샷 JSON 배열
+  //   [{ id, name, price, quantity }] — 상품이 나중에 수정·삭제돼도 주문 당시 값이 남는다.
+  quickProductItems String? @db.Text
+  // TEXT 모드: 구매자가 직접 적어 넣은 상품명
+  productNameText   String?
+
+  // ─── 대기 주문서 ───────────────────────────────────────────────
+  // 고른 간편 상품의 재고가 이미 마감된 상태에서 구매자가 '대기 신청' 으로 남긴 주문서.
+  // 대기 주문서는 재고를 선점하지 않는다. 재고가 복원되면 구매자에게 알림이 가고,
+  // 구매자가 '주문 진행' 을 누르는 시점에 비로소 재고를 선점하며 isWaiting 이 풀린다.
+  isWaiting Boolean   @default(false)
+  waitingAt DateTime?
+
+  // ─── 주문서 결제창 연동 (간편상품 "결제창 연동" 토글로 켠 주문서) ───
+  // payEnabled=true 이면 구매자가 주문서 작성 완료 후 결제 버튼으로 PG 결제창을 연다.
+  // 결제 상태·완료시각은 기존 paymentStatus / paidAt 필드를 그대로 재사용한다.
+  payEnabled       Boolean @default(false)
+  // 결제 청구 금액(원 단위 정수)
+  paymentAmount    Int?
+  // PG 주문번호(가맹점 주문번호)
+  paymentPgOrderId String? @db.VarChar(191)
+  // 어느 PG 로 결제됐는지. 취소를 어디로 보낼지 판단하는 근거가 된다.
+  // SEEDPAY(기존 카드 결제창) | HECTO(내통장결제) | COMPAY(빌링키)
+  // 값이 없으면 기존 건이므로 SEEDPAY 로 본다.
+  pgProvider       String? @db.VarChar(20)
+
+  // ─── 금액 내역 ────────────────────────────────────────────────
+  // amount 는 예전부터 '청구 총액' 이다(셀러가 수정 가능). 그 안에서
+  // 상품금액과 배송비가 각각 얼마였는지 남겨 둬야 취소·환불 때 되짚을 수 있다.
+  // 옛 주문서는 값이 없으므로 nullable 이고, 없으면 amount 전체를 상품금액으로 본다.
+  productAmount  Decimal? @db.Decimal(12, 2)
+  shippingFee    Decimal? @db.Decimal(12, 2)
+  // 앞 주문서에서 이미 받은 배송비를 이번 주문서에서 빼 준 금액(양수로 저장).
+  // 같은 방송에서 여러 번 주문해도 배송비를 한 번만 받기 위한 것이다.
+  //   청구 총액 = productAmount + shippingFee - shippingAdjust
+  shippingAdjust Decimal? @db.Decimal(12, 2)
+
+  // ─── 유입 경로 ────────────────────────────────────────────────
+  // SHOP : 셀러샵을 눌러 들어온 주문서 (기본)
+  // MO   : 문자 회신(MT) 링크로 들어온 주문서
+  orderChannel String? @db.VarChar(20)
+  // 주문 당시 진행 중이던 방송. 조건부 무료배송의 '같은 방송' 판정에 쓴다.
+  liveStreamId String? @db.VarChar(191)
+  // 2026-12-06 라방 구매 전환율: 주문한 브라우저의 라이브 시청자 키(쿠키 sd_vk)
+  viewerKey    String? @db.VarChar(64)
+
+  createdAt DateTime? @default(now())
+  updatedAt DateTime? @updatedAt
+
+  partialCancelRequests PartialCancelRequest[]
+
+  @@index([sellerId, orderType])
+  @@index([buyerUserId])
+  @@index([orderType, cancelStatus])
+  @@map("social_orders")
+}
+
+// -------------------------------------------------
+// Manual Settlement (admin direct input)
+// -------------------------------------------------
+
+model ManualSettlement {
+  id            String   @id @default(cuid())
+  recipientType String
+  recipientId   String
+  amount        Int
+  memo          String?  @db.Text
+  status        String   @default("PAID")
+  paidAt        DateTime @default(now())
+  adminId       String
+  admin         User     @relation("AdminManualSettlements", fields: [adminId], references: [id])
+  createdAt     DateTime @default(now())
+
+  @@index([recipientId])
+  @@index([recipientType])
+  @@index([adminId])
+  @@map("manual_settlements")
+}
+
+// ─────────────────────────────────────────────
+// 패키지 상품 시스템
+// ─────────────────────────────────────────────
+
+// 패키지 상품 (여러 브랜드 상품을 묶어 하나의 상품으로 판매)
+model PackageProduct {
+  id           String  @id @default(cuid())
+  name         String
+  description  String? @db.Text
+  imageUrl     String?
+  packagePrice Decimal @db.Decimal(10, 2) // 패키지 판매가 (등록자가 직접 설정)
+  stock        Int     @default(0)
+  status       String  @default("PENDING") // PENDING | APPROVED | REJECTED
+  rejectReason String? @db.Text
+
+  // 중간관리자 마진 (하위 브랜드 패키지에 중간관리자가 추가하는 마진)
+  middleAdminMargin Decimal? @db.Decimal(10, 2)
+
+  creatorId   String // 패키지 등록자 User.id
+  creatorRole String // SUPER_ADMIN | BRAND_ADMIN | SELLER | MIDDLE_ADMIN
+
+  creator           User               @relation("PackageCreator", fields: [creatorId], references: [id])
+  items             PackageItem[]
+  packageOrderItems PackageOrderItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([creatorId])
+  @@index([status])
+  @@map("package_products")
+}
+
+// 패키지 구성 상품 (패키지에 포함된 개별 상품)
+model PackageItem {
+  id        String  @id @default(cuid())
+  packageId String
+  productId String
+  unitPrice Decimal @db.Decimal(10, 2) // 등록 시점 개별 상품 단가 (발주서용)
+  quantity  Int     @default(1)
+
+  package PackageProduct @relation(fields: [packageId], references: [id], onDelete: Cascade)
+  product Product        @relation(fields: [productId], references: [id])
+
+  @@index([packageId])
+  @@index([productId])
+  @@map("package_items")
+}
+
+// 패키지 주문 아이템 (패키지 상품 구매 1건)
+model PackageOrderItem {
+  id           String  @id @default(cuid())
+  orderId      String // 연결된 원 주문 ID (Order.id) — 패키지 결제를 기존 주문에 연결
+  packageId    String
+  quantity     Int
+  packagePrice Decimal @db.Decimal(10, 2) // 구매 시점 패키지 판매가
+
+  // 구매자 배송 정보 (일반 Order 없이 직접 구매 시 저장)
+  buyerName     String?
+  buyerPhone    String?
+  buyerAddress  String?   @db.Text
+  buyerMemo     String?
+  paymentMethod String? // 결제수단
+  paidAt        DateTime? // 결제 완료 시각
+  status        String    @default("PENDING") // PENDING | PAID | CANCELLED
+
+  package        PackageProduct         @relation(fields: [packageId], references: [id])
+  purchaseOrders PackagePurchaseOrder[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([packageId])
+  @@index([orderId])
+  @@map("package_order_items")
+}
+
+// 메인 팝업
+model Popup {
+  id        Int      @id @default(autoincrement())
+  title     String
+  imageUrl  String   @db.Text
+  linkUrl   String?  @db.Text
+  isActive  Boolean  @default(true)
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("popups")
+}
+
+// 도입문의
+model Inquiry {
+  id              String        @id @default(cuid())
+  type            String
+  name            String
+  channelType     String
+  channelName     String
+  contact         String
+  // 2026-10-06 도입문의 상세: 문의 내용(선택 입력) + 접수 위치
+  message         String?       @db.Text
+  source          String?       @db.VarChar(30) // FOOTER | HERO_BANNER | SHOP_FOOTER
+  pagePath        String?       @db.VarChar(255) // 문의한 화면 경로
+  shopSlug        String?       @db.VarChar(191) // 셀러샵을 통해 들어온 경우
+  shopName        String?       @db.VarChar(191)
+  // 2026-11-06 가입 상담: 관심 서비스·채널 주소·개인정보 동의·상담 진행 상태
+  interest        String?       @db.VarChar(20) // LIVE | SMS_PAY | UNDECIDED
+  channelUrl      String?       @db.VarChar(500)
+  privacyAgreedAt DateTime?
+  status          String        @default("NEW") @db.VarChar(20) // NEW | CONTACTING | CONSULTED | JOINED | ON_HOLD | CLOSED
+  statusChangedAt DateTime?
+  createdAt       DateTime      @default(now())
+  notes           InquiryNote[]
+
+  @@index([status, createdAt])
+  @@index([contact])
+  @@map("inquiries")
+}
+
+// 가입 상담 메모·상태 변경 이력 (최고관리자 문의 관리 > 가입 상담)
+model InquiryNote {
+  id         String   @id @default(cuid())
+  inquiryId  String
+  inquiry    Inquiry  @relation(fields: [inquiryId], references: [id], onDelete: Cascade)
+  authorId   String?
+  authorName String?  @db.VarChar(191)
+  content    String?  @db.Text
+  statusFrom String?  @db.VarChar(20)
+  statusTo   String?  @db.VarChar(20)
+  createdAt  DateTime @default(now())
+
+  @@index([inquiryId, createdAt])
+  @@map("inquiry_notes")
+}
+
+// 공지사항
+model Notice {
+  id        Int      @id @default(autoincrement())
+  title     String
+  content   String   @db.Text
+  imageUrl  String?  @db.Text
+  fileUrl   String?  @db.Text
+  fileName  String?
+  isActive  Boolean  @default(true)
+  isPinned  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("notices")
+}
+
+// 패키지 발주서 (패키지 내 브랜드별 + 등록자)
+model PackagePurchaseOrder {
+  id                 String  @id @default(cuid())
+  packageOrderItemId String
+  recipientId        String // 발주서 수신자 User.id
+  recipientType      String // BRAND | CREATOR
+  productId          String? // 해당 개별 상품 (BRAND 타입만)
+  productName        String? // 상품명 (snapshot)
+  amount             Decimal @db.Decimal(10, 2) // 발주 금액
+  status             String  @default("PENDING") // PENDING | CONFIRMED | SHIPPED | COMPLETED
+
+  packageOrderItem PackageOrderItem @relation(fields: [packageOrderItemId], references: [id], onDelete: Cascade)
+  recipient        User             @relation("PackagePurchaseOrderRecipient", fields: [recipientId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([packageOrderItemId])
+  @@index([recipientId])
+  @@map("package_purchase_orders")
+}
+
+// ─────────────────────────────────────────────────────────────
+// 방문 통계 (2026-11-09) — 관리자 > 통계
+//  · 공개 페이지 방문만 기록 (관리자·셀러 대시보드, 로봇, 로그인한 운영자 제외)
+//  · 원본(방문·페이지뷰)은 90일 보관 후 정리, 일별 집계(analytics_daily)는 계속 보관
+//  · 코드는 원본 SQL 로 읽고 쓴다 (lib/analytics). DB 반영: prisma/manual/2026-11-09_site_analytics.sql
+// ─────────────────────────────────────────────────────────────
+
+// 방문 1건 = 같은 브라우저에서 30분 안에 이어진 페이지 보기 묶음
+model AnalyticsSession {
+  id           String   @id @db.VarChar(36)
+  visitorId    String   @db.VarChar(36) // 익명 방문자 쿠키(sb_vid)
+  userId       String?  @db.VarChar(191) // 로그인한 구매회원이면 기록
+  isNew        Boolean  @default(false) // 처음 온 방문자
+  startedAt    DateTime @default(now()) @db.DateTime(3)
+  lastSeenAt   DateTime @default(now()) @db.DateTime(3)
+  pageViews    Int      @default(1)
+  source       String   @db.VarChar(40) // 유입 경로 코드 (lib/analytics/classify.ts)
+  referrerHost String?  @db.VarChar(191)
+  referrerUrl  String?  @db.VarChar(500) // 쿼리 제외 주소
+  utmSource    String?  @db.VarChar(100)
+  utmMedium    String?  @db.VarChar(100)
+  utmCampaign  String?  @db.VarChar(100)
+  landingPath  String   @db.VarChar(500)
+  landingType  String   @db.VarChar(20) // MAIN | SHOP | ORDER_FORM | PRODUCT | LIVE | CONTENT | SIGNUP | OTHER
+  shopSlug     String?  @db.VarChar(191) // 처음 들어온 셀러샵
+  device       String   @db.VarChar(10) // MOBILE | TABLET | PC
+  inApp        String?  @db.VarChar(20) // KAKAOTALK | INSTAGRAM | NAVER | FACEBOOK ...
+
+  @@index([startedAt])
+  @@index([visitorId])
+  @@index([shopSlug, startedAt])
+  @@map("analytics_sessions")
+}
+
+model AnalyticsPageView {
+  id        BigInt   @id @default(autoincrement())
+  sessionId String   @db.VarChar(36)
+  visitorId String   @db.VarChar(36)
+  path      String   @db.VarChar(500)
+  pageType  String   @db.VarChar(20)
+  shopSlug  String?  @db.VarChar(191)
+  createdAt DateTime @default(now()) @db.DateTime(3)
+
+  @@index([createdAt])
+  @@index([sessionId])
+  @@index([shopSlug, createdAt])
+  @@map("analytics_page_views")
+}
+
+// 일별 집계 (원본을 정리한 뒤에도 남는 통계). dim = total | source | landing | cross | shop | page | device | inapp | hour | utm
+model AnalyticsDaily {
+  day       DateTime @db.Date
+  dim       String   @db.VarChar(20)
+  dimKey    String   @db.VarChar(255)
+  visitors  Int      @default(0)
+  sessions  Int      @default(0)
+  pageViews Int      @default(0)
+  extra     Int      @default(0) // total: 신규 방문자 / shop: 그 샵으로 들어온 방문 수 / 그 외 0
+  bounces   Int      @default(0) // 한 페이지만 보고 나간 방문 수
+
+  @@id([day, dim, dimKey])
+  @@map("analytics_daily")
+}
+
+// 출금계좌(쿠콘 입금이체PG 모계좌) 잔액 기록 — 입금내역 API 가 없어서,
+// 잔액을 주기적으로 기록해 두고 "직전 잔액 → 직후 잔액" 변화로 입금액을 역산한다.
+//   source: CRON(자동 주기 기록) / MANUAL(관리자가 [조회] 클릭)
+// 이체 직후 잔액은 deposit_transfers.balAmt 에 이미 있으므로 여기에 따로 넣지 않는다.
+model BankBalanceSnapshot {
+  id         String   @id @default(cuid())
+  balAmt     Decimal  @db.Decimal(15, 0) // 잔액(원)
+  wdrwCanAmt Decimal? @db.Decimal(15, 0) // 송금가능금액
+  source     String   @default("CRON")
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("bank_balance_snapshots")
+}
+
+// ─────────────────────────────────────────────
+// 이즈뷰셀러다 종합 폐쇄몰 (2026-11-20 신규)
+// 기존 셀러샵·주문·정산과 완전히 분리된 별도 테이블. 이름은 모두 mall_ 로 시작한다.
+// 수익 구조: 모든 지급은 "직접 데려온 사람의 구매" 1단계까지만.
+//   - 셀러 코드·쿠폰으로 온 회원(크루)의 구매 → 셀러(캡틴)에게 추천 수익
+//   - 크루 초대 코드로 온 회원의 구매 → 초대한 크루에게 포인트
+// 비율·할인율은 Setting 테이블의 mall.* 키로 최고관리자가 관리한다.
+// ─────────────────────────────────────────────
+
+enum MallProductSource {
+  API // 이즈뷰 API 연동
+  MANUAL // 관리자 직접 등록
+  EXCEL // 엑셀 대량 업로드
+}
+
+enum MallEntryType {
+  SELLER // 셀러 코드·쿠폰으로 가입 → 셀러(캡틴) 소속 크루
+  CREW // 크루 초대 코드로 가입 → 독립 회원(초대한 크루와만 연결)
+  SELF // 셀러 본인 구매(셀러 계정, 관리자가 정한 셀러 구매 할인율)
+  NONE // (사용 안 함) 예전 일반 회원 — 코드 없이 가입은 허용하지 않는다
+}
+
+enum MallOrderStatus {
+  PENDING // 결제 대기
+  PAID // 결제 완료
+  PREPARING // 이즈뷰 전달·상품 준비
+  SHIPPING // 배송 중
+  DELIVERED // 배송 완료
+  CONFIRMED // 구매 확정
+  CANCELLED // 취소
+  RETURNED // 반품 완료
+}
+
+enum MallRewardType {
+  CAPTAIN_COMMISSION // 셀러(캡틴) 추천 수익(현금 정산)
+  CREW_POINT // 초대한 크루 포인트(폐쇄몰 전용)
+}
+
+enum MallRewardStatus {
+  PENDING // 적립 예정(결제 완료 ~ 구매 확정 전)
+  CONFIRMED // 확정
+  CANCELLED // 취소·반품으로 회수
+}
+
+enum MallCsType {
+  INQUIRY
+  CANCEL
+  RETURN
+  EXCHANGE
+}
+
+enum MallCsStatus {
+  RECEIVED // 셀러다 접수
+  REQUESTED // 이즈뷰에 요청함
+  DONE // 처리 완료
+  REJECTED // 반려
+}
+
+model MallCategory {
+  id         String         @id @default(cuid())
+  parentId   String?
+  parent     MallCategory?  @relation("MallCategoryTree", fields: [parentId], references: [id])
+  children   MallCategory[] @relation("MallCategoryTree")
+  name       String
+  imageUrl   String?
+  sortOrder  Int            @default(0)
+  isActive   Boolean        @default(true)
+  // 이즈뷰 원본 분류 → 이 카테고리로 연결 (JSON 배열 문자열)
+  sourceKeys String?        @db.Text
+  products   MallProduct[]
+  createdAt  DateTime       @default(now())
+  updatedAt  DateTime       @updatedAt
+
+  @@index([parentId])
+  @@map("mall_categories")
+}
+
+model GroupStore {
+  sellerId String @id
+  seller   SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  coupon   String @unique @db.VarChar(32)
+  design   String @default("editorial") @db.VarChar(24)
+  banner   String @default("citrus") @db.VarChar(24)
+  members  GroupMember[]
+
+  @@map("klivebox_group_stores")
+}
+
+model GroupMember {
+  sellerId      String
+  userId        String
+  store         GroupStore @relation(fields: [sellerId], references: [sellerId], onDelete: Cascade)
+  user          User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  joinedAt      DateTime @default(now())
+  lastVisitAt   DateTime @default(now())
+  couponUsedAt  DateTime?
+  blocked       Boolean @default(false)
+  cart          GroupCartItem[]
+
+  @@id([sellerId, userId])
+  @@index([userId])
+  @@map("klivebox_group_members")
+}
+
+model GroupCartItem {
+  sellerId String
+  userId String
+  productId String
+  optionLabel String @default("") @db.VarChar(160)
+  quantity Int
+  member GroupMember @relation(fields: [sellerId, userId], references: [sellerId, userId], onDelete: Cascade)
+  product MallProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([sellerId, userId, productId, optionLabel])
+  @@map("klivebox_group_cart_items")
+}
+
+model GroupListing {
+  sellerId  String
+  productId String
+  seller    SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+  product   MallProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([sellerId, productId])
+  @@map("klivebox_group_listings")
+}
+
+model MallProduct {
+  groupCartItems GroupCartItem[]
+  groupListings GroupListing[]
+  id              String            @id @default(cuid())
+  source          MallProductSource @default(MANUAL)
+  externalId      String? // 이즈뷰 상품 ID (API 연동)
+  sourceCategory  String? // 이즈뷰 원본 분류명
+  categoryId      String?
+  category        MallCategory?     @relation(fields: [categoryId], references: [id])
+  name            String
+  brandName       String?
+  thumbnail       String?           @db.Text
+  images          String?           @db.Text // JSON 배열
+  description     String?           @db.LongText
+  options         String?           @db.Text // JSON 배열 [{name, values:[{label, extraPrice, stock}]}]
+  listPrice       Decimal           @db.Decimal(12, 2) // 정상가(일반 회원 판매가)
+  supplyPrice     Decimal           @db.Decimal(12, 2) // 공급가(이즈뷰 공급 단가)
+  shippingFee     Decimal           @default(0) @db.Decimal(12, 2)
+  stock           Int? // null = 재고 관리 안 함
+  isActive        Boolean           @default(true)
+  isSoldOut       Boolean           @default(false)
+  sortOrder       Int               @default(0)
+  syncedAt        DateTime?
+  // 폐쇄몰에도 올리기(2026-12-03): 상품 관리 상품과 연결. 연결되면 이름·사진·설명·옵션은 그 상품을 따르고 재고도 같이 쓴다(가격은 따로)
+  linkedProductId String?           @unique
+  // 2026-12-06 이즈뷰 원가(1개당). 상품관리와 연결된 몰 상품은 연결 상품의 원가를 쓴다
+  izbeauCostPrice Decimal?          @db.Decimal(12, 2)
+  orderItems      MallOrderItem[]
+  cartItems       MallCartItem[]
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@unique([source, externalId])
+  @@index([categoryId, isActive])
+  @@map("mall_products")
+}
+
+model MallBanner {
+  id             String    @id @default(cuid())
+  position       String    @default("MAIN") // MAIN(메인 상단) | STRIP(띠 배너) | CATEGORY
+  title          String
+  subtitle       String?
+  imageUrl       String    @db.Text
+  mobileImageUrl String?   @db.Text
+  linkUrl        String?   @db.Text
+  sortOrder      Int       @default(0)
+  isActive       Boolean   @default(true)
+  startAt        DateTime?
+  endAt          DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([position, isActive])
+  @@map("mall_banners")
+}
+
+// 기획전(메인 진열 묶음)
+model MallExhibition {
+  id         String   @id @default(cuid())
+  title      String
+  subtitle   String?
+  bannerUrl  String?  @db.Text
+  productIds String?  @db.Text // JSON 배열(진열 순서)
+  sortOrder  Int      @default(0)
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@map("mall_exhibitions")
+}
+
+// 셀러가 만든 폐쇄몰 쿠폰·코드
+model MallSellerCode {
+  id           String       @id @default(cuid())
+  sellerId     String // SellerProfile.id
+  code         String       @unique
+  name         String // 셀러가 붙인 이름(예: 11월 구독자 쿠폰)
+  isCoupon     Boolean      @default(false) // false = 셀러 고유 코드, true = 기간·수량이 있는 쿠폰
+  discountRate Decimal?     @db.Decimal(5, 2) // (사용 안 함) 할인율은 최고관리자가 정한다 — 셀러별 비율(mall_seller_rates) 또는 공통값
+  maxUses      Int?
+  usedCount    Int          @default(0)
+  startAt      DateTime?
+  endAt        DateTime?
+  isActive     Boolean      @default(true)
+  members      MallMember[]
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  @@index([sellerId])
+  @@map("mall_seller_codes")
+}
+
+// 셀러별 지정 비율(최고관리자). 값이 null 이면 공통값(Setting mall.*)을 쓴다. 셀러별 값이 우선.
+model MallSellerRate {
+  sellerId         String   @id // SellerProfile.id
+  discountRate     Decimal? @db.Decimal(5, 2) // 셀러가 데려온 회원(A) 할인율
+  commissionRate   Decimal? @db.Decimal(5, 2) // 셀러 적립률(A 구매)
+  selfDiscountRate Decimal? @db.Decimal(5, 2) // 셀러 본인 구매 할인율
+  memo             String?
+  updatedAt        DateTime @updatedAt
+
+  @@map("mall_seller_rates")
+}
+
+// 폐쇄몰 회원 정보(소속·초대 관계·포인트). 한 번 정해진 소속은 평생 유지한다.
+model MallMember {
+  userId              String          @id
+  entryType           MallEntryType   @default(NONE)
+  captainSellerId     String? // entryType=SELLER: 소속 셀러 / SELF: 본인 셀러(SellerProfile.id)
+  sellerCodeId        String?
+  sellerCode          MallSellerCode? @relation(fields: [sellerCodeId], references: [id])
+  inviterUserId       String? // entryType=CREW 일 때 초대한 크루(User.id)
+  discountRate        Decimal         @default(0) @db.Decimal(5, 2) // 가입 당시 할인율 기록용. 실제 할인은 주문할 때 현재 설정으로 계산
+  inviteCode          String          @unique // 내부 식별용 코드(크루 초대는 2026-11-21 철회 — 이 코드로는 가입할 수 없음)
+  pointBalance        Decimal         @default(0) @db.Decimal(12, 2)
+  joinedAt            DateTime        @default(now())
+  phone               String?         @unique // 몰 회원 전화번호(숫자만) — 전화번호 1개당 몰 회원 1명
+  phoneSource         String? // KAKAO | NAVER | SMS (어떻게 확인한 번호인지)
+  benefitRevokedAt    DateTime? // 셀러·관리자가 회원가를 해제한 시각(있으면 정상가·적립 없음)
+  benefitRevokedBy    String? // 해제한 사람(User.id)
+  benefitRevokeReason String?
+
+  @@index([captainSellerId])
+  @@index([inviterUserId])
+  @@map("mall_members")
+}
+
+// 간편로그인(카카오·네이버)이 로그인할 때 알려 준 휴대폰 번호 (2026-11-21)
+// users.phone 은 회원이 직접 고칠 수 있어, 폐쇄몰 번호 확인에는 이 표의 번호만 문자 인증 없이 믿는다.
+model SocialVerifiedPhone {
+  userId    String   @id
+  phone     String // 숫자만
+  provider  String // kakao | naver
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([phone])
+  @@map("social_verified_phones")
+}
+
+// 1인 전용 초대: 셀러가 알림톡으로 보낸 초대 링크. 받은 사람 전화번호로만 1번 쓸 수 있다.
+model MallPersonalInvite {
+  id           String    @id @default(cuid())
+  token        String    @unique // /mall/j/<token>
+  sellerId     String
+  codeId       String // 할인·수량 기준이 되는 셀러 코드
+  phone        String // 받는 사람 전화번호(숫자만)
+  expiresAt    DateTime
+  usedAt       DateTime?
+  usedByUserId String?
+  createdAt    DateTime  @default(now())
+
+  @@index([sellerId, createdAt])
+  @@index([phone])
+  @@map("mall_personal_invites")
+}
+
+model MallCartItem {
+  id        String      @id @default(cuid())
+  userId    String
+  productId String
+  product   MallProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  option    String?     @db.Text // 선택 옵션 JSON
+  quantity  Int         @default(1)
+  createdAt DateTime    @default(now())
+
+  @@index([userId])
+  @@map("mall_cart_items")
+}
+
+model MallOrder {
+  groupSellerId String?
+  id                String          @id @default(cuid())
+  agencyIdSnap      String? // 주문 당시 소속. 미소속이면 null
+  agencyRateSnap    Decimal?        @db.Decimal(5, 2)
+  // 2026-11-30 브랜드다 배분 기준(주문 당시 값) — 카드 결제 수수료를 뺀 금액에서 나눈다. 비어 있으면 옛 주문(판매금액 기준)
+  cardRateSnap      Decimal?        @db.Decimal(5, 2) // 카드 결제 수수료율 %
+  izbeauRateSnap    Decimal?        @db.Decimal(5, 2) // 이즈뷰 → 셀러다 수수료율 %
+  partnerUserIdSnap String? // 소속 파트너(사용자 id). 없으면 null
+  partnerRateSnap   Decimal?        @db.Decimal(5, 2) // 파트너 브랜드다 수수료율 %
+  rewardPayerSnap   String?         @db.VarChar(10) // 셀러 적립금을 누가 내는지 IZBEAU | SELLERDA (비어 있으면 이즈뷰)
+  orderNumber       String          @unique
+  userId            String
+  status            MallOrderStatus @default(PENDING)
+  listAmount        Decimal         @db.Decimal(12, 2) // 정상가 합계
+  discountRate      Decimal         @default(0) @db.Decimal(5, 2)
+  discountAmount    Decimal         @default(0) @db.Decimal(12, 2) // 본사 부담 할인
+  itemAmount        Decimal         @db.Decimal(12, 2) // 할인 후 상품 금액(수익 계산 기준)
+  pointUsed         Decimal         @default(0) @db.Decimal(12, 2)
+  shippingFee       Decimal         @default(0) @db.Decimal(12, 2)
+  finalAmount       Decimal         @db.Decimal(12, 2) // 실제 결제 금액
+  rewardRate        Decimal?        @db.Decimal(5, 2) // 주문 때 정한 적립률(셀러 단계: 셀러 적립률, 크루 단계: 포인트 적립률)
+  // 주문 시점의 소속 스냅샷(나중에 소속이 바뀌지 않지만 기록 보존용)
+  entryType         MallEntryType   @default(NONE)
+  captainSellerId   String?
+  inviterUserId     String?
+  // 결제
+  payMethod         String?
+  pgProvider        String?
+  pgTid             String?
+  paidAt            DateTime?
+  // 배송지
+  receiverName      String?
+  receiverPhone     String?
+  zipCode           String?
+  address1          String?
+  address2          String?
+  memo              String?
+  // 이즈뷰 전달·배송
+  externalOrderNo   String?
+  forwardedAt       DateTime?
+  courier           String?
+  trackingNo        String?
+  deliveredAt       DateTime?
+  confirmedAt       DateTime?
+  cancelledAt       DateTime?
+  items             MallOrderItem[]
+  rewards           MallReward[]
+  csRequests        MallCsRequest[]
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([groupSellerId, createdAt])
+  @@index([userId, createdAt])
+  @@index([status])
+  @@index([captainSellerId])
+  @@index([agencyIdSnap, paidAt])
+  @@map("mall_orders")
+}
+
+model MallOrderItem {
+  reservedGroupStock Boolean @default(false)
+  id             String      @id @default(cuid())
+  orderId        String
+  order          MallOrder   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId      String
+  product        MallProduct @relation(fields: [productId], references: [id])
+  productName    String
+  optionLabel    String?
+  quantity       Int
+  unitListPrice  Decimal     @db.Decimal(12, 2)
+  unitPrice      Decimal     @db.Decimal(12, 2) // 할인 적용 단가
+  unitSupply     Decimal     @db.Decimal(12, 2)
+  lineAmount     Decimal     @db.Decimal(12, 2)
+  // 2026-12-06 이즈뷰 원가 스냅샷(1개당)
+  izbeauCostSnap Decimal?    @db.Decimal(12, 2)
+
+  @@index([orderId])
+  @@map("mall_order_items")
+}
+
+// 주문별 추천 수익·포인트(1단계만). 취소·반품 시 CANCELLED 로 회수.
+model MallReward {
+  recoveredAmount   Decimal          @default(0) @db.Decimal(12, 2)
+  id                String           @id @default(cuid())
+  orderId           String
+  order             MallOrder        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  type              MallRewardType
+  beneficiaryUserId String // 받는 사람(User.id)
+  sellerId          String? // 캡틴 수익일 때 SellerProfile.id
+  baseAmount        Decimal          @db.Decimal(12, 2)
+  rate              Decimal          @db.Decimal(5, 2)
+  amount            Decimal          @db.Decimal(12, 2)
+  status            MallRewardStatus @default(PENDING)
+  confirmedAt       DateTime?
+  cancelledAt       DateTime?
+  settledAt         DateTime? // 캡틴 수익 정산 처리일
+  clawbackAt        DateTime? // 정산 후 취소된 금액을 다음 정산에서 차감 처리한 날
+  createdAt         DateTime         @default(now())
+
+  @@unique([orderId, type])
+  @@index([beneficiaryUserId, status])
+  @@map("mall_rewards")
+}
+
+model MallPointLedger {
+  id           String   @id @default(cuid())
+  userId       String
+  delta        Decimal  @db.Decimal(12, 2) // +적립 / -사용·회수
+  balanceAfter Decimal  @db.Decimal(12, 2)
+  reason       String // EARN | USE | REFUND | REVOKE | ADJUST
+  orderId      String?
+  rewardId     String?
+  memo         String?
+  createdAt    DateTime @default(now())
+
+  @@index([userId, createdAt])
+  @@map("mall_point_ledger")
+}
+
+model MallCsRequest {
+  id         String       @id @default(cuid())
+  orderId    String?
+  order      MallOrder?   @relation(fields: [orderId], references: [id])
+  userId     String
+  type       MallCsType
+  title      String
+  content    String       @db.Text
+  status     MallCsStatus @default(RECEIVED)
+  adminMemo  String?      @db.Text
+  izbeauRef  String? // 이즈뷰 쪽 접수 번호
+  answeredAt DateTime?
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  @@index([status, createdAt])
+  @@index([userId])
+  @@map("mall_cs_requests")
+}
+
+// ─────────────────────────────────────────────
+// 계정 가입 신청·몰 계정·주문 귀속 (2026-11-22 회의 결정) — 새 표만 추가, 기존 표는 바꾸지 않는다
+// ─────────────────────────────────────────────
+
+// 인플루언서·파트너·바이어(중간관리자) 가입 신청. 한 사람(User)당 1건, 승인되면 해당 계정이 만들어진다.
+model AccountApplication {
+  userId       String    @id
+  type         String // INFLUENCER | BUYER(바이어=브랜드사)
+  status       String    @default("PENDING") // PENDING | APPROVED | REJECTED
+  name         String
+  phone        String
+  email        String?
+  data         String?   @db.Text // 유형별 추가 정보(JSON): 채널·구독자·협회명·상호·사업자·정산 정보 등
+  partnerCode  String? // 입력한 소속 코드(총판·파트너, 선택)
+  rejectReason String?   @db.Text
+  submittedAt  DateTime  @default(now())
+  reviewedAt   DateTime?
+  reviewedBy   String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([status, submittedAt])
+  @@map("account_applications")
+}
+
+// 몰 계정 설정 — 인플루언서(셀러 계정을 몰 전용으로 사용)·파트너·바이어의 소속·개인별 수익률·셀러다 사용 스위치
+model MallAccountProfile {
+  userId            String    @id
+  type              String // DISTRIBUTOR(총판) | PARTNER(파트너=중간관리자) | BUYER(바이어=브랜드사) | INFLUENCER | SELLER
+  parentUserId      String? // 바로 위 계정(총판·파트너 User.id). 비어 있으면 최고관리자 직속
+  partnerCode       String?   @unique // 소속 코드(총판·파트너) — 가입 신청 때 입력하면 그 아래로 들어간다
+  commissionRate    Decimal?  @db.Decimal(5, 2) // 위에서 배정받은 수수료(%). 총판은 최고관리자가 배정. 셀러·인플루언서는 본인 판매 수익률
+  canApprove        Boolean   @default(false) // 하위 가입 승인 권한(총판은 기본 켜짐, 파트너는 최고관리자가 켬)
+  brandBasis        String? // 바이어(브랜드사) 정산 기준: SALES(매출 기준) | SUPPLY(공급가 기준)
+  brandRate         Decimal?  @db.Decimal(5, 2) // 바이어 매출 기준일 때 플랫폼 수수료(%)
+  sellerdaEnabled   Boolean   @default(false) // 인플루언서: 셀러 승인 여부 — 꺼도 데이터는 유지
+  sellerRequestedAt DateTime? // 인플루언서가 셀러 신청한 시각(승인·반려되면 비움)
+  isTest            Boolean   @default(false) // 테스트 계정(수익·정산 제외)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([parentUserId])
+  @@index([type])
+  @@map("mall_account_profiles")
+}
+
+// 몰 주문 시점의 귀속·수익률 기록 — 이후 소속·비율이 바뀌어도 이 주문은 기록대로 계산·차감한다
+model MallOrderAttribution {
+  orderId         String   @id
+  captainSellerId String?
+  captainUserId   String?
+  captainType     String? // SELLER | INFLUENCER | SELF
+  captainRate     Decimal? @db.Decimal(5, 2)
+  partnerUserId   String? // 판매자 바로 위 계정(총판·파트너)
+  partnerRate     Decimal? @db.Decimal(5, 2)
+  chain           String?  @db.Text // 상위 수익 배분 기록(JSON): [{userId, side: SELLER|BRAND, level, rate, sourceUserId}]
+  isTest          Boolean  @default(false) // 테스트 계정 주문(수익 없음)
+  createdAt       DateTime @default(now())
+
+  @@index([partnerUserId])
+  @@map("mall_order_attributions")
+}
+
+// 파트너 수익 — 소속 인플루언서가 데려온 회원의 몰 구매액 × 파트너 수익률. 취소·반품 시 회수.
+model MallPartnerReward {
+  recoveredAmount    Decimal          @default(0) @db.Decimal(12, 2)
+  id                 String           @id @default(cuid())
+  orderId            String
+  partnerUserId      String // 받는 사람(총판·파트너 User.id)
+  side               String           @default("SELLER") // SELLER(판 사람 줄) | BRAND(공급 브랜드 줄)
+  level              Int              @default(1) // 1 = 판매자·브랜드 바로 위
+  sourceUserId       String? // 바로 아래 계정(User.id)
+  influencerSellerId String? // 판 셀러·인플루언서(SellerProfile.id)
+  baseAmount         Decimal          @db.Decimal(12, 2)
+  rate               Decimal          @db.Decimal(5, 2) // 이 사람이 가져가는 차등 비율(%)
+  amount             Decimal          @db.Decimal(12, 2)
+  status             MallRewardStatus @default(PENDING)
+  confirmedAt        DateTime?
+  cancelledAt        DateTime?
+  settledAt          DateTime?
+  clawbackAt         DateTime?
+  createdAt          DateTime         @default(now())
+
+  @@unique([orderId, partnerUserId, side])
+  @@index([partnerUserId, status])
+  @@map("mall_partner_rewards")
+}
+
+// 몰 상품 ↔ 공급 바이어(브랜드사) 연결 (2026-11-23)
+model MallProductBrand {
+  productId   String   @id
+  brandUserId String
+  createdAt   DateTime @default(now())
+
+  @@index([brandUserId])
+  @@map("mall_product_brands")
+}
+
+// 몰 상품의 라이브 특가(최고관리자 입력). 폐쇄몰 회원가는 이 값보다 낮을 수 없다.
+model MallLivePrice {
+  productId String   @id
+  livePrice Decimal  @db.Decimal(12, 2)
+  updatedBy String?
+  updatedAt DateTime @updatedAt
+
+  @@map("mall_live_prices")
+}
+
+// 로그인 화면 '테스트 계정' 버튼으로 바로 로그인할 수 있는 계정 목록(최고관리자 계정은 넣지 않는다)
+model TestAccount {
+  userId    String   @id
+  label     String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@map("test_accounts")
+}
+
+// ─────────────────────────────────────────────
+// 숏폼 커머스 (라이브 VOD/업로드 영상 → 편집 → 상품 연결 → 셀러샵·몰 노출)
+// 기존 테이블과 FK 로 묶지 않는다(셀러/상품 ID 는 문자열로만 보관) — 추가 전용 테이블.
+// ─────────────────────────────────────────────
+
+enum ShortFormStatus {
+  DRAFT
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum ShortFormSource {
+  VOD
+  UPLOAD
+}
+
+enum ShortFormMallStatus {
+  NONE
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model ShortForm {
+  id               String              @id @default(cuid())
+  sellerId         String? // null = 최고관리자가 만든 몰 숏폼
+  title            String
+  description      String?             @db.Text
+  sourceType       ShortFormSource
+  sourceId         String? // VOD: LiveStream.id · UPLOAD: ShortFormMedia.id
+  sourceUrl        String              @db.Text
+  sourceDuration   Float?
+  editSpec         String?             @db.LongText // 편집 내용 JSON(구간·화면·자막·텍스트·음악)
+  status           ShortFormStatus     @default(DRAFT)
+  renderJobId      String?
+  renderError      String?             @db.Text
+  renderedAt       DateTime?
+  videoUrl         String?             @db.Text
+  coverUrl         String?             @db.Text
+  durationSec      Float?
+  isPublished      Boolean             @default(false)
+  isPinned         Boolean             @default(false)
+  sortOrder        Int                 @default(0)
+  mallStatus       ShortFormMallStatus @default(NONE)
+  mallRequestedAt  DateTime?
+  mallReviewedAt   DateTime?
+  mallRejectReason String?
+  mallSortOrder    Int                 @default(0)
+  viewCount        Int                 @default(0)
+  completeCount    Int                 @default(0)
+  watchSeconds     Int                 @default(0)
+  likeCount        Int                 @default(0)
+  clickCount       Int                 @default(0)
+  orderCount       Int                 @default(0)
+  shareCode        String              @unique
+  publishedAt      DateTime?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
+
+  products ShortFormProduct[]
+
+  @@index([sellerId, isPublished, sortOrder])
+  @@index([mallStatus, mallSortOrder])
+  @@map("short_forms")
+}
+
+model ShortFormProduct {
+  id           String    @id @default(cuid())
+  shortFormId  String
+  shortForm    ShortForm @relation(fields: [shortFormId], references: [id], onDelete: Cascade)
+  kind         String // PRODUCT(카탈로그) | DIRECT(셀러 일반상품) | MALL(몰 상품)
+  productId    String
+  discountRate Decimal?  @db.Decimal(5, 2) // 숏폼 전용 할인율(%) — 셀러 마진 범위 안
+  costPrice    Decimal?  @db.Decimal(12, 2) // 셀러 직접 상품의 원가(할인 상한 계산용)
+  showAtSec    Float? // 영상 몇 초에 상품 카드를 강조할지
+  sortOrder    Int       @default(0)
+  clickCount   Int       @default(0)
+  createdAt    DateTime  @default(now())
+
+  @@unique([shortFormId, kind, productId])
+  @@index([shortFormId])
+  @@map("short_form_products")
+}
+
+model ShortFormMedia {
+  id          String   @id @default(cuid())
+  sellerId    String? // null = 최고관리자
+  title       String
+  url         String   @db.Text
+  storageKey  String?  @db.Text
+  sizeBytes   Int?
+  durationSec Float?
+  status      String   @default("UPLOADING") // UPLOADING | READY | FAILED
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([sellerId, createdAt])
+  @@map("short_form_media")
+}
+
+model ShortFormMusic {
+  id          String   @id @default(cuid())
+  title       String
+  artist      String?
+  mood        String?
+  url         String   @db.Text
+  durationSec Float?
+  isActive    Boolean  @default(true)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("short_form_music")
+}
+
+model ShortFormCollection {
+  id           String   @id @default(cuid())
+  sellerId     String? // null = 몰 컬렉션
+  title        String
+  subtitle     String?
+  shortFormIds String?  @db.Text // JSON 배열(진열 순서)
+  isActive     Boolean  @default(true)
+  sortOrder    Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([sellerId, isActive])
+  @@map("short_form_collections")
+}
+
+model ShortFormStatDaily {
+  id           String @id @default(cuid())
+  shortFormId  String
+  date         String @db.VarChar(10) // YYYY-MM-DD (KST)
+  views        Int    @default(0)
+  completes    Int    @default(0)
+  watchSeconds Int    @default(0)
+  likes        Int    @default(0)
+  clicks       Int    @default(0)
+  orders       Int    @default(0)
+
+  @@unique([shortFormId, date])
+  @@map("short_form_stats_daily")
+}
+
+model ShortFormLike {
+  id          String   @id @default(cuid())
+  shortFormId String
+  viewerKey   String // 로그인 회원 id 또는 비로그인 쿠키 값
+  createdAt   DateTime @default(now())
+
+  @@unique([shortFormId, viewerKey])
+  @@map("short_form_likes")
+}
+
+model MediaTranscript {
+  id         String   @id @default(cuid())
+  sourceType String // VOD | UPLOAD
+  sourceId   String
+  status     String   @default("PENDING") // PENDING | PROCESSING | READY | FAILED
+  language   String   @default("ko-KR")
+  jobName    String?
+  segments   String?  @db.LongText // JSON [{ start, end, text }]
+  error      String?  @db.Text
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@unique([sourceType, sourceId])
+  @@map("media_transcripts")
+}
+
+// 셀러별 숏폼·동시 송출 설정 (기존 seller_profiles 를 건드리지 않으려고 별도 테이블)
+model SellerShortformSetting {
+  sellerId           String   @id
+  tabEnabled         Boolean  @default(false) // 셀러샵 '숏폼' 탭 노출 스위치
+  ytSimulcastEnabled Boolean  @default(false) // 자체 송출을 YouTube 로 동시 송출
+  updatedAt          DateTime @updatedAt
+
+  @@map("seller_shortform_settings")
+}
+
+// 숏폼에서 바로 구매한 주문 기록 (기존 order_items 를 건드리지 않으려고 별도 테이블)
+model ShortFormOrder {
+  id              String   @id @default(cuid())
+  orderId         String
+  orderItemId     String?
+  shortFormId     String
+  shortFormItemId String
+  sellerId        String
+  discountRate    Decimal  @db.Decimal(5, 2)
+  listPrice       Decimal  @db.Decimal(12, 2)
+  salePrice       Decimal  @db.Decimal(12, 2)
+  quantity        Int
+  createdAt       DateTime @default(now())
+
+  @@index([shortFormId])
+  @@index([orderId])
+  @@index([sellerId, createdAt])
+  @@map("short_form_orders")
+}
+
+// 방송 특가로 결제한 주문 기록(2026-12-02) — 결제 단가는 OrderItem.price 에 이미 저장되고,
+// 여기에는 "어느 방송의 특가였는지·그때 정가가 얼마였는지"만 남긴다(방송 가격을 고치거나 방송을 지워도 남음).
+// 관계(FK) 없이 ID 만 저장 — 표가 아직 없어도 주문·결제는 그대로 동작한다(lib/live/priceServer.ts).
+model LivePriceOrder {
+  id           String   @id @default(cuid())
+  orderId      String
+  orderItemId  String?
+  liveStreamId String
+  productId    String
+  variantId    String?
+  sellerId     String
+  listPrice    Decimal  @db.Decimal(12, 2)
+  salePrice    Decimal  @db.Decimal(12, 2)
+  quantity     Int
+  createdAt    DateTime @default(now())
+
+  @@index([orderId])
+  @@index([liveStreamId])
+  @@index([sellerId, createdAt])
+  @@map("live_price_orders")
+}
+
+// 2026-12-06 셀러다 셀링카드(셀러 전용 방송 준비 카드) — 최고관리자(이즈뷰)만 작성.
+// productKind: PRODUCT(상품관리) | MALL(브랜드다 몰 전용 상품). 상품관리와 연결된 몰 상품은 연결 상품의 카드를 쓴다.
+// data = 작성 중 내용, publishedData = 셀러에게 보이는 게시본(게시할 때 data 를 복사). 둘 다 JSON 문자열.
+model SellingCard {
+  id            String    @id @default(cuid())
+  productKind   String    @db.VarChar(10)
+  productId     String    @db.VarChar(191)
+  data          String    @db.LongText
+  sources       String?   @db.Text // AI 가 어느 자료에서 뽑았는지(JSON)
+  publishedData String?   @db.LongText
+  publishedAt   DateTime?
+  publishedBy   String?   @db.VarChar(191)
+  updatedBy     String?   @db.VarChar(191)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([productKind, productId])
+  @@index([publishedAt])
+  @@map("selling_cards")
+}
+
+// 2026-12-06 셀링카드 AI 사용 기록(월 사용 한도·기록 보기)
+model SellingCardAiLog {
+  id           String   @id @default(cuid())
+  productKind  String   @db.VarChar(10)
+  productId    String   @db.VarChar(191)
+  userId       String?  @db.VarChar(191)
+  model        String   @db.VarChar(100)
+  ok           Boolean  @default(false)
+  error        String?  @db.Text
+  images       Int      @default(0)
+  files        Int      @default(0)
+  webSearch    Boolean  @default(false)
+  inputTokens  Int?
+  outputTokens Int?
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("selling_card_ai_logs")
+}
+
+// 2026-12-06 셀러다 라방 구매 전환율 — 방송별 시청자 기록(같은 브라우저는 방송당 1줄).
+// 시청 화면이 20초마다 보내는 신호로 채운다(1분에 한 번만 저장). 관계(FK) 없이 ID 만 저장 — 표가 없어도 시청은 그대로 동작.
+model LiveViewerLog {
+  id           String   @id @default(cuid())
+  liveStreamId String   @db.VarChar(191)
+  sellerId     String   @db.VarChar(191)
+  viewerKey    String   @db.VarChar(64)
+  userId       String?  @db.VarChar(191) // 로그인한 회원이면
+  firstSeenAt  DateTime @default(now())
+  lastSeenAt   DateTime @default(now())
+
+  @@unique([liveStreamId, viewerKey])
+  @@index([sellerId, firstSeenAt])
+  @@index([firstSeenAt])
+  @@map("live_viewer_logs")
+}
+
+// YouTube 동시 송출 기록 (기존 live_streams 를 건드리지 않으려고 별도 테이블)
+model LiveSimulcast {
+  liveStreamId String    @id
+  sellerId     String
+  broadcastId  String?
+  streamId     String?
+  status       String    @default("STARTING") // STARTING | LIVE | ENDED | FAILED
+  taskRef      String?   @db.Text
+  error        String?   @db.Text
+  startedAt    DateTime  @default(now())
+  endedAt      DateTime?
+  updatedAt    DateTime  @updatedAt
+
+  @@index([sellerId])
+  @@map("live_simulcasts")
+}
+
+model YoutubeQuotaUsage {
+  id        String   @id @default(cuid())
+  date      String   @unique @db.VarChar(10) // YYYY-MM-DD (태평양 시간 기준 — YouTube 쿼터 초기화 기준)
+  units     Int      @default(0)
+  calls     Int      @default(0)
+  updatedAt DateTime @updatedAt
+
+  @@map("youtube_quota_usage")
+}
+
+// ─────────────────────────────────────────────
+// 셀러 구독 (2026-11-23) — 회원 1명당 구독 셀러는 딱 1명. 구독 셀러 = 폐쇄몰 캡틴(레퍼러 적립)
+// 알림(라이브 알림)은 seller_followers 로 따로 여러 명. 구독 해지는 없고 변경만(30일에 1번, 다음 주문부터).
+// 폐쇄몰 미가입 회원의 구독도 저장해 두었다가 가입하는 순간 캡틴이 된다.
+// ─────────────────────────────────────────────
+model SellerSubscription {
+  userId    String   @id
+  sellerId  String // SellerProfile.id
+  source    String   @default("SUBSCRIBE") // SUBSCRIBE | COUPON | CODE | MIGRATE | ADMIN
+  createdAt DateTime @default(now())
+  changedAt DateTime @default(now()) // 마지막으로 셀러를 바꾼 시각(30일 제한 기준)
+
+  @@index([sellerId])
+  @@map("seller_subscriptions")
+}
+
+// 구독 변경 이력 — 최고관리자만 본다(셀러에게는 이동 사실을 보여 주지 않음)
+model SellerSubscriptionLog {
+  id           String   @id @default(cuid())
+  userId       String
+  fromSellerId String?
+  toSellerId   String
+  source       String   @default("SUBSCRIBE")
+  actorUserId  String?
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+  @@index([fromSellerId])
+  @@index([toSellerId])
+  @@map("seller_subscription_logs")
+}
+
+// ─────────────────────────────────────────────
+// 폐쇄몰 상품별 쿠팡·네이버 최저가 (2026-11-23)
+// 네이버 공식 쇼핑 검색 API · OpenAI(웹 검색)로 조회하거나 최고관리자가 직접 입력한다. 상품가만(배송비 제외).
+// 고객 화면(상품 카드·상세)에 항상 보여 주고, 회원가는 '라이브 특가 < 회원가 < 최저가' 사이로 정한다.
+// ─────────────────────────────────────────────
+model MallProductMarketPrice {
+  productId        String    @id
+  searchKeyword    String? // 조회할 때 쓸 검색어(비우면 브랜드+상품명)
+  coupangPrice     Int?
+  coupangUrl       String?   @db.Text
+  coupangTitle     String?   @db.Text
+  coupangSource    String? // AI | MANUAL
+  coupangCheckedAt DateTime?
+  naverPrice       Int?
+  naverUrl         String?   @db.Text
+  naverTitle       String?   @db.Text
+  naverMallName    String?
+  naverSource      String? // API | AI | MANUAL
+  naverCheckedAt   DateTime?
+  updatedBy        String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  @@map("mall_product_market_prices")
+}
+
+// ── 2026-11-24 에이전시·셀러 직업군 (셀러다·브랜드다·바이브릭스 공통, 새 표만 추가) ──
+// 에이전시: 로그인 없는 꼬리표 계정. 최고관리자가 등록하고, 셀러가 가입할 때 에이전시 코드를 넣으면 소속이 된다.
+model MallAgency {
+  id            String   @id @default(cuid())
+  name          String
+  code          String   @unique
+  managerName   String?
+  phone         String?
+  email         String?
+  settleMethod  String   @default("INVOICE") // INVOICE(계산서) | DONATION(기부) | OTHER
+  bankName      String?
+  accountNumber String?
+  accountHolder String?
+  sellerdaRate  Decimal? @db.Decimal(5, 2) // 본 사이트(라이브) 매출 수수료 % — 비우면 기본값
+  mallRate      Decimal? @db.Decimal(5, 2) // 몰(브랜드다·바이브릭스) 매출 수수료 % — 비우면 기본값
+  isActive      Boolean  @default(true)
+  memo          String?  @db.Text
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("mall_agencies")
+}
+
+// 셀러 꼬리표: 직업군(관리자만 봄) · 소속 에이전시
+model MallSellerTag {
+  userId     String   @id
+  occupation String?
+  agencyId   String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([agencyId])
+  @@map("mall_seller_tags")
+}
+
+// 에이전시 로그인 계정·가입 신청 (2026-11-28, 셀러다) — scripts/sql/izbeau_agency_login_20261128.sql
+// 에이전시가 직접 가입하면 mall_agencies 에 '쉬는 중'으로 만들고 이 표에 승인 대기로 연결한다.
+// 최고관리자가 승인하면 mall_agencies.isActive = true, status = APPROVED. 로그인 계정은 역할을 바꾸지 않고(BUYER) 이 연결로 구분한다
+// (운영 DB 가 셀러브릭스와 같아도 역할 값을 늘리지 않기 위해).
+model SellerdaAgencyAccount {
+  agencyId     String    @id
+  userId       String    @unique
+  status       String    @default("PENDING") @db.VarChar(12) // PENDING | APPROVED | REJECTED
+  rejectReason String?   @db.Text
+  appliedAt    DateTime  @default(now())
+  decidedAt    DateTime?
+  decidedBy    String?
+  linkVisits   Int       @default(0) // 셀러 가입 링크 방문 수
+  occupation   String?   @db.VarChar(40) // 2026-11-28 에이전시가 가입할 때 고른 '하는 일'
+  bizNumber    String?   @db.VarChar(20) // 2026-11-28 사업자번호(000-00-00000, 선택) — 파트너 가입과 같은 규칙
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@index([status])
+  @@map("sellerda_agency_accounts")
+}
+
+// 에이전시가 직접 등록한 셀러 (2026-11-28) — 최고관리자 승인 후 활동
+model SellerdaAgencySellerReg {
+  userId    String   @id // 셀러 User.id
+  agencyId  String
+  createdBy String? // 등록한 에이전시 로그인 User.id
+  createdAt DateTime @default(now())
+
+  @@index([agencyId])
+  @@map("sellerda_agency_seller_regs")
+}
+
+// ─────────────────────────────────────────────
+// 셀러다 파트너 배분 · 파트너 추가 수수료 (2026-11-28) — 계산은 lib/partnerSplit.ts
+//  - 파트너 소속 셀러가 팔면 셀러 몫이 될 금액(판매가 − 공급가 등)을 파트너가 정한 비율로 나눈다.
+//  - 셀러다(이즈뷰) 공급 상품이면 셀러다가 파트너에게 추가 수수료(공통 3%, 파트너별 값 우선)를 준다.
+//  - 새 표만 쓴다(기존 표는 바꾸지 않음). 셀러브릭스 코드는 이 표를 쓰지 않는다.
+// ─────────────────────────────────────────────
+model SellerdaPartnerSplit {
+  middleAdminId String   @id // 파트너(MiddleAdminProfile.id)
+  partnerRate   Decimal  @default(0) @db.Decimal(5, 2) // 나눌 금액 중 파트너 몫 % (파트너 기본값, 파트너가 정함)
+  bonusRate     Decimal? @db.Decimal(5, 2) // 추가 수수료 % (최고관리자, 비우면 공통값)
+  bonusBase     String?  @db.VarChar(10) // SALE(판매가) | SUPPLY(공급가), 비우면 공통값
+  updatedBy     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("sellerda_partner_split")
+}
+
+// 셀러다 파트너 추가 정보 (2026-11-28) — 가입할 때 고른 '하는 일'. 기존 middle_admin_profiles 표는 건드리지 않으려고 따로 둔다
+model SellerdaPartnerInfo {
+  middleAdminId String   @id // 파트너(MiddleAdminProfile.id)
+  occupation    String?  @db.VarChar(40) // 아카데미 | MCN | 쇼룸 | "기타: 직접 입력"
+  mallRate      Decimal? @db.Decimal(5, 2) // 브랜드다 수수료 %(비우면 공통 기본값) — 2026-11-30
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@map("sellerda_partner_info")
+}
+
+// 소속 셀러별 파트너 몫 % (있으면 파트너 기본값보다 우선)
+model SellerdaPartnerSellerSplit {
+  sellerId      String   @id // SellerProfile.id
+  middleAdminId String
+  partnerRate   Decimal  @db.Decimal(5, 2)
+  updatedAt     DateTime @updatedAt
+
+  @@index([middleAdminId])
+  @@map("sellerda_partner_seller_split")
+}
+
+// 주문 상품별 배분 기준 고정 기록 (오픈 고정 이후 — 비율을 바꿔도 지난 주문은 그대로)
+model SellerdaOrderItemSplit {
+  orderItemId   String   @id
+  orderId       String
+  middleAdminId String
+  kind          String   @db.VarChar(10) // SOURCED(파트너 직접 소싱) | SUPPLIED(셀러다 공급)
+  partnerRate   Decimal  @db.Decimal(5, 2)
+  bonusRate     Decimal  @db.Decimal(5, 2)
+  bonusBase     String   @db.VarChar(10)
+  createdAt     DateTime @default(now())
+
+  @@index([orderId])
+  @@index([middleAdminId])
+  @@map("sellerda_order_item_split")
+}
+
+// 에이전시 월 정산(입금 완료 기록) — 채널: SELLERDA(본 사이트) | MALL(몰)
+model MallAgencyPayout {
+  id           String   @id @default(cuid())
+  agencyId     String
+  month        String   @db.VarChar(7)
+  channel      String   @db.VarChar(10)
+  sales        Decimal  @db.Decimal(14, 2)
+  rate         Decimal  @db.Decimal(5, 2)
+  amount       Decimal  @db.Decimal(14, 2)
+  recoveredFee Decimal? @db.Decimal(14, 2) // 이번 정산에서 실제 상계한 이전 수수료
+  paidAt       DateTime @default(now())
+  memo         String?  @db.Text
+  createdBy    String?
+  createdAt    DateTime @default(now())
+
+  @@unique([agencyId, month, channel])
+  @@index([month])
+  @@map("mall_agency_payouts")
+}
+
+// 폐쇄몰 셀러 출금 신청 (2026-11-25) — scripts/sql/*_mall_payout_20261125.sql
+// 셀러의 몰 적립금(MallReward CAPTAIN_COMMISSION 확정분)을 셀러가 출금 신청 → 최고관리자 승인·지급·반려.
+// 도메인이 나뉘어도 API(/api/seller/mall/payouts, /api/admin/mall-payouts)로 연결할 수 있게 셀러다 정산과 표를 분리한다.
+model MallPayoutRequest {
+  id                   String    @id @default(cuid())
+  sellerId             String // SellerProfile.id
+  userId               String // 신청한 셀러 User.id
+  channel              String    @default("MALL") @db.VarChar(20)
+  mallName             String    @db.VarChar(40) // 신청 당시 몰 이름(브랜드다·바이브릭스)
+  amount               Decimal   @db.Decimal(12, 2)
+  commissionRate       Decimal   @default(0) @db.Decimal(5, 2)
+  commissionAmount     Decimal   @default(0) @db.Decimal(12, 2)
+  withholdingTaxAmount Decimal   @default(0) @db.Decimal(12, 2)
+  actualPayoutAmount   Decimal   @default(0) @db.Decimal(12, 2)
+  status               String    @default("REQUESTED") @db.VarChar(20) // REQUESTED | APPROVED | PAID | REJECTED
+  isBusiness           Boolean   @default(false)
+  bizNumber            String?
+  companyName          String?
+  bankName             String?
+  accountNumber        String?
+  accountHolder        String?
+  note                 String?   @db.Text
+  requestedAt          DateTime  @default(now())
+  processedAt          DateTime?
+  processedBy          String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  @@index([sellerId])
+  @@index([status])
+  @@map("mall_payout_requests")
+}
+
+// 브랜드사(바이어) 몰 월 정산 지급 기록 (2026-11-25, 셀러브릭스·바이브릭스)
+// 그달 구매 확정 주문 기준 정산 금액을 최고관리자가 '지급 완료'로 표시할 때 금액을 고정해 남긴다. 실제 입금은 시스템 밖에서.
+model MallBrandSettlement {
+  id          String   @id @default(cuid())
+  brandUserId String
+  month       String   @db.VarChar(7) // YYYY-MM (한국 시간)
+  basis       String   @db.VarChar(10) // SUPPLY(공급가 기준) | SALES(매출 기준)
+  rate        Decimal  @default(0) @db.Decimal(5, 2)
+  orderCount  Int      @default(0)
+  sales       Decimal  @default(0) @db.Decimal(14, 2)
+  amount      Decimal  @default(0) @db.Decimal(14, 2)
+  paidAt      DateTime
+  memo        String?  @db.Text
+  createdBy   String?
+  createdAt   DateTime @default(now())
+
+  @@unique([brandUserId, month])
+  @@index([month])
+  @@map("mall_brand_settlements")
+}
+
+// Facebook 라이브 연동(2026-11-30) — 셀러 페이지 연결. 기존 표를 건드리지 않으려고 따로 둔다.
+//  mode: SERVICE(서비스 공용 Meta 앱, 심사 통과 후 전체 셀러) | OWN(셀러 개인 Meta 앱, 심사 전에도 셀러 본인 페이지에 사용)
+//  토큰·앱 비밀 키는 암호화해서 저장한다.
+model FacebookConnection {
+  sellerId     String    @id @db.VarChar(191)
+  mode         String    @default("SERVICE") @db.VarChar(10)
+  ownAppId     String?   @db.VarChar(64)
+  ownAppSecret String?   @db.Text
+  userToken    String?   @db.Text
+  userTokenExp DateTime?
+  pageId       String?   @db.VarChar(64)
+  pageName     String?   @db.VarChar(191)
+  pageToken    String?   @db.Text
+  maskName     Boolean   @default(false) // Facebook 으로 보낼 때 이름 가리기(홍*동)
+  botSend      Boolean   @default(false) // AI 챗봇 메시지도 Facebook 댓글로 보내기
+  connectedAt  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@map("facebook_connections")
+}
+
+// Facebook 방송별 댓글 연동 상태(라이브 1개당 1줄)
+model FacebookLiveSync {
+  liveStreamId  String    @id @db.VarChar(191)
+  videoId       String?   @db.VarChar(64)
+  lastCommentAt DateTime? // 마지막으로 가져온 댓글 시각
+  syncedAt      DateTime? // 마지막으로 Facebook 에 물어본 시각(동시 호출 막기)
+  backoffUntil  DateTime? // 사용량 한도 등으로 잠시 쉬는 시각
+  forward       Boolean   @default(true) // 우리 채팅 → Facebook 댓글 보내기
+  lastError     String?   @db.VarChar(191)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@map("facebook_live_sync")
+}
+
+// ─────────────────────────────────────────────────────────────
+// 송장관리 (2026-12-02) — 셀러·브랜드사·파트너·최고관리자 공통
+//  · 계약 택배사: 계정마다 직접 고르는 택배사 계약 정보(고객코드·보내는 사람)
+//  · 양식: 택배사·3PL 에서 받은 엑셀 양식을 올려 저장한 열 구성(기본 양식은 코드에 있음)
+//  · 엑셀 받음 표시: 어떤 주문을 이미 송장 엑셀로 받았는지(계정별)
+//  · 발주서 송장: 패키지 발주서에는 송장 칸이 없어 따로 둔다
+//  기존 표는 건드리지 않는다(새 표 4개만 추가). 코드: lib/shipping/*, api/shipping/*
+// ─────────────────────────────────────────────────────────────
+model ShippingCourierContract {
+  id            String   @id @default(cuid())
+  ownerUserId   String
+  courierCode   String   @db.VarChar(30)
+  courierName   String?  @db.VarChar(50)
+  nickname      String?  @db.VarChar(100)
+  customerCode  String?  @db.VarChar(100)
+  senderName    String?  @db.VarChar(100)
+  senderPhone   String?  @db.VarChar(50)
+  senderZip     String?  @db.VarChar(10)
+  senderAddress String?  @db.VarChar(255)
+  freightType   String?  @db.VarChar(20)
+  boxQty        Int      @default(1)
+  templateKey   String?  @db.VarChar(100)
+  isDefault     Boolean  @default(false)
+  memo          String?  @db.VarChar(255)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([ownerUserId])
+  @@map("shipping_courier_contracts")
+}
+
+model ShippingExportTemplate {
+  id             String   @id @default(cuid())
+  ownerUserId    String
+  kind           String   @db.VarChar(20)
+  courierCode    String?  @db.VarChar(30)
+  name           String   @db.VarChar(100)
+  columns        String   @db.Text
+  sourceFileName String?  @db.VarChar(191)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([ownerUserId])
+  @@map("shipping_export_templates")
+}
+
+model ShippingExportMark {
+  id           String   @id @default(cuid())
+  ownerUserId  String
+  sourceRef    String   @db.VarChar(80)
+  templateName String?  @db.VarChar(100)
+  exportedAt   DateTime @default(now())
+
+  @@unique([ownerUserId, sourceRef])
+  @@map("shipping_export_marks")
+}
+
+model ShippingPackageTracking {
+  id              String   @id @default(cuid())
+  purchaseOrderId String   @unique
+  courier         String   @db.VarChar(50)
+  trackingNo      String   @db.VarChar(50)
+  updatedBy       String?  @db.VarChar(191)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@map("shipping_package_trackings")
+}
+
+// ─────────────────────────────────────────────
+// 2026-12-04 셀러다 — 파트너 소속 에이전시 · 회원별 정산 확정일 · 에이전시 출금 · 이즈뷰→파트너 벌크 출고
+//  scripts/sql/izbeau_partner_agency_settle_bulk_20261204.sql (새 표 5개, 기존 표 변경 없음)
+//  셀러브릭스 코드는 이 표를 쓰지 않는다.
+// ─────────────────────────────────────────────
+
+// 파트너가 등록한 소속 에이전시 — 에이전시 본체(mall_agencies)·로그인(sellerda_agency_accounts)은 기존 표를 쓰고 여기서 파트너와 잇는다
+model SellerdaPartnerAgency {
+  agencyId      String   @id // MallAgency.id
+  middleAdminId String // 파트너(MiddleAdminProfile.id)
+  rate          Decimal  @default(0) @db.Decimal(5, 2) // 판매가(결제한 상품 금액) × % — 파트너 몫에서 지급
+  createdBy     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([middleAdminId])
+  @@map("sellerda_partner_agencies")
+}
+
+// 주문 당시 파트너 소속 에이전시·요율 기록 — 이후 요율·소속을 바꿔도 지난 주문은 그대로
+model SellerdaPartnerAgencyOrder {
+  id            String   @id @default(cuid())
+  channel       String   @db.VarChar(10) // SELLERDA(라이브·상품 주문) | MALL(브랜드다)
+  orderId       String
+  agencyId      String
+  middleAdminId String
+  rate          Decimal  @db.Decimal(5, 2)
+  fixedFee      Decimal? @db.Decimal(12, 2) // 브랜드다: 파트너 수수료에서 뗀 금액(주문 때 확정)
+  createdAt     DateTime @default(now())
+
+  @@unique([channel, orderId])
+  @@index([agencyId])
+  @@index([middleAdminId])
+  @@map("sellerda_partner_agency_orders")
+}
+
+// 에이전시 ↔ 파트너 연결 (2026-12-08, 셀러다) — 에이전시 1곳이 여러 파트너에 소속될 수 있다.
+//  파트너가 승인해야 활동(APPROVED). 연결마다 셀러 가입 코드(code)와 에이전시 수수료 %(rate, 파트너가 정함)를 따로 둔다.
+//  예전 표(sellerda_partner_agencies, 파트너 1곳)는 남겨 두고 이 표를 쓴다(추가 SQL 이 예전 행을 옮겨 둔다).
+model SellerdaAgencyPartner {
+  id            String    @id @default(cuid())
+  agencyId      String    @db.VarChar(191) // MallAgency.id
+  middleAdminId String    @db.VarChar(191) // MiddleAdminProfile.id
+  rate          Decimal   @default(0) @db.Decimal(5, 2) // 판매가 × % — 파트너 몫에서 지급
+  status        String    @default("PENDING") @db.VarChar(12) // PENDING | APPROVED | REJECTED | PAUSED
+  code          String?   @unique @db.VarChar(20) // 이 파트너 소속으로 셀러를 받는 코드(파트너가 직접 등록한 에이전시는 기본 코드를 쓴다 → 비움)
+  origin        String    @default("AGENCY") @db.VarChar(12) // PARTNER(파트너가 등록) | SIGNUP(가입 때 파트너 코드) | AGENCY(파트너 지정 메뉴)
+  isHome        Boolean   @default(false) // 에이전시 기본 코드로 가입한 셀러도 이 파트너 소속(파트너가 직접 등록한 에이전시)
+  requestedBy   String?   @db.VarChar(191)
+  decidedAt     DateTime?
+  decidedBy     String?   @db.VarChar(191)
+  rejectReason  String?   @db.VarChar(300)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@unique([agencyId, middleAdminId])
+  @@index([middleAdminId, status])
+  @@map("sellerda_agency_partners")
+}
+
+// 파트너·에이전시 라이브 채널 설정 (2026-12-08) — 동시 방송 수(최고관리자), 소속 셀러 개인 방송 허용 기본값, 출연 수수료 기본값
+model SellerdaLiveHost {
+  hostType            String   @db.VarChar(10) // PARTNER | AGENCY
+  hostId              String   @db.VarChar(191) // MiddleAdminProfile.id | MallAgency.id
+  maxConcurrent       Int      @default(5)
+  personalLiveDefault Boolean  @default(true)
+  appearRateDefault   Decimal  @default(0) @db.Decimal(5, 2) // 채널 순이익 × %
+  updatedBy           String?  @db.VarChar(191)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@id([hostType, hostId])
+  @@map("sellerda_live_hosts")
+}
+
+// 소속 셀러별 개별 값(비우면 기본값) — 개인 방송 허용 · 출연 수수료 %
+model SellerdaLiveHostSeller {
+  hostType     String   @db.VarChar(10)
+  hostId       String   @db.VarChar(191)
+  sellerId     String   @db.VarChar(191) // SellerProfile.id
+  personalLive Boolean?
+  appearRate   Decimal? @db.Decimal(5, 2)
+  updatedAt    DateTime @updatedAt
+
+  @@id([hostType, hostId, sellerId])
+  @@index([sellerId])
+  @@map("sellerda_live_host_sellers")
+}
+
+// 채널 방송실 — 파트너·에이전시 채널의 방송 한 칸 = 숨은 셀러 프로필 1개(동시 방송 수만큼). 매출은 채널 주인 것
+model SellerdaLiveChannelSlot {
+  sellerId  String   @id @db.VarChar(191) // SellerProfile.id (숨은 채널 프로필)
+  hostType  String   @db.VarChar(10)
+  hostId    String   @db.VarChar(191)
+  slotNo    Int
+  createdAt DateTime @default(now())
+
+  @@unique([hostType, hostId, slotNo])
+  @@map("sellerda_live_channel_slots")
+}
+
+// 채널 방송의 진행(출연) 셀러
+model SellerdaLiveAppearance {
+  liveStreamId   String   @id @db.VarChar(191)
+  appearSellerId String   @db.VarChar(191)
+  hostType       String   @db.VarChar(10)
+  hostId         String   @db.VarChar(191)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([appearSellerId])
+  @@map("sellerda_live_appearances")
+}
+
+// 주문 당시 출연 수수료 기록 — 이후 %를 바꿔도 지난 주문은 그대로(취소되면 금액이 줄어든다)
+model SellerdaAppearanceOrder {
+  orderId         String   @id @db.VarChar(191)
+  liveStreamId    String   @db.VarChar(191)
+  channelSellerId String   @db.VarChar(191)
+  appearSellerId  String   @db.VarChar(191)
+  hostType        String   @db.VarChar(10)
+  hostId          String   @db.VarChar(191)
+  rate            Decimal  @db.Decimal(5, 2)
+  createdAt       DateTime @default(now())
+
+  @@index([appearSellerId])
+  @@index([hostType, hostId])
+  @@map("sellerda_appearance_orders")
+}
+
+// 회원별 정산 확정일(개별 값) — 종류별 기본값(일괄 적용)은 settings 표(sellerda.settleRule.*)에 둔다. 개별 값이 우선
+model SellerdaSettleRule {
+  targetType String   @db.VarChar(10) // SELLER | PARTNER | AGENCY
+  targetId   String   @db.VarChar(191) // SellerProfile.id | MiddleAdminProfile.id | MallAgency.id
+  mode       String   @db.VarChar(10) // BIZ_DAYS(결제 후 N영업일) | MONTHLY(매월 N일, 지난달분)
+  value      Int
+  updatedBy  String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@id([targetType, targetId])
+  @@map("sellerda_settle_rules")
+}
+
+// 에이전시 출금 신청 — 에이전시가 신청, 최고관리자가 지급·반려
+model SellerdaAgencyPayoutRequest {
+  id            String    @id @default(cuid())
+  agencyId      String
+  amount        Decimal   @db.Decimal(12, 2)
+  status        String    @default("REQUESTED") @db.VarChar(12) // REQUESTED | PAID | REJECTED
+  bankName      String?
+  accountNumber String?
+  accountHolder String?
+  memo          String?   @db.Text
+  rejectReason  String?   @db.Text
+  requestedBy   String?
+  requestedAt   DateTime  @default(now())
+  processedAt   DateTime?
+  processedBy   String?
+
+  @@index([agencyId, status])
+  @@map("sellerda_agency_payout_requests")
+}
+
+// 이즈뷰 → 파트너 벌크 출고 단계(파트너 소속 셀러가 판 이즈뷰 상품) — 줄이 없으면 '이즈뷰 발주 대기'
+model SellerdaBulkShip {
+  orderItemId   String   @id
+  orderId       String
+  middleAdminId String
+  stage         String   @default("WAIT_ORDER") @db.VarChar(16) // WAIT_ORDER | ORDERED | IZBEAU_SHIPPED | RECEIVED
+  poNumber      String?  @db.VarChar(100) // 이즈뷰닷컴 발주번호
+  b2bCourier    String?  @db.VarChar(50)
+  b2bTracking   String?  @db.VarChar(50)
+  updatedBy     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([middleAdminId, stage])
+  @@index([orderId])
+  @@map("sellerda_bulk_ships")
+}

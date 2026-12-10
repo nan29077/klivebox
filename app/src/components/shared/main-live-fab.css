@@ -1,0 +1,107 @@
+/* 본 사이트 라이브 버튼·미리보기 창 — K 라이브 박스(블루) 톤 */
+.main-live-root {
+  --mall-blue: #0050c8;
+  --mall-ink: #14223c;
+  --mall-muted: #657186;
+  font-family: Pretendard, "Noto Sans KR", "Malgun Gothic", sans-serif;
+}
+.main-live-fab {
+  position: fixed;
+  right: 26px;
+  bottom: 28px;
+  z-index: 56;
+  display: grid;
+  place-items: center;
+  width: 53px;
+  height: 53px;
+  border-radius: 18px;
+  background: #fff;
+  border: 1px solid #dbe6f6;
+  color: #0050c8;
+  box-shadow: 0 5px 20px #183f751a;
+  transition: transform 0.2s, box-shadow 0.2s, background 0.2s;
+}
+.main-live-fab svg { width: 23px; height: 23px; stroke-width: 1.6; }
+.main-live-fab:hover { transform: translateY(-3px); box-shadow: 0 8px 25px #183f7530; }
+.main-live-fab.active { background: #edf4ff; }
+.main-live-fab em {
+  position: absolute;
+  top: -7px;
+  right: -6px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #e5284f;
+  color: #fff;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  box-shadow: 0 2px 6px #e5284f55;
+}
+.main-live-fab.compact { width: 40px; height: 40px; border-radius: 999px; }
+/* 모바일형 화면: 문의(모바일)·위로가기 버튼 위 — FloatingButtons 와 같은 기준선 */
+.main-live-fab.legacy {
+  right: max(1rem, calc((100vw - var(--app-w, 480px)) / 2 + 1rem));
+  bottom: calc(76px + 100px + env(safe-area-inset-bottom, 0px));
+}
+.main-live-fab.legacy.detail { bottom: calc(140px + 100px + env(safe-area-inset-bottom, 0px)); }
+@media (min-width: 641px) {
+  /* PC: 위로가기 버튼(2rem + 3rem, 높이 40px) 바로 위 */
+  .main-live-fab.legacy, .main-live-fab.legacy.detail { right: calc(50% - var(--app-half, 240px)); bottom: calc(5rem + 50px); }
+}
+.main-live-fab.compact svg { width: 18px; height: 18px; }
+@media (max-width: 767px) {
+  .main-live-fab:not(.legacy) { right: 13px; bottom: calc(80px + env(safe-area-inset-bottom)); width: 44px; height: 44px; border-radius: 15px; }
+}
+/* 본 사이트에서는 미리보기 창을 PC 에서도 화면 가운데에 띄운다 */
+.main-live-root .lmw-backdrop {
+  align-items: center !important;
+  justify-content: center !important;
+  padding: 16px !important;
+}
+
+/* K 라이브 박스 메인 시작 버튼 줄 안의 [라이브] 버튼 */
+.main-live-inline-root { display: inline-flex; }
+.main-live-inline {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 0 22px;
+  border-radius: 999px;
+  border: 1px solid #c9d8f2;
+  background: #fff;
+  color: var(--mall-blue);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  transition: background 0.2s, transform 0.2s;
+}
+.main-live-inline svg { width: 18px; height: 18px; stroke-width: 1.8; }
+.main-live-inline:hover, .main-live-inline.active { background: #eff5ff; }
+.main-live-inline:focus-visible { outline: 3px solid var(--mall-blue); outline-offset: 3px; }
+.main-live-inline em {
+  position: absolute;
+  top: -8px;
+  right: -4px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #e5284f;
+  color: #fff;
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 800;
+  box-shadow: 0 2px 6px #e5284f55;
+}
+@media (max-width: 760px) {
+  .main-live-inline-root { flex: 0 0 auto; }
+  .main-live-inline { min-height: 44px; padding: 0 14px; font-size: 14px; }
+}
+/* 좁은 휴대폰: 세 버튼이 한 줄에 들어가도록 [라이브]는 동그란 아이콘 버튼으로 */
+@media (max-width: 430px) {
+  .main-live-inline { width: 44px; min-width: 44px; padding: 0; font-size: 0; gap: 0; }
+  .main-live-inline svg { width: 20px; height: 20px; }
+  .main-live-inline em { font-size: 8px; top: -7px; right: -8px; }
+}

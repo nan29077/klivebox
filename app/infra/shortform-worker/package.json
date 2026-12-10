@@ -1,0 +1,8 @@
+{
+  "name": "shortform-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "숏폼 영상 작업 공간(Lambda). Node.js 20 런타임에 기본 포함된 AWS SDK v3 를 쓴다.",
+  "main": "index.mjs"
+}

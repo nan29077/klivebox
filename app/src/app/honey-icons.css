@@ -1,0 +1,391 @@
+/* 로즈 한 조각: 기본 윤곽은 현재 글자색, 기능을 설명하는 한 부분은 K LIVE BOX 로즈.
+   소셜 로고와 단일 획 탐색 기호, 색으로 상태를 나타내는 채움 아이콘은 원래 색을 사용한다. */
+:root {
+  --honey-icon-accent: #3a6fc4;
+  --honey-icon-fill: #c7dbff;
+  --honey-icon-selected: #e0ebff;
+}
+
+/* 아이콘 전용 CSS. 크기, 비활성 상태와 명시된 선 굵기는 각 사용처에서 결정한다. */
+:where(svg.lucide[stroke-width="2"]) {
+  stroke-width: 1.9;
+}
+
+/* Lucide 0.577의 도형 순서. 기능별 강조 부분을 아이콘 이름과 함께 선언한다. */
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-clipboard-list,
+  .lucide-heart,
+  .lucide-hexagon,
+  .lucide-house,
+  .lucide-layout-grid,
+  .lucide-play,
+  .lucide-star,
+  .lucide-video,
+  .lucide-zap
+) > :where(:nth-child(1)) {
+  fill: var(--honey-icon-fill);
+}
+
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-circle-user-round,
+  .lucide-map-pin,
+  .lucide-store,
+  .lucide-user,
+  .lucide-users
+) > :where(:nth-child(2)) {
+  fill: var(--honey-icon-fill);
+}
+
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-truck
+) > :where(:nth-child(4)) {
+  fill: var(--honey-icon-fill);
+}
+
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-truck
+) > :where(:nth-child(5)) {
+  fill: var(--honey-icon-fill);
+}
+
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-boxes
+) > :where(:nth-child(9)) {
+  fill: var(--honey-icon-fill);
+}
+
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-monitor-play,
+  .lucide-shopping-cart,
+  .lucide-tv-minimal-play
+) > :where(:nth-child(1)) {
+  fill: var(--honey-icon-accent);
+  stroke: var(--honey-icon-accent);
+}
+
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-bookmark-check,
+  .lucide-circle-play,
+  .lucide-image,
+  .lucide-map-pinned,
+  .lucide-shopping-cart,
+  .lucide-tag
+) > :where(:nth-child(2)) {
+  fill: var(--honey-icon-accent);
+  stroke: var(--honey-icon-accent);
+}
+
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-bike,
+  .lucide-images,
+  .lucide-paw-print,
+  .lucide-target
+) > :where(:nth-child(3)) {
+  fill: var(--honey-icon-accent);
+  stroke: var(--honey-icon-accent);
+}
+
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-palette,
+  .lucide-radio
+) > :where(:nth-child(5)) {
+  fill: var(--honey-icon-accent);
+  stroke: var(--honey-icon-accent);
+}
+
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-apple,
+  .lucide-bell,
+  .lucide-bell-ring,
+  .lucide-book-open,
+  .lucide-briefcase,
+  .lucide-brush,
+  .lucide-calendar,
+  .lucide-clapperboard,
+  .lucide-download,
+  .lucide-external-link,
+  .lucide-file-text,
+  .lucide-gauge,
+  .lucide-gift,
+  .lucide-inbox,
+  .lucide-list-checks,
+  .lucide-lock,
+  .lucide-mail,
+  .lucide-mic,
+  .lucide-music,
+  .lucide-package-open,
+  .lucide-paintbrush,
+  .lucide-pencil-line,
+  .lucide-percent,
+  .lucide-pin,
+  .lucide-pizza,
+  .lucide-power,
+  .lucide-qr-code,
+  .lucide-receipt,
+  .lucide-rocket,
+  .lucide-search,
+  .lucide-shopping-bag,
+  .lucide-square-pen,
+  .lucide-toggle-left,
+  .lucide-toggle-right,
+  .lucide-trending-up,
+  .lucide-tv,
+  .lucide-upload,
+  .lucide-user-check,
+  .lucide-watch,
+  .lucide-wifi,
+  .lucide-wine
+) > :where(:nth-child(1)) {
+  stroke: var(--honey-icon-accent);
+}
+
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-badge-check,
+  .lucide-badge-percent,
+  .lucide-ban,
+  .lucide-building2,
+  .lucide-camera,
+  .lucide-circle-alert,
+  .lucide-circle-check,
+  .lucide-circle-check-big,
+  .lucide-clock,
+  .lucide-cloud-download,
+  .lucide-coins,
+  .lucide-copy,
+  .lucide-credit-card,
+  .lucide-crown,
+  .lucide-disc3,
+  .lucide-eye,
+  .lucide-fish,
+  .lucide-hammer,
+  .lucide-headset,
+  .lucide-hourglass,
+  .lucide-ice-cream-cone,
+  .lucide-image-plus,
+  .lucide-key-round,
+  .lucide-laptop,
+  .lucide-leaf,
+  .lucide-lightbulb,
+  .lucide-log-in,
+  .lucide-log-out,
+  .lucide-message-circle-more,
+  .lucide-message-square-off,
+  .lucide-package-plus,
+  .lucide-party-popper,
+  .lucide-pencil,
+  .lucide-piggy-bank,
+  .lucide-pill,
+  .lucide-plug-zap,
+  .lucide-printer,
+  .lucide-ribbon,
+  .lucide-search-x,
+  .lucide-send,
+  .lucide-settings,
+  .lucide-settings2,
+  .lucide-shield-alert,
+  .lucide-shield-check,
+  .lucide-smartphone,
+  .lucide-sparkles,
+  .lucide-stethoscope,
+  .lucide-ticket,
+  .lucide-ticket-percent,
+  .lucide-triangle-alert,
+  .lucide-umbrella,
+  .lucide-utensils,
+  .lucide-volume2,
+  .lucide-wallet,
+  .lucide-wallet-cards
+) > :where(:nth-child(2)) {
+  stroke: var(--honey-icon-accent);
+}
+
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-anchor,
+  .lucide-badge-percent,
+  .lucide-banknote,
+  .lucide-car,
+  .lucide-carrot,
+  .lucide-circle-alert,
+  .lucide-circle-question-mark,
+  .lucide-circle-x,
+  .lucide-file-check-corner,
+  .lucide-flower2,
+  .lucide-gem,
+  .lucide-globe,
+  .lucide-info,
+  .lucide-layers,
+  .lucide-layout-template,
+  .lucide-link2,
+  .lucide-map,
+  .lucide-megaphone,
+  .lucide-monitor,
+  .lucide-package-plus,
+  .lucide-panels-top-left,
+  .lucide-receipt-text,
+  .lucide-save,
+  .lucide-ticket-percent,
+  .lucide-triangle-alert,
+  .lucide-type,
+  .lucide-user-round-plus,
+  .lucide-volume-x,
+  .lucide-vote
+) > :where(:nth-child(3)) {
+  stroke: var(--honey-icon-accent);
+}
+
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-baby,
+  .lucide-badge-percent,
+  .lucide-cake,
+  .lucide-chart-column,
+  .lucide-coffee,
+  .lucide-dog,
+  .lucide-eye-off,
+  .lucide-file-plus-corner,
+  .lucide-footprints,
+  .lucide-gamepad2,
+  .lucide-glasses,
+  .lucide-layout-dashboard,
+  .lucide-layout-list,
+  .lucide-medal,
+  .lucide-message-square-text,
+  .lucide-minimize2,
+  .lucide-package,
+  .lucide-tent,
+  .lucide-ticket-percent,
+  .lucide-trash2,
+  .lucide-trophy,
+  .lucide-user-plus,
+  .lucide-user-x,
+  .lucide-utensils-crossed,
+  .lucide-warehouse
+) > :where(:nth-child(4)) {
+  stroke: var(--honey-icon-accent);
+}
+
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-calendar-clock,
+  .lucide-calendar-days,
+  .lucide-dumbbell,
+  .lucide-file-spreadsheet,
+  .lucide-list-ordered,
+  .lucide-network,
+  .lucide-scale,
+  .lucide-scissors,
+  .lucide-share2,
+  .lucide-sofa
+) > :where(:nth-child(5)) {
+  stroke: var(--honey-icon-accent);
+}
+
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-bot,
+  .lucide-calendar-days,
+  .lucide-landmark,
+  .lucide-siren,
+  .lucide-sun,
+  .lucide-wand-sparkles
+) > :where(:nth-child(6)) {
+  stroke: var(--honey-icon-accent);
+}
+
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-calendar-days,
+  .lucide-theater,
+  .lucide-wifi-off
+) > :where(:nth-child(7)) {
+  stroke: var(--honey-icon-accent);
+}
+
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-bug,
+  .lucide-sliders-horizontal,
+  .lucide-user-cog
+) > :where(:nth-child(9)) {
+  stroke: var(--honey-icon-accent);
+}
+
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-calculator
+) > :where(:nth-child(10)) {
+  stroke: var(--honey-icon-accent);
+}
+
+/* 2026-11-17 추가: 셀러·최고관리자 화면에서 꿀빛 조각이 빠져 있던 아이콘 */
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-message-circle,
+  .lucide-message-square,
+  .lucide-moon,
+  .lucide-mountain,
+  .lucide-phone,
+  .lucide-plane,
+  .lucide-shield,
+  .lucide-shirt,
+  .lucide-funnel,
+  .lucide-wrench
+) > :where(:nth-child(1)) {
+  fill: var(--honey-icon-fill);
+}
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-award,
+  .lucide-compass
+) > :where(:nth-child(2)) {
+  fill: var(--honey-icon-fill);
+}
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-database,
+  .lucide-gamepad-2,
+  .lucide-hash,
+  .lucide-link,
+  .lucide-list
+) > :where(:nth-child(1)) {
+  stroke: var(--honey-icon-accent);
+}
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-gamepad-2,
+  .lucide-list,
+  .lucide-refresh-cw,
+  .lucide-rotate-ccw,
+  .lucide-waves,
+  .lucide-wind
+) > :where(:nth-child(2)) {
+  stroke: var(--honey-icon-accent);
+}
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-chart-no-axes-column-increasing,
+  .lucide-list
+) > :where(:nth-child(3)) {
+  stroke: var(--honey-icon-accent);
+}
+:where(svg[fill="none"]:not([class*="fill-"])):where(
+  .lucide-signal
+) > :where(:nth-child(5)) {
+  stroke: var(--honey-icon-accent);
+}
+
+/* 선택된 모바일 탭의 배경과 위치는 탭 상태를 따라간다. */
+.honey-icon-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 28px;
+  border-radius: 9px;
+  color: #252326;
+}
+
+[aria-current="page"] > .honey-icon-tab {
+  background-color: var(--honey-icon-selected);
+}
+
+@media (forced-colors: active) {
+  :root {
+    --honey-icon-accent: currentColor;
+    --honey-icon-fill: transparent;
+    --honey-icon-selected: ButtonFace;
+  }
+
+  [aria-current="page"] > .honey-icon-tab {
+    outline: 1px solid Highlight;
+  }
+}

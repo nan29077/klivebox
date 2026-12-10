@@ -1,0 +1,31 @@
+/* 폐쇄몰 상단 메뉴 2줄 정리 (2026-11-23 — 라이브·라이브 셀러 메뉴를 본 사이트로 옮긴 뒤)
+   PC: 1줄 = 쇼핑 메뉴 + 회원 혜택, 2줄 = 카테고리 바로가기
+   모바일: 메뉴 6개를 3칸 × 2줄 */
+.mall-nav-cats {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  height: 40px;
+  border-top: 1px solid var(--mall-line);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--mall-muted);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.mall-nav-cats::-webkit-scrollbar { display: none; }
+.mall-nav-cats a {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  white-space: nowrap;
+  transition: color 0.2s;
+}
+.mall-nav-cats a:hover,
+.mall-nav-cats a.active { color: var(--mall-blue); }
+.mall-nav-cats a.active { font-weight: 700; }
+.mall-nav-cats a:focus-visible { outline: 2px solid var(--mall-blue); outline-offset: 2px; }
+@media (max-width: 767px) {
+  .mall-nav.mall-nav-2row { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .mall-nav-cats { display: none; }
+}

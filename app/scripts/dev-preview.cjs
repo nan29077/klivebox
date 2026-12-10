@@ -1,0 +1,1 @@
+require("./klivebox-next.cjs");

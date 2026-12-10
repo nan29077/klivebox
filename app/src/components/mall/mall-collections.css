@@ -1,0 +1,489 @@
+/* 에디터 추천(/mall/editors) · 브랜드 셀렉션(/mall/brands, /mall/brands/[brand]) */
+.mcl-hero .mcl-hero-eyebrow {
+  margin-top: 16px;
+}
+.mcl-hero h1 {
+  margin-top: 6px;
+}
+.mcl-hero-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.mcl-hero-stats > span,
+.mcl-hero-stats > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--mall-line);
+  border-radius: 999px;
+  background: #fff;
+  font-size: 12px;
+  color: #4d5a6e;
+}
+.mcl-hero-stats b {
+  color: var(--mall-ink);
+  font-weight: 750;
+}
+.mcl-hero-stats .mcl-hero-member {
+  border-color: #c9dbf7;
+  background: #eaf2ff;
+  color: var(--mall-blue);
+}
+.mcl-hero-stats .mcl-hero-member b {
+  color: var(--mall-blue);
+}
+.mcl-hero-stats .mcl-hero-join {
+  border-color: var(--mall-blue);
+  color: var(--mall-blue);
+  font-weight: 700;
+}
+.mcl-hero-join svg {
+  width: 13px;
+  height: 13px;
+}
+.mcl-page {
+  padding-top: 30px;
+  padding-bottom: 72px;
+}
+
+/* 컬렉션 바로가기 */
+.mcl-jump {
+  padding-bottom: 4px;
+}
+.mcl-jump a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.mcl-jump-no {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  color: var(--mall-blue);
+}
+
+/* 컬렉션 */
+.mcl-collection {
+  margin-top: 56px;
+  scroll-margin-top: 220px;
+}
+.mcl-collection:first-of-type,
+.mcl-jump + .mcl-collection {
+  margin-top: 28px;
+}
+.mcl-collection-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 18px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--mall-line);
+}
+.mcl-index {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  color: var(--mall-blue);
+}
+.mcl-collection-head h2 {
+  margin-top: 6px;
+  font-size: 27px;
+  font-weight: 750;
+  line-height: 1.35;
+  letter-spacing: -0.055em;
+  word-break: keep-all;
+}
+.mcl-sub {
+  margin-top: 6px;
+  font-size: 14px;
+  color: var(--mall-muted);
+  word-break: keep-all;
+}
+.mcl-count {
+  flex: none;
+  font-size: 12px;
+  color: #7b8799;
+}
+.mcl-banner {
+  display: block;
+  width: 100%;
+  margin-bottom: 24px;
+  border-radius: 14px;
+}
+.mcl-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 28px 20px;
+}
+
+/* 전체 브랜드 찾기 */
+.mcl-dir-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.mcl-dir-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  max-width: 420px;
+  height: 46px;
+  padding: 0 14px 0 42px;
+  border: 1px solid var(--mall-line);
+  border-radius: 12px;
+  background: #fff;
+  transition: border-color 0.2s;
+}
+.mcl-dir-search:focus-within {
+  border-color: var(--mall-blue);
+}
+.mcl-dir-search > svg {
+  position: absolute;
+  left: 15px;
+  width: 17px;
+  height: 17px;
+  color: #8a96a8;
+}
+.mcl-dir-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 14px;
+}
+.mcl-dir-search button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: #8a96a8;
+}
+.mcl-dir-search button svg {
+  width: 15px;
+  height: 15px;
+}
+.mcl-dir-sort button {
+  font-size: 12px;
+  color: #6a7688;
+}
+.mcl-dir-sort button.active {
+  color: var(--mall-blue);
+  font-weight: 700;
+}
+.mcl-dir-index {
+  margin-bottom: 14px;
+}
+.mcl-dir-index button span {
+  margin-left: 3px;
+  font-size: 11px;
+  opacity: 0.75;
+}
+.mcl-dir-total {
+  margin-bottom: 16px;
+  font-size: 12px;
+  color: #6a7688;
+}
+.mcl-dir-total b {
+  color: var(--mall-ink);
+}
+
+/* 브랜드 카드 */
+.mcl-brand-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+}
+.mcl-brand-tile {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--mall-line);
+  border-radius: 14px;
+  background: #fff;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s,
+    transform 0.2s;
+}
+.mcl-brand-tile:hover {
+  border-color: #c9dbf7;
+  box-shadow: 0 10px 24px rgba(20, 34, 60, 0.07);
+  transform: translateY(-2px);
+}
+.mcl-brand-visual {
+  position: relative;
+  display: grid;
+  aspect-ratio: 4 / 3;
+  background: #f3f7fd;
+  overflow: hidden;
+}
+.mcl-brand-tile:nth-child(3n + 2) .mcl-brand-visual {
+  background: #f8eef2;
+}
+.mcl-brand-tile:nth-child(3n + 3) .mcl-brand-visual {
+  background: #edf4ed;
+}
+.mcl-brand-visual > img {
+  width: 100%;
+  height: 100%;
+  padding: 18px;
+  object-fit: contain;
+  mix-blend-mode: multiply;
+  transition: transform 0.3s;
+}
+.mcl-brand-visual.collage {
+  grid-template-columns: 2fr 1fr;
+}
+.mcl-brand-visual.collage > img {
+  padding: 14px 6px 14px 14px;
+}
+.mcl-brand-visual.campaign > img {
+  padding: 0;
+  object-fit: cover;
+  mix-blend-mode: normal;
+}
+.mcl-brand-tile:hover .mcl-brand-visual > img {
+  transform: scale(1.04);
+}
+.mcl-brand-mini {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  gap: 6px;
+  padding: 14px 14px 14px 0;
+}
+.mcl-brand-mini img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 6px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.72);
+  object-fit: contain;
+  mix-blend-mode: multiply;
+}
+.mcl-brand-initial {
+  place-self: center;
+  font-size: 34px;
+  font-weight: 750;
+  color: #9db6dc;
+}
+.mcl-brand-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 16px 18px;
+}
+.mcl-brand-info strong {
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--mall-ink);
+}
+.mcl-brand-meta {
+  font-size: 12px;
+  color: #6a7688;
+}
+.mcl-brand-meta b {
+  color: var(--mall-blue);
+}
+.mcl-brand-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mall-blue);
+}
+.mcl-brand-go svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* 브랜드관 상단 */
+.mcl-brand-hero {
+  background: #f6f9ff;
+  border-bottom: 1px solid var(--mall-line);
+}
+.mcl-brand-hero-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 520px);
+  align-items: center;
+  gap: 40px;
+  padding-block: 36px;
+}
+.mcl-brand-hero-copy .mall-breadcrumb a:not([aria-label]) {
+  color: inherit;
+}
+.mcl-brand-hero-copy h1 {
+  margin-top: 6px;
+  font-size: 38px;
+  font-weight: 750;
+  letter-spacing: -0.055em;
+  line-height: 1.2;
+  color: var(--mall-ink);
+}
+.mcl-brand-hero-copy > p:not(.mall-eyebrow) {
+  margin-top: 8px;
+  font-size: 14px;
+  color: var(--mall-muted);
+}
+.mcl-brand-hero-visual {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.mcl-brand-hero-visual img {
+  width: 100%;
+  aspect-ratio: 1;
+  padding: 14px;
+  border-radius: 14px;
+  background: #fff;
+  object-fit: contain;
+  box-shadow: 0 1px 0 rgba(20, 34, 60, 0.04);
+}
+.mcl-brand-hero-visual.campaign {
+  grid-template-columns: 1fr;
+}
+.mcl-brand-hero-visual.campaign img {
+  aspect-ratio: 3 / 2;
+  padding: 0;
+  object-fit: cover;
+}
+.mcl-toolbar .mall-sort {
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.mcl-toolbar .mall-sort a {
+  flex: none;
+  white-space: nowrap;
+}
+.mcl-brand-products {
+  margin-bottom: 8px;
+}
+
+@media (max-width: 1100px) {
+  .mcl-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .mcl-brand-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .mcl-brand-hero-inner {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 400px);
+  }
+}
+@media (max-width: 767px) {
+  .mcl-page {
+    padding-top: 18px;
+    padding-bottom: 52px;
+  }
+  .mcl-hero-stats {
+    gap: 6px;
+    margin-top: 12px;
+  }
+  .mcl-hero-stats > span,
+  .mcl-hero-stats > a {
+    height: 27px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+  .mcl-jump {
+    margin-inline: -18px;
+    padding-inline: 18px;
+  }
+  .mcl-collection {
+    margin-top: 40px;
+    scroll-margin-top: 200px;
+  }
+  .mcl-collection-head {
+    padding-bottom: 14px;
+    margin-bottom: 18px;
+  }
+  .mcl-collection-head h2 {
+    font-size: 21px;
+  }
+  .mcl-sub {
+    font-size: 12px;
+  }
+  .mcl-count {
+    font-size: 11px;
+  }
+  .mcl-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 26px 13px;
+  }
+  .mcl-dir-tools {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .mcl-dir-search {
+    max-width: none;
+    height: 44px;
+  }
+  .mcl-dir-sort {
+    justify-content: flex-end;
+  }
+  .mcl-brand-grid,
+  .mcl-brand-grid.four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .mcl-brand-info {
+    padding: 12px 12px 14px;
+  }
+  .mcl-brand-info strong {
+    font-size: 14px;
+  }
+  .mcl-brand-meta {
+    font-size: 11px;
+  }
+  .mcl-brand-go {
+    margin-top: 4px;
+    font-size: 11px;
+  }
+  .mcl-brand-visual > img {
+    padding: 12px;
+  }
+  .mcl-brand-hero-inner {
+    grid-template-columns: 1fr;
+    gap: 20px;
+    padding-block: 24px;
+  }
+  .mcl-brand-hero-copy h1 {
+    font-size: 28px;
+  }
+  .mcl-brand-hero-copy > p:not(.mall-eyebrow) {
+    font-size: 12px;
+  }
+  .mcl-brand-hero-visual {
+    gap: 8px;
+  }
+  .mcl-toolbar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .mcl-toolbar .mall-sort {
+    gap: 14px;
+    max-width: 100%;
+  }
+  .mcl-brand-hero-visual img {
+    padding: 10px;
+    border-radius: 12px;
+  }
+}

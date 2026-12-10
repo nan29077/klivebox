@@ -1,0 +1,21 @@
+K 라이브 박스 생성형 이미지
+제작 도구는 내장 imagegen입니다.
+대문과 셀러 찾기 사진은 app/public/klivebox/에 저장합니다.
+
+공통 프롬프트
+Photorealistic panoramic 16:9 cinematic commercial photography for full viewport scrolling K Live Box Korean commerce platform landing. [scene]. Leave left 45 percent quiet and dark for Korean HTML headlines, headline goes in HTML only. Distinct scene, real human gestures and materials, natural lights, no readable writing anywhere, no logo or watermark. Full bleed one frame.
+
+find-live.webp
+Korean mobile live shopping discovery, medium shot from behind a young Korean viewer holding an unbranded smartphone displaying a real lively Korean product host demo, dark ultramarine retail filming atmosphere, on the far right
+
+find-group.webp
+Korean neighborhood collective buying, Korean woman merchant presenting a shared pantry bundle to multiple shoppers from behind an outdoor market awning, rich peach and wine plum tones, on right
+
+seller-operations.webp
+Korean small business seller carefully labeling ready-to-ship kraft packages at a bright modern fulfillment studio bench, shipping labels blank, another worker sorting inventory on right, soft mint and jade mood
+
+공유 이미지 group-share.jpg
+Ultra-wide 1.91:1 editorial ecommerce link preview photograph for a Korean neighborhood group-buy store. Contemporary indoor covered market, a small local merchant in charcoal apron handing an open deep-green produce crate with Korean pears, greens and a wrapped carton to the hands of a customer. Understated ivory, evergreen and apricot palette, natural late-morning sunlight, candid but refined Korean shopping magazine. Keep dense visual activity in the right two-thirds, quieter soft deep evergreen wall on left third, readable at tiny chat thumbnail, no logos, no readable visual lettering, no fake UI, no watermark.
+
+쿠폰 이미지 coupon-market.webp
+Portrait 4:5 editorial photograph for a Korean group-buy invitation coupon redemption page. A real Korean shopkeeper with a warm expressive smile in a teal linen work apron, handing a single plain cream paper invitation ticket to a customer at a modern Seoul co-op market stall, simple produce crates and warm practical tungsten bulbs, jade-green cloth and burnt citrus details. Hands look correct, natural daylight with soft highlights, waist-up. Contemporary fashion-level composition. No visible writing, no readable signs, no logos, no UI, no watermark. One realistic photograph, left and center subject, cover crop friendly.

@@ -1,0 +1,37 @@
+K 라이브 박스 공동구매 몰 배너 10종
+제작 도구: 내장 imagegen
+저장 경로: app/public/klivebox/banners/
+
+공통 프롬프트 (아래 장면 설명을 {scene} 자리에 사용)
+One horizontal 16:9 ultra-wide-croppable photorealistic editorial banner for a South Korean collective-buying marketplace. Depict an actual market or shared pickup scene: {scene}. Distinctive composition, authentic street-market atmosphere and material details, elegant commercial photography, soft film grain. Hero activity centered slightly right and middle height, left third quieter. No lettering at all, no logos, no readable signs, no graphic overlays. Full bleed single photograph.
+
+citrus.webp
+Jeju cooperative citrus market at dawn, a Korean grower's hands handing a small cardboard crate of tangerines across a wooden stall, more identical crates behind, orange and cobalt tones
+
+linen.webp
+neighborhood group-buy linen pop-up market, vendor folding oatmeal and striped towels into matching customer pickup bundles along a pale wooden stall, friendly shoppers soft focus, daylight and pale blue canvas awning
+
+beauty.webp
+bright pink Korean beauty group-buy pop-up market, seller's hands grouping sets of unmarked blush cosmetics in reusable baskets for customers, pink canopies and soft lilac shadows
+
+pantry.webp
+artisan bakery cooperative counter laden with rows of boxed sourdough group orders awaiting pickup, two distinct Korean vendors behind a market stall and baskets of baguettes, ochre morning light
+
+tea.webp
+tea growers' cooperative market stand, rows of kraft tea bundle packets laid out for group purchase, a vendor in a navy apron pouring green tea for a shopper, forest green awning
+
+bloom.webp
+dynamic Korean seafood cooperative market under teal awning, fresh silver fish in neat blue trays with cold ice, gloved vendor sorting identical group orders, clean bright midday photography, no seafood gore
+
+blue.webp
+contemporary night wholesale market for small lifestyle goods, rows of unbranded steel thermoses in cardboard pickup boxes under cobalt canopies, warm amber lighting and shopper silhouettes
+
+picnic.webp
+neighborhood grocery group-buy pickup day, cheerful red-and-white striped market tent with stacks of seasonal fruit bundle boxes, hands passing one box from seller to customer, red and yellow accents
+
+atelier.webp
+Korean makers ceramic market, carefully packed matching bowl sets in open kraft boxes, potter in apron wrapping a bulk order at the stall, tactile warm tan and terracotta
+
+fitness.webp
+farmers' cooperative spring vegetable market, multiple reusable green crates filled with cabbages, carrots and leafy greens, volunteers packing identical produce boxes for a neighborhood group order under a pale mint canopy
+

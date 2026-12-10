@@ -1,0 +1,78 @@
+.mall-brand-picture.mall-brand-campaign {
+  padding: 0;
+  height: auto;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+}
+.mall-brand-picture.mall-brand-campaign img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  mix-blend-mode: normal;
+}
+.mall-sellers-live-filter {
+  min-height: 36px;
+  padding: 8px 11px;
+  border: 1px solid #e2eaf6;
+  border-radius: 9px;
+  background: #fff;
+  font-size: 11px;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s,
+    color 0.2s;
+}
+.mall-sellers-live-filter[aria-pressed="true"] {
+  background: #eaf2ff;
+  border-color: #bcd3f5;
+  color: #0050c8;
+  font-weight: 600;
+}
+.mall-sellers-live-count {
+  min-width: 19px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: #f0f4fa;
+  color: #60799f;
+  font-size: 10px;
+  text-align: center;
+}
+.mall-sellers-live-filter[aria-pressed="true"] .mall-sellers-live-count {
+  background: #dbe9ff;
+  color: #0050c8;
+}
+.mall-seller-card[data-onair="true"] .mall-seller-portrait {
+  border-color: #92baf5;
+  box-shadow: 0 0 0 3px #edf4ff;
+}
+.mall-seller-onair {
+  white-space: nowrap;
+}
+.mall-sellers-live-short {
+  display: none;
+}
+@media (max-width: 767px) {
+  .mall-sellers-live-long {
+    display: none;
+  }
+  .mall-sellers-live-short {
+    display: inline;
+  }
+}
+@media (max-width: 359px) {
+  .mall-sellers-filter-row {
+    gap: 6px;
+  }
+  .mall-sellers-live-filter {
+    font-size: 10px;
+    gap: 4px;
+    padding: 7px 8px;
+  }
+  .mall-sellers-view button {
+    font-size: 10px;
+    gap: 4px;
+    padding: 7px;
+  }
+}

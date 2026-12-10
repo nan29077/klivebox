@@ -1,0 +1,69 @@
+import type { CSSProperties } from "react";
+import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
+import BrandLogo from "@/components/shared/BrandLogo";
+import type { FooterSettings } from "@/lib/settings";
+import { buildingDesigns, facadeHeight, facadeImage, sideImage, type MainConcept } from "@/lib/klivebox/mainConcept";
+import BuildingActivity from "./BuildingActivity";
+import css from "./building.module.css";
+
+const floors = [
+  { number: "7F", title: "셀러·파트너 가입", description: "판매 방식에 맞춰 비즈니스를 시작하세요", href: "/auth/register?for=business" },
+  { number: "6F", title: "셀러 쿠폰 입장", description: "받은 쿠폰으로 공동구매가 확인", href: "/group" },
+  { number: "5F", title: "K 브랜드몰", description: "본사가 운영하는 공식 몰", href: "/mall" },
+  { number: "4F", title: "상품 보기", description: "라이브·공동구매에 소개되는 상품", href: "/products" },
+  { number: "3F", title: "공동구매 셀러 찾기", description: "취향에 맞는 셀러와 분양몰", href: "/find-sellers/group" },
+  { number: "2F", title: "라이브 셀러 찾기", description: "셀러의 샵과 현재 방송", href: "/find-sellers/live" },
+  { number: "1F", title: "K 라이브 박스 소개", description: "라이브 커머스와 공동구매 셀러 플랫폼", href: "/site-preview" },
+];
+
+export default function BuildingLanding({ concept, footer }: { concept: MainConcept; footer: FooterSettings }) {
+  const design = buildingDesigns.find(option => option.id === concept.building) ?? buildingDesigns[0];
+  const style = { "--facade-accent": design.color, "--side-image": `url("${sideImage(concept.side)}")`, "--facade-ratio": design.width / facadeHeight } as CSSProperties;
+  const business = [footer.companyName, footer.bizNum && `사업자등록번호 ${footer.bizNum}`].filter(Boolean).join(" · ");
+
+  return <main className={css.scene} data-building={design.id} style={style}>
+    <header className={css.header}>
+      <Link href="/" aria-label="K 라이브 박스 홈"><BrandLogo /></Link>
+      <nav aria-label="서비스 메뉴">
+        <Link href="/find-sellers/live">라이브 셀러</Link>
+        <Link href="/find-sellers/group">공동구매 셀러</Link>
+        <Link className={css.login} href="/auth/login">로그인 <ArrowUpRight size={14} aria-hidden="true" /></Link>
+      </nav>
+    </header>
+
+    <h1 className="sr-only">K 라이브 박스</h1>
+    <div className={css.plaza}>
+      <div className={css.building}>
+        <img className={css.facadeImage} src={facadeImage(design.id)} width={design.width} height={facadeHeight} alt={`${design.name} 건물 외관`} fetchPriority="high" />
+        {design.activity && <BuildingActivity />}
+
+        <div className={css.directory}>
+          <Link className={css.level} href="/auth/register?for=business&role=SELLER">
+            <span className={`${css.sign} ${css.roofSign}`}>
+              <span className={css.floorNumber}>RF</span>
+              <span className={css.signText}><strong>셀러로 시작하기</strong><small>K 라이브 박스 루프탑</small></span>
+              <ArrowUpRight className={css.arrow} size={17} aria-hidden="true" />
+            </span>
+          </Link>
+          <nav aria-label="건물 층별 서비스">
+            {floors.map(({ number, title, description, href }) => <Link className={css.level} href={href} key={number}>
+              <span className={css.sign}>
+                <span className={css.floorNumber}>{number}</span>
+                <span className={css.signText}><strong>{title}</strong><small>{description}</small></span>
+                <ArrowUpRight className={css.arrow} size={16} aria-hidden="true" />
+              </span>
+            </Link>)}
+          </nav>
+        </div>
+      </div>
+    </div>
+
+    <footer className={css.legal} id="business">
+      <Link href="/support/privacy">개인정보처리방침</Link>
+      <Link href="/support/terms">이용약관</Link>
+      <Link href="/business-info">사업자 정보</Link>
+      {business && <span title={business}>{business}</span>}
+    </footer>
+  </main>;
+}

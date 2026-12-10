@@ -1,0 +1,66 @@
+/* K 브랜드몰 숏폼 (msf- 접두어) */
+.msf-switch { display: inline-flex; flex: none; gap: 2px; padding: 4px; border-radius: 999px; background: #eef2f8; box-shadow: inset 0 0 0 1px rgba(15, 23, 42, .04); }
+.msf-switch a { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 76px; white-space: nowrap; line-height: 1; padding: 9px 18px; border-radius: 999px; font-size: 13.5px; font-weight: 700; color: #6b7280; text-decoration: none; transition: background .15s, color .15s; }
+.msf-switch a.active { background: #fff; color: var(--mall-blue, #0050c8); box-shadow: 0 1px 3px rgba(15, 23, 42, .12); }
+.msf-switch a i { width: 6px; height: 6px; border-radius: 50%; background: #ef4444; }
+.msf-switch-full { background: rgba(0, 0, 0, .38); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.msf-switch-full a { color: rgba(255, 255, 255, .78); padding: 6px 12px; min-width: 0; font-size: 12.5px; }
+.mall-live-mobile-top .msf-switch-full { flex-shrink: 0; }
+.msf-switch-full a.active { background: #fff; color: #111827; }
+.msf-switch-full.msf-tone-light { background: #eef2f8; }
+.msf-switch-full.msf-tone-light a { color: #6b7280; }
+
+.msf-page { padding-top: 20px; padding-bottom: 40px; }
+.msf-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.msf-head h1 { margin: 4px 0 0; font-size: 22px; font-weight: 800; color: #111827; display: flex; align-items: center; gap: 8px; }
+.msf-head h1 em { font-style: normal; font-size: 13px; font-weight: 700; color: #0050c8; background: #e8f0fc; border-radius: 999px; padding: 2px 9px; }
+.msf-head p { margin: 4px 0 0; font-size: 13px; color: #6b7280; }
+.msf-note { margin: 0 0 14px; padding: 10px 12px; border-radius: 12px; background: #f5f8fd; color: #374151; font-size: 12.5px; }
+.msf-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (min-width: 1024px) { .msf-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; } .msf-head h1 { font-size: 26px; } }
+.msf-card { position: relative; display: block; width: 100%; aspect-ratio: 9 / 16; border: 0; padding: 0; border-radius: 14px; overflow: hidden; background: #111827; cursor: pointer; text-align: left; }
+.msf-card img, .msf-card video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.msf-card::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0,0,0,0) 45%, rgba(0,0,0,.72)); pointer-events: none; }
+.msf-card:focus-visible { outline: 3px solid #0050c8; outline-offset: 2px; }
+.msf-card-top { position: absolute; z-index: 1; left: 8px; right: 8px; top: 8px; display: flex; justify-content: space-between; gap: 4px; }
+.msf-chip { display: inline-flex; align-items: center; gap: 3px; font-size: 10.5px; font-weight: 700; color: #fff; background: rgba(0,0,0,.5); border-radius: 6px; padding: 2px 6px; }
+.msf-chip svg { width: 11px; height: 11px; }
+.msf-card-body { position: absolute; z-index: 1; left: 10px; right: 10px; bottom: 10px; color: #fff; }
+.msf-card-title { font-size: 13px; font-weight: 700; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.msf-card-product { margin-top: 6px; display: flex; align-items: center; gap: 6px; background: rgba(255,255,255,.95); color: #111827; border-radius: 9px; padding: 5px; }
+.msf-card-product img { position: static; width: 30px; height: 30px; border-radius: 6px; object-fit: cover; flex-shrink: 0; }
+.msf-card-product span { min-width: 0; font-size: 11px; line-height: 1.25; }
+.msf-card-product b { display: block; font-size: 12px; color: #0050c8; }
+.msf-card-product s { color: #9ca3af; margin-right: 3px; font-weight: 400; }
+.msf-card-product small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msf-empty { display: grid; justify-items: center; gap: 8px; padding: 56px 16px; text-align: center; color: #6b7280; border-radius: 16px; background: #f8fafc; }
+.msf-empty svg { width: 34px; height: 34px; color: #9ca3af; }
+.msf-empty strong { color: #111827; font-size: 15px; }
+
+.msf-join-backdrop { position: fixed; inset: 0; z-index: 120; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; }
+@media (min-width: 640px) { .msf-join-backdrop { align-items: center; } }
+.msf-join { width: 100%; max-width: 420px; background: #fff; color: #111827; border-radius: 20px 20px 0 0; padding: 22px 20px calc(20px + env(safe-area-inset-bottom)); }
+@media (min-width: 640px) { .msf-join { border-radius: 20px; } }
+.msf-join h2 { margin: 0; font-size: 17px; font-weight: 800; }
+.msf-join p { margin: 8px 0 0; font-size: 13px; color: #4b5563; line-height: 1.55; }
+.msf-join-actions { display: grid; gap: 8px; margin-top: 16px; }
+.msf-join-actions a, .msf-join-actions button { display: flex; height: 46px; align-items: center; justify-content: center; border-radius: 12px; font-size: 14px; font-weight: 700; text-decoration: none; border: 0; cursor: pointer; }
+.msf-join-primary { background: #0050c8; color: #fff; }
+.msf-join-secondary { background: #f1f5f9; color: #111827; }
+.msf-join-close { background: transparent; color: #6b7280; height: 38px !important; }
+.msf-full-empty { height: 100dvh; display: grid; place-content: center; justify-items: center; gap: 10px; background: #0b0f17; color: #e5e7eb; text-align: center; padding: 24px; }
+.msf-full-empty a { color: #fff; font-weight: 700; text-decoration: underline; }
+
+/* 숏폼 모아보기 머리 — 모바일에서는 전환 스위치를 제목 위 한 줄로 */
+@media (max-width: 767px) {
+  .msf-head { flex-direction: column-reverse; align-items: flex-start; gap: 14px; }
+}
+
+/* 송출 화면 [숏폼] 탭 — 라이브 송출과 같은 전체 화면(모바일은 몰 머리·메뉴 숨김) */
+.msf-full-hub { padding-bottom: 0; }
+@media (max-width: 767px) {
+  .msf-full-hub { position: fixed; inset: 0; z-index: 70; background: #000; }
+  .msf-full-hub > .relative { height: 100dvh; }
+  /* 숏폼 전체 화면에서는 오른쪽 버튼(좋아요·공유·소리)과 겹치지 않게 떠 있는 라이브·문의 버튼을 숨긴다 */
+  .mall-site:has(.msf-full-hub) > .mall-floating { display: none; }
+}

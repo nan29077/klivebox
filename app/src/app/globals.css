@@ -1,0 +1,268 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* K LIVE BOX: 본사와 같은 깔끔한 고딕. Pretendard가 없으면 Noto Sans KR을 쓴다. */
+
+@layer base {
+  :root {
+    --brand: 338 82% 59%;
+    /* 앱 컨테이너 가로폭 - 모바일 기준값. PC(lg+)에서만 넓힌다. */
+    --app-w: 480px;
+    --app-half: 240px;
+  }
+
+  /* PC(lg+)에서만 컨테이너를 넓힌다. 모바일/태블릿은 기존 480px 그대로. */
+  @media (min-width: 1024px) {
+    :root {
+      --app-w: 560px;
+      --app-half: 280px;
+    }
+  }
+  
+  body {
+    @apply antialiased text-gray-900 font-sans;
+    font-feature-settings: "kern" 1;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    /* K LIVE BOX: 본사 페이퍼 톤 단색 배경 */
+    background-color: #f8faff;
+  }
+
+  /* 제목(헤딩)은 깔끔한 고딕으로 */
+  h1, h2, h3 {
+    @apply font-display;
+    letter-spacing: -0.01em;
+  }
+
+  /* K LIVE BOX: 선택 영역 / 폼 컨트롤 accent 색상 통일 */
+  ::selection {
+    background-color: #d4e4ff;
+    color: #241c20;
+  }
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="range"],
+  progress {
+    accent-color: #0050c8;
+  }
+
+  /* 스크롤바 커스텀 (로즈 톤) */
+  ::-webkit-scrollbar {
+    width: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #c7dbff;
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #1f66d6;
+  }
+}
+
+/* ── 라이브 뷰어 다크 UI ─────────────────────────────────────────── */
+.honeycomb-bg {
+  background-color: #050505;
+  background-image: url("data:image/svg+xml,%3Csvg width=\'24\' height=\'24\' xmlns=\'http://www.w3.org/2000/svg\'%3E%3Ccircle cx=\'3\' cy=\'3\' r=\'1.2\' fill=\'%23FFD2D7\' fill-opacity=\'0.05\'/%3E%3C/svg%3E");
+}
+.glass-dark {
+  background: rgba(5, 5, 5, 0.7);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+@keyframes glow-pulse {
+  0%, 100% { box-shadow: 0 0 6px rgba(0, 80, 200, 0.4); }
+  50% { box-shadow: 0 0 16px rgba(0, 80, 200, 0.8); }
+}
+.animate-glow-pulse {
+  animation: glow-pulse 2s ease-in-out infinite;
+}
+
+/* 공개 앱 캔버스: 본사 페이퍼 톤 */
+.public-app-surface,
+.public-app-surface > main,
+.public-app-surface > main > .bg-white {
+  background-color: #f8faff;
+}
+
+/* 라이브 "두근두근" 링 펄스 — 셀러샵/단골픽/내픽/라이브검색 공통 (LiveBadge) */
+@keyframes heartbeat {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); }
+  25% { transform: scale(1.08); box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
+  50% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.2); }
+  75% { transform: scale(1.05); box-shadow: 0 0 0 5px rgba(239, 68, 68, 0); }
+}
+.animate-heartbeat {
+  animation: heartbeat 1.5s ease-in-out infinite;
+}
+
+@layer components {
+  .editorial-heading {
+    @apply font-display text-3xl md:text-5xl lg:text-6xl font-medium tracking-tight leading-tight;
+  }
+  
+  .editorial-subheading {
+    @apply font-display text-xl md:text-2xl font-normal italic text-gray-600;
+  }
+
+  .section-title {
+    @apply text-lg md:text-xl font-semibold tracking-tight text-gray-900;
+  }
+
+  .card-hover {
+    @apply transition-all duration-300 hover:shadow-lg hover:-translate-y-1;
+  }
+
+  .badge-live {
+    @apply inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-emerald-500 text-white;
+  }
+
+  .badge-scheduled {
+    @apply inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-500 text-white;
+  }
+
+  .badge-ended {
+    @apply inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-400 text-white;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center px-5 py-3 bg-brand-600 text-white font-bold rounded-xl
+           hover:bg-brand-700 active:scale-[0.97] transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center px-6 py-3 bg-gray-900 text-white font-semibold rounded-3xl
+           hover:bg-gray-800 active:scale-[0.97] transition-all duration-200;
+  }
+
+  .btn-outline {
+    @apply inline-flex items-center justify-center px-5 py-3 border border-gray-300 text-gray-700 font-semibold rounded-xl
+           hover:bg-gray-50 active:scale-[0.97] transition-all duration-200;
+  }
+
+  .input-field {
+    @apply w-full px-4 py-2.5 border border-gray-200 rounded-xl text-sm
+           focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500
+           placeholder:text-gray-400 transition-all;
+  }
+
+  /* 친근한 카드: 큰 라운드 + 은은한 그림자 (말랑말랑) */
+  .card-soft {
+    @apply bg-white rounded-[1.75rem] border border-gray-100 shadow-[0_4px_20px_rgba(0,80,200,0.06)];
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+  
+  .line-clamp-1 {
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .line-clamp-2 {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .line-clamp-3 {
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  /* 수평 스크롤 숨기기 (모바일 앱 스타일) */
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* iOS 안전 영역 */
+  .safe-area-top {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+  .safe-area-bottom {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  /* 모바일 터치 최적화 */
+  @media (max-width: 640px) {
+    button, a, [role="button"] {
+      -webkit-tap-highlight-color: transparent;
+    }
+    input, textarea, select {
+      font-size: 16px; /* iOS 줌 방지 */
+    }
+  }
+
+  /* 깨진 이미지 대체 스타일 */
+  img[src=""],
+  img:not([src]) {
+    visibility: hidden;
+  }
+
+  /* Product detail content styles */
+  .product-detail-content img {
+    width: 100%;
+    border-radius: 0.5rem;
+    margin: 0.75rem 0;
+  }
+
+  .product-detail-content h3 {
+    font-size: 0.9375rem;
+    font-weight: 700;
+    margin-top: 1.5rem;
+    margin-bottom: 0.5rem;
+    color: #111;
+  }
+
+  .product-detail-content p {
+    font-size: 0.875rem;
+    line-height: 1.7;
+    color: #555;
+    margin-bottom: 0.75rem;
+  }
+
+  .product-detail-content table {
+    width: 100%;
+    font-size: 0.8125rem;
+    border-collapse: collapse;
+    margin: 0.75rem 0;
+  }
+
+  .product-detail-content table td {
+    padding: 0.625rem 0.75rem;
+    border-bottom: 1px solid #f3f4f6;
+  }
+
+  .product-detail-content table td:first-child {
+    color: #9ca3af;
+    width: 30%;
+    font-weight: 500;
+  }
+
+  .product-detail-content ul,
+  .product-detail-content ol {
+    padding-left: 1.25rem;
+    margin: 0.5rem 0;
+  }
+
+  .product-detail-content li {
+    font-size: 0.875rem;
+    line-height: 1.7;
+    color: #555;
+  }
+}

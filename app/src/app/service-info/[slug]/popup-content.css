@@ -1,0 +1,187 @@
+body:has(.iz-info-content) {
+  background: #fff !important;
+  color: #222;
+}
+.iz-info-content {
+  padding: 24px;
+  background: white;
+  font-family: "Pretendard", "Malgun Gothic", sans-serif;
+  font-size: 15px;
+  line-height: 1.8;
+}
+.iz-info-content h2 {
+  color: #0050c8;
+}
+.iz-info-content [class*="bg-brand-"] {
+  background: #fff3f5;
+}
+.iz-info-content [class*="text-brand-"] {
+  color: #0050c8;
+}
+.iz-info-content [class*="border-brand-"] {
+  border-color: #ffd2d7;
+}
+.iz-info-content .iz-info-notice {
+  padding: 16px 0;
+  border-bottom: 1px solid #e6eaf3;
+}
+.iz-info-content .iz-info-notice summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.iz-info-content time {
+  display: block;
+  color: #8a8f98;
+  font-size: 12px;
+  font-weight: 400;
+}
+.iz-info-content .iz-info-notice p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.iz-info-content .iz-info-lead {
+  color: #69707c;
+  margin-top: 0;
+}
+@media (max-width: 760px) {
+  .iz-info-content {
+    padding: 18px;
+    font-size: 14px;
+  }
+}
+
+/* ── 팝업 본문: 카드 테두리·그림자를 걷어내고 읽기 좋은 문서형으로 ── */
+html:has(.iz-info-content) {
+  scrollbar-width: thin;
+  scrollbar-color: #d6dde8 transparent;
+}
+.iz-info-content {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 26px 32px 44px;
+  color: #3d4554;
+  font-size: 14.5px;
+  line-height: 1.85;
+  letter-spacing: -0.01em;
+  word-break: keep-all;
+}
+.iz-info-content .rounded-2xl,
+.iz-info-content .rounded-xl {
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  padding: 0 !important;
+}
+.iz-info-content .space-y-3 > * + * {
+  margin-top: 0 !important;
+  padding-top: 22px !important;
+  border-top: 1px solid #eef1f5 !important;
+}
+.iz-info-content .space-y-3 > * {
+  padding-bottom: 22px !important;
+}
+.iz-info-content h3 {
+  margin: 0 0 8px !important;
+  color: #0b2f6b !important;
+  font-size: 15.5px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.02em;
+}
+.iz-info-content h3 > span:first-child {
+  width: 4px !important;
+  height: 14px !important;
+  background: #0050c8 !important;
+}
+.iz-info-content :is(p, div).text-\[13px\] {
+  font-size: 14.5px !important;
+  line-height: 1.85 !important;
+  color: #3d4554 !important;
+}
+.iz-info-content .text-xs.text-center {
+  margin-top: 6px;
+  padding: 12px 14px !important;
+  border-radius: 12px;
+  background: #f5f8fd;
+  color: #6b7486 !important;
+  text-align: left !important;
+}
+.iz-info-content .iz-info-lead {
+  margin: 0 0 6px;
+  color: #6b7486;
+  font-size: 13.5px;
+}
+.iz-info-content .iz-info-notice {
+  padding: 16px 2px;
+  border-bottom: 1px solid #eef1f5;
+}
+.iz-info-content .iz-info-notice summary {
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  color: #1b2230;
+  font-size: 15px;
+}
+.iz-info-content .iz-info-notice summary::-webkit-details-marker {
+  display: none;
+}
+.iz-info-content .iz-info-notice[open] summary {
+  color: #0050c8;
+}
+.iz-info-content .iz-info-notice time {
+  flex: none;
+  margin-top: 2px;
+}
+.iz-info-content .iz-info-notice p {
+  margin: 12px 0 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #f5f8fd;
+  font-size: 14px;
+}
+@media (max-width: 760px) {
+  .iz-info-content {
+    padding: 18px 20px 36px;
+    font-size: 14px;
+  }
+  .iz-info-content :is(p, div).text-\[13px\] {
+    font-size: 14px !important;
+  }
+}
+/* 일반 텍스트 약관(조항 구분) */
+.iz-doc-title {
+  margin: 0 0 4px;
+  color: #0b2f6b;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.iz-doc-section {
+  padding: 18px 0;
+  border-bottom: 1px solid #eef1f5;
+}
+.iz-doc-section:last-child {
+  border-bottom: 0;
+}
+.iz-doc-section h4 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  color: #0b2f6b;
+  font-size: 15px;
+  font-weight: 700;
+}
+.iz-doc-section h4::before {
+  content: "";
+  flex: none;
+  width: 4px;
+  height: 14px;
+  border-radius: 2px;
+  background: #0050c8;
+}
+.iz-doc-section p {
+  margin: 2px 0;
+  color: #3d4554;
+}

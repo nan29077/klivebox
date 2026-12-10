@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>K LIVE BOX 서비스 소개서 — 셀러(인플루언서)용</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+  :root {
+    --brand:#E8437F; --brand-dark:#C93568; --brand-light:#FCEDF3;
+    --navy:#1B2A4A; --dark:#222; --gray:#6B7280; --light:#F9FAFB;
+    --accent:#FF6B35; --purple:#7C3AED; --green:#059669;
+  }
+  html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { font-family:'Noto Sans KR',-apple-system,sans-serif; color:var(--dark); line-height:1.7; background:#E5E7EB; padding-bottom:70px; }
+
+  .page { width:794px; height:1123px; margin:20px auto; background:#fff; position:relative; overflow:hidden; box-shadow:0 4px 24px rgba(0,0,0,.1); page-break-after:always; page-break-inside:avoid; }
+  @media print { body{background:#fff;padding-bottom:0;} .page{box-shadow:none;margin:0;} .no-print{display:none!important;} }
+
+  .cover-inner { display:flex; flex-direction:column; justify-content:center; align-items:center; height:1123px; background:linear-gradient(135deg,#7C3AED 0%,var(--brand) 50%,var(--accent) 100%); color:#fff; text-align:center; padding:60px 50px; }
+  .cover-badge { display:inline-block; background:rgba(255,255,255,.18); border:1px solid rgba(255,255,255,.3); border-radius:30px; padding:8px 24px; font-size:12px; font-weight:600; letter-spacing:1px; margin-bottom:28px; }
+  .cover-inner h1 { font-size:34px; font-weight:900; line-height:1.4; margin-bottom:16px; }
+  .cover-inner h1 span { color:#FFE66D; }
+  .cover-inner .sub { font-size:15px; font-weight:300; opacity:.9; margin-bottom:40px; line-height:1.7; }
+  .cover-target { background:rgba(255,255,255,.12); border-radius:14px; padding:22px 40px; border:1px solid rgba(255,255,255,.2); margin-bottom:20px; }
+  .cover-target h3 { font-size:12px; font-weight:500; opacity:.7; margin-bottom:6px; letter-spacing:2px; }
+  .cover-target p { font-size:17px; font-weight:700; }
+  .cover-stats { display:flex; gap:16px; margin-top:30px; flex-wrap:wrap; justify-content:center; }
+  .cover-stat { background:rgba(255,255,255,.12); border-radius:12px; padding:16px 22px; border:1px solid rgba(255,255,255,.15); text-align:center; min-width:90px; }
+  .cover-stat .num { font-size:24px; font-weight:900; color:#FFE66D; }
+  .cover-stat .lbl { font-size:10px; opacity:.8; margin-top:2px; }
+  .cover-footer { margin-top:auto; padding-top:30px; opacity:.5; font-size:10px; }
+
+  .section { padding:40px 50px; }
+  .section-label { font-size:10px; font-weight:700; color:var(--brand); letter-spacing:3px; text-transform:uppercase; margin-bottom:5px; }
+  .section-title { font-size:22px; font-weight:800; color:var(--navy); line-height:1.35; margin-bottom:5px; }
+  .section-desc { font-size:12px; color:var(--gray); margin-bottom:18px; line-height:1.7; }
+  .divider { width:40px; height:3px; background:var(--brand); border-radius:2px; margin-bottom:18px; }
+
+  .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+  .grid-3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
+  .grid-4 { display:grid; grid-template-columns:1fr 1fr 1fr 1fr; gap:10px; }
+
+  .card { background:var(--light); border-radius:10px; padding:18px 16px; border:1px solid #E5E7EB; }
+  .card-icon { width:38px; height:38px; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:18px; margin-bottom:8px; }
+  .card h4 { font-size:13px; font-weight:700; color:var(--navy); margin-bottom:4px; }
+  .card p { font-size:11px; color:var(--gray); line-height:1.6; }
+
+  .stat-box { text-align:center; background:var(--light); border-radius:10px; padding:16px 10px; border:1px solid #E5E7EB; }
+  .stat-number { font-size:26px; font-weight:900; color:var(--brand); line-height:1.1; }
+  .stat-label { font-size:10px; color:var(--gray); margin-top:3px; font-weight:500; }
+
+  .highlight-box { background:linear-gradient(135deg,var(--brand-light),#FFF5F8); border-left:4px solid var(--brand); border-radius:0 10px 10px 0; padding:16px 20px; margin-bottom:16px; }
+  .highlight-box h4 { font-size:13px; font-weight:700; color:var(--brand-dark); margin-bottom:4px; }
+  .highlight-box p { font-size:11px; color:#555; line-height:1.65; }
+
+  .feature-row { display:flex; align-items:flex-start; gap:12px; margin-bottom:10px; padding:12px 14px; background:var(--light); border-radius:8px; border:1px solid #E5E7EB; }
+  .feature-num { width:28px; height:28px; border-radius:50%; background:var(--brand); color:#fff; display:flex; align-items:center; justify-content:center; font-size:12px; font-weight:800; flex-shrink:0; }
+  .feature-row h4 { font-size:12px; font-weight:700; color:var(--navy); margin-bottom:2px; }
+  .feature-row p { font-size:10.5px; color:var(--gray); line-height:1.55; }
+
+  .income-card { background:#fff; border-radius:12px; padding:16px; border:2px solid #E5E7EB; text-align:center; position:relative; }
+  .income-card.featured { border-color:var(--brand); }
+  .income-card .badge { position:absolute; top:-9px; left:50%; transform:translateX(-50%); background:var(--brand); color:#fff; font-size:9px; font-weight:700; padding:3px 10px; border-radius:20px; white-space:nowrap; }
+  .income-card h4 { font-size:12px; font-weight:700; color:var(--navy); }
+  .income-card .rate { font-size:24px; font-weight:900; color:var(--brand); margin:4px 0; }
+  .income-card p { font-size:10px; color:var(--gray); line-height:1.5; }
+
+  .ref-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+  .ref-card { background:#fff; border-radius:8px; padding:12px; text-align:center; border:1px solid #E5E7EB; }
+  .ref-avatar { width:36px; height:36px; border-radius:50%; background:linear-gradient(135deg,#DBEAFE,#EDE9FE); margin:0 auto 5px; display:flex; align-items:center; justify-content:center; font-size:15px; }
+  .ref-card .name { font-size:10px; font-weight:700; color:var(--navy); }
+  .ref-card .meta { font-size:9px; color:var(--gray); }
+
+  .table-wrap { overflow:hidden; border-radius:8px; border:1px solid #E5E7EB; }
+  .table-wrap table { width:100%; border-collapse:collapse; }
+  .table-wrap th { background:var(--navy); color:#fff; font-size:10px; font-weight:600; padding:8px 12px; text-align:left; }
+  .table-wrap td { font-size:10.5px; padding:7px 12px; border-bottom:1px solid #F3F4F6; color:#374151; }
+  .table-wrap tr:last-child td { border-bottom:none; }
+  .table-wrap tr:nth-child(even) td { background:#FAFBFC; }
+
+  .num-list { list-style:none; counter-reset:item; }
+  .num-list li { counter-increment:item; position:relative; padding-left:28px; margin-bottom:10px; font-size:11.5px; color:#374151; line-height:1.6; }
+  .num-list li::before { content:counter(item); position:absolute; left:0; top:1px; width:20px; height:20px; background:var(--brand); color:#fff; border-radius:50%; font-size:10px; font-weight:700; display:flex; align-items:center; justify-content:center; }
+
+  .pill { display:inline-block; background:var(--brand-light); color:var(--brand-dark); padding:3px 10px; border-radius:20px; font-size:10px; font-weight:600; margin-right:4px; margin-bottom:4px; }
+
+  .cta-section { background:linear-gradient(135deg,var(--purple),var(--brand)); color:#fff; text-align:center; padding:40px 46px; }
+  .cta-section h2 { font-size:20px; font-weight:800; margin-bottom:8px; }
+  .cta-section p { font-size:12px; opacity:.85; margin-bottom:24px; }
+  .cta-box { display:inline-block; background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.25); border-radius:12px; padding:20px 40px; }
+  .cta-box .company { font-size:15px; font-weight:800; margin-bottom:5px; }
+  .cta-box .info { font-size:11px; opacity:.8; line-height:1.9; }
+  .cta-box .blank { display:inline-block; min-width:130px; border-bottom:1px dashed rgba(255,255,255,.4); padding-bottom:2px; opacity:.6; }
+
+  .big-number { font-size:42px; font-weight:900; color:var(--brand); line-height:1; }
+  .big-label { font-size:14px; font-weight:600; color:var(--navy); margin-top:4px; }
+
+  .download-bar { position:fixed; bottom:0; left:0; right:0; background:#fff; border-top:2px solid var(--brand); padding:12px 24px; text-align:center; z-index:1000; display:flex; align-items:center; justify-content:center; gap:12px; }
+  .download-bar button { background:var(--brand); color:#fff; border:none; border-radius:10px; padding:12px 40px; font-size:15px; font-weight:700; cursor:pointer; font-family:inherit; transition:all .2s; }
+  .download-bar button:hover { background:var(--brand-dark); }
+  .download-bar button:disabled { opacity:.6; cursor:not-allowed; }
+  .spinner { display:inline-block; width:16px; height:16px; border:2.5px solid rgba(255,255,255,.3); border-top-color:#fff; border-radius:50%; animation:spin .6s linear infinite; margin-right:6px; vertical-align:middle; }
+  @keyframes spin { to{transform:rotate(360deg);} }
+  .guide-icon { display:inline-block; width:1em; height:1em; vertical-align:-.15em; color:#252326; }
+</style>
+</head>
+<body>
+
+<!-- ===== COVER ===== -->
+<div class="page" id="pg1">
+  <div class="cover-inner">
+    <div class="cover-badge">SELLER ALL-IN-ONE GUIDE 2025</div>
+    <h1>일반 판매부터 라이브커머스까지<br><span>셀러 판매의 모든 것</span>, 올인원</h1>
+    <p class="sub">
+      분양몰·공동구매·라이브 방송·콘텐츠 커머스까지<br>
+      인플루언서 커머스의 A to Z를 하나의 플랫폼에서 완성하세요
+    </p>
+    <div class="cover-target">
+      <h3>PREPARED FOR</h3>
+      <p>셀러(인플루언서)용 서비스 소개서</p>
+    </div>
+    <div class="cover-stats">
+      <div class="cover-stat"><div class="num">50+</div><div class="lbl">파트너 브랜드</div></div>
+      <div class="cover-stat"><div class="num">1,000+</div><div class="lbl">판매 가능 상품</div></div>
+      <div class="cover-stat"><div class="num">0원</div><div class="lbl">초기 비용</div></div>
+      <div class="cover-stat"><div class="num">4채널</div><div class="lbl">동시 판매</div></div>
+      <div class="cover-stat"><div class="num">20%+</div><div class="lbl">라이브 수수료</div></div>
+    </div>
+    <div class="cover-footer">주식회사 글로우웨일 &nbsp;|&nbsp; GLOWWHALE Inc. &nbsp;|&nbsp; Confidential</div>
+  </div>
+</div>
+
+<!-- ===== PAGE 2: 왜 K LIVE BOX ===== -->
+<div class="page" id="pg2">
+  <div class="section">
+    <div class="section-label">WHY K LIVE BOX — ALL IN ONE</div>
+    <div class="section-title">왜 K LIVE BOX인가?</div>
+    <div class="divider"></div>
+    <p class="section-desc">
+      K LIVE BOX는 <strong>일반 판매(분양몰), 공동구매, 라이브커머스, 콘텐츠 커머스</strong>까지 인플루언서 커머스의 모든 판매 채널을 <strong>하나의 앱</strong>에서 동시에 운영할 수 있는 올인원 플랫폼입니다.
+      상품 소싱·재고·배송·쇼핑몰 구축 없이, <strong>가입만 하면 즉시 모든 것이 시작</strong>됩니다.
+    </p>
+    <div class="highlight-box">
+      <h4><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-store guide-icon" aria-hidden="true"><path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5"></path><path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244" fill="#edc67a"></path><path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05"></path></svg> 올인원 = 분양몰 + 공동구매 + 라이브커머스 + 콘텐츠 커머스</h4>
+      <p>
+        기존에는 쇼핑몰 따로, 공동구매 따로, 라이브 플랫폼 따로 사용해야 했습니다.
+        K LIVE BOX는 <strong>4가지 판매 채널을 하나의 앱에서 동시 운영</strong>할 수 있는 유일한 올인원 플랫폼입니다.
+        가입 즉시 나만의 쇼핑몰이 자동 생성되고, 공동구매·라이브·콘텐츠 커머스를 자유롭게 활용합니다.
+      </p>
+    </div>
+    <div class="highlight-box">
+      <h4><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-target guide-icon" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2" fill="#ad6909" stroke="#ad6909"></circle></svg> 이런 인플루언서를 위한 플랫폼입니다</h4>
+      <p>
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check guide-icon" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg> 내 팬들에게 추천할 좋은 상품을 찾고 있는 인플루언서<br>
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check guide-icon" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg> 일반 판매부터 공동구매, 라이브 방송까지 <strong>모두</strong> 하고 싶은 크리에이터<br>
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check guide-icon" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg> 재고 부담 없이 나만의 온라인 쇼핑몰을 갖고 싶은 분<br>
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check guide-icon" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg> 여러 플랫폼을 돌아다니지 않고 <strong>하나로 통합</strong>하고 싶은 셀러<br>
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-check guide-icon" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg> 라이브커머스로 높은 수수료(20%+)를 받고 싶은 셀러
+      </p>
+    </div>
+    <div class="grid-4" style="margin-bottom:14px;">
+      <div class="stat-box"><div class="stat-number">50+</div><div class="stat-label">파트너 브랜드사</div></div>
+      <div class="stat-box"><div class="stat-number">1,000+</div><div class="stat-label">판매 가능 상품</div></div>
+      <div class="stat-box"><div class="stat-number">0원</div><div class="stat-label">초기 비용</div></div>
+      <div class="stat-box"><div class="stat-number">무제한</div><div class="stat-label">라이브 방송</div></div>
+    </div>
+  </div>
+  <div class="section" style="padding-top:0;">
+    <div class="section-label">BRAND PARTNERS</div>
+    <div class="section-title" style="font-size:17px;">입점 브랜드 레퍼런스</div>
+    <div class="divider"></div>
+    <p style="font-size:11px;color:var(--gray);margin-bottom:10px;">검증된 브랜드사의 인기 상품을 바로 내 쇼핑몰에 등록. 소싱·협상 불필요.</p>
+    <div class="ref-grid">
+      <div class="ref-card"><div class="ref-avatar"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-brush guide-icon" aria-hidden="true"><path d="m11 10 3 3" stroke="#ad6909"></path><path d="M6.5 21A3.5 3.5 0 1 0 3 17.5a2.62 2.62 0 0 1-.708 1.792A1 1 0 0 0 3 21z"></path><path d="M9.969 17.031 21.378 5.624a1 1 0 0 0-3.002-3.002L6.967 14.031"></path></svg></div><div class="name">뷰티 브랜드 A</div><div class="meta">스킨케어·메이크업</div></div>
+      <div class="ref-card"><div class="ref-avatar"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-shirt guide-icon" aria-hidden="true"><path d="M20.38 3.46 16 2a4 4 0 0 1-8 0L3.62 3.46a2 2 0 0 0-1.34 2.23l.58 3.47a1 1 0 0 0 .99.84H6v10c0 1.1.9 2 2 2h8a2 2 0 0 0 2-2V10h2.15a1 1 0 0 0 .99-.84l.58-3.47a2 2 0 0 0-1.34-2.23z"></path></svg></div><div class="name">패션 브랜드 B</div><div class="meta">여성의류·잡화</div></div>
+      <div class="ref-card"><div class="ref-avatar"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-house guide-icon" aria-hidden="true"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8" fill="#edc67a"></path><path d="M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg></div><div class="name">리빙 브랜드 C</div><div class="meta">홈데코·생활용품</div></div>
+      <div class="ref-card"><div class="ref-avatar"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-apple guide-icon" aria-hidden="true"><path d="M12 6.528V3a1 1 0 0 1 1-1h0" stroke="#ad6909"></path><path d="M18.237 21A15 15 0 0 0 22 11a6 6 0 0 0-10-4.472A6 6 0 0 0 2 11a15.1 15.1 0 0 0 3.763 10 3 3 0 0 0 3.648.648 5.5 5.5 0 0 1 5.178 0A3 3 0 0 0 18.237 21"></path></svg></div><div class="name">푸드 브랜드 D</div><div class="meta">건강식품·간식</div></div>
+      <div class="ref-card"><div class="ref-avatar"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-gem guide-icon" aria-hidden="true"><path d="M10.5 3 8 9l4 13 4-13-2.5-6"></path><path d="M17 3a2 2 0 0 1 1.6.8l3 4a2 2 0 0 1 .013 2.382l-7.99 10.986a2 2 0 0 1-3.247 0l-7.99-10.986A2 2 0 0 1 2.4 7.8l2.998-3.997A2 2 0 0 1 7 3z"></path><path d="M2 9h20" stroke="#ad6909"></path></svg></div><div class="name">주얼리 브랜드 E</div><div class="meta">귀걸이·목걸이</div></div>
+      <div class="ref-card"><div class="ref-avatar"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-droplet guide-icon" aria-hidden="true"><path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z"></path></svg></div><div class="name">뷰티 브랜드 F</div><div class="meta">헤어·바디케어</div></div>
+      <div class="ref-card"><div class="ref-avatar"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-footprints guide-icon" aria-hidden="true"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"></path><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"></path><path d="M16 17h4"></path><path d="M4 13h4" stroke="#ad6909"></path></svg></div><div class="name">스포츠 브랜드 G</div><div class="meta">운동복·액세서리</div></div>
+      <div class="ref-card"><div class="ref-avatar"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-flame guide-icon" aria-hidden="true"><path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4"></path></svg></div><div class="name">라이프 브랜드 H</div><div class="meta">캔들·디퓨저</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== PAGE 3: 핵심 기능 ===== -->
+<div class="page" id="pg3">
+  <div class="section">
+    <div class="section-label">ALL-IN-ONE FEATURES</div>
+    <div class="section-title">셀러 판매의 모든 것, 7가지 핵심 기능</div>
+    <div class="divider"></div>
+    <p class="section-desc">일반 판매부터 라이브커머스까지, 인플루언서 커머스에 필요한 <strong>모든 기능</strong>을 하나의 앱에서 제공합니다.</p>
+    <div class="feature-row"><div class="feature-num">1</div><div><h4><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-store guide-icon" aria-hidden="true"><path d="M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5"></path><path d="M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244" fill="#edc67a"></path><path d="M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05"></path></svg> 나만의 분양몰 (일반 판매)</h4><p>나만의 고유 URL 쇼핑몰 무료 개설. 브랜드 상품을 자유롭게 진열하고 팬들이 24시간 상시 구매. 별도 구축 비용 0원, 재고 부담 0원. 쇼핑몰 디자인도 내 스타일에 맞게 커스터마이징 가능합니다.</p></div></div>
+    <div class="feature-row"><div class="feature-num">2</div><div><h4><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-shopping-cart guide-icon" aria-hidden="true"><circle cx="8" cy="21" r="1" fill="#ad6909" stroke="#ad6909"></circle><circle cx="19" cy="21" r="1" fill="#ad6909" stroke="#ad6909"></circle><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"></path></svg> 공동구매 캠페인</h4><p>목표 수량 달성형 공동구매를 원클릭으로 개설. 자동 할인 계산, 실시간 진행률 표시, 타이머 카운트다운으로 팬들의 FOMO를 자극하여 구매 참여를 극대화합니다.</p></div></div>
+    <div class="feature-row"><div class="feature-num">3</div><div><h4><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-tv-minimal-play guide-icon" aria-hidden="true"><path d="M15.033 9.44a.647.647 0 0 1 0 1.12l-4.065 2.352a.645.645 0 0 1-.968-.56V7.648a.645.645 0 0 1 .967-.56z" fill="#ad6909" stroke="#ad6909"></path><path d="M7 21h10"></path><rect width="20" height="14" x="2" y="3" rx="2"></rect></svg> 라이브커머스 방송 (수수료 20%+)</h4><p>앱 내에서 바로 라이브 방송 시작. 실시간 채팅, 상품 전환, 라이브 특가, VOD 자동 저장. 창고 방송·자택 방송 모두 가능하며, <strong>최고 수수료율 20%+</strong>로 가장 높은 수익을 얻습니다.</p></div></div>
+    <div class="feature-row"><div class="feature-num">4</div><div><h4><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-smartphone guide-icon" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"></rect><path d="M12 18h.01" stroke="#ad6909"></path></svg> 콘텐츠 커머스 (쇼핑 태그)</h4><p>인스타그램형 콘텐츠에 상품 쇼핑 태그 연결. 스타일링·리뷰·일상 포스트로 자연스럽게 구매 전환. 콘텐츠가 쌓일수록 판매가 자동으로 늘어납니다.</p></div></div>
+    <div class="feature-row"><div class="feature-num">5</div><div><h4><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-users guide-icon" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><path d="M16 3.128a4 4 0 0 1 0 7.744" fill="#edc67a"></path><path d="M22 21v-2a4 4 0 0 0-3-3.87"></path><circle cx="9" cy="7" r="4"></circle></svg> 팬 관리 & 추천인 시스템</h4><p>나를 Pick한 팬 수, 방문 통계, 구매 이력을 한눈에 확인. 고유 추천 코드로 신규 회원 유치 시 추가 3% 커미션을 수령합니다.</p></div></div>
+    <div class="feature-row"><div class="feature-num">6</div><div><h4><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-wallet-cards guide-icon" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"></rect><path d="M3 9a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2" stroke="#ad6909"></path><path d="M3 11h3c.8 0 1.6.3 2.1.9l1.1.9c1.6 1.6 4.1 1.6 5.7 0l1.1-.9c.5-.5 1.3-.9 2.1-.9H21"></path></svg> 4채널 통합 자동 정산</h4><p>분양몰·공동구매·라이브·콘텐츠 4채널의 모든 판매 수수료가 자동 계산되고 통합 정산됩니다. 실시간 대시보드 제공.</p></div></div>
+    <div class="feature-row"><div class="feature-num">7</div><div><h4><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-package guide-icon" aria-hidden="true"><path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z"></path><path d="M12 22V12"></path><polyline points="3.29 7 12 12 20.71 7"></polyline><path d="m7.5 4.27 9 5.15" stroke="#ad6909"></path></svg> 배송·CS 완전 해방</h4><p>주문 접수 후 브랜드사 또는 제휴 창고에서 직접 포장·출고. 1차 CS도 플랫폼이 대응하므로 셀러는 오직 콘텐츠와 판매에만 집중합니다.</p></div></div>
+  </div>
+</div>
+
+<!-- ===== PAGE 4: 수익 구조 ===== -->
+<div class="page" id="pg4">
+  <div class="section">
+    <div class="section-label">INCOME STRUCTURE</div>
+    <div class="section-title">4가지 수익 채널, 하나의 플랫폼</div>
+    <div class="divider"></div>
+    <p class="section-desc">K LIVE BOX에서는 하나의 플랫폼으로 <strong>4가지 판매 채널을 동시에 운영</strong>하여 수익을 극대화합니다.</p>
+    <div class="grid-4" style="margin-bottom:18px;">
+      <div class="income-card"><h4>분양몰 일반 판매</h4><div class="rate">10%+</div><p>내 쇼핑몰 판매 시 기본 수수료</p></div>
+      <div class="income-card"><h4>공동구매</h4><div class="rate">15%+</div><p>공동구매 캠페인 성과 수수료</p></div>
+      <div class="income-card featured"><div class="badge">최고 수수료</div><h4>라이브커머스</h4><div class="rate">20%+</div><p>라이브 방송 프리미엄 수수료</p></div>
+      <div class="income-card"><h4>추천인 커미션</h4><div class="rate">3%</div><p>추천 가입 회원 구매 시</p></div>
+    </div>
+    <div class="highlight-box">
+      <h4><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-chart-no-axes-column-increasing guide-icon" aria-hidden="true"><path d="M5 21v-6"></path><path d="M12 21V9"></path><path d="M19 21V3"></path></svg> 월간 수익 시뮬레이션</h4>
+      <p>
+        <strong>① 분양몰</strong> 월 매출 300만원 x 10% = <strong>30만원</strong><br>
+        <strong>② 공동구매</strong> 월 2회(회당 200만원) x 15% = <strong>60만원</strong><br>
+        <strong>③ 라이브커머스</strong> 월 2회(회당 500만원) x 20% = <strong>200만원</strong><br>
+        <strong>④ 추천인</strong> 월 100만원 x 3% = <strong>3만원</strong><br>
+        <strong style="color:var(--brand);font-size:13px;">→ 월 합산 수수료 수입 : 약 293만원</strong><br>
+        <span style="font-size:10px;color:var(--gray);">* 실제 수수료율은 상품 카테고리, 브랜드 협약에 따라 달라질 수 있습니다.</span>
+      </p>
+    </div>
+    <div class="section-label" style="margin-top:16px;">HOW TO START</div>
+    <div class="section-title" style="font-size:17px;">가입부터 첫 판매까지 5단계</div>
+    <div class="divider"></div>
+    <ol class="num-list">
+      <li><strong>회원가입 & 셀러 신청</strong> — 앱에서 간단한 정보 입력과 SNS 채널 인증으로 셀러 신청합니다.</li>
+      <li><strong>승인 & 쇼핑몰 자동 생성</strong> — 검토 후 승인되면 즉시 나만의 분양몰(개인 쇼핑몰)이 자동 생성됩니다.</li>
+      <li><strong>상품 선택 & 진열</strong> — 50+ 브랜드의 1,000+ 상품 중 원하는 상품을 원클릭으로 내 쇼핑몰에 추가합니다.</li>
+      <li><strong>판매 시작 — 4채널 동시 운영</strong> — 분양몰 상시 판매 + 공동구매 개설 + 라이브 방송 + 콘텐츠 포스팅</li>
+      <li><strong>자동 정산 & 수익 수령</strong> — 4채널 모든 판매 수수료가 통합 자동 정산되어 내 계좌로 입금됩니다.</li>
+    </ol>
+    <div class="highlight-box">
+      <h4><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-zap guide-icon" aria-hidden="true"><path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" fill="#edc67a"></path></svg> 가입부터 첫 판매까지 최소 1일</h4>
+      <p>승인 후 바로 상품 추가하고 판매 시작 가능. 쇼핑몰 구축·상품 촬영·재고 매입 등 일체 불필요합니다.</p>
+    </div>
+  </div>
+</div>
+
+<!-- ===== PAGE 5: 셀러 성공 사례 & 성장 로드맵 ===== -->
+<div class="page" id="pg5">
+  <div class="section">
+    <div class="section-label">SUCCESS STORIES</div>
+    <div class="section-title">셀러 활동 성과 사례</div>
+    <div class="divider"></div>
+    <p class="section-desc">K LIVE BOX에서 활동 중인 인플루언서 셀러들의 실제 성과입니다. 팔로워 규모에 관계없이 누구나 수익을 창출합니다.</p>
+    <div class="grid-3" style="margin-bottom:16px;">
+      <div class="card" style="text-align:center;border-top:4px solid var(--brand);">
+        <div style="font-size:11px;font-weight:700;color:var(--brand);margin-bottom:6px;">뷰티 셀러 · 팔로워 3만</div>
+        <div class="big-number">180만</div>
+        <div class="big-label">월 수익 (활동 2개월차)</div>
+        <p style="margin-top:8px;font-size:10.5px;color:var(--gray);">분양몰 + 공동구매 활용<br>월 3회 라이브 방송</p>
+      </div>
+      <div class="card" style="text-align:center;border-top:4px solid var(--accent);">
+        <div style="font-size:11px;font-weight:700;color:var(--accent);margin-bottom:6px;">패션 크리에이터 · 팔로워 8만</div>
+        <div class="big-number">420만</div>
+        <div class="big-label">월 수익 (활동 5개월차)</div>
+        <p style="margin-top:8px;font-size:10.5px;color:var(--gray);">4채널 동시 운영<br>월 4회 라이브 방송</p>
+      </div>
+      <div class="card" style="text-align:center;border-top:4px solid var(--purple);">
+        <div style="font-size:11px;font-weight:700;color:var(--purple);margin-bottom:6px;">리빙 셀러 · 팔로워 12만</div>
+        <div class="big-number">650만</div>
+        <div class="big-label">월 수익 (활동 8개월차)</div>
+        <p style="margin-top:8px;font-size:10.5px;color:var(--gray);">라이브 집중 전략<br>주 2회 라이브 방송</p>
+      </div>
+    </div>
+    <div class="section-label" style="margin-top:10px;">GROWTH ROADMAP</div>
+    <div class="section-title" style="font-size:17px;">셀러 성장 로드맵 4단계</div>
+    <div class="divider"></div>
+    <div class="grid-4" style="margin-bottom:16px;">
+      <div class="card" style="text-align:center;border-top:3px solid var(--green);padding:14px 10px;">
+        <div style="font-size:20px;margin-bottom:4px;"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-sprout guide-icon" aria-hidden="true"><path d="M14 9.536V7a4 4 0 0 1 4-4h1.5a.5.5 0 0 1 .5.5V5a4 4 0 0 1-4 4 4 4 0 0 0-4 4c0 2 1 3 1 5a5 5 0 0 1-1 3"></path><path d="M4 9a5 5 0 0 1 8 4 5 5 0 0 1-8-4"></path><path d="M5 21h14"></path></svg></div>
+        <h4 style="font-size:11px;">1단계: 시작</h4>
+        <p style="font-size:10px;">분양몰 개설<br>상품 큐레이션<br>첫 판매 경험</p>
+      </div>
+      <div class="card" style="text-align:center;border-top:3px solid var(--brand);padding:14px 10px;">
+        <div style="font-size:20px;margin-bottom:4px;"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-smartphone guide-icon" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2" ry="2"></rect><path d="M12 18h.01" stroke="#ad6909"></path></svg></div>
+        <h4 style="font-size:11px;">2단계: 확장</h4>
+        <p style="font-size:10px;">콘텐츠 커머스<br>팬 기반 구축<br>월 50만+ 수익</p>
+      </div>
+      <div class="card" style="text-align:center;border-top:3px solid var(--accent);padding:14px 10px;">
+        <div style="font-size:20px;margin-bottom:4px;"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-shopping-cart guide-icon" aria-hidden="true"><circle cx="8" cy="21" r="1" fill="#ad6909" stroke="#ad6909"></circle><circle cx="19" cy="21" r="1" fill="#ad6909" stroke="#ad6909"></circle><path d="M2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43H5.12"></path></svg></div>
+        <h4 style="font-size:11px;">3단계: 도약</h4>
+        <p style="font-size:10px;">공동구매 활용<br>매출 점프<br>월 150만+ 수익</p>
+      </div>
+      <div class="card" style="text-align:center;border-top:3px solid var(--purple);padding:14px 10px;">
+        <div style="font-size:20px;margin-bottom:4px;"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-tv-minimal-play guide-icon" aria-hidden="true"><path d="M15.033 9.44a.647.647 0 0 1 0 1.12l-4.065 2.352a.645.645 0 0 1-.968-.56V7.648a.645.645 0 0 1 .967-.56z" fill="#ad6909" stroke="#ad6909"></path><path d="M7 21h10"></path><rect width="20" height="14" x="2" y="3" rx="2"></rect></svg></div>
+        <h4 style="font-size:11px;">4단계: 극대화</h4>
+        <p style="font-size:10px;">라이브커머스 20%+<br>4채널 동시 운영<br>월 300만+ 수익</p>
+      </div>
+    </div>
+    <div class="highlight-box">
+      <h4><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-target guide-icon" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2" fill="#ad6909" stroke="#ad6909"></circle></svg> K LIVE BOX의 핵심 약속</h4>
+      <p>
+        <strong>"당신은 콘텐츠와 팬 소통에만 집중하세요."</strong><br>
+        상품 소싱, 재고 관리, 배송, CS, 정산 — 커머스의 모든 복잡한 과정은 K LIVE BOX가 해결합니다.<br>
+        분양몰 10%+ · 공동구매 15%+ · 라이브 20%+ · 추천인 3% — <strong>4채널 수익이 하나로 통합</strong>됩니다.
+      </p>
+    </div>
+  </div>
+</div>
+
+<!-- ===== PAGE 6: 비교 & CTA ===== -->
+<div class="page" id="pg6">
+  <div class="section">
+    <div class="section-label">COMPARISON</div>
+    <div class="section-title">기존 방식 vs K LIVE BOX 올인원</div>
+    <div class="divider"></div>
+    <div class="table-wrap" style="margin-bottom:16px;">
+      <table>
+        <tr><th style="width:20%;">항목</th><th style="width:38%;">기존 인플루언서 커머스</th><th style="width:42%;">K LIVE BOX 올인원</th></tr>
+        <tr><td><strong>상품 소싱</strong></td><td>직접 브랜드 연락·협상</td><td style="color:var(--brand);font-weight:600;">50+ 브랜드 1,000+ 상품 즉시 선택</td></tr>
+        <tr><td><strong>쇼핑몰</strong></td><td>별도 구축 (수십~수백만원)</td><td style="color:var(--brand);font-weight:600;">무료 분양몰 즉시 자동 생성</td></tr>
+        <tr><td><strong>재고 관리</strong></td><td>직접 매입·보관·관리</td><td style="color:var(--brand);font-weight:600;">재고 부담 0 (브랜드사 직배송)</td></tr>
+        <tr><td><strong>공동구매</strong></td><td>구글폼 + 수기 집계</td><td style="color:var(--brand);font-weight:600;">원클릭 개설·자동 집계·15%+</td></tr>
+        <tr><td><strong>라이브 방송</strong></td><td>별도 플랫폼 + 수동 주문</td><td style="color:var(--brand);font-weight:600;">앱 내 라이브 + 자동 주문 (20%+)</td></tr>
+        <tr><td><strong>콘텐츠</strong></td><td>SNS 링크 별도 삽입</td><td style="color:var(--brand);font-weight:600;">쇼핑 태그 자동 전환</td></tr>
+        <tr><td><strong>정산</strong></td><td>수동 계산·개별 협의</td><td style="color:var(--brand);font-weight:600;">4채널 통합 자동 정산</td></tr>
+        <tr><td><strong>배송·CS</strong></td><td>직접 포장·발송·CS</td><td style="color:var(--brand);font-weight:600;">브랜드/창고 직출고 + 1차 CS 대응</td></tr>
+        <tr><td><strong>초기 비용</strong></td><td>수십~수백만원</td><td style="color:var(--brand);font-weight:600;">완전 무료</td></tr>
+      </table>
+    </div>
+    <div class="grid-2" style="margin-bottom:16px;">
+      <div class="card" style="border-left:4px solid var(--brand);">
+        <h4><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-target guide-icon" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2" fill="#ad6909" stroke="#ad6909"></circle></svg> K LIVE BOX만의 차별점</h4>
+        <p>① 4채널 동시 판매 (타 플랫폼은 1~2채널)<br>② 라이브커머스 20%+ 최고 수수료<br>③ 가입 즉시 쇼핑몰 자동 생성<br>④ 재고·배송·CS 완전 해방</p>
+      </div>
+      <div class="card" style="border-left:4px solid var(--purple);">
+        <h4><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-trending-up guide-icon" aria-hidden="true"><path d="M16 7h6v6" stroke="#ad6909"></path><path d="m22 7-8.5 8.5-5-5L2 17"></path></svg> 수익 극대화 전략</h4>
+        <p><strong>평시:</strong> 분양몰 상시 판매 (10%+)<br><strong>이벤트:</strong> 공동구매 캠페인 (15%+)<br><strong>하이라이트:</strong> 라이브 방송 (20%+)<br><strong>항상:</strong> 추천인 수익 (3%)</p>
+      </div>
+    </div>
+    <div class="highlight-box">
+      <h4><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-lightbulb guide-icon" aria-hidden="true"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"></path><path d="M9 18h6" stroke="#ad6909"></path><path d="M10 22h4"></path></svg> 핵심 요약</h4>
+      <p>
+        <strong>"상품 소싱, 재고, 배송, 쇼핑몰 구축 — 모두 신경 쓰지 마세요."</strong><br>
+        K LIVE BOX 올인원에서는 <strong>콘텐츠 제작과 팬 소통에만 집중</strong>하면 됩니다.
+      </p>
+    </div>
+  </div>
+  <div class="cta-section">
+    <h2>일반 판매부터 라이브커머스까지<br>K LIVE BOX에서 모두 시작하세요</h2>
+    <p>가입 후 즉시 4가지 판매 채널을 동시에 운영할 수 있습니다. 초기 비용 0원.</p>
+    <div class="cta-box">
+      <div class="company">주식회사 글로우웨일</div>
+      <div class="info">
+        이메일 : <span class="blank">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span><br>
+        전화번호 : <span class="blank">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</span><br>
+        홈페이지 : http://127.0.0.1:3099
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Download -->
+<div class="download-bar no-print" id="downloadBar">
+  <button id="btnPdf" onclick="downloadPDF()"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-file-text guide-icon" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" stroke="#ad6909"></path><path d="M14 2v5a1 1 0 0 0 1 1h5"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></svg> PDF 다운로드</button>
+</div>
+
+<script>
+// PDF Library Loader with fallback CDN support
+(function() {
+  var CDN_LIST = {
+    html2canvas: [
+      'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js',
+      'https://unpkg.com/html2canvas@1.4.1/dist/html2canvas.min.js'
+    ],
+    jspdf: [
+      'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js',
+      'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js',
+      'https://unpkg.com/jspdf@2.5.1/dist/jspdf.umd.min.js'
+    ]
+  };
+
+  function loadScript(url) {
+    return new Promise(function(resolve, reject) {
+      var s = document.createElement('script');
+      s.src = url;
+      s.onload = resolve;
+      s.onerror = reject;
+      document.head.appendChild(s);
+    });
+  }
+
+  async function loadWithFallback(name, urls) {
+    for (var i = 0; i < urls.length; i++) {
+      try {
+        await loadScript(urls[i]);
+        console.log('[PDF] Loaded ' + name + ' from: ' + urls[i]);
+        return true;
+      } catch(e) {
+        console.warn('[PDF] Failed ' + name + ' from: ' + urls[i]);
+      }
+    }
+    return false;
+  }
+
+  window._pdfLibReady = (async function() {
+    var h = await loadWithFallback('html2canvas', CDN_LIST.html2canvas);
+    var j = await loadWithFallback('jspdf', CDN_LIST.jspdf);
+    if (!h || !j) throw new Error('Failed to load PDF libraries');
+    if (typeof html2canvas === 'undefined') throw new Error('html2canvas not available');
+    var jsPDFCtor = null;
+    if (window.jspdf && window.jspdf.jsPDF) jsPDFCtor = window.jspdf.jsPDF;
+    else if (typeof jspdf !== 'undefined' && jspdf.jsPDF) jsPDFCtor = jspdf.jsPDF;
+    else if (window.jsPDF) jsPDFCtor = window.jsPDF;
+    if (!jsPDFCtor) throw new Error('jsPDF constructor not found');
+    window._jsPDFConstructor = jsPDFCtor;
+    console.log('[PDF] Libraries ready!');
+    return true;
+  })();
+})();
+
+async function downloadPDF() {
+  var btn = document.getElementById('btnPdf');
+  var bar = document.getElementById('downloadBar');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>PDF 생성 중... (약 15초 소요)';
+
+  try {
+    await window._pdfLibReady;
+    var jsPDF = window._jsPDFConstructor;
+    window.scrollTo(0, 0);
+    await new Promise(function(r) { setTimeout(r, 300); });
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+
+    var allPages = document.querySelectorAll('.page');
+    var pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+    for (var i = 0; i < allPages.length; i++) {
+      if (i > 0) pdf.addPage();
+      var el = allPages[i];
+      var origOverflow = el.style.overflow;
+      el.style.overflow = 'visible';
+      
+      var canvas = await html2canvas(el, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: true,
+        backgroundColor: '#ffffff',
+        logging: false,
+        width: 794,
+        height: 1123,
+        scrollX: 0,
+        scrollY: -window.scrollY,
+        windowWidth: 794,
+        windowHeight: 1123
+      });
+      
+      el.style.overflow = origOverflow;
+      var imgData = canvas.toDataURL('image/jpeg', 0.92);
+      pdf.addImage(imgData, 'JPEG', 0, 0, 210, 297);
+    }
+
+    pdf.save('K LIVE BOX_서비스소개서_셀러용.pdf');
+  } catch(e) {
+    console.error('[PDF] Error:', e);
+    alert('PDF 생성에 실패했습니다.\n\n대안: Ctrl+P (Mac: Cmd+P) \u2192 PDF로 저장 을 선택하세요.');
+  }
+
+  btn.disabled = false;
+  btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-file-text guide-icon" aria-hidden="true"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" stroke="#ad6909"></path><path d="M14 2v5a1 1 0 0 0 1 1h5"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path></svg> PDF 다운로드';
+}
+</script>
+</body>
+</html>

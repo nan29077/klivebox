@@ -1,0 +1,105 @@
+import { randomUUID } from "node:crypto";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { BadgePercent, Search } from "lucide-react";
+import { prisma } from "@/lib/prisma";
+import { buyerCoupon, publicStore, shopPath } from "@/lib/klivebox/group";
+import { groupViewer } from "@/lib/klivebox/groupMembers";
+import { groupLoginPath } from "@/lib/klivebox/groupAuth";
+import { loadGroupCatalog, type GroupProduct } from "@/lib/klivebox/groupCatalog";
+import StoreCover from "@/components/klivebox/StoreCover";
+import { findBanner, storeBanners } from "@/lib/klivebox/storefront";
+import { priceText, shareImage, shareSlogan } from "@/lib/klivebox/storefrontDisplay";
+import { StoreHeader, StoreFooter } from "@/components/klivebox/GroupStoreChrome";
+import CampaignStatus, { RefreshOffers } from "@/components/klivebox/CampaignStatus";
+import Checkout from "./checkout";
+import { changeCart, submitGroupOrder } from "./cart-actions";
+import { redeemCoupon } from "../actions";
+
+export async function generateMetadata({params}:{params:{slug:string}}):Promise<Metadata> {
+  const store=await publicStore(params.slug);
+  if (!store) return {};
+  const title=store.seller.shopName;
+  return {title:{absolute:title},description:shareSlogan,openGraph:{type:"website",title,siteName:title,description:shareSlogan,locale:"ko_KR",images:[{url:shareImage,width:1200,height:630}]},
+    twitter:{card:"summary_large_image",title,description:shareSlogan,images:[shareImage]}};
+}
+
+export default async function Page({params,searchParams}:{
+  params:{slug:string};searchParams:{via?:string;product?:string;error?:string;category?:string;q?:string}
+}) {
+  const store=await publicStore(params.slug);
+  if (!store) notFound();
+  const path=shopPath(params.slug);
+  const invited=buyerCoupon(searchParams.via==="invite")===store.coupon;
+  const [catalog, viewer]=await Promise.all([loadGroupCatalog(store.sellerId,invited),groupViewer(store,invited)]);
+  const {products, now, rates}=catalog;
+  const member=Boolean(viewer?.member && !viewer.member.blocked);
+  const count=member ? await prisma.groupCartItem.count({where:{sellerId:store.sellerId,userId:viewer!.user.id}}) : 0;
+  const query=searchParams.q?.trim().slice(0,70) || "";
+  const category=searchParams.category || "";
+  const categories=[...new Map(products.map(p=>[p.category.slug,p.category.name])).entries()].sort((a,b)=>a[1].localeCompare(b[1],"ko"));
+  const href=(values:Record<string,string>={})=>{
+    const q=new URLSearchParams(invited ? {via:"invite",...values} : values);
+    return path+(q.size ? "?"+q : "");
+  };
+  const selected=products.find(p=>p.id===searchParams.product);
+  if(searchParams.product&&!selected) notFound();
+  const navigated=Boolean(category||query);
+  const filtered=products.filter(p=>(!category||p.category.slug===category)&&(!query||[p.name,p.brand,p.category.name].join(" ").toLowerCase().includes(query.toLowerCase())));
+  const active=products.filter(p=>p.available);
+  const weekly=[...active].sort((a,b)=>b.reserved-a.reserved||a.ends-b.ends).slice(0,4);
+  const today=[...active].sort((a,b)=>a.ends-b.ends).slice(0,4);
+  const featured=active[0];
+  const banner=findBanner(store.banner) ?? storeBanners[0];
+  return <>
+    <StoreHeader seller={store.seller} invited={invited} member={member} count={count}/>
+    <main>
+      {!selected && products.length>0 && <RefreshOffers/>}
+      {!selected && !navigated && <StoreCover name={store.seller.shopName} description={store.seller.shopDescription} banner={banner.id}/>} 
+      <div className="ks-container">
+        <div className="ks-coupon">
+          <div><BadgePercent size={22}/><span>{invited ? "공동구매가 적용 중" : "셀러에게 받은 쿠폰이 있나요?"}</span></div>
+          {invited ? <p>이 몰의 공동구매가를 확인하세요.</p> : <form action={redeemCoupon}><input name="code" aria-label="셀러 쿠폰" placeholder="쿠폰 코드 입력" maxLength={32} required/><input type="hidden" name="slug" value={params.slug}/><button>적용</button></form>}
+          {searchParams.error && <p role="alert">이 몰에서 사용할 수 있는 쿠폰을 확인해 주세요.</p>}
+        </div>
+        {!selected && <div className="ks-shop-nav" id="shop-list"><nav aria-label="상품 카테고리">
+          <Link aria-current={!category?"page":undefined} href={href(query ? {q:query} : {})+"#shop-list"}>전체 상품</Link>
+          {categories.map(([slug,name])=><Link key={slug} aria-current={category===slug?"page":undefined} href={href(query?{category:slug,q:query}:{category:slug})+"#shop-list"}>{name}</Link>)}
+        </nav><form action={path}><Search size={18}/><input name="q" placeholder="상품·브랜드 검색" aria-label="상품·브랜드 검색" defaultValue={query} maxLength={70}/>
+          {invited && <input type="hidden" name="via" value="invite"/>}{category && <input type="hidden" name="category" value={category}/>}<button>검색</button></form></div>}
+        {selected ? <div className="ks-detail">
+          <Link className="ks-back" href={href()+"#shop-list"}>← 상품 목록</Link>
+          <img className="ks-detail-image" src={selected.image || "/no-image.png"} alt={selected.name}/>
+          <div><p className="ks-eyebrow">{selected.category.name}{selected.brand ? " / "+selected.brand : ""}</p><h1>{selected.name}</h1>
+            {selected.description && <p className="ks-description">{selected.description.replace(/<[^>]*>/g," ").slice(0,600)}</p>}
+            <p className="ks-price">{selected.choices.length>0 ? priceText(selected.choices[0].price) : "가격 확인 중"} <small>{invited?"공동구매가":"일반가"}</small></p>
+            <CampaignStatus limit={selected.limit} reserved={selected.reserved} ends={selected.ends} initialNow={now}/>
+            {!selected.available ? <p className="ks-empty">현재 주문할 수 없는 상품입니다.</p> : !member ? <Link className="ks-button" href={groupLoginPath(params.slug,invited,"cart",selected.id)}>로그인하고 구매하기</Link> :
+              <><form className="ks-cart-inline" action={changeCart.bind(null,params.slug,invited,selected.id,"add")}>
+                {selected.choices[0].label && <label>옵션<select name="option">{selected.choices.map(o=><option key={o.label} value={o.label}>{o.label} · {priceText(o.price)}</option>)}</select></label>}
+                <label>수량<input defaultValue={1} type="number" name="quantity" min={1} max={Math.min(selected.left,999)} required/></label><button className="ks-button">장바구니 담기</button>
+              </form><details className="ks-direct"><summary>바로 구매</summary><Checkout action={submitGroupOrder.bind(null,params.slug,invited,randomUUID(),selected.id)} choices={selected.choices} maxQuantity={selected.left} ends={selected.ends} rates={rates} shippingFee={selected.shippingFee}/></details></>}
+          </div>
+        </div> : <>
+          {!navigated && featured && <Grid title="오늘의 추천" subtitle="마감이 가까운 공동구매부터 확인하세요." products={today} now={now} href={p=>href({product:p.id})} invited={invited}/>}
+          {!navigated && weekly.length>0 && <Grid title="이 주의 추천" subtitle="함께 구매하고 있는 인기 상품입니다." products={weekly} now={now} href={p=>href({product:p.id})} invited={invited}/>}
+          <Grid title={categories.find(c=>c[0]===category)?.[1] || (query?"검색 결과":"전체 공동구매")} products={filtered} now={now} href={p=>href({product:p.id})} invited={invited}/>
+        </>}
+      </div>
+    </main>
+    <StoreFooter seller={store.seller}/>
+  </>;
+}
+
+function Grid({title,subtitle,products,now,href,invited}:{title:string;subtitle?:string;products:GroupProduct[];now:number;href:(p:GroupProduct)=>string;invited:boolean}) {
+  return <section className="ks-section"><div className="ks-section-head"><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
+    {products.length===0 ? <p className="ks-empty">표시할 상품이 없습니다.</p> :
+      <div className="ks-grid">{products.map(p=><Link className="ks-card" key={p.id} href={href(p)}>
+        <img src={p.image || "/no-image.png"} alt="" loading="lazy"/>
+        <div><small>{p.brand || p.category.name}</small><h3>{p.name}</h3><p className="ks-price">{p.choices.length ? priceText(p.choices[0].price) : "가격 확인 중"} {p.available && <small>{invited?"공동구매가":"일반가"}</small>}</p>
+          <CampaignStatus limit={p.limit} reserved={p.reserved} ends={p.ends} initialNow={now}/>
+        </div>
+      </Link>)}</div>}
+  </section>;
+}

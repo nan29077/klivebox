@@ -1,0 +1,62 @@
+import { findSideBackground } from "@/lib/sideBackgrounds";
+
+const PHOTO_WIDTH = 2172;
+const PHOTO_HEIGHT = 724;
+const PHOTO_HALF = PHOTO_WIDTH / 2;
+
+export default function SideBackground({ imageId }: { imageId: string }) {
+  const image = findSideBackground(imageId);
+
+  if (image.category === "photo") {
+    return (
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 hidden bg-[#fdf6e3] lg:block">
+        {/* 파노라마의 각 절반이 본문 경계부터 화면 끝까지 비율을 유지하며 채운다. */}
+        <div className="grid h-full grid-cols-[minmax(0,1fr)_var(--app-w)_minmax(0,1fr)]">
+          {[
+            { column: "col-start-1", x: 0 },
+            { column: "col-start-3", x: PHOTO_HALF },
+          ].map(({ column, x }) => (
+            <svg
+              key={column}
+              viewBox={`${x} 0 ${PHOTO_HALF} ${PHOTO_HEIGHT}`}
+              preserveAspectRatio="xMidYMid slice"
+              className={`row-start-1 h-full w-full overflow-hidden opacity-75 ${column}`}
+            >
+              <image href={image.src} width={PHOTO_WIDTH} height={PHOTO_HEIGHT} />
+            </svg>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  const commonStyle = {
+    backgroundImage: `url("${image.src}")`,
+    backgroundSize: "auto 100%",
+    opacity: 0.4,
+    filter: "saturate(0.75)",
+  };
+
+  return (
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 hidden bg-[#fdf6e3] lg:block">
+      <div
+        className="absolute inset-y-0 left-0 bg-left bg-no-repeat"
+        style={{
+          ...commonStyle,
+          right: "calc(50% + var(--app-half) + clamp(64px, 6vw, 140px))",
+          maskImage: "linear-gradient(to right, #000 0%, #000 78%, transparent 100%)",
+          WebkitMaskImage: "linear-gradient(to right, #000 0%, #000 78%, transparent 100%)",
+        }}
+      />
+      <div
+        className="absolute inset-y-0 right-0 bg-right bg-no-repeat"
+        style={{
+          ...commonStyle,
+          left: "calc(50% + var(--app-half) + clamp(64px, 6vw, 140px))",
+          maskImage: "linear-gradient(to left, #000 0%, #000 78%, transparent 100%)",
+          WebkitMaskImage: "linear-gradient(to left, #000 0%, #000 78%, transparent 100%)",
+        }}
+      />
+    </div>
+  );
+}

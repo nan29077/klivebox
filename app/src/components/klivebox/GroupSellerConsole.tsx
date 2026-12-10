@@ -1,0 +1,183 @@
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import type { MallOrderStatus } from "@/generated/prisma";
+import { revalidatePath } from "next/cache";
+import { advanceOrder, MallError } from "@/lib/mall/core";
+import { MALL_ORDER_STATUS_LABEL } from "@/lib/mall/orderView";
+import { mallSellerBalance } from "@/lib/mall/payout";
+import { prisma } from "@/lib/prisma";
+import { myGroupStore, shopPath } from "@/lib/klivebox/group";
+import { groupSellerRoutes as routes } from "@/lib/klivebox/groupRoutes";
+import { dateText, priceText } from "@/lib/klivebox/storefrontDisplay";
+import SalesCalendar from "@/components/shared/SalesCalendar";
+import { kstYmd, kstMonthRange, currentKstMonth } from "@/lib/dailySales";
+import { Icon } from "@/components/shared/Icon";
+import SellerMallPayout from "@/components/mall/SellerMallPayout";
+import GroupMembersPanel from "./GroupMembersPanel";
+import GroupSellerStudio from "./GroupSellerStudio";
+
+const sections = {
+  home: "대시보드", products: "상품 관리", orders: "주문 관리", shipping: "배송·송장 관리",
+  settlements: "정산·출금", members: "회원 관리", share: "쿠폰·추천 링크", settings:"설정",
+} as const;
+
+async function updateShipment(form: FormData) {
+  "use server";
+  const store = await myGroupStore();
+  const id = String(form.get("id") || "");
+  const order = await prisma.mallOrder.findFirst({ where: { id, groupSellerId: store.sellerId }, select: { status: true } });
+  if (!order) notFound();
+  const courier = String(form.get("courier") || "").trim().slice(0, 40);
+  const trackingNo = String(form.get("tracking") || "").trim().slice(0, 50);
+  try {
+    if (order.status === "PAID") await advanceOrder(prisma, id, "PREPARING");
+    else if (order.status === "PREPARING" && courier && trackingNo) await advanceOrder(prisma, id, "SHIPPING", { courier, trackingNo });
+    else if (order.status === "SHIPPING") await advanceOrder(prisma, id, "DELIVERED");
+    else throw new MallError("배송 상태, 택배사 및 운송장 번호를 확인해 주세요.");
+  } catch (e) {
+    if (!(e instanceof MallError)) throw e;
+    redirect(routes.shipping + "?notice=" + encodeURIComponent(e.message));
+  }
+  revalidatePath(routes.shipping);
+  revalidatePath(routes.orders);
+  redirect(routes.shipping + "?notice=" + encodeURIComponent("배송 상태를 저장했습니다."));
+}
+
+async function saveSettings(form: FormData) {
+  "use server";
+  const store=await myGroupStore();
+  const csHours=String(form.get("csHours") || "").trim().slice(0,160);
+  await prisma.sellerProfile.update({where:{id:store.sellerId},data:{csHours:csHours || null}});
+  revalidatePath(shopPath(store.seller.slug));
+  redirect(routes.settings+"?notice="+encodeURIComponent("설정을 저장했습니다."));
+}
+
+export default async function GroupSellerConsole({ section = "home", query = {} }: { section?: string; query?: { q?: string; notice?: string; status?: string } }) {
+  if (!Object.hasOwn(sections, section)) notFound();
+  if (section === "products" || section === "share") return <GroupSellerStudio section={section}/>;
+  const store = await myGroupStore();
+  const sellerId = store.sellerId;
+  return <div className="space-y-5">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-100 bg-[#edf1ff] px-4 py-4 sm:px-6">
+      <div><h1 className="text-xl font-bold text-gray-900">{sections[section as keyof typeof sections]}</h1><p className="text-sm text-gray-600">{store.seller.shopName}</p></div>
+      <Link href={shopPath(store.seller.slug)} target="_blank" rel="noopener noreferrer" className="rounded-lg border bg-white px-4 py-2 text-sm">내 분양몰 보기 ↗</Link>
+    </div>
+    {section === "home" && <Summary sellerId={sellerId}/>}
+    {section === "members" && <GroupMembersPanel sellerId={sellerId} query={query.q}/>}
+    {section === "settlements" && <SellerMallPayout title="공동구매"/>}
+    {section === "settings" && <section className="rounded-2xl border border-gray-100 bg-white p-5">
+      <h2 className="font-bold">고객 문의 정보</h2>
+      {query.notice && <p role="status" className="mt-2 text-sm">{query.notice}</p>}
+      <form action={saveSettings} className="mt-3 max-w-lg space-y-3">
+        <label className="block text-sm">운영 시간<input className="input-field mt-1" name="csHours" maxLength={160} defaultValue={store.seller.csHours || ""}/></label>
+        <button className="rounded-lg border px-4 py-2 text-sm">저장</button>
+      </form>
+    </section>}
+    {(section === "shipping" || section === "orders") && <>
+      {query.notice && <p role="status" className="rounded-lg border bg-white p-3 text-sm">{query.notice}</p>}
+      <OrderManagement sellerId={sellerId} shipping={section==="shipping"} term={query.q} selected={query.status}/>
+    </>}
+  </div>;
+}
+
+const orderStatuses: MallOrderStatus[] = ["PENDING","PAID","PREPARING","SHIPPING","DELIVERED","CONFIRMED","CANCELLED","RETURNED"];
+const shippingStatuses: MallOrderStatus[] = ["PAID","PREPARING","SHIPPING","DELIVERED","CONFIRMED"];
+
+async function OrderManagement({sellerId,shipping,term,selected}:{
+  sellerId:string;shipping:boolean;term?:string;selected?:string
+}) {
+  const statuses=shipping ? shippingStatuses : orderStatuses;
+  const status=statuses.find(x=>x===selected);
+  const search=typeof term==="string" ? term.trim().slice(0,70) : "";
+  const where={groupSellerId:sellerId,status:{in:status ? [status] : statuses}};
+  const [orders,counts]=await Promise.all([
+    prisma.mallOrder.findMany({ where:{
+      ...where,...(search?{OR:[{orderNumber:{contains:search}},{receiverName:{contains:search}},
+        {trackingNo:{contains:search}},{items:{some:{productName:{contains:search}}}}]}:{})
+    },orderBy:{createdAt:"desc"},take:100,include:{items:{select:{productName:true,quantity:true}}} }),
+    prisma.mallOrder.groupBy({by:["status"],where:{groupSellerId:sellerId,status:{in:statuses}},_count:{_all:true}})
+  ]);
+  const cards=(shipping ? shippingStatuses.slice(0,4) : orderStatuses.slice(0,4));
+  return <>
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      {cards.map(value=><Link className="rounded-xl border border-gray-100 bg-white p-4 hover:bg-blue-50" key={value} href={"?status="+value}>
+        <span className="text-xs text-gray-600">{MALL_ORDER_STATUS_LABEL[value]}</span><b className="mt-1 block text-xl">{counts.find(x=>x.status===value)?._count._all || 0}건</b>
+      </Link>)}
+    </div>
+    <form className="flex flex-wrap gap-2 rounded-xl border border-gray-100 bg-white p-4">
+      <select className="input-field max-w-40" aria-label="주문 상태" name="status" defaultValue={status || ""}>
+        <option value="">전체 상태</option>{statuses.map(value=><option value={value} key={value}>{MALL_ORDER_STATUS_LABEL[value]}</option>)}
+      </select>
+      <input className="input-field max-w-72" name="q" maxLength={70} defaultValue={search} aria-label="주문 검색어" placeholder="주문번호·상품·받는 분·송장 검색"/>
+      <button className="rounded-lg border px-4 py-2 text-sm font-semibold">검색</button>
+    </form>
+    <OrderList orders={orders} shipping={shipping}/>
+  </>;
+}
+
+async function Summary({ sellerId }: { sellerId: string }) {
+  const now=new Date();
+  const today=new Date(kstYmd(now)+"T00:00:00+09:00");
+  const dayOfWeek=new Date(today.getTime()+9*3600000).getUTCDay();
+  const week=new Date(today.getTime()-((dayOfWeek+6)%7)*86400000);
+  const month=kstMonthRange(currentKstMonth(now)).start;
+  const groupSellerId=sellerId;
+  const revenue=async(start?:Date)=>Number((await prisma.mallOrder.aggregate({
+    where:{groupSellerId,status:{in:["PAID","PREPARING","SHIPPING","DELIVERED","CONFIRMED"]},
+      paidAt:start ? {gte:start,lte:now} : {not:null}},_sum:{finalAmount:true}
+  }))._sum.finalAmount ?? 0);
+  const [products,members,orders,actionable,todaySales,weekSales,monthSales,totalSales,balance,recent]=await Promise.all([
+    prisma.groupListing.count({where:{sellerId}}),prisma.groupMember.count({where:{sellerId,blocked:false}}),
+    prisma.mallOrder.count({where:{groupSellerId}}),
+    prisma.mallOrder.count({where:{groupSellerId,status:{in:["PAID","PREPARING"]}}}),
+    revenue(today),revenue(week),revenue(month),revenue(),mallSellerBalance(prisma,sellerId),
+    prisma.mallOrder.findMany({where:{groupSellerId},orderBy:{createdAt:"desc"},take:5,include:{items:{select:{productName:true,quantity:true}}}})
+  ]);
+  const sales=[["오늘",todaySales],["이번 주",weekSales],["이번 달",monthSales],["누적",totalSales]] as const;
+  const shortcuts=[
+    ["상품 담기","ProductManagement_icon",routes.products],["주문 관리","OrderManagement_icon",routes.orders],
+    ["송장 관리","Shipping",routes.shipping],["회원 관리","Users",routes.members],
+    ["몰 꾸미기","ShopManagement_icon",routes.studio],["쿠폰 공유","Discount",routes.share]
+  ];
+  return <>
+    <div className="grid gap-3 lg:grid-cols-3">
+      <section className="rounded-xl border border-[#324477] bg-[#192a54] p-4 text-[#f8fbff]">
+        <p className="text-sm font-semibold text-[#c9d9ff]">출금 가능 금액</p>
+        <strong className="mt-2 block text-2xl">{priceText(balance.withdrawable)}</strong>
+        <p className="mt-1 text-xs text-[#d9e4ff]">적립 예정 {priceText(balance.pending)} · 신청 중 {priceText(balance.reserved)}</p>
+        <Link className="mt-3 inline-block rounded-lg bg-[#dfff65] px-3 py-2 text-sm font-semibold text-[#192a54]" href={routes.settlements}>정산·출금 보기 →</Link>
+      </section>
+      <section className="rounded-xl border border-gray-100 bg-white p-4 lg:col-span-2">
+        <h2 className="mb-3 text-sm font-bold text-gray-900">빠른 관리</h2>
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">{shortcuts.map(([label,icon,href],i)=><Link key={href} href={href} className={"flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg border border-slate-100 px-1 text-center text-xs font-semibold hover:border-indigo-300 "+(["bg-[#eef3ff]","bg-[#eaf7f1]","bg-[#fff3e7]","bg-[#f3efff]","bg-[#fbeef2]","bg-[#f5f8e7]"][i])}><Icon name={icon} size={19}/>{label}</Link>)}</div>
+      </section>
+    </div>
+    <section><h2 className="mb-2 text-sm font-bold text-gray-800">결제 매출</h2>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3">{sales.map(([label,value],i)=><div key={label} className={"rounded-xl border p-3 sm:p-4 "+(i===3 ? "border-[#d8e9b4] bg-[#ebf6d3]" : "border-gray-100 bg-white")}><p className="text-xs text-gray-600">{label}</p><strong className="mt-1 block">{priceText(value)}</strong></div>)}</div>
+    </section>
+    <SalesCalendar endpoint="/api/seller/sales/daily"/>
+    <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+      {[["진열 상품",products+"개",routes.products],["분양몰 회원",members+"명",routes.members],["접수 주문",orders+"건",routes.orders],["출고 대기",actionable+"건",routes.shipping]].map(([name,value,href])=>
+        <Link key={name} href={href} className="rounded-xl border border-gray-100 bg-white p-4 hover:border-blue-200"><p className="text-xs text-gray-600">{name}</p><strong className="mt-1 block text-lg">{value}</strong></Link>)}
+    </div>
+    <OrderList orders={recent}/>
+  </>;
+}
+
+type OrderPreview = { id:string; orderNumber:string; status:string; createdAt:Date; courier:string|null; trackingNo:string|null; receiverName:string|null; address1?:string|null; address2?:string|null; zipCode?:string|null; finalAmount:unknown; items:{productName:string; quantity:number}[] };
+function OrderList({ orders, shipping }: { orders: OrderPreview[]; shipping?: boolean }) {
+  return <section className="space-y-3 rounded-2xl border border-gray-100 bg-white p-4 sm:p-6">
+    <h2 className="text-base font-bold">{shipping ? "배송·송장 현황" : "최근 주문"}</h2>
+    {orders.length === 0 && <p className="text-sm text-gray-500">표시할 주문이 없습니다.</p>}
+    {orders.map(o=><article className="rounded-xl border border-gray-200 p-4" key={o.id}>
+      <div className="flex flex-wrap items-start justify-between gap-2"><div><b>{o.items.map(i=> i.productName + " × " + i.quantity).join(", ")}</b><p className="text-xs text-gray-600">{o.orderNumber} · {dateText(o.createdAt)}</p></div><b>{priceText(Number(o.finalAmount))}</b></div>
+      <p className="mt-2 text-sm">{MALL_ORDER_STATUS_LABEL[o.status]}{o.courier && " · " + o.courier + " " + o.trackingNo}</p>
+      {shipping && <p className="mt-1 text-sm text-gray-600">{o.receiverName} · {[o.zipCode,o.address1,o.address2].filter(Boolean).join(" ")}</p>}
+      {shipping && ["PAID","PREPARING","SHIPPING"].includes(o.status) && <form action={updateShipment} className="mt-3 flex flex-wrap items-center gap-2">
+        <input type="hidden" name="id" value={o.id}/>
+        {o.status === "PREPARING" && <><input className="input-field max-w-48" required name="courier" placeholder="택배사" maxLength={40}/><input className="input-field max-w-48" required name="tracking" placeholder="운송장 번호" maxLength={50}/></>}
+        <button className="rounded-lg border px-4 py-2 text-sm">{o.status === "PAID" ? "상품 준비 시작" : o.status === "PREPARING" ? "송장 저장·배송 시작" : "배송 완료 처리"}</button>
+      </form>}
+    </article>)}
+  </section>;
+}
