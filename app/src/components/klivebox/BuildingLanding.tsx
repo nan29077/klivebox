@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Radio, ShoppingBag } from "lucide-react";
 import BrandLogo from "@/components/shared/BrandLogo";
 import type { FooterSettings } from "@/lib/settings";
 import { buildingDesigns, facadeHeight, facadeImage, sideImage, type MainConcept } from "@/lib/klivebox/mainConcept";
@@ -40,6 +40,23 @@ export default function BuildingLanding({ concept, footer }: { concept: MainConc
       <div className={css.building}>
         <img className={css.facadeImage} src={facadeImage(design.id)} width={design.width} height={facadeHeight} alt={`${design.name} 건물 외관`} fetchPriority="high" />
         {design.activity && <BuildingActivity />}
+
+        {/* 셀러 찾기 바로가기: PC는 건물 왼쪽 여백, 좁은 화면은 건물 아래쪽에 겹쳐 둔다 */}
+        <nav className={css.finder} aria-label="셀러 찾기">
+          <p className={css.finderTitle}><span>FIND</span>셀러 찾기</p>
+          <Link className={css.finderCard} href="/find-sellers/live" data-kind="live">
+            <img src="/klivebox/find-live.webp" alt="" loading="lazy" />
+            <span className={css.finderIcon}><Radio size={16} aria-hidden="true" /></span>
+            <span className={css.finderText}><strong>라이브 셀러 찾기</strong><small>방송 중이면 바로 라이브로</small></span>
+            <ArrowUpRight className={css.finderArrow} size={16} aria-hidden="true" />
+          </Link>
+          <Link className={css.finderCard} href="/find-sellers/group" data-kind="group">
+            <img src="/klivebox/find-group.webp" alt="" loading="lazy" />
+            <span className={css.finderIcon}><ShoppingBag size={16} aria-hidden="true" /></span>
+            <span className={css.finderText}><strong>공구 셀러 찾기</strong><small>셀러의 공구몰로 바로</small></span>
+            <ArrowUpRight className={css.finderArrow} size={16} aria-hidden="true" />
+          </Link>
+        </nav>
 
         <div className={css.directory}>
           <Link className={css.level} href="/auth/register?for=business&role=SELLER">

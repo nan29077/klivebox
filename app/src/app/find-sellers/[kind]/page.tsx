@@ -82,20 +82,24 @@ export default async function Page({params,searchParams}:{params:Params;searchPa
         {rows.length===0 && <p className={css.empty}>{query ? "검색 결과가 없습니다. 이름이나 상품 검색어를 바꿔 보세요." : onAir ? "현재 방송 중인 셀러가 없습니다." : "등록된 셀러가 없습니다."}</p>}
         <div className={css.grid}>{rows.slice(0,size).map(s=>{
           const live=s.liveStreams[0];
-          const to=isGroup ? shopPath(s.slug) : "/shop/"+encodeURIComponent(s.slug);
+          // 라이브 셀러: 방송 중이면 라이브 커머스 입구(/live/코드), 아니면 셀러샵. 공구 셀러: 그 셀러의 공구몰.
+          const to=isGroup ? shopPath(s.slug) : live ? "/live/"+encodeURIComponent(live.shareCode) : "/shop/"+encodeURIComponent(s.slug);
           const cover=isGroup ? bannerUrl((findBanner(s.groupStore?.banner) ?? storeBanners[0]).id) : live?.thumbnailImage || s.shopBanner || "/klivebox/find-live.webp";
           const logo=sellerProfileImage(s);
-          return <article className={css.card} key={s.slug}>
-            <Link className={css.cover} href={to} aria-label={s.shopName+" 샵 열기"}><img alt="" loading="lazy" src={cover}/>{live && <span><Radio size={14}/> 방송 중</span>}</Link>
-            <div className={css.cardBody}><div className={css.identity}>{logo && <img src={logo} alt="" loading="lazy"/>}<div><h2>{s.shopName}</h2>{s.category && <p>{s.category}</p>}</div></div>
-              {s.shopDescription && <p className={css.description}>{s.shopDescription}</p>}
-              {isGroup && <p className={css.info}>공동구매 상품 {s._count.groupListings}개</p>}
-              {live && <p className={css.info}>{live.title}</p>}
-              <div className={css.actions}><Link href={to}>{isGroup?"공동구매 몰 보기":"셀러 샵 보기"}<ArrowRight size={16}/></Link>
-                {live && <Link href={"/live/"+encodeURIComponent(live.shareCode)}>방송 시청 <ArrowRight size={16}/></Link>}
-              </div>
-            </div>
-          </article>;
+          const cta=isGroup ? "공구몰 입장하기" : live ? "라이브 입장하기" : "셀러샵 보기";
+          return <Link className={css.card} key={s.slug} href={to} data-live={live ? "1" : undefined} aria-label={s.shopName+" "+cta}>
+            <span className={css.cover}><img alt="" loading="lazy" src={cover}/>
+              {live ? <span className={css.liveBadge}><Radio size={13}/> LIVE</span> : isGroup ? <span className={css.groupBadge}>공구 {s._count.groupListings}개</span> : null}
+            </span>
+            <span className={css.cardBody}>
+              <span className={css.identity}>
+                <span className={css.avatar}>{logo ? <img src={logo} alt="" loading="lazy"/> : s.shopName.slice(0,1)}</span>
+                <span><strong>{s.shopName}</strong>{s.category && <small>{s.category}</small>}</span>
+              </span>
+              {live ? <span className={css.description}>지금 방송 중 · {live.title}</span> : s.shopDescription ? <span className={css.description}>{s.shopDescription}</span> : <span className={css.description}>{isGroup ? "셀러가 고른 공동구매 상품을 공구가로 만나보세요." : "셀러가 고른 상품과 다음 방송을 셀러샵에서 확인하세요."}</span>}
+              <span className={css.cta}>{cta}<ArrowRight size={16}/></span>
+            </span>
+          </Link>;
         })}</div>
         {(page>1 || rows.length>size) && <nav className={css.pages} aria-label="검색 결과 페이지">
           {page>1 && <Link href={nav({page:String(page-1)})}>이전</Link>}<span>{page} 페이지</span>
