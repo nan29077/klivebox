@@ -143,7 +143,7 @@ function main() {
 
   console.log("\n── 입금 요청 알림톡 (계좌 입금 주문서) ───────");
 
-  const bank = { bankName: "국민은행", bankAccount: "123456-01-123456", bankHolder: "천송이" };
+  const bank = { bankName: "국민은행", bankAccount: "123456-01-123456", bankHolder: "홍길동" };
   const account = good({ orderType: "ACCOUNT" });
 
   eq("계좌 주문서는 입금 요청 용도", purposeForOrder("ACCOUNT"), DEPOSIT_REQUEST_PURPOSE);
@@ -165,7 +165,7 @@ function main() {
   const dv = buildDepositVariables(account, "테스트샵", bank);
   eq("은행", dv["은행"], "국민은행");
   eq("계좌번호", dv["계좌번호"], "123456-01-123456");
-  eq("예금주", dv["예금주"], "천송이");
+  eq("예금주", dv["예금주"], "홍길동");
   eq("예금주가 없으면 샵 이름",
     buildDepositVariables(account, "테스트샵", { bankName: "국민은행" })["예금주"], "테스트샵");
 

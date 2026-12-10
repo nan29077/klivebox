@@ -50,7 +50,7 @@ async function main() {
 
   // ── 셀러 (테스트샵) ──
   console.log("\n── 셀러 대시보드 (테스트샵) ───────────────────");
-  const seller = await prisma.sellerProfile.findFirst({ where: { shopName: { contains: "천송이" } }, select: { id: true } });
+  const seller = await prisma.sellerProfile.findFirst({ where: { shopName: { contains: "테스트샵" } }, select: { id: true } });
   const KST = 9 * 3600e3; const nowKST = new Date(Date.now() + KST);
   const y = nowKST.getUTCFullYear(), m = nowKST.getUTCMonth(), d = nowKST.getUTCDate();
   const todayStart = new Date(Date.UTC(y, m, d) - KST);

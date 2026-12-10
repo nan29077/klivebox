@@ -36,10 +36,11 @@ npx prisma studio               # DB GUI
 
 ## ⚠️ DB 안전 수칙 (절대 위반 금지)
 
-K 라이브 박스의 전용 연결 변수는 `KLIVEBOX_DATABASE_URL`이다. 현재 개발 DB는 `127.0.0.1:43861/klivebox_dev`이며 K 라이브 박스의 환경 파일·DB·배포 경로를 사용하지 않는다. 원본 프로젝트에서 복사한 운영 스크립트와 SQL은 실행하지 않는다.
+K 라이브 박스의 전용 연결 변수는 `KLIVEBOX_DATABASE_URL`이다. 현재 개발 DB는 `127.0.0.1:43861/klivebox_dev`이며 원본 서비스의 환경 파일·DB·서버·배포 경로는 절대 사용하지 않는다. 원본 서비스에서 복사한 운영 스크립트·SQL은 모두 삭제했고, 다시 들여오지 않는다.
 
 - **절대 실행 금지**: `prisma migrate reset`, `prisma db push --force-reset`, `prisma db push --accept-data-loss`, `DROP DATABASE` 류의 명령. 사용자가 요청해도 운영 DB임을 경고하고 재확인받을 것.
-- `npm run db:seed`(seed.ts)도 기존 데이터를 덮어쓰거나 삭제할 수 있으므로 운영 DB에 함부로 실행하지 말 것.
+- DB에 쓰는 시뮬레이션·점검 스크립트(`app/scripts/*-tests`, `scripts/sim`)는 첫 줄에서 `app/scripts/klivebox-sim-guard.cjs`를 불러 로컬 전용 DB(127.0.0.1:43861)가 아니면 멈춘다. 새 스크립트도 같은 가드를 붙이고 `DATABASE_URL`이 아닌 `KLIVEBOX_DATABASE_URL`만 쓴다.
+- `app/scripts/klivebox-db-rename-20261210.cjs`는 예전 이름(원본 서비스 이름)의 로컬 테이블·열·값을 자료를 지우지 않고 새 이름으로 옮기는 1회용 변환이다. `npm run db:local`이 자동으로 실행하며, 모든 개발 PC에서 한 번씩 돌린 뒤에는 삭제해도 된다.
 - `prisma db push`는 실행 전 반드시 `prisma migrate diff`로 변경 내용을 확인하고, 데이터 손실 경고가 나오면 즉시 중단할 것.
 
 ## Tech Stack
@@ -104,6 +105,12 @@ K 라이브 박스의 전용 연결 변수는 `KLIVEBOX_DATABASE_URL`이다. 현
 - **레퍼럴 시스템**: 셀러 추천 코드 → 구매자 할인 + 셀러 커미션
 - **채널 인증**: 셀러 SNS 구독 인증 → 추가 할인 (Pick+채널인증)
 - **정산**: 캠페인 종료 후 커미션 계산 → 관리자 승인 → 지급
+
+## 이름·운영 정보 규칙
+
+- 원본 서비스 이름(한글·영문·도메인)과 원본 회사 정보는 코드·문서·DB 어디에도 쓰지 않는다. 본사 몰 영역의 코드 이름은 `hq`, 서비스 이름은 `klivebox`를 쓴다.
+- 운영 회사명·사업자 정보는 `app/src/lib/platformInfo.ts` 한 곳과 관리자 푸터 설정에서만 관리한다(현재 미정, 빈 값).
+- 외부 연동 키(결제·알림톡·S3·IVS 등)는 K 라이브 박스 전용 계정으로 새로 발급한다. 변수 이름은 `app/.env.example`에 있다.
 
 ## Documentation
 

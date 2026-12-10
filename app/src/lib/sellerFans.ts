@@ -2,7 +2,7 @@ import { prisma } from "@/lib/prisma";
 
 // 셀러 "팬" 수 실집계.
 //
-// SellerProfile.totalFans 는 시드 더미값(prisma/seed.ts)이 기준선으로 남아 있고
+// SellerProfile.totalFans 는 예전 시드 더미값이 기준선으로 남아 있고
 // 레퍼럴 가입 시에만 +1 되는 비정규화 컬럼이라, 실제 관계 테이블과 어긋난다.
 // (운영 예: totalFans 15,434 인데 실제 팬은 6명)
 //

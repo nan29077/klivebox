@@ -26,7 +26,7 @@ const d = (x: any) => x ? new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seo
 
 async function main() {
   const seller = await prisma.sellerProfile.findFirst({
-    where: { shopName: { contains: "천송이" } },
+    where: { shopName: { contains: "테스트샵" } },
     select: { id: true, shopName: true },
   });
   if (!seller) { console.log("셀러 없음"); return; }

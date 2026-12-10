@@ -55,7 +55,7 @@ function main() {
 
   console.log("── 관리자 지급 검증 ──");
   const pay = payoutCoverage(CSY, 10_881_542, true);
-  eq("천송이 대기 출금 → 지급 가능", pay.ok, true);
+  eq("테스트샵 대기 출금 → 지급 가능", pay.ok, true);
   eq("확정 여유분(이 건 제외)", pay.availableRoom, 10_662_927);
   eq("확정분으로 나가는 금액", pay.fromAvailable, 10_662_927);
   eq("정산 예정 선차감", pay.fromScheduled, 218_615);

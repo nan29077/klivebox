@@ -3566,7 +3566,7 @@ model MallSellerTag {
   @@map("mall_seller_tags")
 }
 
-// 에이전시 로그인 계정·가입 신청 (2026-11-28, K 라이브 박스) — scripts/sql/hq_agency_login_20261128.sql
+// 에이전시 로그인 계정·가입 신청 (2026-11-28, K 라이브 박스)
 // 에이전시가 직접 가입하면 mall_agencies 에 '쉬는 중'으로 만들고 이 표에 승인 대기로 연결한다.
 // 최고관리자가 승인하면 mall_agencies.isActive = true, status = APPROVED. 로그인 계정은 역할을 바꾸지 않고(BUYER) 이 연결로 구분한다
 // (운영 DB 가 K 라이브 박스와 같아도 역할 값을 늘리지 않기 위해).
@@ -3675,7 +3675,7 @@ model MallAgencyPayout {
   @@map("mall_agency_payouts")
 }
 
-// 폐쇄몰 셀러 출금 신청 (2026-11-25) — scripts/sql/*_mall_payout_20261125.sql
+// 폐쇄몰 셀러 출금 신청 (2026-11-25)
 // 셀러의 몰 적립금(MallReward CAPTAIN_COMMISSION 확정분)을 셀러가 출금 신청 → 최고관리자 승인·지급·반려.
 // 도메인이 나뉘어도 API(/api/seller/mall/payouts, /api/admin/mall-payouts)로 연결할 수 있게 K 라이브 박스 정산과 표를 분리한다.
 model MallPayoutRequest {
@@ -3837,7 +3837,7 @@ model ShippingPackageTracking {
 
 // ─────────────────────────────────────────────
 // 2026-12-04 K 라이브 박스 — 파트너 소속 에이전시 · 회원별 정산 확정일 · 에이전시 출금 · 본사→파트너 벌크 출고
-//  scripts/sql/hq_partner_agency_settle_bulk_20261204.sql (새 표 5개, 기존 표 변경 없음)
+//  (새 표 5개, 기존 표 변경 없음)
 //  K 라이브 박스 코드는 이 표를 쓰지 않는다.
 // ─────────────────────────────────────────────
 

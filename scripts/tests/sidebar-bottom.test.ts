@@ -30,6 +30,8 @@ const MOBILE = "src/components/shared/MobileSidebar.tsx";
 const LAYOUT = "src/app/(dashboard)/layout.tsx";
 const NAVLINKS = "src/components/shared/SidebarNavLinks.tsx";
 const LOGOUT = "src/components/shared/LogoutButton.tsx";
+// 사이드바 마크업은 레이아웃에서 DashboardShell 로 옮겨졌다. 둘을 함께 검사한다.
+const SHELL = "src/components/shared/DashboardShell.tsx";
 
 /** 주석 줄을 걷어낸 본문 — 주석에 적힌 설명이 검사에 걸리지 않게 한다 */
 function code(src: string): string {
@@ -43,11 +45,11 @@ function code(src: string): string {
 }
 
 function main() {
-  for (const p of [MOBILE, LAYOUT, NAVLINKS, LOGOUT]) ok(`${path.basename(p)} 존재`, exists(p));
+  for (const p of [MOBILE, LAYOUT, SHELL, NAVLINKS, LOGOUT]) ok(`${path.basename(p)} 존재`, exists(p));
 
   const mobile = read(MOBILE);
   const mobileCode = code(mobile);
-  const layout = read(LAYOUT);
+  const layout = read(LAYOUT) + "\n" + read(SHELL);
   const layoutCode = code(layout);
   const nav = read(NAVLINKS);
 
@@ -55,10 +57,10 @@ function main() {
 
   ok("서랍 높이를 dvh(실제 보이는 높이) 로 잡는다",
     /style=\{\{\s*height:\s*"100dvh"\s*\}\}/.test(mobileCode));
-  ok("dvh 미지원 브라우저용 h-screen 을 남겨 뒀다", /h-screen/.test(mobileCode));
+  ok("dvh 미지원 브라우저용 대비책(h-screen 또는 inset-y-0)을 남겨 뒀다", /h-screen|inset-y-0/.test(mobileCode));
   ok("bottom-0 으로 높이를 잡지 않는다(이 방식이 원인이었다)",
     !/fixed top-0 left-0 bottom-0/.test(mobileCode));
-  ok("서랍이 세로 flex 로 쌓인다", /flex flex-col/.test(mobileCode));
+  ok("서랍이 세로 flex 로 쌓인다", /flex flex-col|open:flex open:flex-col/.test(mobileCode));
 
   const scrollArea = (source: string) => /className="[^"]*(?=[^"]*\bmin-h-0\b)(?=[^"]*\bflex-1\b)(?=[^"]*\boverflow-y-auto\b)[^"]*"/.test(source);
 
@@ -104,7 +106,7 @@ function main() {
     /paddingBottom:\s*"max\(0\.75rem,\s*env\(safe-area-inset-bottom\)\)"/.test(layoutCode));
   ok("데스크톱 — 로고·프로필 flex-none",
     /flex-none px-5 py-4/.test(layoutCode) && /flex-none px-4 py-3\.5/.test(layoutCode));
-  ok("데스크톱 — '메인으로' 링크가 있다", layoutCode.includes('href={mallHome?.href ?? "/?main=1"}'));
+  ok("데스크톱 — '메인으로' 링크가 있다", /href=\{(mallHome|home)\?\.href \?\? "\/\?main=1"\}/.test(layoutCode));
   ok("데스크톱 — 로그아웃 버튼이 있다", /<LogoutButton variant="sidebar"/.test(layoutCode));
   ok("데스크톱 — 메뉴 영역이 스스로 스크롤한다",
     layoutCode.includes("<SidebarNavLinks") && scrollArea(code(nav)));
@@ -116,7 +118,7 @@ function main() {
   }
   ok("모바일 서랍이 레이아웃에서 렌더된다", /<MobileSidebar/.test(layoutCode));
   ok("서랍에 메뉴·역할·사용자를 그대로 넘긴다",
-    /items=\{items\}/.test(layoutCode) && /roleConfig=\{\{/.test(layoutCode) && /user=\{\{/.test(layoutCode));
+    /items=\{items\}/.test(layoutCode) && /roleConfig=\{(\{|role\})/.test(layoutCode) && /user=\{\{/.test(layoutCode));
   ok("인쇄할 때는 사이드바를 숨긴다(print:hidden)",
     (layoutCode.match(/print:hidden/g) || []).length >= 2);
   ok("본문 좌측 여백(lg:ml-[260px])이 그대로다", /lg:ml-\[260px\]/.test(layoutCode));

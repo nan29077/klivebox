@@ -137,7 +137,7 @@ function main() {
   // ── 5. 코드 연결 확인 (빠뜨린 곳 없는지) ──
   const settle = read("src/lib/settlement.ts");
   ok("settlement.ts: 옛 0시 비교 제거", !/settlementDate\.getTime\(\)\s*<=\s*today/.test(settle));
-  ok("settlement.ts: 12시 확정 3곳", (settle.match(/isSettlementReleased\(settlementDate, now\)/g) || []).length === 3);
+  ok("settlement.ts: 12시 확정 4곳(셀러 3 + 공급자 1)", (settle.match(/isSettlementReleased\(settlementDate, now\)/g) || []).length === 4);
   ok("settlement.ts: 셀러·파트너 규칙을 정산일에 적용", settle.includes('resolveSettleRule("SELLER", sellerId)') && settle.includes('resolveSettleRule("PARTNER", opts.recipientId)') && settle.includes("settleDateOf(d, settle.rule)") && settle.includes("settleDateOf(d, partnerSettle.rule)"));
   ok("settlement.ts: 옛 getSettlementDate 미사용", !/\bgetSettlementDate\(/.test(settle));
   for (const p of [

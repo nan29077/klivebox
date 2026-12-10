@@ -68,7 +68,7 @@ MALL_DEV_DATABASE_URL="..." node scripts/mall-db-apply.cjs --yes  # 실제 생�
 ```
 
 4. 개발 서버를 그 DB로 띄우려면 `.env.local` 에 개발 DB 주소를 넣고, 읽기 전용 미리보기 설정(`HQ_DB_READONLY`)을 끈 뒤 **dev 서버를 재시작**합니다.
-5. 운영 반영은 대표님 지시 후: 백업 → `scripts/sql/hq_mall_tables_20261120.sql` 실행(새 테이블만 생성).
+5. 운영 반영은 대표님 지시 후: 백업 → `prisma migrate diff` 로 변경 확인 후 새 테이블만 반영.
 
 ## 6. 미리보기 동작
 
