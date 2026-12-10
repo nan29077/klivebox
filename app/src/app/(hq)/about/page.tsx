@@ -1,4 +1,5 @@
 import Link from "next/link";
+import ShowroomLinks from "@/components/klivebox/ShowroomLinks";
 import { getHqSettings } from "@/lib/hq/settings";
 import { MessageSquareText, Radio, PanelsTopLeft } from "lucide-react";
 export const metadata = { title: "회사소개" };
@@ -65,6 +66,7 @@ export default async function About() {
           ))}
         </div>
       </section>
+      <ShowroomLinks/>
     </main>
   );
 }

@@ -4,23 +4,24 @@ import Link from "next/link";
 import { ArrowDown, ArrowDownRight, ArrowUp, ArrowUpRight, ChevronRight, Radio } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import BrandLogo from "@/components/shared/BrandLogo";
+import { siteImage, type LandingImages } from "@/lib/klivebox/siteImagery";
 import s from "./landing.module.css";
 
 const business = "/auth/login?for=business";
 const join = "/auth/register?for=business&role=SELLER";
 const scenes = [
-  { id: "intro", label: "플랫폼 소개", image: "studio", category: "SELLER PLATFORM", title: ["라이브로 만나고,", "공구로 이어가다."], detail: "라이브 커머스 셀러와 공동구매 셀러를 위한 판매 플랫폼.", button: "셀러로 시작하기", href: business },
-  { id: "live", label: "라이브 커머스", image: "onair", category: "LIVE COMMERCE", title: ["카메라가 켜지면,", "내 샵이 열린다."], detail: "방송할 상품을 고르고 주문을 확인하세요. 셀러 스튜디오에서 라이브 판매의 흐름을 이어가세요.", button: "라이브 셀러로 시작하기", href: join + "&sellerType=live" },
-  { id: "group", label: "공동구매", image: "group", category: "GROUP BUY", title: ["같이 사고 싶은", "이유를 만들다."], detail: "K 브랜드몰에서 고른 상품으로 나만의 몰을 꾸미세요. 추천 링크와 쿠폰으로 찾아온 고객에게 공동구매가를 제공하세요.", button: "공동구매 셀러로 시작하기", href: join + "&sellerType=group" },
-  { id: "find-live", label: "라이브 셀러 찾기", image: "find-live", category: "LIVE DISCOVERY", title: ["지금 방송 중인", "셀러를 만나세요."], detail: "관심 있는 셀러의 샵을 둘러보고, 방송 중이라면 시청 화면으로 바로 이동하세요.", button: "라이브 셀러 찾기", href: "/find-sellers/live" },
-  { id: "find-group", label: "공동구매 셀러 찾기", image: "find-group", category: "GROUP BUY DISCOVERY", title: ["우리 동네 장터처럼,", "취향에 맞는 몰."], detail: "셀러와 상품 이름으로 공동구매 몰을 찾아보세요. 몰마다 다른 상품과 진행 일정을 확인할 수 있어요.", button: "공동구매 셀러 찾기", href: "/find-sellers/group" },
-  { id: "operations", label: "판매 운영", image: "seller-operations", category: "SELLER OPERATIONS", title: ["주문이 들어온 순간부터", "배송과 정산까지."], detail: "셀러 대시보드에서 본사 상품을 고르고, 주문·송장·회원·정산을 관리하세요.", button: "셀러 대시보드 열기", href: business },
-  { id: "partners", label: "파트너", image: "brand", category: "PARTNERS", title: ["좋은 상품 뒤엔,", "함께하는 사람이."], detail: "파트너와 에이전시는 소속 셀러의 활동을 한곳에서 확인하고 다음 판매를 함께 준비할 수 있어요.", button: "파트너로 시작하기", href: "/auth/register?for=business&role=PARTNER" },
-  { id: "start", label: "시작하기", image: "launch", category: "GET STARTED", title: ["다음 판매의 주인공은", "바로 당신."], detail: "라이브 방송부터 첫 공동구매까지, 나에게 맞는 판매 방식으로 K 라이브 박스에서 시작하세요.", button: "셀러 가입하기", href: join },
+  { id: "intro", label: "플랫폼 소개", category: "SELLER PLATFORM", title: ["라이브로 만나고,", "공구로 이어가다."], detail: "라이브 커머스 셀러와 공동구매 셀러를 위한 판매 플랫폼.", button: "셀러로 시작하기", href: business },
+  { id: "live", label: "라이브 커머스", category: "LIVE COMMERCE", title: ["카메라가 켜지면,", "내 샵이 열린다."], detail: "방송할 상품을 고르고 주문을 확인하세요. 셀러 스튜디오에서 라이브 판매의 흐름을 이어가세요.", button: "라이브 셀러로 시작하기", href: join + "&sellerType=live" },
+  { id: "group", label: "공동구매", category: "GROUP BUY", title: ["같이 사고 싶은", "이유를 만들다."], detail: "K 브랜드몰에서 고른 상품으로 나만의 몰을 꾸미세요. 추천 링크와 쿠폰으로 찾아온 고객에게 공동구매가를 제공하세요.", button: "공동구매 셀러로 시작하기", href: join + "&sellerType=group" },
+  { id: "find-live", label: "라이브 셀러 찾기", category: "LIVE DISCOVERY", title: ["지금 방송 중인", "셀러를 만나세요."], detail: "관심 있는 셀러의 샵을 둘러보고, 방송 중이라면 시청 화면으로 바로 이동하세요.", button: "라이브 셀러 찾기", href: "/find-sellers/live" },
+  { id: "find-group", label: "공동구매 셀러 찾기", category: "GROUP BUY DISCOVERY", title: ["우리 동네 장터처럼,", "취향에 맞는 몰."], detail: "셀러와 상품 이름으로 공동구매 몰을 찾아보세요. 몰마다 다른 상품과 진행 일정을 확인할 수 있어요.", button: "공동구매 셀러 찾기", href: "/find-sellers/group" },
+  { id: "operations", label: "판매 운영", category: "SELLER OPERATIONS", title: ["주문이 들어온 순간부터", "배송과 정산까지."], detail: "셀러 대시보드에서 본사 상품을 고르고, 주문·송장·회원·정산을 관리하세요.", button: "셀러 대시보드 열기", href: business },
+  { id: "partners", label: "파트너", category: "PARTNERS", title: ["좋은 상품 뒤엔,", "함께하는 사람이."], detail: "파트너와 에이전시는 소속 셀러의 활동을 한곳에서 확인하고 다음 판매를 함께 준비할 수 있어요.", button: "파트너로 시작하기", href: "/auth/register?for=business&role=PARTNER" },
+  { id: "start", label: "시작하기", category: "GET STARTED", title: ["다음 판매의 주인공은", "바로 당신."], detail: "라이브 방송부터 첫 공동구매까지, 나에게 맞는 판매 방식으로 K 라이브 박스에서 시작하세요.", button: "셀러 가입하기", href: join },
 ] as const;
 const num = (n: number) => String(n + 1).padStart(2, "0");
 
-export default function SellerLanding() {
+export default function SellerLanding({ images }: { images: LandingImages }) {
   const frame = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const [menu, setMenu] = useState(false);
@@ -75,8 +76,8 @@ export default function SellerLanding() {
       <div ref={frame} className={s.scroll} tabIndex={0} aria-label="K 라이브 박스 서비스 소개">
         {scenes.map((scene, i) => {
           const Title = i === 0 ? "h1" : "h2";
-          return <section id={scene.id} key={scene.id} className={s.panel} aria-labelledby={scene.id + "-title"}>
-            <img className={s.photo} src={"/klivebox/" + scene.image + ".webp"} alt="" fetchPriority={i === 0 ? "high" : "auto"} loading={i > 1 ? "lazy" : "eager"}/>
+          return <section id={scene.id} key={scene.id} className={s.panel} data-active={i === active} aria-labelledby={scene.id + "-title"}>
+            <img className={s.photo} src={siteImage(images[scene.id])} alt="" fetchPriority={i === 0 ? "high" : "auto"} loading={i > 1 ? "lazy" : "eager"}/>
             <div className={s.wash}/>
             <div className={s.copy}>
               <p className={s.category}><Radio size={18} strokeWidth={2}/> {scene.category}</p>
@@ -91,7 +92,7 @@ export default function SellerLanding() {
         })}
       </div>
       <div className={s.dock}>
-        <div className={s.counter}><b>{num(active)}</b><span>/</span>{num(scenes.length - 1)}</div>
+        <div className={s.counter} aria-hidden="true"><b key={active}>{num(active)}</b><span>/</span>{num(scenes.length - 1)}</div>
         <nav className={s.track} aria-label="페이지 바로가기">{scenes.map((scene, i) =>
           <button key={scene.id} className={active === i ? s.selected : undefined} aria-current={active === i ? "step" : undefined}
             aria-label={num(i) + " " + scene.label} onClick={() => go(i)}><i/><span>{scene.label}</span></button>

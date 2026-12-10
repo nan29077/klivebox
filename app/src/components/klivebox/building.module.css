@@ -283,8 +283,8 @@
     gap: 12px;
     translate: 0 -50%;
   }
-  .finderTitle { display: flex; align-items: baseline; gap: 8px; margin-bottom: 2px; font-size: 15px; font-weight: 780; letter-spacing: -.03em; color: #2b2620; }
-  .finderTitle span { font-family: Georgia, "Times New Roman", serif; font-size: 12px; letter-spacing: .16em; color: color-mix(in srgb, var(--facade-accent) 45%, #5b4f40); }
+  .finderTitle { display: flex; align-items: baseline; gap: 8px; width: fit-content; margin-bottom: 4px; padding: 7px 14px 7px 12px; border-radius: 999px; font-size: 16px; font-weight: 800; letter-spacing: -.03em; color: #1c1813; background: #fffaf2eb; box-shadow: 0 6px 18px #2b201426; }
+  .finderTitle span { font-family: Georgia, "Times New Roman", serif; font-size: 12px; font-weight: 700; letter-spacing: .16em; color: color-mix(in srgb, var(--facade-accent) 70%, #3a3127); }
   .finderCard { grid-template-columns: 34px minmax(0, 1fr) 16px; align-items: end; min-height: 150px; padding: 14px; border-radius: 18px; color: #fff; background: #1f2a22; }
   .finderCard img { position: absolute; inset: 0; z-index: -2; display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .4s ease; }
   .finderCard::after { position: absolute; inset: 0; z-index: -1; content: ""; background: linear-gradient(0deg, #14100cd9 0, #14100c66 48%, #14100c14 100%); }

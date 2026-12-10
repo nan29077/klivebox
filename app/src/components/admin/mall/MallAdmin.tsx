@@ -2,6 +2,8 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { ExternalLink, Store } from "lucide-react";
+import SiteImageryManager from "@/components/admin/SiteImageryManager";
+import type { MallAppearance } from "@/lib/klivebox/siteImagery";
 import CategoriesTab from "./CategoriesTab";
 import CsTab from "./CsTab";
 import DisplayTab from "./DisplayTab";
@@ -16,6 +18,7 @@ import { MALL_NAME } from "@/lib/accountLabels";
 import CouponAnalyticsTab from "./CouponAnalyticsTab";
 
 const TABS = [
+  { key: "appearance", label: "화면 디자인", el: null },
   { key: "orders", label: "주문", el: <OrdersTab /> },
   { key: "cs", label: "CS 요청", el: <CsTab /> },
   { key: "products", label: "상품", el: <ProductsTab /> },
@@ -33,9 +36,11 @@ const TABS = [
 export default function MallAdmin({
   ready,
   preview,
+  appearance,
 }: {
   ready: boolean;
   preview: boolean;
+  appearance: MallAppearance;
 }) {
   const sp = useSearchParams();
   const router = useRouter();
@@ -91,7 +96,7 @@ export default function MallAdmin({
           </button>
         ))}
       </div>
-      <div key={tab.key}>{tab.el}</div>
+      <div key={tab.key}>{tab.key === "appearance" ? <SiteImageryManager kind="mall" initial={appearance}/> : tab.el}</div>
       <LivePriceBlockedDialog />
     </div>
   );

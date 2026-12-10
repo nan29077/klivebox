@@ -9,10 +9,11 @@ export async function PUT(request:NextRequest) {
   if(session?.user.role!=="SUPER_ADMIN" || session.user.mfaRequired) return NextResponse.json({error:"권한이 없습니다."},{status:403});
   const input=await request.json().catch(()=>null);
   const value=parseMainConcept(input);
-  if (input?.layout!==value.layout || input?.building!==value.building || input?.side!==value.side) return NextResponse.json({error:"메인 콘셉트 선택을 확인해 주세요."},{status:400});
+  if (input?.layout!==value.layout || input?.building!==value.building || input?.side!==value.side || (value.layout==="building-v2" && input?.v2!==value.v2) || (input?.v2!==undefined && input.v2!==value.v2)) return NextResponse.json({error:"메인 콘셉트 선택을 확인해 주세요."},{status:400});
   const serialized=JSON.stringify(value);
   await prisma.setting.upsert({where:{key:mainConceptKey},create:{key:mainConceptKey,value:serialized},update:{value:serialized}});
   revalidatePath("/");
   revalidatePath("/admin/banners");
+  revalidatePath("/building-tour/[floor]", "page");
   return NextResponse.json({ok:true});
 }

@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { shareCard } from "@/lib/klivebox/shareMetadata";
 import { notFound } from "next/navigation";
 import { BadgePercent, Search } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { buyerCoupon, publicStore, shopPath } from "@/lib/klivebox/group";
+import { getGroupFeatured } from "@/lib/klivebox/groupFeatured";
 import { groupViewer } from "@/lib/klivebox/groupMembers";
 import { groupLoginPath } from "@/lib/klivebox/groupAuth";
 import { loadGroupCatalog, type GroupProduct } from "@/lib/klivebox/groupCatalog";
@@ -13,7 +15,7 @@ import { findBanner, storeBanners } from "@/lib/klivebox/storefront";
 import { priceText, shareImage, shareSlogan } from "@/lib/klivebox/storefrontDisplay";
 import { StoreHeader, StoreFooter } from "@/components/klivebox/GroupStoreChrome";
 import CampaignStatus, { RefreshOffers } from "@/components/klivebox/CampaignStatus";
-import { CategoryTiles, EmptyStore, HowItWorks, ProductCard, SellerIntro, StoreFaq, StoreHighlights, discountRate } from "@/components/klivebox/GroupStoreSections";
+import { CategoryTiles, EmptyStore, HowItWorks, ProductCard, SellerIntro, StoreFaq, StoreHighlights, StoreSpotlight, discountRate } from "@/components/klivebox/GroupStoreSections";
 import Checkout from "./checkout";
 import { changeCart, submitGroupOrder } from "./cart-actions";
 import { redeemCoupon } from "../actions";
@@ -22,8 +24,7 @@ export async function generateMetadata({params}:{params:{slug:string}}):Promise<
   const store=await publicStore(params.slug);
   if (!store) return {};
   const title=store.seller.shopName;
-  return {title:{absolute:title},description:shareSlogan,openGraph:{type:"website",title,siteName:title,description:shareSlogan,locale:"ko_KR",images:[{url:shareImage,width:1200,height:630}]},
-    twitter:{card:"summary_large_image",title,description:shareSlogan,images:[shareImage]}};
+  return { title: { absolute: title }, ...shareCard(title, shareSlogan, shareImage, title) };
 }
 
 export default async function Page({params,searchParams}:{
@@ -33,11 +34,11 @@ export default async function Page({params,searchParams}:{
   if (!store) notFound();
   const path=shopPath(params.slug);
   const invited=buyerCoupon(searchParams.via==="invite")===store.coupon;
-  const [catalog, viewer]=await Promise.all([loadGroupCatalog(store.sellerId,invited),groupViewer(store,invited)]);
+  const [catalog, viewer, featuredId]=await Promise.all([loadGroupCatalog(store.sellerId,invited),groupViewer(store,invited),getGroupFeatured(store.sellerId)]);
   const {products, now, rates}=catalog;
   const member=Boolean(viewer?.member && !viewer.member.blocked);
   const count=member ? await prisma.groupCartItem.count({where:{sellerId:store.sellerId,userId:viewer!.user.id}}) : 0;
-  const query=searchParams.q?.trim().slice(0,70) || "";
+  const query=typeof searchParams.q === "string" ? searchParams.q.trim().slice(0,70) : "";
   const category=searchParams.category || "";
   const categories=[...new Map(products.map(p=>[p.category.slug,p.category.name])).entries()].sort((a,b)=>a[1].localeCompare(b[1],"ko"));
   const href=(values:Record<string,string>={})=>{
@@ -52,7 +53,7 @@ export default async function Page({params,searchParams}:{
   const weekly=[...active].sort((a,b)=>b.reserved-a.reserved||a.ends-b.ends).slice(0,4);
   const today=[...active].sort((a,b)=>a.ends-b.ends).slice(0,4);
   const deals=[...active].sort((a,b)=>discountRate(b)-discountRate(a)||a.ends-b.ends).slice(0,4);
-  const featured=active[0];
+  const featured=active.find(product=>product.id===featuredId) ?? active[0];
   const banner=findBanner(store.banner) ?? storeBanners[0];
   return <>
     <StoreHeader seller={store.seller} invited={invited} member={member} count={count}/>
@@ -60,6 +61,7 @@ export default async function Page({params,searchParams}:{
       {!selected && products.length>0 && <RefreshOffers/>}
       {!selected && !navigated && <StoreCover name={store.seller.shopName} description={store.seller.shopDescription} banner={banner.id}/>} 
       <div className="ks-container">
+        {!selected && !navigated && featured && <StoreSpotlight product={featured} href={href({product:featured.id})} now={now} invited={invited}/>}
         {!selected && !navigated && products.length>0 && <StoreHighlights products={products} now={now} freeShipping={rates.freeShippingThreshold} invited={invited}/>}
         <div className="ks-coupon">
           <div><BadgePercent size={22}/><span>{invited ? "공동구매가 적용 중" : "셀러에게 받은 쿠폰이 있나요?"}</span></div>

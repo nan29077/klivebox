@@ -35,3 +35,6 @@
   .guideWrap { width:calc(100% - 28px); padding-bottom:32px; }
   .icon { width:41px;height:41px; margin-bottom:12px; }
 }
+.art img { object-position:65% center; }
+.sheet { background:#f7ecde; }
+@media(max-width:720px){.art{min-height:0;aspect-ratio:16/9}.art img{object-position:center;object-fit:contain}}

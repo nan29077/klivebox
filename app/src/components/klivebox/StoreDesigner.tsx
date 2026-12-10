@@ -1,10 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type CSSProperties } from "react";
 import { bannerUrl, findBanner, findDesign, storeBanners, storeDesigns } from "@/lib/klivebox/storefront";
 import StoreCover from "./StoreCover";
 
-type Props = { name: string; logo: string; description: string; color: string; design: string; banner: string; action: (values: FormData) => Promise<void> };
+type Props = { storeUrl: string; featured: string; products: { id: string; name: string }[]; name: string; logo: string; description: string; color: string; design: string; banner: string; action: (values: FormData) => Promise<void> };
 export default function StoreDesigner(props: Props) {
   const [name, setName] = useState(props.name);
   const [description, setDescription] = useState(props.description);
@@ -18,6 +19,7 @@ export default function StoreDesigner(props: Props) {
     <div className="kg-edit-fields"><label>몰 이름<input name="name" required maxLength={50} value={name} onChange={e=>setName(e.target.value)}/></label>
       <label>소개 문구<textarea name="description" maxLength={250} value={description} onChange={e=>setDescription(e.target.value)}/></label>
       <label>강조 색상<input type="color" name="color" value={color} onChange={e=>setColor(e.target.value)}/></label></div>
+    <label className="mt-3">첫 화면 추천 상품<select name="featured" defaultValue={props.products.some(product=>product.id===props.featured) ? props.featured : ""} className="rounded-lg border bg-white px-3 py-2"><option value="">진행 중인 상품에서 자동 추천</option>{props.products.map(product=><option key={product.id} value={product.id}>{product.name}</option>)}</select><span className="text-xs font-normal text-gray-500">진열 중인 상품을 고를 수 있어요. 마감된 상품은 자동으로 다른 상품으로 바뀝니다.</span></label>
     <input type="hidden" name="logo" value={logo}/>
     <label>분양몰 이미지 로고<span className="text-xs font-normal text-gray-500">JPG, PNG, WebP 이미지를 올린 뒤 몰 디자인을 저장하세요.</span><input type="file" accept="image/png,image/jpeg,image/webp" disabled={uploading} onChange={async e => {
       const file = e.target.files?.[0];
@@ -39,11 +41,11 @@ export default function StoreDesigner(props: Props) {
       <label key={d.id}><input type="radio" name="design" value={d.id} checked={d.id === design.id} onChange={()=>setDesign(d)}/>
         <span className="kg-design-choice"><i className={"kg-wire kg-wire-" + d.id} aria-hidden="true"><i/><i/><i/></i><b>{d.name}</b><small>{d.description}</small></span>
       </label>)}</div></fieldset>
-    <fieldset><legend>메인 배너</legend><div className="kg-banner-options">{storeBanners.map(b =>
+    <fieldset><legend>메인 배너</legend><p className="mb-3 text-sm text-gray-600">16:9 배너 10종을 전체 이미지로 확인하고 선택하세요.</p><div className="kg-banner-options">{storeBanners.map(b =>
       <label key={b.id}><input type="radio" name="banner" value={b.id} checked={b.id === banner.id} onChange={()=>setBanner(b)}/>
         <span><img src={bannerUrl(b.id)} alt="" loading="lazy"/><b>{b.name}</b></span>
       </label>)}</div></fieldset>
-    <p className="kg-preview-label">구매자 화면 미리보기</p>
+    <div className="kg-banner-preview"><p className="kg-preview-label">구매자 화면 미리보기</p><Link href={props.storeUrl} target="_blank" rel="noopener noreferrer" className="rounded-lg border px-3 py-2 text-sm">저장된 분양몰 새 창으로 보기 ↗</Link></div>
     <div className="kg-store ks-store kg-preview" data-design={design.id} style={{"--shop-color":color} as CSSProperties}>
       <StoreCover preview name={name || "내 공동구매 몰"} description={description} banner={banner.id}/>
     </div>

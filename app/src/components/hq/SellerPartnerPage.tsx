@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { Package, Video, MessageSquareText, Check } from "lucide-react";
 import { useHq } from "./HqShell";
-import { designImage } from "@/lib/hq/config";
+import { siteImage } from "@/lib/klivebox/siteImagery";
+import ShowroomLinks from "@/components/klivebox/ShowroomLinks";
 import "./seller-partner.css";
 
 const benefits = [
@@ -75,7 +76,7 @@ export default function SellerPartnerPage({
             {title} 파트너,
             <br />
             <span>
-              다음 라이브를
+              라이브와 공동구매를
               <br className="sp-title-break" /> 시작하세요.
             </span>
           </h1>
@@ -100,7 +101,7 @@ export default function SellerPartnerPage({
         </div>
         <figure className="sp-hero-visual">
           <img
-            src={designImage(design, 0)}
+            src={siteImage("live-room")}
             alt="브랜드 상품을 소개하며 라이브 방송을 진행하는 셀러"
             width={1920}
             height={1080}
@@ -180,6 +181,7 @@ export default function SellerPartnerPage({
           </Link>
         </div>
       </section>
+      <ShowroomLinks/>
     </main>
   );
 }

@@ -115,3 +115,11 @@
   .kg-cover-copy {gap:6px;}
   .kg-store .kg-cover-title {font-size:clamp(27px,8vw,40px);}
 }
+/* 진열용 생성형 배너는 16:9 원본 전체를 표시한다. */
+.kg-banner-options { grid-template-columns:repeat(3,minmax(0,1fr));gap:14px; }
+.kg-banner-options img { display:block;aspect-ratio:1500/844;width:100%;height:auto;object-fit:contain;background:#f5eee3;border-radius:8px; }
+.kg-designer .kg-banner-options input[type=radio]+span { padding:7px;gap:9px; }
+.kg-designer .kg-banner-options b { padding:0 5px 4px;font-size:14px; }
+.kg-banner-preview { display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:22px; }
+@media(max-width:1120px){.kg-banner-options{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:420px){.kg-banner-options{grid-template-columns:1fr;}}

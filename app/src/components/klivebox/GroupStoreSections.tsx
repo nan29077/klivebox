@@ -31,6 +31,20 @@ export function StoreHighlights({ products, now, freeShipping, invited }: { prod
   </section>;
 }
 
+export function StoreSpotlight({ product, href, now, invited }: { product: GroupProduct; href: string; now: number; invited: boolean }) {
+  const price = product.choices[0]?.price;
+  return <section className="ks-spotlight" aria-label="셀러 추천">
+    <img src={product.image || "/no-image.png"} alt="" loading="lazy"/>
+    <div>
+      <p className="ks-eyebrow">셀러가 고른 오늘의 상품</p>
+      <h2>{product.name}</h2>
+      {price !== undefined && <p className="ks-price">{priceText(price)} <small>{invited ? "공동구매가" : "일반가"}</small></p>}
+      <CampaignStatus limit={product.limit} reserved={product.reserved} ends={product.ends} initialNow={now}/>
+      <Link href={href} className="ks-button">상품과 옵션 보기 ↗</Link>
+    </div>
+  </section>;
+}
+
 export function CategoryTiles({ products, href }: { products: GroupProduct[]; href: (category: string) => string }) {
   const counts = new Map<string, { name: string; count: number; image: string | null }>();
   for (const p of products) {

@@ -381,8 +381,8 @@ export const DEFAULTS: SiteConfig = {
   company: {
     title: "브랜드와 셀러가 만나는 곳",
     intro:
-      "K 라이브 박스는 브랜드 상품을 셀러의 라이브 방송과 연결하는 파트너 플랫폼입니다.",
-    image: "/klivebox/brand.webp",
+      "K 라이브 박스는 본사가 고른 상품을 라이브 방송과 셀러의 공동구매 몰에서 만날 수 있는 플랫폼입니다.",
+    image: "/klivebox/site-imagery/showrooms.webp",
     pdf: "",
     sections: [
       {

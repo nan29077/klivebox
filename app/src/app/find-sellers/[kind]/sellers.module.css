@@ -58,3 +58,9 @@
   .container,.hero > div{width:calc(100% - 32px);}
   .grid{grid-template-columns:1fr;}.hero img{object-position:72% center;}.hero::after{background:linear-gradient(0deg,#13291de8,#13291d55);}
 }
+.resultsHead { margin-top:26px;color:#274032; }
+.resultsHead h2 { margin:0;font-size:clamp(22px,3vw,36px);font-weight:800;letter-spacing:-.045em; }
+.resultsHead p { margin:4px 0 12px;color:#596355;font-size:14px;word-break:keep-all; }
+.shell { background:#fcf7ec; }
+.hero { margin:0 auto;width:min(1300px,calc(100% - 34px));overflow:hidden;border-radius:24px; }
+@media(max-width:550px){.hero{width:calc(100% - 22px);border-radius:17px;}.resultsHead p{font-size:13px}}

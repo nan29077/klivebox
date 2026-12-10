@@ -1,0 +1,16 @@
+.section{padding:32px 0;color:#283e33}.section h2{font-size:clamp(23px,3vw,38px);font-weight:800;letter-spacing:-.055em;margin:0 0 14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:13px}
+.card{display:flex;flex-direction:column;border:1px solid #e4d9ca;border-radius:16px;overflow:hidden;background:#fffcf4;color:#263e32;transition:border-color .2s,translate .2s}
+.card:hover,.card:focus-visible{border-color:#62776a;translate:0 -3px}
+.card img{display:block;width:100%;aspect-ratio:16/9;height:auto;object-fit:contain;background:#eee5d7}
+.card>span{display:grid;gap:6px;padding:12px 14px}
+.card strong{display:flex;align-items:center;justify-content:space-between;gap:7px;font-size:15px;word-break:keep-all}
+.card small{font-size:12px;line-height:1.5;color:#536054;word-break:keep-all}
+@media(max-width:530px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.card>span{padding:9px}.card strong{font-size:13px}.section{padding:24px 0}}
+@media(prefers-reduced-motion:reduce){.card{transition:none}}
+.intro{display:grid;grid-template-columns:1.2fr 1fr;align-items:center;overflow:hidden;border-radius:24px;background:#f0e5d3;margin-bottom:20px;color:#263c31}
+.intro img{width:100%;height:auto;display:block}
+.intro div{padding:clamp(15px,3.6vw,45px)}
+.intro h1{margin:0;font-size:clamp(26px,4vw,55px);line-height:1.1;letter-spacing:-.07em;font-weight:800;word-break:keep-all}
+.intro p{margin:10px 0 0;font-size:clamp(13px,1.5vw,18px);color:#526156;word-break:keep-all}
+@media(max-width:600px){.intro{grid-template-columns:1fr;border-radius:16px}}

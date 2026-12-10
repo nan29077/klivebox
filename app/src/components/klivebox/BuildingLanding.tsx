@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { siteImage } from "@/lib/klivebox/siteImagery";
 import Link from "next/link";
 import { ArrowUpRight, Radio, ShoppingBag } from "lucide-react";
 import BrandLogo from "@/components/shared/BrandLogo";
@@ -45,13 +46,13 @@ export default function BuildingLanding({ concept, footer }: { concept: MainConc
         <nav className={css.finder} aria-label="셀러 찾기">
           <p className={css.finderTitle}><span>FIND</span>셀러 찾기</p>
           <Link className={css.finderCard} href="/find-sellers/live" data-kind="live">
-            <img src="/klivebox/find-live.webp" alt="" loading="lazy" />
+            <img src={siteImage("live-lane", true)} alt="" loading="lazy" />
             <span className={css.finderIcon}><Radio size={16} aria-hidden="true" /></span>
             <span className={css.finderText}><strong>라이브 셀러 찾기</strong><small>방송 중이면 바로 라이브로</small></span>
             <ArrowUpRight className={css.finderArrow} size={16} aria-hidden="true" />
           </Link>
           <Link className={css.finderCard} href="/find-sellers/group" data-kind="group">
-            <img src="/klivebox/find-group.webp" alt="" loading="lazy" />
+            <img src={siteImage("group-lane", true)} alt="" loading="lazy" />
             <span className={css.finderIcon}><ShoppingBag size={16} aria-hidden="true" /></span>
             <span className={css.finderText}><strong>공구 셀러 찾기</strong><small>셀러의 공구몰로 바로</small></span>
             <ArrowUpRight className={css.finderArrow} size={16} aria-hidden="true" />

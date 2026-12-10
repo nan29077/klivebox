@@ -9,7 +9,7 @@ export default function StoreCover({ name, description, banner, preview }: {
   const Title = preview ? "strong" : "h1";
   const image=bannerUrl(banner);
   return <div className="ks-hero" style={{"--shop-hero-image":`url("${image}")`} as CSSProperties}>
-    <img src={image} alt="" fetchPriority={preview ? "auto" : "high"}/>
+    <img src={image} alt="" width={1500} height={844} fetchPriority={preview ? "auto" : "high"}/>
     <div className="ks-hero-copy">
       <p>이웃과 함께 고르는 공동구매</p>
       <Title className="ks-hero-title">{name}</Title>

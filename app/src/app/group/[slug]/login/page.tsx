@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { siteImage } from "@/lib/klivebox/siteImagery";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { AuthError } from "next-auth";
@@ -32,7 +33,7 @@ export default async function GroupLogin({params,searchParams}:{params:{slug:str
   const product=typeof searchParams.product==="string"?searchParams.product.slice(0,150):"";
   const path=shopPath(params.slug);
   return <section className="ks-auth">
-    <div className="ks-auth-photo"><img src="/klivebox/group-share.jpg" alt="공동구매 장터"/></div>
+    <div className="ks-auth-photo"><img src={siteImage("group-lane")} alt="공동구매 장터"/></div>
     <div className="ks-auth-sheet">
       <StoreBrand seller={store.seller} href={path+(invited?"?via=invite":"")}/>
       <h1>구매자 로그인</h1><p>처음 로그인하면 {store.seller.shopName} 구매 회원으로 가입됩니다.</p>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import ShowroomLinks, { ShowroomIntro } from "@/components/klivebox/ShowroomLinks";
 import { publicProductScope, sellerProductScope } from "@/lib/partnerProducts";
 import ProductImage from "@/components/shared/ProductImage";
 import { auth } from "@/lib/auth";
@@ -167,8 +168,7 @@ export default async function Products({
   );
   return (
     <main className="sub-main" data-page="products">
-      <h1>{catalog.title}</h1>
-      {catalog.lead && <p className="sub-lead">{catalog.lead}</p>}
+      <ShowroomIntro image="brand-house" title={catalog.title} detail={catalog.lead || "상품명과 카테고리로 본사 쇼룸에서 상품을 찾아보세요."}/>
       {viewer !== "seller" && catalog.guestNotice && (
         <p className="hq-price-notice">
           {catalog.guestNotice}{" "}
@@ -231,6 +231,7 @@ export default async function Products({
           </Link>
         )}
       </nav>
+      <ShowroomLinks/>
     </main>
   );
 }

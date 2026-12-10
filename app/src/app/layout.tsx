@@ -13,6 +13,7 @@ import NavigationProgress from "@/components/shared/NavigationProgress";
 import { getFeatureFlags, getSettingsMap } from "@/lib/settings";
 import AnalyticsBeacon from "@/components/shared/AnalyticsBeacon";
 import { GA4_ID_KEY, GSC_VERIFICATION_KEY, cleanGa4Id, cleanGscCode } from "@/lib/analytics/settings";
+import { platformShareSlogan, shareCard } from "@/lib/klivebox/shareMetadata";
 import ThemeEffect from "@/components/shared/ThemeEffect";
 
 export const dynamic = "force-dynamic";
@@ -23,14 +24,14 @@ const defaultMetadata: Metadata = {
   title: { default: "K 라이브 박스 | 라이브 커머스와 공동구매 셀러 플랫폼", template: "%s | K 라이브 박스" },
   description: "라이브 방송과 셀러 전용 공동구매 분양몰을 한곳에서 운영하세요.",
   icons: { icon: "/klivebox/mark.svg?v=3", apple: "/apple-touch-icon.png?v=3" },
-  openGraph: { siteName: "K 라이브 박스", locale: "ko_KR", type: "website", images: ["/klivebox/studio.webp"] },
   robots: { index: false, follow: false }
 };
 
 export async function generateMetadata():Promise<Metadata> {
   const icon=(await getSettingsMap())["site.faviconUrl"];
-  if (!icon || !/^\/uploads\/[a-zA-Z0-9_.%-]+\.(?:png|jpe?g|webp|ico)$/i.test(icon)) return defaultMetadata;
-  return {...defaultMetadata,icons:{icon,apple:"/apple-touch-icon.png?v=3"}};
+  const metadata = { ...defaultMetadata, ...shareCard("K 라이브 박스", platformShareSlogan) };
+  if (!icon || !/^\/uploads\/[a-zA-Z0-9_.%-]+\.(?:png|jpe?g|webp|ico)$/i.test(icon)) return metadata;
+  return {...metadata,icons:{icon,apple:"/apple-touch-icon.png?v=3"}};
 }
 
 export default async function RootLayout({

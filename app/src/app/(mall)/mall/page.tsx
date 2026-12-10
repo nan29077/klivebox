@@ -1,4 +1,9 @@
 import Link from "next/link";
+import type { CSSProperties } from "react";
+import ShowroomLinks from "@/components/klivebox/ShowroomLinks";
+import MallWelcome from "@/components/klivebox/MallWelcome";
+import { getSettingsMap } from "@/lib/settings";
+import { mallAppearanceKey, mallTones, readMallAppearance } from "@/lib/klivebox/siteImagery";
 import {
   ChevronRight,
   Gift,
@@ -21,12 +26,15 @@ import { won } from "@/lib/mall/format";
 import { mallBrandCampaign } from "@/lib/mall/brand-photos";
 export const dynamic = "force-dynamic";
 export default async function MallHome() {
-  const [home, { categories }, viewer, rates] = await Promise.all([
+  const [home, { categories }, viewer, rates, settings] = await Promise.all([
     getHomeData(),
     getCategories(),
     getViewer(),
     getMallRates(),
+    getSettingsMap(),
   ]);
+  const appearance = readMallAppearance(settings[mallAppearanceKey]);
+  const theme = mallTones.find(tone=>tone.id===appearance.tone) ?? mallTones[0];
   const roots = categories.filter((c) => !c.parentId),
     main = home.banners.filter((b) => b.position === "MAIN"),
     strip = home.banners.find((b) => b.position === "STRIP");
@@ -50,9 +58,10 @@ export default async function MallHome() {
     ...brands.filter((b) => !preferred.includes(b)),
   ].slice(0, 3);
   return (
-    <div className="mall-home">
+    <div className="mall-home" style={{ "--mall-showroom-paper": theme.paper, "--mall-showroom-accent": theme.accent } as CSSProperties}>
       <div className="mall-container">
-        <div className="mall-hero-wrap">
+        <MallWelcome appearance={appearance}/>
+        <div className="mall-hero-wrap" data-has-rotator={main.length > 0}>
           <BannerSlider banners={main} />
           <aside className="mall-side-benefit">
             <p className="mall-eyebrow">THE CREW PRIVILEGE</p>
@@ -371,6 +380,7 @@ export default async function MallHome() {
             </Link>
           </div>
         </section>
+        <ShowroomLinks current="/mall"/>
         {home.demo && (
           <p className="mall-demo-note">
             실제 브랜드의 상품명·이미지를 활용한 미리보기입니다. 표시

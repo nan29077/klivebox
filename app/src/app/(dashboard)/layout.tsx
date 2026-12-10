@@ -94,6 +94,7 @@ export default async function DashboardLayout({
       { href: "/admin/games", iconName: "Play", label: "게임 관리", group: "라이브·방송" },
 
       { href: "/admin/mall", iconName: "Store", label: `${MALL_NAME} 관리`, group: MALL_NAME },
+      { href: "/admin/mall?tab=appearance", iconName: "Palette", label: "브랜드몰 화면 디자인", group: MALL_NAME },
       { href: "/admin/mall?tab=orders", iconName: "OrderManagement_icon", label: `${MALL_NAME} 주문 관리`, group: MALL_NAME },
       { href: "/admin/shortform", iconName: "ProductVideo", label: "숏폼 관리", group: MALL_NAME },
 

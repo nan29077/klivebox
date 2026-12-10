@@ -1,7 +1,14 @@
 "use client";
 import { useState } from "react";
-import { Building2,ExternalLink,ImageIcon,Layers3 } from "lucide-react";
+import { Building2,ExternalLink,ImageIcon,Layers3, Store } from "lucide-react";
+import { buildingV2Designs, buildingV2Image } from "@/lib/klivebox/buildingV2";
 import { buildingDesigns, facadeImage, sideScenes, sideImage, type MainConcept } from "@/lib/klivebox/mainConcept";
+
+const layouts = [
+  {id:"scroll",name:"스크롤형",text:"전체 화면 섹션 8개",Icon:Layers3},
+  {id:"building",name:"건물형",text:"외관과 PC 배경을 조합",Icon:Building2},
+  {id:"building-v2",name:"건물형 버전 2",text:"풍경이 담긴 통합 시안",Icon:Store},
+] as const;
 
 export default function MainConceptManager({initial}:{initial:MainConcept}) {
   const [draft,setDraft]=useState(initial);
@@ -24,11 +31,11 @@ export default function MainConceptManager({initial}:{initial:MainConcept}) {
   }
   return <div className="space-y-5 rounded-2xl border border-gray-100 bg-white p-4 sm:p-6">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><h2 className="text-lg font-bold">메인 콘셉트 관리</h2><p className="text-sm text-gray-600">현재 대문은 {saved.layout==="building"?"건물형":"스크롤형"}입니다.</p></div>
+      <div><h2 className="text-lg font-bold">메인 콘셉트 관리</h2><p className="text-sm text-gray-600">현재 대문은 {layouts.find(item=>item.id===saved.layout)?.name}입니다.</p></div>
       <a href={preview} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold">새 창 미리보기 <ExternalLink size={15}/></a>
     </div>
-    <fieldset className="space-y-2"><legend className="font-semibold">대문 방식</legend><div className="grid grid-cols-2 gap-3">
-      {([{id:"scroll",name:"스크롤형",text:"전체 화면 섹션 8개",Icon:Layers3},{id:"building",name:"건물형",text:"1층부터 루프탑까지",Icon:Building2}] as const).map(({id,name,text,Icon})=>
+    <fieldset className="space-y-2"><legend className="font-semibold">대문 방식</legend><div className="grid gap-2 sm:grid-cols-3">
+      {layouts.map(({id,name,text,Icon})=>
         <label key={id} className={"flex cursor-pointer items-center gap-3 rounded-xl border p-3 "+(draft.layout===id?"border-indigo-500 bg-indigo-50":"border-gray-200")}>
           <input type="radio" name="main-layout" value={id} checked={draft.layout===id} onChange={()=>change({layout:id})}/><Icon size={20}/><span><b className="block">{name}</b><small>{text}</small></span>
         </label>)}</div>
@@ -59,7 +66,17 @@ export default function MainConceptManager({initial}:{initial:MainConcept}) {
             <span className="px-2.5 py-2 text-[12px] font-semibold leading-tight text-[#28342d] sm:text-sm">{pic.name}</span>
           </label>)}</div>
       </fieldset>
-      <iframe title="건물형 대문 미리보기" src={preview} className="h-[520px] w-full rounded-2xl border bg-[#f6efe1] sm:h-[620px]"/>
     </>}
+    {draft.layout==="building-v2" && <fieldset className="space-y-3">
+      <legend className="text-base font-bold">건물과 풍경 통합 시안</legend>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">{buildingV2Designs.map(design=>
+        <label key={design.id} className={cardClass(draft.v2===design.id)}>
+          <input className={radioClass} type="radio" name="building-v2-design" value={design.id} checked={draft.v2===design.id} onChange={()=>change({v2:design.id})}/>
+          <img src={buildingV2Image(design.id,"thumb")} alt="" width={400} height={225} loading="lazy" className="aspect-video w-full object-cover"/>
+          <b className="break-keep px-2.5 py-2 text-[12px] leading-tight text-[#28342d] sm:text-sm">{design.name}</b>
+        </label>
+      )}</div>
+    </fieldset>}
+    {draft.layout!=="scroll" && <iframe title="건물형 대문 미리보기" src={preview} className="h-[520px] w-full rounded-2xl border bg-[#f6efe1] sm:h-[620px]"/>}
   </div>;
 }
