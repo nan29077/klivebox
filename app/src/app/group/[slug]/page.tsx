@@ -13,6 +13,7 @@ import { findBanner, storeBanners } from "@/lib/klivebox/storefront";
 import { priceText, shareImage, shareSlogan } from "@/lib/klivebox/storefrontDisplay";
 import { StoreHeader, StoreFooter } from "@/components/klivebox/GroupStoreChrome";
 import CampaignStatus, { RefreshOffers } from "@/components/klivebox/CampaignStatus";
+import { CategoryTiles, EmptyStore, HowItWorks, ProductCard, SellerIntro, StoreFaq, StoreHighlights, discountRate } from "@/components/klivebox/GroupStoreSections";
 import Checkout from "./checkout";
 import { changeCart, submitGroupOrder } from "./cart-actions";
 import { redeemCoupon } from "../actions";
@@ -50,6 +51,7 @@ export default async function Page({params,searchParams}:{
   const active=products.filter(p=>p.available);
   const weekly=[...active].sort((a,b)=>b.reserved-a.reserved||a.ends-b.ends).slice(0,4);
   const today=[...active].sort((a,b)=>a.ends-b.ends).slice(0,4);
+  const deals=[...active].sort((a,b)=>discountRate(b)-discountRate(a)||a.ends-b.ends).slice(0,4);
   const featured=active[0];
   const banner=findBanner(store.banner) ?? storeBanners[0];
   return <>
@@ -58,6 +60,7 @@ export default async function Page({params,searchParams}:{
       {!selected && products.length>0 && <RefreshOffers/>}
       {!selected && !navigated && <StoreCover name={store.seller.shopName} description={store.seller.shopDescription} banner={banner.id}/>} 
       <div className="ks-container">
+        {!selected && !navigated && products.length>0 && <StoreHighlights products={products} now={now} freeShipping={rates.freeShippingThreshold} invited={invited}/>}
         <div className="ks-coupon">
           <div><BadgePercent size={22}/><span>{invited ? "공동구매가 적용 중" : "셀러에게 받은 쿠폰이 있나요?"}</span></div>
           {invited ? <p>이 몰의 공동구매가를 확인하세요.</p> : <form action={redeemCoupon}><input name="code" aria-label="셀러 쿠폰" placeholder="쿠폰 코드 입력" maxLength={32} required/><input type="hidden" name="slug" value={params.slug}/><button>적용</button></form>}
@@ -73,7 +76,8 @@ export default async function Page({params,searchParams}:{
           <img className="ks-detail-image" src={selected.image || "/no-image.png"} alt={selected.name}/>
           <div><p className="ks-eyebrow">{selected.category.name}{selected.brand ? " / "+selected.brand : ""}</p><h1>{selected.name}</h1>
             {selected.description && <p className="ks-description">{selected.description.replace(/<[^>]*>/g," ").slice(0,600)}</p>}
-            <p className="ks-price">{selected.choices.length>0 ? priceText(selected.choices[0].price) : "가격 확인 중"} <small>{invited?"공동구매가":"일반가"}</small></p>
+            <p className="ks-price">{invited && discountRate(selected)>0 && <em>{discountRate(selected)}%</em>}{selected.choices.length>0 ? priceText(selected.choices[0].price) : "가격 확인 중"} {invited && discountRate(selected)>0 && <s>{priceText(selected.choices[0].regular)}</s>} <small>{invited?"공동구매가":"일반가"}</small></p>
+            {!invited && selected.available && <p className="ks-hint">셀러에게 받은 쿠폰으로 입장하면 공동구매가로 구매할 수 있어요.</p>}
             <CampaignStatus limit={selected.limit} reserved={selected.reserved} ends={selected.ends} initialNow={now}/>
             {!selected.available ? <p className="ks-empty">현재 주문할 수 없는 상품입니다.</p> : !member ? <Link className="ks-button" href={groupLoginPath(params.slug,invited,"cart",selected.id)}>로그인하고 구매하기</Link> :
               <><form className="ks-cart-inline" action={changeCart.bind(null,params.slug,invited,selected.id,"add")}>
@@ -82,9 +86,14 @@ export default async function Page({params,searchParams}:{
               </form><details className="ks-direct"><summary>바로 구매</summary><Checkout action={submitGroupOrder.bind(null,params.slug,invited,randomUUID(),selected.id)} choices={selected.choices} maxQuantity={selected.left} ends={selected.ends} rates={rates} shippingFee={selected.shippingFee}/></details></>}
           </div>
         </div> : <>
-          {!navigated && featured && <Grid title="오늘의 추천" subtitle="마감이 가까운 공동구매부터 확인하세요." products={today} now={now} href={p=>href({product:p.id})} invited={invited}/>}
-          {!navigated && weekly.length>0 && <Grid title="이 주의 추천" subtitle="함께 구매하고 있는 인기 상품입니다." products={weekly} now={now} href={p=>href({product:p.id})} invited={invited}/>}
-          <Grid title={categories.find(c=>c[0]===category)?.[1] || (query?"검색 결과":"전체 공동구매")} products={filtered} now={now} href={p=>href({product:p.id})} invited={invited}/>
+          {!navigated && featured && <Grid title="마감 임박 공동구매" subtitle="마감이 가까운 공동구매부터 확인하세요." products={today} now={now} href={p=>href({product:p.id})} invited={invited}/>}
+          {!navigated && weekly.length>0 && <Grid title="지금 인기 공동구매" subtitle="많이 함께 주문하고 있는 순서예요." products={weekly} now={now} href={p=>href({product:p.id})} invited={invited} ranked/>}
+          {!navigated && <CategoryTiles products={active} href={slug=>href({category:slug})+"#shop-list"}/>}
+          {!navigated && invited && new Set(active.map(discountRate)).size>1 && <Grid title="할인 폭이 큰 상품" subtitle="일반가 대비 공동구매가 할인이 큰 순서예요." products={deals} now={now} href={p=>href({product:p.id})} invited={invited}/>}
+          <Grid title={categories.find(c=>c[0]===category)?.[1] || (query?"검색 결과":"전체 공동구매")} products={filtered} now={now} href={p=>href({product:p.id})} invited={invited} empty={!navigated && products.length===0 ? store.seller.shopName : undefined}/>
+          {!navigated && <HowItWorks invited={invited}/>}
+          {!navigated && <SellerIntro seller={store.seller} invited={invited} member={member} loginHref={groupLoginPath(params.slug,invited,"my")}/>}
+          {!navigated && <StoreFaq freeShipping={rates.freeShippingThreshold}/>}
         </>}
       </div>
     </main>
@@ -92,14 +101,9 @@ export default async function Page({params,searchParams}:{
   </>;
 }
 
-function Grid({title,subtitle,products,now,href,invited}:{title:string;subtitle?:string;products:GroupProduct[];now:number;href:(p:GroupProduct)=>string;invited:boolean}) {
+function Grid({title,subtitle,products,now,href,invited,ranked,empty}:{title:string;subtitle?:string;products:GroupProduct[];now:number;href:(p:GroupProduct)=>string;invited:boolean;ranked?:boolean;empty?:string}) {
   return <section className="ks-section"><div className="ks-section-head"><h2>{title}</h2>{subtitle && <p>{subtitle}</p>}</div>
-    {products.length===0 ? <p className="ks-empty">표시할 상품이 없습니다.</p> :
-      <div className="ks-grid">{products.map(p=><Link className="ks-card" key={p.id} href={href(p)}>
-        <img src={p.image || "/no-image.png"} alt="" loading="lazy"/>
-        <div><small>{p.brand || p.category.name}</small><h3>{p.name}</h3><p className="ks-price">{p.choices.length ? priceText(p.choices[0].price) : "가격 확인 중"} {p.available && <small>{invited?"공동구매가":"일반가"}</small>}</p>
-          <CampaignStatus limit={p.limit} reserved={p.reserved} ends={p.ends} initialNow={now}/>
-        </div>
-      </Link>)}</div>}
+    {products.length===0 ? (empty ? <EmptyStore name={empty}/> : <p className="ks-empty">표시할 상품이 없습니다.</p>) :
+      <div className="ks-grid">{products.map((p,i)=><ProductCard key={p.id} product={p} now={now} href={href(p)} invited={invited} rank={ranked?i+1:undefined}/>)}</div>}
   </section>;
 }

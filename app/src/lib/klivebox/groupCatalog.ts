@@ -26,7 +26,9 @@ export async function loadGroupCatalog(sellerId: string, invited: boolean, ids?:
     const status=stockMap.get(p.id);
     const choices=(status?.options.length ? status.options : [{label:"",extraPrice:0,soldOut:false}]).flatMap(option=>{
       const price=channelUnitPrice(prices.get(p.id),sellerRates.discountRate,invited,option.extraPrice);
-      return price === null || option.soldOut ? [] : [{label:option.label,price}];
+      // 화면에서 할인 폭을 보여 주려고 일반가(인터넷 최저가)도 함께 넘긴다.
+      const regular=channelUnitPrice(prices.get(p.id),sellerRates.discountRate,false,option.extraPrice);
+      return price === null || option.soldOut ? [] : [{label:option.label,price,regular:regular ?? price}];
     });
     const left=remaining(offer);
     const ends=offer.groupEndsAt!.getTime();

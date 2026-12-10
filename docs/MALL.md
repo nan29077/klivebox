@@ -85,7 +85,7 @@ MALL_DEV_DATABASE_URL="..." node scripts/mall-db-apply.cjs --yes  # 실제 생�
 
 ## 7. 점검 방법
 
-- `scripts/mall-tests/mall-sim.ts` — DB 시뮬레이션 79항목(코드 가입·1단계 적립·셀러별 비율 우선·셀러 본인 구매·비율 변경 시점·포인트·취소·반품·정산 차감·동시 주문·장부 정합성·옵션·엑셀·마진). 로컬 DB에서만 실행되도록 막혀 있음.
+- `scripts/mall-tests/mall-sim.ts` — DB 시뮬레이션 79항목(코드 가입·1단계 적립·셀러별 비율 우선·셀러 본인 구매·비율 변경 시점·포인트·취소·반품·정산 차감·동시 주문·장부 정합성·옵션·엑셀·마진). 몰 표를 비우므로 개발 DB(klivebox_dev)에서는 거부되고, 같은 로컬 MariaDB에 만든 `klivebox_sim` DB(`prisma db push`로 표 생성)에서만 돈다. 현재 가격 확인 규칙이 바뀌어 일부 항목은 시뮬레이션 갱신이 필요함.
 - `scripts/mall-tests/mall-e2e.ts` — 실제 Next 서버 + HTTP로 관리자·셀러·크루·셀러 본인 흐름 88항목.
 
 ## 7-1. 서버 분리

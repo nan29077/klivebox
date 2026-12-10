@@ -12,7 +12,8 @@
     "db:generate": "prisma generate",
     "db:studio": "prisma studio",
     "test:group-stock": "node --env-file=.env --require=./scripts/klivebox-local-network.cjs --import tsx scripts/check-group-stock.ts",
-    "db:local": "node scripts/klivebox-db.cjs"
+    "db:local": "node scripts/klivebox-db.cjs",
+    "db:demo-group": "node --env-file=.env --require=./scripts/klivebox-local-network.cjs --import tsx scripts/klivebox-group-demo.ts"
   },
   "dependencies": {
     "@auth/prisma-adapter": "^2.11.1",
