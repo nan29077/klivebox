@@ -383,7 +383,7 @@ export default function PCDirectorSuiteComponent({
 
   // ──────────────────────────────────────────────────────────────
   return (
-    <div className="flex h-screen overflow-hidden honeycomb-bg">
+    <div className="flex h-screen overflow-hidden brand-pattern-bg">
 
       {/* ── LEFT: 아이콘 레일 (64px) ──────────────────────────── */}
       <div className="w-16 flex-shrink-0 flex flex-col items-center py-4 gap-1 border-r border-white/[0.07]" style={{ background: "rgba(5,5,5,0.85)" }}>

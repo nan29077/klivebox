@@ -67,7 +67,7 @@ model User {
   bankAccount            String?
   bankHolder             String?
   // 셀러 추천인(멘토-멘티) 시스템
-  sellerReferralCode     String?             @unique // 셀러가입 추천인코드 (셀러 계정 생성 시 자동 발급, 예: SB4K9M2X)
+  sellerReferralCode     String?             @unique // 셀러가입 추천인코드 (셀러 계정 생성 시 자동 발급, 예: KB4K9M2X)
   referredBySellerCode   String? // 가입 시 입력한 셀러가입 추천인코드
   mentorId               String? // 추천인(멘토) 셀러의 userId
   mentor                 User?               @relation("MentorMentee", fields: [mentorId], references: [id])

@@ -10,7 +10,7 @@ export function randomSellerAvatar(): string {
   return SELLER_AVATARS[Math.floor(Math.random() * SELLER_AVATARS.length)];
 }
 
-/** 저장된 꿀벌 기본 경로만 치환한다. 직접 등록한 사진과 새 배정 값은 유지한다. */
+/** 저장된 예전 기본 아바타 경로만 치환한다. 직접 등록한 사진과 새 배정 값은 유지한다. */
 export function normalizeSellerAvatar(
   src: string | null | undefined,
 ): string | null {

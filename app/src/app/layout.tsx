@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import "./globals.css";
 import "./mobile-lists.css";
 import MobileLists from "@/components/klivebox/MobileLists";
-import "./honey-icons.css";
+import "./brand-icons.css";
 import "./brand-unify.css";
 // 버튼 색 통일(연한 파랑·분홍) — brand-unify 뒤에 둔다 (2026-11-24)
 import "./button-tone.css";

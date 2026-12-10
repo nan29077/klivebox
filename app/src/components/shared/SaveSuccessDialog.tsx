@@ -33,7 +33,7 @@ export function SaveSuccessDialog({
       <div
         className="bg-white rounded-2xl p-8 w-72 text-center shadow-2xl border-2 border-brand-300"
         style={{
-          animation: "beePopIn 0.2s cubic-bezier(0.34,1.56,0.64,1) both",
+          animation: "savePopIn 0.2s cubic-bezier(0.34,1.56,0.64,1) both",
         }}
         onClick={(e) => e.stopPropagation()}
       >
@@ -51,7 +51,7 @@ export function SaveSuccessDialog({
       </div>
 
       <style>{`
-        @keyframes beePopIn {
+        @keyframes savePopIn {
           from { opacity: 0; transform: scale(0.7); }
           to   { opacity: 1; transform: scale(1); }
         }

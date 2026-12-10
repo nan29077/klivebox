@@ -123,7 +123,7 @@ export default function GuestOrderLookupClient() {
             value={orderNumber}
             onChange={(e) => setOrderNumber(e.target.value.toUpperCase())}
             onKeyDown={(e) => e.key === "Enter" && handleLookup()}
-            placeholder="예: SB20260824-A1B2C3"
+            placeholder="예: KB20260824-A1B2C3"
             className="w-full px-3 py-2.5 text-sm border border-gray-200 rounded-lg focus:outline-none focus:border-gray-400"
           />
         </div>

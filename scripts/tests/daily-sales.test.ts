@@ -111,12 +111,12 @@ function main() {
 
   console.log("── 최근 주문 이동 주소 ──");
   const card = cardToRecent({ id: "so1", title: "11.14 고잉투유(김미경) 주문건", amount: 78000, paymentStatus: "PAID", orderType: "CARD", paidAt: new Date(), createdAt: new Date() });
-  const prod = productToRecent({ id: "o1", orderNumber: "SB20261102-ABC", status: "PAID", finalAmount: 1000, createdAt: new Date(), paidAt: new Date() });
+  const prod = productToRecent({ id: "o1", orderNumber: "KB20261102-ABC", status: "PAID", finalAmount: 1000, createdAt: new Date(), paidAt: new Date() });
   ok("카드 주문서 id 보존", card?.id === "so1");
   eq("관리자: 카드 주문서 → 그 1건", recentOrderHref(card!, "admin"), "/admin/social-orders?id=so1");
-  eq("관리자: 상품주문 → 주문번호 검색", recentOrderHref(prod!, "admin"), "/admin/orders?q=SB20261102-ABC");
+  eq("관리자: 상품주문 → 주문번호 검색", recentOrderHref(prod!, "admin"), "/admin/orders?q=KB20261102-ABC");
   eq("셀러: 카드 주문서 → 카드 탭 + 이름 검색", recentOrderHref(card!, "seller"), `/seller/orders?tab=card&q=${encodeURIComponent("11.14 고잉투유(김미경) 주문건")}`);
-  eq("셀러: 상품주문 → 주문번호 검색", recentOrderHref(prod!, "seller"), "/seller/orders?q=SB20261102-ABC");
+  eq("셀러: 상품주문 → 주문번호 검색", recentOrderHref(prod!, "seller"), "/seller/orders?q=KB20261102-ABC");
 
   console.log("── 화면 연결 ──");
   const admin = read("src/app/(dashboard)/admin/page.tsx");

@@ -28,11 +28,11 @@ export default function SavedPopup({ show, onClose }: SavedPopupProps) {
   return (
     <>
       <style>{`
-        @keyframes honey-popup-in {
+        @keyframes saved-popup-in {
           from { opacity: 0; transform: translateX(-50%) translateY(-12px) scale(0.94); }
           to   { opacity: 1; transform: translateX(-50%) translateY(0)      scale(1);    }
         }
-        @keyframes honey-popup-out {
+        @keyframes saved-popup-out {
           from { opacity: 1; }
           to   { opacity: 0; transform: translateX(-50%) translateY(-6px) scale(0.97); }
         }
@@ -44,7 +44,7 @@ export default function SavedPopup({ show, onClose }: SavedPopupProps) {
         className="fixed top-5 left-1/2 z-[9999] pointer-events-none"
         style={{
           transform: "translateX(-50%)",
-          animation: "honey-popup-in 0.3s cubic-bezier(0.34,1.56,0.64,1) forwards",
+          animation: "saved-popup-in 0.3s cubic-bezier(0.34,1.56,0.64,1) forwards",
         }}
       >
         <div
@@ -65,7 +65,7 @@ export default function SavedPopup({ show, onClose }: SavedPopupProps) {
             }}
           />
 
-          {/* 상단 꿀 강조선 */}
+          {/* 상단 브랜드 강조선 */}
           <div
             aria-hidden="true"
             className="absolute top-0 left-0 right-0 h-0.5"

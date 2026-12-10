@@ -765,7 +765,7 @@ function SellerMarginPanel({
   const handleCommSave = async () => {
     const numRate = Number(commRate);
     if (!Number.isFinite(numRate) || numRate < 0 || numRate > 100) {
-      await appAlert({ message: "수수료율은 0~100 사이 숫자여야 합니다.", type: "honeybee" });
+      await appAlert({ message: "수수료율은 0~100 사이 숫자여야 합니다.", type: "highlight" });
       return;
     }
     setCommSaving(true);

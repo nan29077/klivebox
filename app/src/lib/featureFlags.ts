@@ -17,8 +17,8 @@ export const FEATURE_REG_NORMAL = false; // 상품등록: 일반상품 탭
 export const FEATURE_PRODUCT_REQUEST = true;
 // 추천인(레퍼럴) 제도 — 기본 비활성(false). 최고관리자가 켜야 추천인 코드 입력 등 관련 UI가 노출된다.
 export const FEATURE_REFERRAL = false;
-// 꿀벌 장식 — 기본 활성(true). 최고관리자가 끄면 전체 꿀벌 이모지 장식이 숨겨진다.
-export const FEATURE_BEE_DECORATION = false;
+// 브랜드 마크 장식 — 최고관리자가 켜면 대시보드 등에 K 라이브 박스 마크 장식이 보인다.
+export const FEATURE_BRAND_DECORATION = false;
 
 export type FeatureFlags = {
   liveCommerce: boolean;
@@ -27,7 +27,7 @@ export type FeatureFlags = {
   regNormal: boolean;
   productRequest: boolean;
   referral: boolean;
-  beeDecoration: boolean;
+  brandDecoration: boolean;
   themSnow: boolean;
   themCherry: boolean;
   themHalloween: boolean;
@@ -47,7 +47,7 @@ export const FEATURE_DEFAULTS: FeatureFlags = {
   regNormal: FEATURE_REG_NORMAL,
   productRequest: FEATURE_PRODUCT_REQUEST,
   referral: FEATURE_REFERRAL,
-  beeDecoration: FEATURE_BEE_DECORATION,
+  brandDecoration: FEATURE_BRAND_DECORATION,
   themSnow: false,
   themCherry: false,
   themHalloween: false,
@@ -67,7 +67,7 @@ export const FEATURE_SETTING_KEYS: Record<keyof FeatureFlags, string> = {
   regNormal: "feature.regNormal",
   productRequest: "feature.productRequest",
   referral: "feature.referral",
-  beeDecoration: "feature.beeDecoration",
+  brandDecoration: "feature.brandDecoration",
   themSnow: "themSnow",
   themCherry: "themCherry",
   themHalloween: "themHalloween",

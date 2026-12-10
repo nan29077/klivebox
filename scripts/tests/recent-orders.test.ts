@@ -20,12 +20,12 @@ const D = (s: string) => new Date(s);
 
 function main() {
   console.log("\n── 상품주문 ──────────────────────────────────");
-  const base = { id: "1", orderNumber: "SB1", finalAmount: 29000, partialCancelAmount: 0, createdAt: D("2026-10-06T01:00:00Z"), buyerName: "홍길동", shopName: "테스트샵" };
+  const base = { id: "1", orderNumber: "KB1", finalAmount: 29000, partialCancelAmount: 0, createdAt: D("2026-10-06T01:00:00Z"), buyerName: "홍길동", shopName: "테스트샵" };
   eq("결제 실패(취소·결제기록 없음)는 뺀다", productToRecent({ ...base, status: "CANCELLED", pgTid: null, paidAt: null }), null);
   eq("미결제 PENDING 은 뺀다", productToRecent({ ...base, status: "PENDING" }), null);
   eq("결제 후 취소는 '취소'로 보인다", productToRecent({ ...base, status: "CANCELLED", pgTid: "T1" })?.state, "CANCELLED");
   eq("결제완료", productToRecent({ ...base, status: "PAID", pgTid: "T1" })?.state, "PAID");
-  eq("부분취소 차감 금액", productToRecent({ ...base, status: "PAID", pgTid: "T1", partialCancelAmount: 9000 }), { key: "o:1", kind: "PRODUCT", id: "1", title: "SB1", buyer: "홍길동", shopName: "테스트샵", amount: 20000, state: "PARTIAL", at: base.createdAt });
+  eq("부분취소 차감 금액", productToRecent({ ...base, status: "PAID", pgTid: "T1", partialCancelAmount: 9000 }), { key: "o:1", kind: "PRODUCT", id: "1", title: "KB1", buyer: "홍길동", shopName: "테스트샵", amount: 20000, state: "PARTIAL", at: base.createdAt });
   eq("배송중", productToRecent({ ...base, status: "SHIPPING" })?.state, "SHIPPING");
   eq("비회원 이름", productToRecent({ ...base, status: "PAID", buyerName: null })?.buyer, "비회원");
   ok("isPaidProductOrder: 환불요청+결제기록 = 결제됨", isPaidProductOrder({ status: "REFUND_REQUESTED", paidAt: D("2026-10-01") }));

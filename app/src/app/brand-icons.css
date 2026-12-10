@@ -1,9 +1,9 @@
 /* 로즈 한 조각: 기본 윤곽은 현재 글자색, 기능을 설명하는 한 부분은 K LIVE BOX 로즈.
    소셜 로고와 단일 획 탐색 기호, 색으로 상태를 나타내는 채움 아이콘은 원래 색을 사용한다. */
 :root {
-  --honey-icon-accent: #3a6fc4;
-  --honey-icon-fill: #c7dbff;
-  --honey-icon-selected: #e0ebff;
+  --brand-icon-accent: #3a6fc4;
+  --brand-icon-fill: #c7dbff;
+  --brand-icon-selected: #e0ebff;
 }
 
 /* 아이콘 전용 CSS. 크기, 비활성 상태와 명시된 선 굵기는 각 사용처에서 결정한다. */
@@ -23,7 +23,7 @@
   .lucide-video,
   .lucide-zap
 ) > :where(:nth-child(1)) {
-  fill: var(--honey-icon-fill);
+  fill: var(--brand-icon-fill);
 }
 
 :where(svg[fill="none"]:not([class*="fill-"])):where(
@@ -33,25 +33,25 @@
   .lucide-user,
   .lucide-users
 ) > :where(:nth-child(2)) {
-  fill: var(--honey-icon-fill);
+  fill: var(--brand-icon-fill);
 }
 
 :where(svg[fill="none"]:not([class*="fill-"])):where(
   .lucide-truck
 ) > :where(:nth-child(4)) {
-  fill: var(--honey-icon-fill);
+  fill: var(--brand-icon-fill);
 }
 
 :where(svg[fill="none"]:not([class*="fill-"])):where(
   .lucide-truck
 ) > :where(:nth-child(5)) {
-  fill: var(--honey-icon-fill);
+  fill: var(--brand-icon-fill);
 }
 
 :where(svg[fill="none"]:not([class*="fill-"])):where(
   .lucide-boxes
 ) > :where(:nth-child(9)) {
-  fill: var(--honey-icon-fill);
+  fill: var(--brand-icon-fill);
 }
 
 :where(svg[fill="none"]:not([class*="fill-"])):where(
@@ -59,8 +59,8 @@
   .lucide-shopping-cart,
   .lucide-tv-minimal-play
 ) > :where(:nth-child(1)) {
-  fill: var(--honey-icon-accent);
-  stroke: var(--honey-icon-accent);
+  fill: var(--brand-icon-accent);
+  stroke: var(--brand-icon-accent);
 }
 
 :where(svg[fill="none"]:not([class*="fill-"])):where(
@@ -71,8 +71,8 @@
   .lucide-shopping-cart,
   .lucide-tag
 ) > :where(:nth-child(2)) {
-  fill: var(--honey-icon-accent);
-  stroke: var(--honey-icon-accent);
+  fill: var(--brand-icon-accent);
+  stroke: var(--brand-icon-accent);
 }
 
 :where(svg[fill="none"]:not([class*="fill-"])):where(
@@ -81,16 +81,16 @@
   .lucide-paw-print,
   .lucide-target
 ) > :where(:nth-child(3)) {
-  fill: var(--honey-icon-accent);
-  stroke: var(--honey-icon-accent);
+  fill: var(--brand-icon-accent);
+  stroke: var(--brand-icon-accent);
 }
 
 :where(svg[fill="none"]:not([class*="fill-"])):where(
   .lucide-palette,
   .lucide-radio
 ) > :where(:nth-child(5)) {
-  fill: var(--honey-icon-accent);
-  stroke: var(--honey-icon-accent);
+  fill: var(--brand-icon-accent);
+  stroke: var(--brand-icon-accent);
 }
 
 :where(svg[fill="none"]:not([class*="fill-"])):where(
@@ -136,7 +136,7 @@
   .lucide-wifi,
   .lucide-wine
 ) > :where(:nth-child(1)) {
-  stroke: var(--honey-icon-accent);
+  stroke: var(--brand-icon-accent);
 }
 
 :where(svg[fill="none"]:not([class*="fill-"])):where(
@@ -196,7 +196,7 @@
   .lucide-wallet,
   .lucide-wallet-cards
 ) > :where(:nth-child(2)) {
-  stroke: var(--honey-icon-accent);
+  stroke: var(--brand-icon-accent);
 }
 
 :where(svg[fill="none"]:not([class*="fill-"])):where(
@@ -230,7 +230,7 @@
   .lucide-volume-x,
   .lucide-vote
 ) > :where(:nth-child(3)) {
-  stroke: var(--honey-icon-accent);
+  stroke: var(--brand-icon-accent);
 }
 
 :where(svg[fill="none"]:not([class*="fill-"])):where(
@@ -260,7 +260,7 @@
   .lucide-utensils-crossed,
   .lucide-warehouse
 ) > :where(:nth-child(4)) {
-  stroke: var(--honey-icon-accent);
+  stroke: var(--brand-icon-accent);
 }
 
 :where(svg[fill="none"]:not([class*="fill-"])):where(
@@ -275,7 +275,7 @@
   .lucide-share2,
   .lucide-sofa
 ) > :where(:nth-child(5)) {
-  stroke: var(--honey-icon-accent);
+  stroke: var(--brand-icon-accent);
 }
 
 :where(svg[fill="none"]:not([class*="fill-"])):where(
@@ -286,7 +286,7 @@
   .lucide-sun,
   .lucide-wand-sparkles
 ) > :where(:nth-child(6)) {
-  stroke: var(--honey-icon-accent);
+  stroke: var(--brand-icon-accent);
 }
 
 :where(svg[fill="none"]:not([class*="fill-"])):where(
@@ -294,7 +294,7 @@
   .lucide-theater,
   .lucide-wifi-off
 ) > :where(:nth-child(7)) {
-  stroke: var(--honey-icon-accent);
+  stroke: var(--brand-icon-accent);
 }
 
 :where(svg[fill="none"]:not([class*="fill-"])):where(
@@ -302,16 +302,16 @@
   .lucide-sliders-horizontal,
   .lucide-user-cog
 ) > :where(:nth-child(9)) {
-  stroke: var(--honey-icon-accent);
+  stroke: var(--brand-icon-accent);
 }
 
 :where(svg[fill="none"]:not([class*="fill-"])):where(
   .lucide-calculator
 ) > :where(:nth-child(10)) {
-  stroke: var(--honey-icon-accent);
+  stroke: var(--brand-icon-accent);
 }
 
-/* 2026-11-17 추가: 셀러·최고관리자 화면에서 꿀빛 조각이 빠져 있던 아이콘 */
+/* 2026-11-17 추가: 셀러·최고관리자 화면에서 강조색 조각이 빠져 있던 아이콘 */
 :where(svg[fill="none"]:not([class*="fill-"])):where(
   .lucide-message-circle,
   .lucide-message-square,
@@ -324,13 +324,13 @@
   .lucide-funnel,
   .lucide-wrench
 ) > :where(:nth-child(1)) {
-  fill: var(--honey-icon-fill);
+  fill: var(--brand-icon-fill);
 }
 :where(svg[fill="none"]:not([class*="fill-"])):where(
   .lucide-award,
   .lucide-compass
 ) > :where(:nth-child(2)) {
-  fill: var(--honey-icon-fill);
+  fill: var(--brand-icon-fill);
 }
 :where(svg[fill="none"]:not([class*="fill-"])):where(
   .lucide-database,
@@ -339,7 +339,7 @@
   .lucide-link,
   .lucide-list
 ) > :where(:nth-child(1)) {
-  stroke: var(--honey-icon-accent);
+  stroke: var(--brand-icon-accent);
 }
 :where(svg[fill="none"]:not([class*="fill-"])):where(
   .lucide-gamepad-2,
@@ -349,22 +349,22 @@
   .lucide-waves,
   .lucide-wind
 ) > :where(:nth-child(2)) {
-  stroke: var(--honey-icon-accent);
+  stroke: var(--brand-icon-accent);
 }
 :where(svg[fill="none"]:not([class*="fill-"])):where(
   .lucide-chart-no-axes-column-increasing,
   .lucide-list
 ) > :where(:nth-child(3)) {
-  stroke: var(--honey-icon-accent);
+  stroke: var(--brand-icon-accent);
 }
 :where(svg[fill="none"]:not([class*="fill-"])):where(
   .lucide-signal
 ) > :where(:nth-child(5)) {
-  stroke: var(--honey-icon-accent);
+  stroke: var(--brand-icon-accent);
 }
 
 /* 선택된 모바일 탭의 배경과 위치는 탭 상태를 따라간다. */
-.honey-icon-tab {
+.brand-icon-tab {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -374,18 +374,18 @@
   color: #252326;
 }
 
-[aria-current="page"] > .honey-icon-tab {
-  background-color: var(--honey-icon-selected);
+[aria-current="page"] > .brand-icon-tab {
+  background-color: var(--brand-icon-selected);
 }
 
 @media (forced-colors: active) {
   :root {
-    --honey-icon-accent: currentColor;
-    --honey-icon-fill: transparent;
-    --honey-icon-selected: ButtonFace;
+    --brand-icon-accent: currentColor;
+    --brand-icon-fill: transparent;
+    --brand-icon-selected: ButtonFace;
   }
 
-  [aria-current="page"] > .honey-icon-tab {
+  [aria-current="page"] > .brand-icon-tab {
     outline: 1px solid Highlight;
   }
 }

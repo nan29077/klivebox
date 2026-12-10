@@ -164,7 +164,7 @@ export default function ProductBottomSheet({
     : true;
 
   const notifySelectOption = () =>
-    appAlert({ title: "옵션 선택", message: "옵션을 선택해 주세요.", type: "honeybee" });
+    appAlert({ title: "옵션 선택", message: "옵션을 선택해 주세요.", type: "highlight" });
 
   // 바로구매 체크아웃 이동 — 회원/비회원 공통 URL.
   // 비회원은 체크아웃·주문 API 가 세션 없이 게스트 주문으로 처리한다.

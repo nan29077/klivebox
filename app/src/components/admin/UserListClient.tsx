@@ -104,7 +104,7 @@ export default function UserListClient({ users, defaultRole }: { users: User[]; 
     if (!commTarget) return;
     const numRate = Number(commRate);
     if (!Number.isFinite(numRate) || numRate < 0 || numRate > 100) {
-      appAlert({ message: "수수료율은 0~100 사이 숫자여야 합니다.", type: "honeybee" });
+      appAlert({ message: "수수료율은 0~100 사이 숫자여야 합니다.", type: "highlight" });
       return;
     }
     setCommSaving(true);
@@ -132,7 +132,7 @@ export default function UserListClient({ users, defaultRole }: { users: User[]; 
   const handleResetSubmit = async () => {
     if (!resetTarget) return;
     if (newPw.length < 8) {
-      appAlert({ message: "비밀번호는 8자 이상이어야 합니다.", type: "honeybee" });
+      appAlert({ message: "비밀번호는 8자 이상이어야 합니다.", type: "highlight" });
       return;
     }
     setPwLoading(true);

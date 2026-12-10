@@ -132,7 +132,7 @@ export default function MobileNav() {
                 aria-current={isActive ? "page" : undefined}
                 style={{ WebkitTapHighlightColor: "transparent" }}
               >
-                <span className="honey-icon-tab">
+                <span className="brand-icon-tab">
                   <Icon name={item.icon} size={20} />
                 </span>
                 <span className={cn("text-[10px] leading-tight", isActive ? "font-semibold" : "font-normal")}>

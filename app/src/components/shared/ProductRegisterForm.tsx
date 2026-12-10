@@ -256,7 +256,7 @@ export default function ProductRegisterForm({ brands, mode, buttonLabel, marginP
     if (canGoNext()) {
       setCurrentStep(prev => Math.min(prev + 1, steps.length - 1));
     } else {
-      appAlert({ title: "필수 항목 확인", message: getNextValidationMsg(), type: "honeybee" });
+      appAlert({ title: "필수 항목 확인", message: getNextValidationMsg(), type: "highlight" });
     }
   };
   const handlePrev = () => setCurrentStep(prev => Math.max(prev - 1, 0));

@@ -97,7 +97,7 @@ export async function getFeatureFlags(): Promise<FeatureFlags> {
     regNormal: parseBool(map[FEATURE_SETTING_KEYS.regNormal], FEATURE_DEFAULTS.regNormal),
     productRequest: parseBool(map[FEATURE_SETTING_KEYS.productRequest], FEATURE_DEFAULTS.productRequest),
     referral: parseBool(map[FEATURE_SETTING_KEYS.referral], FEATURE_DEFAULTS.referral),
-    beeDecoration: false, // 꿀벌 장식은 K LIVE BOX 개편으로 제거
+    brandDecoration: false, // 브랜드 마크 장식(기본 꺼짐)
     game: parseBool(map[FEATURE_SETTING_KEYS.game], FEATURE_DEFAULTS.game),
     themSnow: parseBool(map[FEATURE_SETTING_KEYS.themSnow], FEATURE_DEFAULTS.themSnow),
     themCherry: parseBool(map[FEATURE_SETTING_KEYS.themCherry], FEATURE_DEFAULTS.themCherry),

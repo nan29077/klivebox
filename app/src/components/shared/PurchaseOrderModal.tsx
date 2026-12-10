@@ -5,8 +5,8 @@ import { Icon } from '@/components/shared/Icon';
 import { useEffect, useState } from "react";
 import {X, Loader2, User as UserIcon, Phone, MapPin, Printer, Building2, CreditCard, Store, FileText} from 'lucide-react';
 
-// 꿀벌 테마 캘린더 아이콘 — lucide 컴포넌트 자리(Row icon)에 그대로 사용 가능
-const BeeCalendarIcon = ({ size = 12 }: { size?: number }) => <Icon name="Calendar" size={size} />;
+// 캘린더 아이콘 — lucide 컴포넌트 자리(Row icon)에 그대로 사용 가능
+const CalendarRowIcon = ({ size = 12 }: { size?: number }) => <Icon name="Calendar" size={size} />;
 
 interface POItem {
   id: string;
@@ -260,7 +260,7 @@ export default function PurchaseOrderModal({
                   {po.poNumber}
                 </span>
               </div>
-              <Row icon={BeeCalendarIcon} label="발주일시" value={fmt(po.orderDate)} />
+              <Row icon={CalendarRowIcon} label="발주일시" value={fmt(po.orderDate)} />
               <Row icon={CreditCard} label="주문상태" value={STATUS_LABEL[po.status] || po.status} />
             </div>
 
@@ -369,7 +369,7 @@ export default function PurchaseOrderModal({
                 <Row icon={Phone} label="연락처" value={po.shipping.phone} />
                 <Row icon={MapPin} label="주소" value={po.shipping.address} />
                 {po.shipping.memo && <Row icon={FileText} label="배송메모" value={po.shipping.memo} />}
-                {po.shipping.shippedAt && <Row icon={BeeCalendarIcon} label="배송시작" value={fmt(po.shipping.shippedAt)} />}
+                {po.shipping.shippedAt && <Row icon={CalendarRowIcon} label="배송시작" value={fmt(po.shipping.shippedAt)} />}
               </div>
             )}
           </div>

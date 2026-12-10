@@ -41,7 +41,7 @@ function getYoutubePreviewUrl(url: string): string | null {
   return null;
 }
 
-// ─── 꿀벌 테마 색상 ───
+// ─── 앱 테마 색상 ───
 const HONEY = "#0050C8";
 const BROWN = "#3B232F";
 const GOLD = "#3A6FC4";
@@ -627,7 +627,7 @@ export default function LiveChannelPage() {
           <div className="w-[52px] flex-shrink-0 flex flex-col items-center gap-3 pt-1 sticky top-0 lg:hidden">
             {iconMenu.map(item => (
               <button key={item.key} onClick={item.onClick} className="flex flex-col items-center gap-1 group">
-                <span className="relative w-11 h-11 rounded-full flex items-center justify-center shadow-sm border border-brand-200 transition-transform group-active:scale-90" style={{ background: "var(--honey-icon-selected)" }}>
+                <span className="relative w-11 h-11 rounded-full flex items-center justify-center shadow-sm border border-brand-200 transition-transform group-active:scale-90" style={{ background: "var(--brand-icon-selected)" }}>
                   <Icon name={item.iconName} size={20} className="text-gray-900" />
                   {!!item.badge && item.badge > 0 && (
                     <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center border border-white">
@@ -645,7 +645,7 @@ export default function LiveChannelPage() {
             style={{ left: "calc(50% + 248px)", top: "50%", transform: "translateY(-50%)" }}>
             {iconMenu.map(item => (
               <button key={item.key} onClick={item.onClick} className="flex flex-col items-center gap-1 group">
-                <span className="relative w-11 h-11 rounded-full flex items-center justify-center shadow-sm border border-brand-200 transition-transform group-active:scale-90" style={{ background: "var(--honey-icon-selected)" }}>
+                <span className="relative w-11 h-11 rounded-full flex items-center justify-center shadow-sm border border-brand-200 transition-transform group-active:scale-90" style={{ background: "var(--brand-icon-selected)" }}>
                   <Icon name={item.iconName} size={20} className="text-gray-900" />
                   {!!item.badge && item.badge > 0 && (
                     <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center border border-white">

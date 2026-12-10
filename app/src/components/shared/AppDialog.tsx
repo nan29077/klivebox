@@ -4,7 +4,7 @@ import { createContext, useContext, useState, useCallback, useRef, useEffect, Re
 import { AlertTriangle, CheckCircle, Info, AlertCircle, Zap } from "lucide-react";
 
 // ─── Types ───
-type DialogType = "confirm" | "alert" | "success" | "warning" | "honeybee" | "error";
+type DialogType = "confirm" | "alert" | "success" | "warning" | "highlight" | "error";
 
 interface DialogOptions {
   title?: string;
@@ -136,7 +136,7 @@ export function AppDialogProvider({ children }: { children: ReactNode }) {
     success: { icon: CheckCircle, bgColor: "bg-green-50", iconColor: "text-green-500" },
     warning: { icon: AlertTriangle, bgColor: "bg-red-50", iconColor: "text-red-500" },
     error: { icon: AlertCircle, bgColor: "bg-red-50", iconColor: "text-red-500" },
-    honeybee: { icon: Zap, bgColor: "bg-brand-50", iconColor: "text-brand-500" },
+    highlight: { icon: Zap, bgColor: "bg-brand-50", iconColor: "text-brand-500" },
   };
 
   const type = dialog.type || "alert";
@@ -145,7 +145,7 @@ export function AppDialogProvider({ children }: { children: ReactNode }) {
   const isPrompt = !!dialog.isPrompt;
   // 입력형은 항상 취소 버튼이 필요하므로 confirm 계열로 취급한다
   const isConfirm = isPrompt || !!dialog.withCancel;
-  const isHoneybee = type === "honeybee";
+  const isHighlight = type === "highlight";
   // 필수 입력인데 아직 비어 있으면 확인 버튼 비활성화
   const promptBlocked = isPrompt && !!dialog.required && promptValue.trim().length === 0;
 
@@ -163,10 +163,10 @@ export function AppDialogProvider({ children }: { children: ReactNode }) {
           />
 
           {/* Dialog Card */}
-          <div className={`relative w-full max-w-[320px] rounded-2xl shadow-2xl overflow-hidden animate-[dialogIn_200ms_ease-out] ${isHoneybee ? "bg-brand-50" : "bg-white"}`}>
+          <div className={`relative w-full max-w-[320px] rounded-2xl shadow-2xl overflow-hidden animate-[dialogIn_200ms_ease-out] ${isHighlight ? "bg-brand-50" : "bg-white"}`}>
             {/* Top accent line */}
             <div className={`h-1.5 ${
-              type === "honeybee" ? "bg-gradient-to-r from-brand-400 via-brand-300 to-brand-400"
+              type === "highlight" ? "bg-gradient-to-r from-brand-400 via-brand-300 to-brand-400"
               : type === "warning" || type === "error" ? "bg-gradient-to-r from-red-400 to-rose-400"
               : type === "confirm" ? "bg-gradient-to-r from-brand-400 to-orange-400"
               : type === "success" ? "bg-gradient-to-r from-green-400 to-emerald-400"
@@ -179,9 +179,9 @@ export function AppDialogProvider({ children }: { children: ReactNode }) {
                 <IconComponent size={26} className={config.iconColor} />
               </div>
               {dialog.title && (
-                <h3 className={`text-[15px] font-bold mb-1.5 ${isHoneybee || type === "alert" ? "text-brand-800" : "text-gray-900"}`}>{dialog.title}</h3>
+                <h3 className={`text-[15px] font-bold mb-1.5 ${isHighlight || type === "alert" ? "text-brand-800" : "text-gray-900"}`}>{dialog.title}</h3>
               )}
-              <p className={`text-[13px] leading-relaxed whitespace-pre-line ${isHoneybee || type === "alert" ? "text-brand-700" : "text-gray-500"}`}>
+              <p className={`text-[13px] leading-relaxed whitespace-pre-line ${isHighlight || type === "alert" ? "text-brand-700" : "text-gray-500"}`}>
                 {dialog.message}
               </p>
 

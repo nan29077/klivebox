@@ -13,7 +13,7 @@ export const metadata = {
   description: "K LIVE BOX 라이브 셀러가 되어 내 크루와 함께 나만의 샵을 운영하세요.",
 };
 
-// 꿀벌(허니콤) 패턴 — 검정 히어로 위에 노랑 벌집을 은은하게 깔기 위한 인라인 SVG.
+// 육각 패턴 — 히어로 위에 브랜드색 무늬를 은은하게 깔기 위한 인라인 SVG.
 const HONEYCOMB =
   'url("data:image/svg+xml,%3Csvg width=\'24\' height=\'24\' xmlns=\'http://www.w3.org/2000/svg\'%3E%3Ccircle cx=\'3\' cy=\'3\' r=\'1.3\' fill=\'%23FFD2D7\' fill-opacity=\'0.16\'/%3E%3C/svg%3E")';
 
@@ -43,7 +43,7 @@ const FAQ = [
 ];
 
 export default async function BecomeSellerPage() {
-  const { beeDecoration: SHOW_BEES } = await getFeatureFlags();
+  const { brandDecoration: SHOW_MARKS } = await getFeatureFlags();
   // 로그인한 사람은 회원가입이 아니라 셀러 신청(이미 셀러면 셀러 스튜디오)으로 보낸다.
   // /seller-apply 가 역할별로 알맞은 화면(셀러→스튜디오, 브랜드·관리자→각 관리 화면)으로 다시 안내한다.
   const session = await auth().catch(() => null);
@@ -53,7 +53,7 @@ export default async function BecomeSellerPage() {
   const applyLabel = !session?.user || isBuyer ? "라이브 셀러 신청하기" : roleHome(role).cta;
   return (
     <div className="bg-white min-h-screen pb-40">
-      {/* ───── 히어로 (검정 + 허니콤 + 노랑) ───── */}
+      {/* ───── 히어로 (브랜드색 + 육각 패턴) ───── */}
       <section className="relative overflow-hidden bg-gray-900">
         <div className="absolute inset-0" style={{ backgroundImage: HONEYCOMB }} />
         <div className="absolute -top-16 -right-12 w-56 h-56 rounded-full bg-brand-500/25 blur-3xl" />
@@ -67,7 +67,7 @@ export default async function BecomeSellerPage() {
               내 팬과 함께,
               <br />나만의 <span className="text-brand-500">샵</span>을 열다
             </h1>
-            {SHOW_BEES && <Image src="/klivebox/mark.svg" alt="" width={54} height={54}
+            {SHOW_MARKS && <Image src="/klivebox/mark.svg" alt="" width={54} height={54}
               className="w-12 h-12 object-contain mt-1 pointer-events-none select-none flex-shrink-0 opacity-80" unoptimized aria-hidden="true" />}
           </div>
           <p className="mt-3.5 text-[13px] text-gray-300 leading-relaxed">
@@ -86,7 +86,7 @@ export default async function BecomeSellerPage() {
       <section className="px-5 pt-9">
         <div className="flex items-center gap-2">
           <h2 className="text-[19px] font-extrabold text-gray-900">라이브 셀러 혜택</h2>
-          {SHOW_BEES && <Image src="/klivebox/mark.svg" alt="" width={42} height={42}
+          {SHOW_MARKS && <Image src="/klivebox/mark.svg" alt="" width={42} height={42}
             className="w-9 h-9 object-contain pointer-events-none select-none opacity-75" unoptimized aria-hidden="true" />}
         </div>
         <p className="mt-1 text-[12px] text-gray-400">K LIVE BOX가 라이브 셀러에게 드리는 것들</p>

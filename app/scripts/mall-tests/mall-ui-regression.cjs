@@ -59,7 +59,7 @@ function load(name, mocks = {}) {
     email: "qa@example.invalid",
     message: "배송 문의 검증입니다.",
     privacyAgreed: true,
-    orderNumber: "SB-TEST-01",
+    orderNumber: "KB-TEST-01",
   };
   check(
     Object.keys(clean.validateMallInquiry(valid).errors).length === 0,

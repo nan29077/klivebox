@@ -1,16 +1,16 @@
 /**
  * 셀러 추천인(멘토-멘티) 시스템 유틸리티
  *
- * - sellerReferralCode: User 테이블에 저장되는 셀러가입 추천인코드 (예: SB4K9M2X)
+ * - sellerReferralCode: User 테이블에 저장되는 셀러가입 추천인코드 (예: KB4K9M2X)
  * - 구매자 레퍼럴(SellerProfile.referralCode)과 완전히 별개
  */
 
 import type { PrismaClient } from "@/generated/prisma";
 
-/** 셀러가입 추천인코드 생성 (SB + 6자리 영문대문자+숫자) */
+/** 셀러가입 추천인코드 생성 (KB + 6자리 영문대문자+숫자) */
 export function generateSellerReferralCode(): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // 혼동되는 문자(I, O, 0, 1) 제외
-  let code = "SB";
+  let code = "KB";
   for (let i = 0; i < 6; i++) {
     code += chars[Math.floor(Math.random() * chars.length)];
   }
@@ -30,7 +30,7 @@ export async function generateUniqueSellerReferralCode(
     if (!existing) return code;
   }
   // 재시도 초과 시 타임스탬프 기반 코드 사용
-  return `SB${Date.now().toString(36).toUpperCase().slice(-6)}`;
+  return `KB${Date.now().toString(36).toUpperCase().slice(-6)}`;
 }
 
 /**

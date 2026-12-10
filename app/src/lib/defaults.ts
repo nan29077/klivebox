@@ -8,7 +8,7 @@ export { SELLER_AVATARS, normalizeSellerAvatar, randomSellerAvatar } from "./sel
 // - 셀러샵 상단 배경 기본값 → 깔끔한 실사 이미지(unsplash)
 // - 역할별 프로필 기본 이미지 → 역할별 캐릭터 아바타(public/avatars/*.png)
 
-// K 라이브 박스 전용 "노이미지" placeholder (public/no-image.png — 꿀벌 노랑+검정 브랜드 톤)
+// K 라이브 박스 전용 "노이미지" placeholder (public/no-image.png — 브랜드 톤)
 // 상품 썸네일이 없거나(null/빈 문자열) 로드 실패할 때 모든 화면에서 이 이미지를 표시.
 export const NO_IMAGE = "/no-image.png";
 

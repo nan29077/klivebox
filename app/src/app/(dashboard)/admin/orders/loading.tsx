@@ -1,9 +1,9 @@
-import BeeLoader from "@/components/shared/BeeLoader";
+import PageLoader from "@/components/shared/PageLoader";
 
 export default function Loading() {
   return (
     <div className="fixed inset-0 flex items-center justify-center z-50">
-      <BeeLoader size={84} />
+      <PageLoader size={84} />
     </div>
   );
 }

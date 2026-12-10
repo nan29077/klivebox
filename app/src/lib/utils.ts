@@ -34,7 +34,7 @@ export function generateOrderNumber(): string {
   const now = new Date();
   const dateStr = now.toISOString().slice(0, 10).replace(/-/g, "");
   const random = Math.random().toString(36).substring(2, 8).toUpperCase();
-  return `SB${dateStr}${random}`;
+  return `KB${dateStr}${random}`;
 }
 
 export function getTimeRemaining(endDate: Date): {

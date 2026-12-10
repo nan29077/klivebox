@@ -55,9 +55,6 @@ async function main() {
   const normalize = p => fs.realpathSync(path.resolve(p)).toLowerCase();
   if (normalize(sql("SELECT @@datadir")) !== normalize(data)) throw new Error("전용 데이터 디렉터리가 아닌 DB입니다.");
   sql("CREATE DATABASE IF NOT EXISTS klivebox_dev CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER IF NOT EXISTS 'klivebox'@'127.0.0.1' IDENTIFIED BY '" + keys.app + "'; GRANT ALL PRIVILEGES ON klivebox_dev.* TO 'klivebox'@'127.0.0.1';");
-  // 원본 코드에서 넘어온 옛 표·칸 이름이 남은 로컬 DB는 자료를 보존한 채 새 이름으로 옮긴다(1회용, 파일이 없으면 건너뜀).
-  const legacyRename = path.join(__dirname, "klivebox-db-rename-20261210.cjs");
-  if (fs.existsSync(legacyRename) && require(legacyRename)(sql, "klivebox_dev")) console.log("로컬 DB의 옛 표·칸 이름을 K 라이브 박스 이름으로 옮겼습니다.");
   const url = "mysql://klivebox:" + keys.app + "@127.0.0.1:" + port + "/klivebox_dev";
   const origin = "http://127.0.0.1:3099";
   fs.writeFileSync(path.join(app, ".env"), [

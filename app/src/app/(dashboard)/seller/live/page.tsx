@@ -2160,7 +2160,7 @@ export default function SellerLivePage() {
             onClick={() => setAlimtalkWarnMsg(null)}
           />
           <div className="relative w-full max-w-[340px] bg-brand-50 border border-brand-400 rounded-2xl shadow-lg overflow-hidden animate-[dialogIn_200ms_ease-out]">
-            {/* 상단 꿀 그라데이션 바 */}
+            {/* 상단 브랜드 그라데이션 바 */}
             <div className="h-1.5 bg-gradient-to-r from-brand-400 to-brand-300" />
             {/* 내용 */}
             <div className="px-6 pt-6 pb-2 text-center">
@@ -3179,7 +3179,7 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard }: {
     <Modal title="송출 설정 (K LIVE BOX 자체 송출)" onClose={onClose} escToClose={false}>
       <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
         <div className="rounded-2xl border-2 border-brand-200 bg-gradient-to-r from-brand-50 to-brand-100/40 p-4 flex items-start gap-3">
-          <Icon name="EmojiHoney_icon" size={26} className="flex-shrink-0" />
+          <Icon name="Lightbulb_icon" size={26} className="flex-shrink-0" />
           <p className="text-[12px] text-brand-800 leading-relaxed">
             유튜브를 거치지 않고 OBS·PRISM 에서 <b>K LIVE BOX 서버로 직접 송출</b>합니다.
             송출을 켜면 몇 초 뒤 시청 페이지에 영상이 나오고, 라이브 카드의 <b>시작</b>을 눌러야 {CREW_LABEL}들에게 LIVE 로 공개됩니다.
@@ -3366,9 +3366,9 @@ function StreamSetupModal({ live, onClose, onSaved, copyToClipboard }: {
   return (
     <Modal title="송출 설정 (OBS · PRISM)" onClose={onClose} escToClose={false}>
       <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
-        {/* 상단 꿀벌 안내 배너 */}
+        {/* 상단 안내 배너 */}
         <div className="rounded-2xl border-2 border-brand-200 bg-gradient-to-r from-brand-50 to-brand-100/40 p-4 flex items-start gap-3">
-          <Icon name="EmojiHoney_icon" size={26} className="flex-shrink-0" />
+          <Icon name="Lightbulb_icon" size={26} className="flex-shrink-0" />
           <p className="text-[12px] text-brand-800 leading-relaxed">
             YouTube 스튜디오에서 발급받은 <b>스트림 키</b>를 아래에 저장하고,
             OBS 또는 PRISM Live에 서버 주소와 함께 입력하면 유튜브로 송출됩니다.

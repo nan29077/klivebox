@@ -1,8 +1,8 @@
 import { CSSProperties, ReactNode } from "react";
 
 /**
- * HexNumBadge — 꿀벌/벌집 컨셉 상품 순번 뱃지
- * 육각형(honeycomb) 클리핑 + brand 노랑 배경 + 짙은 갈색 텍스트.
+ * HexNumBadge — 육각형 상품 순번 뱃지
+ * 육각형 클리핑 + brand 노랑 배경 + 짙은 갈색 텍스트.
  * 서버/클라이언트 컴포넌트 어디서든 사용 가능 (훅 미사용).
  */
 const HEX_CLIP = "polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%)";

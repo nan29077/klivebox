@@ -28,7 +28,7 @@ import {
   FilterPillGroup,
   FilterResetButton,
   NoFilterResult,
-  BeeDateInput,
+  BrandDateInput,
 } from "@/components/shared/OrderFilterBar";
 import ShopOrderManageModal from "@/components/shared/ShopOrderManageModal";
 import QuickProductModal from "@/components/shared/QuickProductModal";
@@ -630,7 +630,7 @@ function SocialOrderPanel({
   /** 준비 안 됐을 때 안내 */
   const showNotReady = async () => {
     await appAlert({
-      type: "honeybee",
+      type: "highlight",
       title: "알림톡 발송 준비 중입니다",
       message:
         (alimtalk?.message ||
@@ -1293,9 +1293,9 @@ function SocialOrderPanel({
         <div className={mobileFiltersOpen ? "" : "hidden sm:block"}>
         {/* 기간 — 주문관리 탭과 같은 조작(날짜 고르고 '적용'). 접수일시 기준으로 거른다 */}
         <FilterRow label="기간" icon={<Icon name="Calendar" size={11} />}>
-          <BeeDateInput value={pendingDateFrom} onChange={setPendingDateFrom} ariaLabel="시작일" />
+          <BrandDateInput value={pendingDateFrom} onChange={setPendingDateFrom} ariaLabel="시작일" />
           <span className="text-[11px] text-gray-300">~</span>
-          <BeeDateInput value={pendingDateTo} onChange={setPendingDateTo} ariaLabel="종료일" />
+          <BrandDateInput value={pendingDateTo} onChange={setPendingDateTo} ariaLabel="종료일" />
           {/* 날짜를 골랐지만 아직 적용 전이면 버튼을 채워서 눈에 띄게, 적용 후에는 '적용됨' */}
           <FilterPill
             active={dateDirty}
@@ -2441,7 +2441,7 @@ function BulkAmountEditor({
     if (okCount > 0 && onSendAlimtalk) {
       // 알림톡이 준비돼 있으면 저장한 건에 바로 보낼지 묻는다 (비용 확인은 다음 창에서)
       const send = await appConfirm({
-        type: "honeybee",
+        type: "highlight",
         title: isCard ? "결제 링크가 만들어졌습니다" : "금액과 주문 내역이 저장되었습니다",
         message: isCard
           ? `${okCount}건의 결제 링크가 발급되었습니다.\n` +
@@ -2454,7 +2454,7 @@ function BulkAmountEditor({
       if (send) await onSendAlimtalk(savedList);
     } else if (failCount === 0 && okCount > 0 && isCard) {
       await appAlert({
-        type: "honeybee",
+        type: "highlight",
         title: "결제 링크가 만들어졌습니다",
         message:
           `${okCount}건의 결제 링크가 발급되었습니다.\n` +
@@ -2819,7 +2819,7 @@ function BulkShippingEditor({
     }
 
     const ok = await appConfirm({
-      type: "honeybee",
+      type: "highlight",
       title: `${targets.length}건을 '${label}' 로 바꿀까요?`,
       message:
         `선택한 주문서 ${targets.length}건의 배송 상태를 '${label}' 로 한 번에 바꿉니다.\n` +

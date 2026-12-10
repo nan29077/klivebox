@@ -71,7 +71,7 @@ const DEFAULT_CONFIG: BotConfig = {
 };
 
 /* 토글 스위치 — 공용 Switch 사용 (켜짐 brand-500) */
-function BeeToggle({ on, onToggle, small, label, disabled }: { on: boolean; onToggle: () => void; small?: boolean; label?: string; disabled?: boolean }) {
+function SwitchToggle({ on, onToggle, small, label, disabled }: { on: boolean; onToggle: () => void; small?: boolean; label?: string; disabled?: boolean }) {
   return <Switch checked={on} onChange={() => onToggle()} size={small ? "sm" : "md"} label={label} disabled={disabled} className="flex-shrink-0" />;
 }
 
@@ -91,14 +91,14 @@ function FeatureCard({ num, icon, title, desc, on, onToggle, children }: {
             <p className="text-[11px] text-gray-400 mt-0.5 leading-relaxed">{desc}</p>
           </div>
         </div>
-        <BeeToggle on={on} onToggle={onToggle} small label={`${title} 사용`} />
+        <SwitchToggle on={on} onToggle={onToggle} small label={`${title} 사용`} />
       </div>
       {on && children && <div className="mt-3 pt-3 border-t border-brand-100/70 space-y-2">{children}</div>}
     </div>
   );
 }
 
-/* AI 봇 사용법 가이드 모달 (꿀벌/벌집 테마) */
+/* AI 봇 사용법 가이드 모달 (브랜드 테마) */
 function BotGuideModal({ onClose }: { onClose: () => void }) {
   const FEATURES = [
     { icon: "ChatJoin_icon", name: "자동 인사 메시지", desc: "시청자가 라이브에서 첫 채팅을 남기면 봇이 자동으로 환영 인사를 보내요. 인사 문구는 직접 수정할 수 있어요." },
@@ -142,7 +142,7 @@ function BotGuideModal({ onClose }: { onClose: () => void }) {
     >
           {/* 봇 동작 방식 */}
           <div className="rounded-2xl border-2 border-brand-200 bg-brand-50 p-4 flex items-start gap-3">
-            <Icon name="EmojiHoney_icon" size={26} className="flex-shrink-0" />
+            <Icon name="Lightbulb_icon" size={26} className="flex-shrink-0" />
             <p className="text-[12px] text-brand-800 leading-relaxed">
               AI셀러봇은 <b>라이브 진행 중, 라이브 관리 페이지가 열려 있는 동안</b> 약 20초 간격으로 채팅을 분석해요.
               K LIVE BOX 앱 채팅과 YouTube 채팅·Facebook 댓글을 함께 감지하고, 봇 메시지는 <b><Icon name="Bot" size={13} className="align-text-bottom" /> 봇 배지</b>와 함께 앱 채팅에 표시됩니다.
@@ -370,7 +370,7 @@ export default function ChatBotManager({ onConfigSaved, onGoChannels }: { onConf
               </p>
             </div>
           </div>
-          <BeeToggle on={config.enabled} onToggle={() => patch({ enabled: !config.enabled })} label="AI셀러봇 사용" />
+          <SwitchToggle on={config.enabled} onToggle={() => patch({ enabled: !config.enabled })} label="AI셀러봇 사용" />
         </div>
         <div className="mt-3 flex items-start gap-2 rounded-xl bg-white/70 border border-brand-200 px-3 py-2.5">
           <Icon name="Info" size={13} className="text-brand-500 flex-shrink-0 mt-0.5" />
@@ -416,11 +416,11 @@ export default function ChatBotManager({ onConfigSaved, onGoChannels }: { onConf
             </p>
           </div>
           {ytStatus?.connected ? (
-            <BeeToggle small on={config.youtubeSendEnabled} onToggle={() => patch({ youtubeSendEnabled: !config.youtubeSendEnabled })} label="봇 메시지 YouTube로 보내기" />
+            <SwitchToggle small on={config.youtubeSendEnabled} onToggle={() => patch({ youtubeSendEnabled: !config.youtubeSendEnabled })} label="봇 메시지 YouTube로 보내기" />
           ) : ytStatus && onGoChannels ? (
             <Button variant="secondary" size="sm" onClick={() => onGoChannels("youtube")} className="flex-shrink-0 ml-[30px] sm:ml-0" data-testid="bot-go-youtube">채널 연동에서 연결</Button>
           ) : (
-            <BeeToggle small on={false} onToggle={() => {}} disabled label="봇 메시지 YouTube로 보내기 (채널 연결 필요)" />
+            <SwitchToggle small on={false} onToggle={() => {}} disabled label="봇 메시지 YouTube로 보내기 (채널 연결 필요)" />
           )}
         </div>
 
@@ -434,11 +434,11 @@ export default function ChatBotManager({ onConfigSaved, onGoChannels }: { onConf
             </p>
           </div>
           {fbStatus?.connected ? (
-            <BeeToggle small on={fbBotSend} onToggle={() => { setFbBotSend(v => !v); setDirty(true); }} label="봇 메시지 Facebook 댓글로 보내기" />
+            <SwitchToggle small on={fbBotSend} onToggle={() => { setFbBotSend(v => !v); setDirty(true); }} label="봇 메시지 Facebook 댓글로 보내기" />
           ) : fbStatus?.ready && onGoChannels ? (
             <Button variant="secondary" size="sm" onClick={() => onGoChannels("facebook")} className="flex-shrink-0 ml-[30px] sm:ml-0" data-testid="bot-go-facebook">채널 연동에서 연결</Button>
           ) : (
-            <BeeToggle small on={false} onToggle={() => {}} disabled label="봇 메시지 Facebook 댓글로 보내기 (페이지 연결 필요)" />
+            <SwitchToggle small on={false} onToggle={() => {}} disabled label="봇 메시지 Facebook 댓글로 보내기 (페이지 연결 필요)" />
           )}
         </div>
       </div>

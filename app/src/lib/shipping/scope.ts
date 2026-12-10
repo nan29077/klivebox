@@ -125,7 +125,7 @@ export function refOf(source: ShipSource, key: string): string {
   return `${p}-${key}`;
 }
 
-/** "O-SB20261202-ABC123" → { source, key }. 모르는 형식이면 null */
+/** "O-KB20261202-ABC123" → { source, key }. 모르는 형식이면 null */
 export function parseRef(ref: unknown): { source: ShipSource; key: string } | null {
   const v = String(ref ?? "").normalize("NFKC").trim();
   const m = v.match(/^([OSMP])-(.{1,70})$/i);

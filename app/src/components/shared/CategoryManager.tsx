@@ -250,7 +250,7 @@ export default function CategoryManager({ initialCategories }: { initialCategori
   };
 
   const handleDelete = async (cat: Category) => {
-    if (cat.productCount > 0) { appAlert({ message: `이 카테고리에 연결된 상품이 ${cat.productCount}개 있어 삭제할 수 없습니다.`, type: "honeybee" }); return; }
+    if (cat.productCount > 0) { appAlert({ message: `이 카테고리에 연결된 상품이 ${cat.productCount}개 있어 삭제할 수 없습니다.`, type: "highlight" }); return; }
     if (!await appConfirm({ message: `'${cat.name}' 카테고리를 삭제하시겠습니까?`, type: "warning", confirmText: "삭제" })) return;
     setLoading(true);
     try {

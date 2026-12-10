@@ -129,7 +129,7 @@ export default function SellerShopBottomNav({
               aria-current={item.active ? "page" : undefined}
               style={{ WebkitTapHighlightColor: "transparent" }}
             >
-              <span className="honey-icon-tab relative">
+              <span className="brand-icon-tab relative">
                 <Icon name={item.icon} size={20} />
                 {item.badge ? (
                   <span className="absolute -top-1 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-brand-500 text-white text-[10px] font-extrabold flex items-center justify-center">

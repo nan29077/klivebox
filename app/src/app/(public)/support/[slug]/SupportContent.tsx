@@ -15,7 +15,7 @@ const FAQ_ITEMS = [
   { q: "구매 후 리뷰는 어디서 작성하나요?", a: "마이페이지 > 주문내역에서 구매 확정된 주문을 선택해 리뷰를 작성할 수 있습니다. 배송 완료 후 일정 기간이 지나면 자동으로 구매 확정 처리되며, 사진과 함께 리뷰를 남기면 다른 구매자에게 큰 도움이 됩니다. 작성한 리뷰는 마이페이지에서 언제든 수정하거나 삭제할 수 있습니다." },
 ];
 
-function HoneycombBg() {
+function DotPatternBg() {
   return (
     <svg className="absolute inset-0 w-full h-full opacity-10" xmlns="http://www.w3.org/2000/svg">
       <defs>
@@ -32,7 +32,7 @@ function HoneycombBg() {
 function PageBanner({ title, subtitle, icon }: { title: string; subtitle: string; icon: React.ReactNode }) {
   return (
     <div className="relative overflow-hidden bg-gradient-to-br from-brand-400 via-brand-400 to-brand-500 px-5 py-8 text-center">
-      <HoneycombBg />
+      <DotPatternBg />
       <div className="relative z-10">
         <div className="inline-flex items-center justify-center w-14 h-14 bg-white/25 rounded-2xl mb-3 backdrop-blur-sm">
           <span className="text-white">{icon}</span>
@@ -235,7 +235,7 @@ const CONTENT: Record<string, { title: string; body: () => React.ReactNode }> = 
   },
 };
 
-/** DB에 저장된 자유 형식(HTML/텍스트) 콘텐츠를 꿀벌 테마 카드로 렌더링 */
+/** DB에 저장된 자유 형식(HTML/텍스트) 콘텐츠를 브랜드 카드로 렌더링 */
 function parseSections(raw: string): { heading: string; body: string }[] | null {
   try {
     const parsed = JSON.parse(raw);
@@ -295,7 +295,7 @@ function DbContentBody({ content, embedded = false }: { content: string; embedde
       </div>
     );
   }
-  // HTML/일반 텍스트 fallback — 꿀벌 카드 안에 표시
+  // HTML/일반 텍스트 fallback — 브랜드 카드 안에 표시
   return (
     <Card>
       <div

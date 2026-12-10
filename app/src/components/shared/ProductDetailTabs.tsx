@@ -30,7 +30,7 @@ const HONEYCOMB_BG =
 // 표준 교환·환불 카드 노출 여부 — 임시 비노출 상태. 다시 보여주려면 true 로 변경.
 const SHOW_STANDARD_REFUND_CARD = false;
 
-// 하드코딩 표준 교환·환불 규정 (꿀벌/벌집 테마 카드)
+// 하드코딩 표준 교환·환불 규정 (브랜드 테마 카드)
 function StandardRefundCard() {
   const sections = [
     { icon: "Shipping", title: "배송", items: ["주문 후 1~3 영업일 이내 발송", "제주/도서산간 추가 배송비 발생 가능"] },
@@ -50,12 +50,12 @@ function StandardRefundCard() {
       items: ["고객 과실로 인한 상품 손상", "포장 개봉 후 상품 가치 현저히 감소", "시간 경과로 재판매 불가한 상품"],
     },
   ];
-  // 육각형 클립 (벌집 불릿)
+  // 육각형 클립 (육각 불릿)
   const hexClip = "circle(50%)";
 
   return (
     <div className="rounded-2xl overflow-hidden border border-brand-200 bg-gradient-to-b from-brand-50 to-white shadow-sm">
-      {/* 헤더 — 벌집 패턴 배경 + 꿀벌 */}
+      {/* 헤더 — 육각 패턴 배경 + 마크 */}
       <div className="relative px-4 py-3.5 bg-brand-100/70 border-b border-brand-200" style={{ backgroundImage: HONEYCOMB_BG }}>
         <div className="flex items-center gap-2">
           <img src="/klivebox/mark.svg" alt="K LIVE BOX" className="w-9 h-9 object-contain" />
@@ -184,7 +184,7 @@ export default function ProductDetailTabs({
                 />
               </div>
             )}
-            {/* 표준 교환·환불 규정 (하드코딩 · 꿀벌/벌집 테마) — SHOW_STANDARD_REFUND_CARD 로 임시 비노출 */}
+            {/* 표준 교환·환불 규정 (하드코딩 · 브랜드 테마) — SHOW_STANDARD_REFUND_CARD 로 임시 비노출 */}
             {SHOW_STANDARD_REFUND_CARD && (
               <div className="px-4 pt-3 pb-6">
                 <StandardRefundCard />

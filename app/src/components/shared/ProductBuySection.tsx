@@ -85,7 +85,7 @@ export default function ProductBuySection({
   const showCart = (!liveStreamId && !fromLive) || LIVE_CART_ENABLED;
 
   const notifySelectOption = () =>
-    appAlert({ title: "옵션 선택", message: "옵션을 선택해 주세요.", type: "honeybee" });
+    appAlert({ title: "옵션 선택", message: "옵션을 선택해 주세요.", type: "highlight" });
 
   // 비회원 구매 — 회원 바로구매(BuyNowButton)와 동일한 체크아웃 URL 로 이동.
   // 체크아웃·주문 API 가 세션 없이 게스트 주문으로 처리한다.

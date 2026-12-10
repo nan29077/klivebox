@@ -721,8 +721,8 @@ function DevTestLogin({ scope }: { scope?: AuthScope | null }) {
   );
 }
 
-// 꿀벌 테마 모달 공통 셸
-function BeeModal({
+// 인증 모달 공통 셸
+function AuthModal({
   title,
   onClose,
   children,
@@ -804,7 +804,7 @@ function FindIdModal({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <BeeModal title="아이디 찾기" onClose={onClose}>
+    <AuthModal title="아이디 찾기" onClose={onClose}>
       {isSeller ? (
         <SellerSupportNotice />
       ) : results ? (
@@ -860,7 +860,7 @@ function FindIdModal({ onClose }: { onClose: () => void }) {
       >
         닫기
       </button>
-    </BeeModal>
+    </AuthModal>
   );
 }
 
@@ -902,7 +902,7 @@ function ForgotPasswordModal({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <BeeModal title="비밀번호 초기화" onClose={onClose}>
+    <AuthModal title="비밀번호 초기화" onClose={onClose}>
       {isSeller ? (
         <SellerSupportNotice />
       ) : sentPhone !== null ? (
@@ -967,6 +967,6 @@ function ForgotPasswordModal({ onClose }: { onClose: () => void }) {
       >
         닫기
       </button>
-    </BeeModal>
+    </AuthModal>
   );
 }

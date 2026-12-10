@@ -70,7 +70,7 @@ export default function ShopLoginGate({
 
       <div className="relative w-full sm:max-w-[360px] bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-gate-up">
         <div className="px-6 pt-8 pb-6 text-center">
-          {/* 브랜드 허니콤 + 체크 — "간단히 끝난다"는 인상을 주는 아이콘 */}
+          {/* 브랜드 육각형 + 체크 — "간단히 끝난다"는 인상을 주는 아이콘 */}
           <div className="w-14 h-14 mx-auto mb-3.5 rounded-full bg-brand-50 border-2 border-brand-200 flex items-center justify-center">
             <Icon name="Certified" size={30} className="text-gray-900" />
           </div>

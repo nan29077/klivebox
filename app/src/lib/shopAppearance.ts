@@ -3,7 +3,7 @@ import { LIVE_MARGIN_DESIGNS } from "@/lib/liveSiteSettings";
 const SCENE_DIRECTORY = "/shop-scenes";
 
 const scenes = [
-  { id: "honey-studio", label: "웜 스튜디오" },
+  { id: "warm-market", label: "노을 마켓" },
   { id: "orchard", label: "햇살 과수원" },
   { id: "linen", label: "린넨 쇼룸" },
   { id: "botanical", label: "보태니컬" },

@@ -148,7 +148,7 @@ export default async function MyPage() {
 
   return (
     <div className="animate-fade-in pb-4" data-testid="my-home">
-      {/* 프로필 카드 (꿀벌 노랑 + 검정 텍스트) */}
+      {/* 프로필 카드 (브랜드색 + 진한 텍스트) */}
       {/* 2026-12-02 K 라이브 박스 PC: 마이페이지를 넓은 화면 틀로 — 위 프로필·요약은 한 줄, 아래 내용은 PC 에서 두 칸(모바일은 그대로 한 줄) */}
       <div className="my-profile bg-brand-500 px-4 pt-6 pb-10">
         <div className="flex items-center gap-3">

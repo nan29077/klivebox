@@ -40,7 +40,6 @@ K 라이브 박스의 전용 연결 변수는 `KLIVEBOX_DATABASE_URL`이다. 현
 
 - **절대 실행 금지**: `prisma migrate reset`, `prisma db push --force-reset`, `prisma db push --accept-data-loss`, `DROP DATABASE` 류의 명령. 사용자가 요청해도 운영 DB임을 경고하고 재확인받을 것.
 - DB에 쓰는 시뮬레이션·점검 스크립트(`app/scripts/*-tests`, `scripts/sim`)는 첫 줄에서 `app/scripts/klivebox-sim-guard.cjs`를 불러 로컬 전용 DB(127.0.0.1:43861)가 아니면 멈춘다. 새 스크립트도 같은 가드를 붙이고 `DATABASE_URL`이 아닌 `KLIVEBOX_DATABASE_URL`만 쓴다.
-- `app/scripts/klivebox-db-rename-20261210.cjs`는 예전 이름(원본 서비스 이름)의 로컬 테이블·열·값을 자료를 지우지 않고 새 이름으로 옮기는 1회용 변환이다. `npm run db:local`이 자동으로 실행하며, 모든 개발 PC에서 한 번씩 돌린 뒤에는 삭제해도 된다.
 - `prisma db push`는 실행 전 반드시 `prisma migrate diff`로 변경 내용을 확인하고, 데이터 손실 경고가 나오면 즉시 중단할 것.
 
 ## Tech Stack

@@ -34,7 +34,7 @@ import { useStaggeredChat } from "@/lib/useStaggeredChat";
 // useStaggeredChat 에 매 렌더마다 새 배열([])을 넘기지 않기 위한 고정 참조
 const EMPTY_CHAT: never[] = [];
 
-// ── 앱 테마 (amber/honey) ───────────────────────────────────────────
+// ── 앱 테마 (amber) ───────────────────────────────────────────
 const HONEY = "#0050C8";
 const HONEY_DARK = "#3A6FC4";
 const HONEY_BG = "rgba(0,80,200,0.12)";

@@ -92,7 +92,7 @@ async function handleTick(req: NextRequest) {
     where: { id: liveId },
     include: {
       products: {
-        where: { isVisible: true }, // 노출을 끈 상품은 꿀벌봇이 안내하지 않는다(2026-12-03)
+        where: { isVisible: true }, // 노출을 끈 상품은 셀러봇이 안내하지 않는다(2026-12-03)
         include: { product: { select: { name: true, basePrice: true } } },
         orderBy: { sortOrder: "asc" },
       },

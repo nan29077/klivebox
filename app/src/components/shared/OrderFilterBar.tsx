@@ -105,10 +105,10 @@ export function FilterPill({
   );
 }
 
-// 꿀벌 테마 날짜 입력 — 브라우저 기본 캘린더 아이콘을 투명 처리하고
+// 브랜드 테마 날짜 입력 — 브라우저 기본 캘린더 아이콘을 투명 처리하고
 // 그 위에 공용 캘린더 아이콘을 겹쳐 표시한다.
 // (아이콘 영역 클릭 시 투명한 네이티브 인디케이터가 눌려 DatePicker가 그대로 열림)
-export function BeeDateInput({ value, onChange, ariaLabel }: { value: string; onChange: (v: string) => void; ariaLabel?: string }) {
+export function BrandDateInput({ value, onChange, ariaLabel }: { value: string; onChange: (v: string) => void; ariaLabel?: string }) {
   return (
     <div className="relative">
       <input

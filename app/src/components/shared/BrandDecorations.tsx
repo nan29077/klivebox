@@ -2,13 +2,13 @@
 
 import { useFeatureFlags } from "@/components/shared/FeatureFlagsProvider";
 
-// PC 여백의 생성형 일러스트와 대시보드 꿀벌 장식을 관리하는 컴포넌트.
-// 최고관리자 "꿀벌 장식" 스위치가 켜져 있을 때만 표시.
+// PC 여백의 생성형 일러스트와 대시보드 마크 장식을 관리하는 컴포넌트.
+// 최고관리자 "브랜드 마크 장식" 스위치가 켜져 있을 때만 표시.
 // 라이브·내 PICK·주문내역 등 모든 공개 페이지에 공통 노출한다.
-// 별도의 꿀벌 스티커는 겹치지 않는다.
+// 별도의 마크 스티커는 겹치지 않는다.
 
-// 관리자 대시보드용 꿀벌: 화면 전체 좌우 여백에 소형으로 분포
-const DASHBOARD_BEES: {
+// 관리자 대시보드용 마크: 화면 전체 좌우 여백에 소형으로 분포
+const DASHBOARD_MARKS: {
   src: string;
   top: string;
   size: number;
@@ -29,15 +29,15 @@ const DASHBOARD_BEES: {
   { src: "/klivebox/mark.svg", top: "85%", size: 36, rotate: "-10deg", opacity: 0.35, posKey: "right", posVal: "15%" },
 ];
 
-interface BeeDecorationsProps {
+interface BrandDecorationsProps {
   isDashboard?: boolean;
 }
 
-export default function BeeDecorations({ isDashboard = false }: BeeDecorationsProps) {
+export default function BrandDecorations({ isDashboard = false }: BrandDecorationsProps) {
   const flags = useFeatureFlags();
-  if (!flags.beeDecoration) return null;
+  if (!flags.brandDecoration) return null;
 
-  const bees = isDashboard ? DASHBOARD_BEES : [];
+  const marks = isDashboard ? DASHBOARD_MARKS : [];
 
   return (
     <>
@@ -73,24 +73,24 @@ export default function BeeDecorations({ isDashboard = false }: BeeDecorationsPr
           />
         </div>
       )}
-      {bees.map((bee, i) => {
+      {marks.map((mark, i) => {
         const style: React.CSSProperties = {
           position: "fixed",
-          top: bee.top,
-          [bee.posKey]: bee.posVal,
+          top: mark.top,
+          [mark.posKey]: mark.posVal,
           zIndex: 5,
-          opacity: bee.opacity,
-          transform: `rotate(${bee.rotate})`,
+          opacity: mark.opacity,
+          transform: `rotate(${mark.rotate})`,
           pointerEvents: "none",
           userSelect: "none",
         };
         return (
           <img
             key={i}
-            src={bee.src}
+            src={mark.src}
             alt=""
-            width={bee.size}
-            height={bee.size}
+            width={mark.size}
+            height={mark.size}
             style={style}
             className="hidden lg:block"
           />

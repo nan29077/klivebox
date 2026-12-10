@@ -510,7 +510,7 @@ export default function ShopOrderManageModal({
     // ★ 결제(입금) 전에는 배송 단계로 넘어갈 수 없다.
     if (!canDeliver) {
       await appAlert({
-        type: cancelled ? "warning" : "honeybee",
+        type: cancelled ? "warning" : "highlight",
         title: cancelled
           ? "취소된 주문서입니다"
           : isCard

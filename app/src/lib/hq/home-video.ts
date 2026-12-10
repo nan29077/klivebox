@@ -1,4 +1,4 @@
-// K 라이브 박스 메인 전용 영상. 원본 인물의 이름·국적을 추정해 표시하지 않는다.
+// K 라이브 박스 소개 배너 문구. 영상은 관리자가 직접 올린 것만 사용한다.
 export const HOME_VIDEO_SLIDES = [
   {
     id: "beauty",
@@ -151,12 +151,11 @@ export const HOME_VIDEO_SLIDES = [
   },
 ] as const;
 export const MAX_HOME_BANNERS = 40;
-export const homeVideoMedia = (scene: string) => ({
-  desktopVideo: "/hq/home-video/v2/" + scene + ".mp4",
-  mobileVideo: "/hq/home-video/v2/" + scene + ".mp4",
-  videoPoster: "/hq/home-video/v2/" + scene + ".jpg",
-  mobileVideoPoster: "/hq/home-video/v2/" + scene + ".jpg",
-});
+// 내장 영상은 두지 않는다. 관리자가 직접 올린 영상 주소만 사용하고, 기본값은 디자인 사진 배너다.
+export const homeVideoMedia = (scene: string) => {
+  void scene;
+  return { desktopVideo: "", mobileVideo: "", videoPoster: "", mobileVideoPoster: "" };
+};
 export const DEFAULT_VIDEO_BANNERS = HOME_VIDEO_SLIDES.map((s) => ({
   id: s.id,
   enabled: true,
@@ -164,7 +163,7 @@ export const DEFAULT_VIDEO_BANNERS = HOME_VIDEO_SLIDES.map((s) => ({
   eyebrow: s.eyebrow,
   title: s.title.replaceAll("\\n", "\n"),
   description: s.description.replaceAll("\\n", "\n"),
-  videoEnabled: true,
+  videoEnabled: false,
   ...homeVideoMedia(s.scene),
   desktopImage: "",
   mobileImage: "",
@@ -197,11 +196,11 @@ export function upgradeLegacyLanding(value: unknown): unknown {
         eyebrow: defaults.eyebrow,
         title: defaults.title,
         description: defaults.description,
-        videoEnabled: true,
+        videoEnabled: false,
         ...homeVideoMedia(HOME_VIDEO_SLIDES.find((s) => s.id === b.id)!.scene),
       };
     const upgraded = { ...b };
-    // 이 작업의 v1 내장 미디어만 갱신하고 직접 입력한 외부/업로드 주소는 그대로 둔다.
+    // 예전 내장 영상 주소(지금은 없음)만 비우고 직접 입력한 외부/업로드 주소는 그대로 둔다.
     for (const key of [
       "desktopVideo",
       "mobileVideo",
@@ -210,9 +209,11 @@ export function upgradeLegacyLanding(value: unknown): unknown {
     ] as const) {
       if (
         typeof b[key] === "string" &&
-        b[key].startsWith("/hq/home-video/v1/")
-      )
+        b[key].startsWith("/hq/home-video/")
+      ) {
         upgraded[key] = defaults[key];
+        upgraded.videoEnabled = false;
+      }
     }
     return upgraded;
   });

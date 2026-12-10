@@ -382,7 +382,7 @@ function RegisterForm() {
     <div className="min-h-screen flex flex-col bg-gray-50 px-4 py-8">
       <div className="w-full max-w-md mx-auto">
         <div className="text-center mb-6 relative">
-          {flags.beeDecoration && <>
+          {flags.brandDecoration && <>
             <Image src="/klivebox/mark.svg" alt="" width={54} height={54}
               className="hidden lg:block absolute top-1 left-2 w-11 h-11 object-contain opacity-65 pointer-events-none select-none" unoptimized aria-hidden="true" />
             <Image src="/klivebox/mark.svg" alt="" width={48} height={48}
@@ -767,7 +767,7 @@ function RegisterForm() {
                             ? "border-red-400 bg-red-50"
                             : ""
                         }`}
-                        placeholder="예: SB4K9M2X"
+                        placeholder="예: KB4K9M2X"
                         value={form.sellerReferralCode}
                         onChange={(e) => {
                           const val = e.target.value.toUpperCase();

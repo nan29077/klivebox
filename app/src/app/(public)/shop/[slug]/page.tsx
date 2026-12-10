@@ -34,7 +34,7 @@ import { isInfluencerShop } from "@/lib/kliveboxGuard";
 import { auth } from "@/lib/auth";
 import { ShopNotReady, ShopPreviewBanner } from "@/components/shared/ShopNotReady";
 
-// 예전 기본 테마색(꿀벌 노랑 #f5a700, 임시 로즈 #d14963)은 본사 블루로 바꿔 보여 준다. 셀러가 직접 고른 다른 색은 그대로 쓴다.
+// 예전 기본 테마색(노랑 #f5a700, 임시 로즈 #d14963)은 본사 블루로 바꿔 보여 준다. 셀러가 직접 고른 다른 색은 그대로 쓴다.
 const shopTheme = (c?: string | null) => (!c || ["#f5a700", "#d14963"].includes(c.toLowerCase()) ? "#0050c8" : c);
 
 export const dynamic = "force-dynamic";

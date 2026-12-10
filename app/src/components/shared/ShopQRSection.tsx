@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/Button";
 interface Props { slug: string }
 
 const QR_SIZE = 156;
-const BEE_RATIO = 0.22;
-const BEE_PATH = "/icon-192.png?v=20261120-ci7";
+const LOGO_RATIO = 0.22;
+const LOGO_PATH = "/icon-192.png?v=20261120-ci7";
 
 /** Returns local (row, col) within a 7x7 finder block if the cell belongs to one; null otherwise. */
 function getFinderLocal(
@@ -72,13 +72,13 @@ function buildQRCanvas(url: string): Promise<HTMLCanvasElement> {
   return new Promise((resolve) => {
     const img = new window.Image();
     img.onload = () => {
-      const beeSize = Math.round(totalPx * BEE_RATIO);
-      const beeXY = Math.round((totalPx - beeSize) / 2);
-      ctx.drawImage(img, beeXY, beeXY, beeSize, beeSize);
+      const logoSize = Math.round(totalPx * LOGO_RATIO);
+      const logoXY = Math.round((totalPx - logoSize) / 2);
+      ctx.drawImage(img, logoXY, logoXY, logoSize, logoSize);
       resolve(canvas);
     };
     img.onerror = () => resolve(canvas);
-    img.src = BEE_PATH;
+    img.src = LOGO_PATH;
   });
 }
 
@@ -107,12 +107,12 @@ export default function ShopQRSection({ slug }: Props) {
 
     const img = new window.Image();
     img.onload = () => {
-      const beeSize = Math.round(totalPx * BEE_RATIO);
-      const beeXY = Math.round((totalPx - beeSize) / 2);
-      ctx.drawImage(img, beeXY, beeXY, beeSize, beeSize);
+      const logoSize = Math.round(totalPx * LOGO_RATIO);
+      const logoXY = Math.round((totalPx - logoSize) / 2);
+      ctx.drawImage(img, logoXY, logoXY, logoSize, logoSize);
     };
     img.onerror = () => {};
-    img.src = BEE_PATH;
+    img.src = LOGO_PATH;
   }, [slug]);
 
   const handleDownload = async () => {

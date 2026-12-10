@@ -426,7 +426,7 @@ export default function SellerShopTabs({
                       ) : (
                         <>
                           {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src="/live-thumbnail-bee.png" alt="라이브 방송" className="w-full h-full object-cover" />
+                          <img src="/live-thumbnail.png" alt="라이브 방송" className="w-full h-full object-cover" />
                           <div className="absolute inset-0 bg-gradient-to-t from-brand-600/70 to-transparent" />
                         </>
                       )}

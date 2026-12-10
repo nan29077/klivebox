@@ -20,7 +20,7 @@ import AdminKpiSection from "@/components/admin/kpi/AdminKpiSection";
 export const dynamic = "force-dynamic";
 
 export default async function AdminDashboard() {
-  const { beeDecoration: SHOW_BEES } = await getFeatureFlags();
+  const { brandDecoration: SHOW_MARKS } = await getFeatureFlags();
   const session = await auth();
   if (!session) redirect("/auth/login");
   if (session.user?.role !== "SUPER_ADMIN") redirect("/");
@@ -218,7 +218,7 @@ export default async function AdminDashboard() {
             <h1 className="text-lg sm:text-xl font-bold text-gray-900">관리자 대시보드</h1>
             <p className="text-xs text-gray-400 mt-0.5">{new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' })}</p>
           </div>
-          {SHOW_BEES && <Image src="/klivebox/mark.svg" alt="" width={48} height={48}
+          {SHOW_MARKS && <Image src="/klivebox/mark.svg" alt="" width={48} height={48}
             className="w-11 h-11 object-contain opacity-70 pointer-events-none select-none hidden sm:block" unoptimized aria-hidden="true" />}
         </div>
         <div className="flex flex-wrap items-center gap-2">

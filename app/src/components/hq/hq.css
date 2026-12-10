@@ -2283,7 +2283,7 @@
 .hq-site .hq-support [class*="from-amber"] .text-white {
   color: var(--fg);
 }
-.hq-site .hq-support svg:has(pattern#honeycomb),
+.hq-site .hq-support svg:has(pattern#hexagon-pattern),
 .hq-site .hq-support [class*="from-amber"] > span {
   display: none;
 }

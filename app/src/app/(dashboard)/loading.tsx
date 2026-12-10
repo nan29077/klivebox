@@ -1,11 +1,11 @@
-import BeeLoader from "@/components/shared/BeeLoader";
+import PageLoader from "@/components/shared/PageLoader";
 
 export default function DashboardLoading() {
   return (
     <div className="animate-fade-in space-y-4">
-      {/* BeeLoader 중앙 표시 */}
+      {/* PageLoader 중앙 표시 */}
       <div className="fixed inset-0 flex items-center justify-center z-50">
-        <BeeLoader size={84} />
+        <PageLoader size={84} />
       </div>
       {/* 기존 스켈레톤 유지 */}
       <div className="flex items-center justify-between">

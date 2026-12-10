@@ -161,7 +161,7 @@ export async function POST(request: Request) {
 
   // 주문번호 생성
   const now = new Date();
-  const orderNumber = `SB${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+  const orderNumber = `KB${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
 
   // 비회원 주문 접근 토큰 — 응답에서 httpOnly 쿠키로 내려주고 이후 본인 확인에 사용.
   const guestToken = isGuest ? generateGuestToken() : null;

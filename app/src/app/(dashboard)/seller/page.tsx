@@ -33,7 +33,7 @@ export const dynamic = "force-dynamic";
 export default async function SellerDashboard() {
   // 인플루언서(K 라이브 박스 사용 OFF)는 폐쇄몰 화면이 홈 (2026-11-22)
   await guardKlivebox();
-    const { beeDecoration: SHOW_BEES, referral: FEATURE_REFERRAL, liveCommerce: FEATURE_LIVE } = await getFeatureFlags();
+    const { brandDecoration: SHOW_MARKS, referral: FEATURE_REFERRAL, liveCommerce: FEATURE_LIVE } = await getFeatureFlags();
   const session = await auth();
   if (!session) redirect("/auth/login");
   if (session.user?.role !== "SELLER") redirect("/");
@@ -233,7 +233,7 @@ export default async function SellerDashboard() {
         className="mb-0"
         title="대시보드"
         description={`${seller.shopName} · ${fmtMonthDay(new Date())} (${"일월화수목금토"[nowKST.getUTCDay()]})`}
-        titleAddon={SHOW_BEES ? <Image src="/klivebox/mark.svg" alt="" width={48} height={48}
+        titleAddon={SHOW_MARKS ? <Image src="/klivebox/mark.svg" alt="" width={48} height={48}
           className="w-11 h-11 object-contain opacity-70 pointer-events-none select-none hidden sm:block" unoptimized aria-hidden="true" /> : undefined}
       />
 

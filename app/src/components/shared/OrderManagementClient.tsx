@@ -19,7 +19,7 @@ import {
   FilterPillGroup,
   FilterResetButton,
   NoFilterResult,
-  BeeDateInput,
+  BrandDateInput,
 } from "@/components/shared/OrderFilterBar";
 import { startOfTodaySeoul } from "@/lib/shopOrderSettlement";
 import { formatPrice, fmtDateTime, fmtPhone } from "@/lib/format";
@@ -1832,9 +1832,9 @@ export default function OrderManagementClient({
 
         {/* 기간 · 정렬 — 주문서 탭과 같은 '적용' 표시 */}
         <FilterRow label="기간" icon={<Icon name="Calendar" size={11} />}>
-          <BeeDateInput value={pendingDateFrom} onChange={setPendingDateFrom} ariaLabel="시작일" />
+          <BrandDateInput value={pendingDateFrom} onChange={setPendingDateFrom} ariaLabel="시작일" />
           <span className="text-[11px] text-gray-300">~</span>
-          <BeeDateInput value={pendingDateTo} onChange={setPendingDateTo} ariaLabel="종료일" />
+          <BrandDateInput value={pendingDateTo} onChange={setPendingDateTo} ariaLabel="종료일" />
           <FilterPill
             active={dateDirty}
             tone="amber"

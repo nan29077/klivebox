@@ -12,7 +12,7 @@ export function mallSellerPortrait(
     const src = source?.trim();
     if (!src || isDefaultProfileAvatar(src) || isNoImageSrc(src)) continue;
     if (
-      /\/(?:default-avatar|avatar-default|symbol-honeycomb)(?:[-.\/]|$)/i.test(
+      /\/(?:default-avatar|avatar-default|symbol-hexagon)(?:[-.\/]|$)/i.test(
         src,
       )
     )
