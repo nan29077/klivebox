@@ -1,33 +1,45 @@
 .scene {
+  --ink: color-mix(in srgb, var(--facade-accent) 28%, #2a2219);
   position: relative;
   isolation: isolate;
   display: flex;
   flex-direction: column;
   min-height: 100svh;
-  color: #23372e;
-  background: #eae1d3;
+  overflow: hidden;
+  color: #2b2620;
+  background: color-mix(in srgb, var(--facade-accent) 22%, #efe6d8);
 }
 
+/* 여백 배경: 얕은 심도처럼 흐리게 두고, 건물 색과 같은 빛으로 물들여 건물과 한 장면으로 보이게 한다. */
 .scene::before,
 .scene::after {
   position: absolute;
   inset: 0;
   content: "";
-  z-index: -2;
+  pointer-events: none;
 }
 
 .scene::before {
-  background: var(--side-image) center / cover no-repeat;
-  filter: saturate(.78);
+  z-index: -2;
+  inset: -24px;
+  background: var(--side-image) center 62% / cover no-repeat;
+  filter: blur(3px) saturate(.82) brightness(1.03);
 }
 
 .scene::after {
   z-index: -1;
-  background: linear-gradient(180deg, #f7efe4f2, #f2e7d936 24%, #e9ddc329 66%, #30382fd6),
-    radial-gradient(ellipse at 50% 47%, #4f48356b, transparent 67%);
+  background:
+    radial-gradient(ellipse 34% 58% at 50% 56%, color-mix(in srgb, var(--facade-accent) 42%, #fff8ec) 0%, transparent 72%),
+    linear-gradient(180deg, #f8f2e8f0 0, #f8f2e899 13%, #f8f2e81f 34%, transparent 52%),
+    linear-gradient(0deg, #2a221a8c 0, #2a221a33 16%, transparent 34%),
+    linear-gradient(90deg, color-mix(in srgb, var(--facade-accent) 30%, #f3ebdd) 0, transparent 30% 70%, color-mix(in srgb, var(--facade-accent) 30%, #f3ebdd) 100%);
+  opacity: .92;
+  mix-blend-mode: normal;
 }
 
 .header {
+  position: relative;
+  z-index: 3;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -35,7 +47,7 @@
   width: min(1400px, calc(100% - 56px));
   min-height: 67px;
   margin-inline: auto;
-  border-bottom: 1px solid #44534139;
+  border-bottom: 1px solid #3d332833;
 }
 
 .header nav, .header nav a {
@@ -52,39 +64,54 @@
 }
 
 .header nav a { min-height: 40px; }
-.header nav a:hover { color: #526a42; }
-.header .login { min-height: 33px; padding-inline: 12px; border: 1px solid #515a4650; border-radius: 30px; background: #fff9ed82; }
+.header nav a:hover { color: var(--ink); }
+.header .login { min-height: 34px; padding-inline: 14px; border: 1px solid #3d332833; border-radius: 30px; background: #fffaf2cc; box-shadow: 0 2px 8px #2a221a14; }
 
+/* 건물은 길(배경의 바닥) 위에 서도록 아래쪽에 붙인다. */
 .plaza {
+  position: relative;
   display: grid;
   flex: 1;
-  place-items: center;
-  padding: 16px clamp(14px, 4vw, 52px) 14px;
+  place-items: end center;
+  padding: 18px clamp(14px, 4vw, 52px) clamp(18px, 4.2svh, 44px);
 }
 
 .building {
-  --height-limit: clamp(370px, calc(100svh - 145px), 705px);
+  --height-limit: clamp(420px, calc(100svh - 150px), 820px);
   position: relative;
   isolation: isolate;
-  width: min(100%, 530px, calc(var(--height-limit) * var(--facade-ratio)));
+  width: min(100%, 640px, calc(var(--height-limit) * var(--facade-ratio)));
 }
 
+/* 건물 뒤의 은은한 빛 */
+.building::before {
+  position: absolute;
+  z-index: -2;
+  inset: 4% -14% 8%;
+  content: "";
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--facade-accent) 55%, #fff6e6cc), transparent);
+  filter: blur(18px);
+  opacity: .75;
+}
+
+/* 바닥에 닿는 그림자 */
 .building::after {
   position: absolute;
   z-index: -1;
-  inset: auto 3% -5px;
-  height: 18px;
+  inset: auto -6% -16px;
+  height: 34px;
   content: "";
   border-radius: 50%;
-  background: #060a0780;
-  filter: blur(12px);
+  background: radial-gradient(closest-side, #1d160fb3, #1d160f40 60%, transparent);
+  filter: blur(6px);
 }
 
 .facadeImage {
   display: block;
   width: 100%;
   height: auto;
-  filter: drop-shadow(0 18px 25px #1c1b126d);
+  filter: drop-shadow(0 22px 28px #2a1d0f55) drop-shadow(0 2px 3px #2a1d0f33);
 }
 
 .directory {
@@ -101,60 +128,67 @@
   align-items: center;
   justify-content: flex-end;
   min-width: 0;
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
-.level:hover { background: linear-gradient(90deg, #fff8e218, #fff8e228); }
-.level:focus-visible { outline: 2px solid #fff8d5; outline-offset: -2px; box-shadow: inset 0 0 0 4px #344b38; }
+.level:focus-visible { outline: none; }
+.level:focus-visible .sign { outline: 2px solid var(--ink); outline-offset: 2px; }
 
+/* 층 안내판: 건물 오른쪽 끝에 살짝 걸친 카드 */
 .sign {
   display: grid;
-  grid-template-columns: 25px minmax(0,1fr) 12px;
+  grid-template-columns: 34px minmax(0,1fr) 14px;
   align-items: center;
-  gap: 6px;
-  width: 179px;
-  min-height: 37px;
-  padding: 5px 7px;
-  border: 1px solid #eee4d7;
-  border-radius: 8px;
-  color: #262a25;
-  background: #f8f4ebe8;
-  box-shadow: 0 4px 11px #1316102c;
-  transition: background-color .16s, border-color .16s;
+  gap: 8px;
+  width: 214px;
+  min-height: 46px;
+  padding: 7px 10px 7px 8px;
+  border: 1px solid #ffffffb3;
+  border-radius: 12px;
+  color: #2b2620;
+  background: #fffaf3eb;
+  box-shadow: 0 8px 22px #2a1d0f2e, 0 1px 2px #2a1d0f1f;
+  backdrop-filter: blur(6px);
+  transition: transform .18s ease, background-color .18s, border-color .18s, box-shadow .18s;
 }
 
 .level:is(:hover, :focus-visible) .sign {
-  border-color: var(--facade-accent);
-  background: #fffdf7;
+  transform: translateX(-4px);
+  border-color: color-mix(in srgb, var(--facade-accent) 70%, #fff);
+  background: #fffdf9;
+  box-shadow: 0 12px 28px #2a1d0f3d, 0 1px 2px #2a1d0f1f;
 }
 
 .floorNumber {
   display: grid;
   place-items: center;
-  min-height: 24px;
-  border: 1px solid #252a2320;
-  border-radius: 5px;
-  color: #282c23;
-  background: color-mix(in srgb, var(--facade-accent) 25%, #f4eee1);
-  font-size: 10px;
-  font-weight: 850;
-  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  font-variant-numeric: lining-nums tabular-nums;
 }
 
 .signText { display: grid; min-width: 0; gap: 2px; word-break: keep-all; }
-.signText strong { font-size: 12px; font-weight: 770; line-height: 1.18; letter-spacing: -.04em; }
-.signText small { font-size: 9px; line-height: 1.23; color: #605d52; }
-.arrow { width: 100%; color: #58594b; }
+.signText strong { font-size: 13.5px; font-weight: 760; line-height: 1.2; letter-spacing: -.035em; }
+.signText small { font-size: 10.5px; line-height: 1.3; color: #6a6155; letter-spacing: -.02em; }
+.arrow { width: 100%; color: #8a7f70; }
 
 .roofSign {
-  border-color: #a8bc7480;
+  border-color: #ffffff33;
   color: #f7f1df;
-  background: #263629;
+  background: #2f3b2fee;
 }
 
-.level:is(:hover, :focus-visible) .roofSign { border-color: #bccc8e; background: #354835; }
-.roofSign :is(small, .arrow) { color: #dee9bd; }
-.roofSign .floorNumber { color: #253425; background: #d8e9a8; }
+.level:is(:hover, :focus-visible) .roofSign { border-color: #d8e9a8; background: #3a4a39; }
+.roofSign :is(small, .arrow) { color: #dfe8c6; }
+.roofSign .floorNumber { color: #e2efb6; }
+
+/* 넓은 화면에서는 안내판이 건물 밖으로 반쯤 나와 건물 그림을 가리지 않는다. */
+@media (min-width: 1000px) {
+  .directory { right: calc(var(--side-inset, 3%) - 118px); }
+}
 
 .activity, .interior { position: absolute; inset: 0; pointer-events: none; }
 .windowWalk {
@@ -229,22 +263,33 @@
 .legal span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 @media (max-width: 720px) {
-  .scene::before { background-image: none; }
-  .scene::after { background: radial-gradient(ellipse at 50% 47%, #fcf7ed, color-mix(in srgb, var(--facade-accent) 24%, #eae2d4)); }
-  .header { width: calc(100% - 26px); min-height: 50px; gap: 8px; }
+  /* 모바일은 여백이 거의 없으므로 같은 배경을 더 흐리게 깔아 건물 색과 이어지게 한다. */
+  .scene::before { filter: blur(8px) saturate(.8) brightness(1.05); background-position: center 70%; }
+  .scene::after {
+    background:
+      radial-gradient(ellipse 70% 52% at 50% 54%, color-mix(in srgb, var(--facade-accent) 38%, #fff8ec) 0%, transparent 78%),
+      linear-gradient(180deg, #f8f2e8f5 0, #f8f2e8b3 14%, #f8f2e840 40%, transparent 60%),
+      linear-gradient(0deg, #2a221a73 0, #2a221a26 14%, transparent 30%);
+    opacity: .95;
+  }
+  .header { width: calc(100% - 26px); min-height: 52px; gap: 8px; }
   .header nav { gap: 8px; font-size: 10px; }
   .header nav a:not(:last-child) { display: none; }
-  .header .login { min-height: 27px; padding-inline: 6px; }
+  .header .login { min-height: 28px; padding-inline: 9px; }
   .header .login svg { width: 10px; }
   .header img { max-width: 120px; }
-  .plaza { padding: 7px 4px 8px; }
+  .plaza { padding: 10px 6px 22px; place-items: center; }
   .building { width: min(100%, 520px); }
-  .facadeImage { height: clamp(360px, min(calc(100svh - 102px), 160vw), 690px); object-fit: fill; }
-  .sign { grid-template-columns: 21px minmax(0, 1fr) 10px; width: 143px; min-height: 31px; gap: 4px; padding: 4px 5px; border-radius: 6px; }
-  .signText strong { font-size: 11px; }
+  .building::before { inset: 6% -6% 10%; }
+  .building::after { inset: auto 2% -12px; height: 24px; }
+  /* 비율을 크게 늘리지 않도록 화면 너비 기준 높이에서 최대 22%만 늘인다. */
+  .facadeImage { height: clamp(360px, min(calc(100svh - 112px), calc((100vw - 12px) / var(--facade-ratio) * 1.22)), 690px); object-fit: fill; }
+  .sign { grid-template-columns: 24px minmax(0, 1fr) 10px; width: 128px; min-height: 32px; gap: 5px; padding: 4px 7px 4px 6px; border-radius: 9px; }
+  .sign:not(.roofSign) { background: #fffaf3e0; }
+  .floorNumber { font-size: 13px; }
+  .signText strong { font-size: 11.5px; }
   .signText small { display: none; }
-  .floorNumber { min-height: 21px; font-size: 9px; }
-  .legal { min-height: 30px; color: #465044; font-size: 9px; }
+  .legal { min-height: 30px; color: #f4efe6; font-size: 9px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
