@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { prisma } from "@/lib/prisma";
-import { isInfluencerOnly } from "@/lib/sellerdaGuard";
+import { isInfluencerOnly } from "@/lib/kliveboxGuard";
 import LiveMarginBackdrop from "@/components/shared/LiveMarginBackdrop";
 import { getLiveMarginDesignBySrc } from "@/lib/liveSiteSettings";
 import { getSellerShopMargin } from "@/lib/shopAppearanceSettings";

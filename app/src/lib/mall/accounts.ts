@@ -78,7 +78,7 @@ export type MallAccount = {
   canApprove: boolean;
   brandBasis: "SALES" | "SUPPLY" | null;
   brandRate: number | null;
-  sellerdaEnabled: boolean;
+  kliveboxEnabled: boolean;
   sellerRequestedAt: Date | null;
   isTest: boolean;
 };
@@ -94,7 +94,7 @@ export function toMallAccount(r: any): MallAccount | null {
     canApprove: Boolean(r.canApprove),
     brandBasis: r.brandBasis === "SALES" || r.brandBasis === "SUPPLY" ? r.brandBasis : null,
     brandRate: r.brandRate == null ? null : Number(r.brandRate),
-    sellerdaEnabled: Boolean(r.sellerdaEnabled),
+    kliveboxEnabled: Boolean(r.kliveboxEnabled),
     sellerRequestedAt: r.sellerRequestedAt ?? null,
     isTest: Boolean(r.isTest),
   };
@@ -238,7 +238,7 @@ export async function influencerOnlyUserIds(db: Db = prisma): Promise<string[]> 
   // 2026-11-24 인플루언서도 셀러로 통합 — 숨길 계정 없음
   if (SELLER_NO_APPROVAL || !(await accountTablesReady())) return [];
   try {
-    const rows = await db.mallAccountProfile.findMany({ where: { type: "INFLUENCER", sellerdaEnabled: false }, select: { userId: true } });
+    const rows = await db.mallAccountProfile.findMany({ where: { type: "INFLUENCER", kliveboxEnabled: false }, select: { userId: true } });
     return rows.map((r: { userId: string }) => r.userId);
   } catch {
     return [];

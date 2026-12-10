@@ -136,7 +136,7 @@ export async function subscribeSeller(
     if (!seller.isApproved || !seller.user?.isActive || seller.user.role !== "SELLER")
       throw new SubscriptionError("지금은 구독할 수 없는 셀러예요.", 409);
     const acc = await getMallAccount(db, seller.userId);
-    if (!SELLER_NO_APPROVAL && acc?.type === "INFLUENCER" && !acc.sellerdaEnabled) throw new SubscriptionError("지금은 구독할 수 없는 셀러예요.", 409);
+    if (!SELLER_NO_APPROVAL && acc?.type === "INFLUENCER" && !acc.kliveboxEnabled) throw new SubscriptionError("지금은 구독할 수 없는 셀러예요.", 409);
   }
   if (!input.force) await assertCanSubscribe(db, input.userId);
   try {

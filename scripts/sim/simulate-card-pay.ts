@@ -9,6 +9,7 @@
  * 만든 테스트 주문서는 끝에서 반드시 지운다.
  */
 
+import "../../app/scripts/klivebox-sim-guard.cjs";
 import { PrismaClient } from "../../app/src/generated/prisma";
 import { checkPayGate } from "../../app/src/lib/formPayGuard";
 import {

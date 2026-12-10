@@ -1,14 +1,14 @@
 .klb-auth { min-height: 100svh; background: #f2f4f8; }
-.klb-auth .iz-login-layout { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr); max-width: 1050px; margin: 35px auto; background: white; border: 1px solid #dfe2ea; border-radius: 22px; overflow: hidden; }
+.klb-auth .hq-login-layout { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr); max-width: 1050px; margin: 35px auto; background: white; border: 1px solid #dfe2ea; border-radius: 22px; overflow: hidden; }
 .klb-login-art { padding: 36px; background: linear-gradient(0deg,#0a1348c9,transparent 63%),url('/klivebox/launch.webp') 71% center/cover; display: flex; flex-direction: column; justify-content: flex-end; color: white; }
 .klb-login-art p { color: #dfff57; font-size: 12px; letter-spacing: .14em; font-weight: 800; }
 .klb-login-art h1 { margin-top: 11px; font-size: clamp(35px,3.3vw,56px); letter-spacing: -.065em; line-height: 1.15; }
-.iz-login-heading { max-width: 448px; margin: 32px auto 12px; padding: 0 20px; }
-.iz-login-heading .sellerda-wordmark { display: none; }
-.iz-login-heading h2 { font-size: 27px; font-weight: 750; letter-spacing: -.05em; }
-.iz-login-heading p { color: #50576a; font-size: 13px; }
-.iz-login-heading .iz-login-kicker { font-size: 11px; letter-spacing: .12em; font-weight: 700; color: #3551ba; }
+.hq-login-heading { max-width: 448px; margin: 32px auto 12px; padding: 0 20px; }
+.hq-login-heading .klivebox-wordmark { display: none; }
+.hq-login-heading h2 { font-size: 27px; font-weight: 750; letter-spacing: -.05em; }
+.hq-login-heading p { color: #50576a; font-size: 13px; }
+.hq-login-heading .hq-login-kicker { font-size: 11px; letter-spacing: .12em; font-weight: 700; color: #3551ba; }
 .klb-auth [data-testid=dev-test-login] { background: #f5f7ff; border: 1px solid #dfe4f6; margin: 14px 0; }
 .klb-auth [data-testid=dev-test-login] p { color: #343e69; }
 .klb-auth [data-testid=dev-test-login] button { border-color: #d2d9ed; }
-@media(max-width: 690px) { .klb-auth .iz-login-layout { display: block; margin: 15px; } .klb-login-art { display: none; } }
+@media(max-width: 690px) { .klb-auth .hq-login-layout { display: block; margin: 15px; } .klb-login-art { display: none; } }

@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { brandText } from "@/lib/brandText";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 
@@ -9,7 +8,7 @@ export async function GET() {
     const banners = await prisma.banner.findMany({
       orderBy: [{ position: "asc" }, { sortOrder: "asc" }],
     });
-    return NextResponse.json(banners.map((b) => ({ ...b, title: brandText(b.title), subtitle: brandText(b.subtitle) })));
+    return NextResponse.json(banners.map((b) => ({ ...b, title: b.title, subtitle: b.subtitle })));
   } catch (error) {
     return NextResponse.json({ error: "Failed to fetch banners" }, { status: 500 });
   }

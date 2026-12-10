@@ -209,10 +209,10 @@ const KIND_LABEL: Record<ShipperKind, string> = { ADMIN: HQ_LABEL, SELLER: "ì…€ë
 async function bulkStagesOf(orderItemIds: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const db = prisma as any;
-  if (!db.sellerdaBulkShip || !orderItemIds.length) return out;
+  if (!db.kliveboxBulkShip || !orderItemIds.length) return out;
   try {
     for (let i = 0; i < orderItemIds.length; i += 1000) {
-      const rows = await db.sellerdaBulkShip.findMany({ where: { orderItemId: { in: orderItemIds.slice(i, i + 1000) } }, select: { orderItemId: true, stage: true } });
+      const rows = await db.kliveboxBulkShip.findMany({ where: { orderItemId: { in: orderItemIds.slice(i, i + 1000) } }, select: { orderItemId: true, stage: true } });
       for (const r of rows) out.set(r.orderItemId, r.stage);
     }
   } catch {

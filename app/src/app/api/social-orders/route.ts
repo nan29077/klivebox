@@ -41,7 +41,7 @@ import {
 } from "@/lib/quickProductStock";
 import { notifyWaitingBuyers } from "@/lib/quickProductWaiting";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
-import { isInfluencerOnly } from "@/lib/sellerdaGuard";
+import { isInfluencerOnly } from "@/lib/kliveboxGuard";
 import { attachViewerKey, viewerKeyFromCookieHeader } from "@/lib/live/viewerLog";
 
 export const dynamic = "force-dynamic";

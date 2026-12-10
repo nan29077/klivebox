@@ -1,8 +1,8 @@
 "use client";
 import type { ReactNode } from "react";
-import { DESIGNS, type SiteConfig } from "@/lib/izbeau/config";
-import { bannerImages } from "@/lib/izbeau/banner";
-import { HOME_VIDEO_SLIDES } from "@/lib/izbeau/home-video";
+import { DESIGNS, type SiteConfig } from "@/lib/hq/config";
+import { bannerImages } from "@/lib/hq/banner";
+import { HOME_VIDEO_SLIDES } from "@/lib/hq/home-video";
 import BannerPhotoPresets from "./BannerPhotoPresets";
 import { BANNER_TABS, type BannerTab } from "./landingEditScope";
 import {
@@ -13,7 +13,7 @@ import {
   type LandingAutoValues,
   type MetricAutoFields,
   type MetricFormat,
-} from "@/lib/izbeau/metricAuto";
+} from "@/lib/hq/metricAuto";
 type AutoPreview = {
   values: LandingAutoValues;
   computedAt: Record<string, string | null>;
@@ -221,7 +221,7 @@ export function LandingEditor({
             disabled={busy}
             aria-pressed={tab === id}
             onClick={() => onTabChange(id as BannerTab)}
-            className="iz-site-tab min-h-10 rounded-lg border border-transparent px-4 text-sm font-medium text-slate-600 hover:bg-white"
+            className="hq-site-tab min-h-10 rounded-lg border border-transparent px-4 text-sm font-medium text-slate-600 hover:bg-white"
           >
             {label}
           </button>

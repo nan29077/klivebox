@@ -7,7 +7,7 @@ import crypto from "crypto";
 const SECRET =
   process.env.AUTH_SECRET ||
   process.env.NEXTAUTH_SECRET ||
-  (process.env.NODE_ENV === "production" ? "" : "sb-impersonation-secret-dev");
+  (process.env.NODE_ENV === "production" ? "" : "klb-impersonation-secret-dev");
 const DEFAULT_TTL_MS = 120_000; // 120초 (새 탭에서 로그인 완료까지 여유)
 
 export function signImpersonationToken(userId: string, adminId: string, ttlMs: number = DEFAULT_TTL_MS): string {

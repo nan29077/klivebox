@@ -7,7 +7,7 @@
 //  - 신청 중인 건이 있으면 새로 신청할 수 없다(한 번에 1건).
 // 서버 전용.
 import { prisma } from "@/lib/prisma";
-import { isReadonlyPreview } from "@/lib/izbeau/readonly";
+import { isReadonlyPreview } from "@/lib/hq/readonly";
 import { getMiddleSettleDays } from "@/lib/settings";
 import { getPlatformFees, getRecipientSettlementSummary, getSupplierPaidAmounts } from "@/lib/settlement";
 import { writeAdminNotifications, writeNotifications } from "@/lib/notifications";

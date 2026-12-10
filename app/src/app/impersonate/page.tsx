@@ -39,7 +39,7 @@ export default function ImpersonatePage() {
         }
 
         // 구매자의 셀러 선택 과정을 이 확인 창에서 강제하지 않는다.
-        try { sessionStorage.setItem("sd-impersonating", "1"); } catch {}
+        try { sessionStorage.setItem("klb-impersonating", "1"); } catch {}
 
         const dedicatedHome = user.role === "BUYER" && (next === "/agency" || next === "/mall/my")
           || user.role === "SELLER" && next === "/seller/mall";

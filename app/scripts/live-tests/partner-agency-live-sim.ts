@@ -2,10 +2,11 @@
 // 2026-12-08 파트너·에이전시 라이브 채널 + 에이전시 복수 파트너 소속 시뮬레이션
 //  · 실제 서버 코드(lib·route.ts)를 그대로 불러 일회용 로컬 DB 에서 돌린다(로그인 세션만 가짜)
 //  · 운영 DB 주소면 바로 멈춘다
-// 실행(app 폴더): DATABASE_URL=mysql://root:simpw@localhost:3307/sellerda_sim npx tsx --tsconfig tsconfig.json scripts/live-tests/partner-agency-live-sim.ts
+// 실행(app 폴더): KLIVEBOX_DATABASE_URL=mysql://root:simpw@localhost:3307/klivebox_sim npx tsx --tsconfig tsconfig.json scripts/live-tests/partner-agency-live-sim.ts
+import "../klivebox-sim-guard.cjs";
 import { randomUUID } from "node:crypto";
 
-const dbUrl = new URL(process.env.DATABASE_URL || "mysql://x/x");
+const dbUrl = new URL(process.env.KLIVEBOX_DATABASE_URL || "mysql://x/x");
 if (!["127.0.0.1", "localhost"].includes(dbUrl.hostname)) throw new Error("시뮬레이션은 로컬 DB에서만 실행합니다.");
 process.env.AUTH_SECRET = process.env.AUTH_SECRET || "sim-secret";
 for (const k of Object.keys(process.env)) if (k.startsWith("AWS_")) delete process.env[k]; // IVS 호출 방지
@@ -103,11 +104,11 @@ async function main() {
   const P1 = await prisma.middleAdminProfile.create({ data: { userId: pu.id, name: "파트너1", companyName: "P1컴퍼니", isApproved: true } });
   const pu2 = await mkUser("MIDDLE_ADMIN", "파트너2");
   const P2 = await prisma.middleAdminProfile.create({ data: { userId: pu2.id, name: "파트너2", companyName: "P2컴퍼니", isApproved: true } });
-  await db.sellerdaPartnerSplit.upsert({ where: { middleAdminId: P1.id }, create: { middleAdminId: P1.id, partnerRate: 30 }, update: { partnerRate: 30 } });
+  await db.kliveboxPartnerSplit.upsert({ where: { middleAdminId: P1.id }, create: { middleAdminId: P1.id, partnerRate: 30 }, update: { partnerRate: 30 } });
   const au = await mkUser("BUYER", "에이전시A");
   const A = await db.mallAgency.create({ data: { name: "에이전시A", code: `AG${uid().slice(0, 6).toUpperCase()}`, isActive: true } });
-  await db.sellerdaAgencyAccount.create({ data: { agencyId: A.id, userId: au.id, status: "APPROVED" } });
-  await db.sellerdaAgencyPartner.create({ data: { id: `pa_${A.id}`, agencyId: A.id, middleAdminId: P1.id, rate: 3, status: "APPROVED", code: `PL${uid().slice(0, 6).toUpperCase()}`, origin: "PARTNER", isHome: true } });
+  await db.kliveboxAgencyAccount.create({ data: { agencyId: A.id, userId: au.id, status: "APPROVED" } });
+  await db.kliveboxAgencyPartner.create({ data: { id: `pa_${A.id}`, agencyId: A.id, middleAdminId: P1.id, rate: 3, status: "APPROVED", code: `PL${uid().slice(0, 6).toUpperCase()}`, origin: "PARTNER", isHome: true } });
   const S1 = await mkSeller("셀러1", { middleAdminId: P1.id, agencyId: A.id });
   const S2 = await mkSeller("셀러2", { agencyId: A.id });
   const S3 = await mkSeller("셀러3", { middleAdminId: P1.id });
@@ -115,7 +116,7 @@ async function main() {
   const cat = await db.category.findFirst().catch(() => null) ?? (await db.category.create({ data: { name: "시뮬", slug: `c-${uid()}` } }).catch(() => null));
   const prodBase = (name: string, price: number, supply: number, extra: any = {}) =>
     prisma.product.create({ data: { name, slug: `p-${uid()}`, basePrice: price, supplyPrice: supply, priceModel: "SUPPLY", isActive: true, isApproved: true, totalStock: 100, ...(cat ? { categoryId: cat.id } : {}), ...extra } });
-  const I1 = await prodBase("이즈뷰 세럼", 30000, 21000);
+  const I1 = await prodBase("본사 세럼", 30000, 21000);
   const PP1 = await prodBase("P1 크림", 20000, 12000, { middleAdminId: P1.id });
   const PP2 = await prodBase("P2 토너", 10000, 6000, { middleAdminId: P2.id });
 
@@ -150,7 +151,7 @@ async function main() {
   const pSlot2 = pSlots[1].sellerId;
   const aSlot1 = aSlots[0].sellerId;
   const pProf = await prisma.sellerProfile.findUnique({ where: { id: pSlot1 } });
-  check("파트너 방송실은 파트너 소속(배분율 100%)", pProf.middleAdminId === P1.id && Number((await db.sellerdaPartnerSellerSplit.findUnique({ where: { sellerId: pSlot1 } })).partnerRate) === 100);
+  check("파트너 방송실은 파트너 소속(배분율 100%)", pProf.middleAdminId === P1.id && Number((await db.kliveboxPartnerSellerSplit.findUnique({ where: { sellerId: pSlot1 } })).partnerRate) === 100);
   const aProf = await prisma.sellerProfile.findUnique({ where: { id: aSlot1 } });
   const aTag = await db.mallSellerTag.findUnique({ where: { userId: aProf.userId } });
   check("에이전시 방송실은 파트너·에이전시 소속 없음", !aProf.middleAdminId && !aTag);
@@ -229,7 +230,7 @@ async function main() {
   check("파트너 채널 상품이 방송실 5개 모두에 담김(10줄)", shopCount === 10, shopCount);
   await lc.setChannelProducts("AGENCY", A.id, { add: [I1.id, PP1.id, PP2.id] });
   const aList = await lc.listChannelProducts("AGENCY", A.id);
-  check("에이전시 채널: 이즈뷰 + 소속 파트너(P1·P2) 상품 담김", aList.filter((p) => p.added).length === 3, aList.map((p) => [p.name, p.added]));
+  check("에이전시 채널: 본사 + 소속 파트너(P1·P2) 상품 담김", aList.filter((p) => p.added).length === 3, aList.map((p) => [p.name, p.added]));
   const probA = await liveProductProblemList(aSlot1, [PP1.id, PP2.id, I1.id]);
   check("에이전시 방송실은 소속 파트너 상품을 방송에 올릴 수 있음", probA.length === 0, probA);
   const probS4 = await liveProductProblemList(S4.profile.id, [PP1.id]);
@@ -298,11 +299,11 @@ async function main() {
   const noStart = await json(await live.POST(req("/api/live", "POST", { action: "start", liveId: noAppear.body.live?.id })));
   check("방송실 2 동시 방송 시작", noStart.status === 200, noStart);
 
-  console.log("── 정산: 파트너 채널(이즈뷰 공급 상품 3%·에이전시 2% 없음·출연 수수료 차감)");
+  console.log("── 정산: 파트너 채널(본사 공급 상품 3%·에이전시 2% 없음·출연 수수료 차감)");
   const fees = await getPlatformFees();
   const o1 = await mkOrder(pSlot1, I1, 1);
   await lc.recordAppearanceOrder(o1.id, pSlot1, chId);
-  const rec = await db.sellerdaAppearanceOrder.findUnique({ where: { orderId: o1.id } });
+  const rec = await db.kliveboxAppearanceOrder.findUnique({ where: { orderId: o1.id } });
   check("주문 당시 출연 수수료 10% 기록", rec && Number(rec.rate) === 10 && rec.appearSellerId === S1.profile.id, rec);
   // %를 바꿔도 지난 주문은 그대로
   await lc.saveHostDefaults("PARTNER", P1.id, { appearRateDefault: 50 }, null);
@@ -336,20 +337,20 @@ async function main() {
   const earn = await lc.channelOrderEarnings("AGENCY", A.id);
   const e2 = earn.find((x) => x.orderId === o2.id);
   const e3 = earn.find((x) => x.orderId === o3.id);
-  // o2: 30,000 이즈뷰 → 셀러 몫 9,000 − 1,650 = 7,350, 출연 20% = 1,470 → 에이전시 5,880
-  check("에이전시 채널 이즈뷰 상품: 7,350 − 출연 1,470 = 5,880", e2?.amount === 5880 && e2?.appearFee === 1470, e2);
+  // o2: 30,000 본사 → 셀러 몫 9,000 − 1,650 = 7,350, 출연 20% = 1,470 → 에이전시 5,880
+  check("에이전시 채널 본사 상품: 7,350 − 출연 1,470 = 5,880", e2?.amount === 5880 && e2?.appearFee === 1470, e2);
   // o3: 20,000 P1 상품(원가 12,000, 셀러 몫 8,000) → P1 몫 30% 2,400, 남은 5,600 − 수수료 1,100 = 4,500, 출연 20% = 900 → 3,600
   check("에이전시 채널 파트너 상품: 4,500 − 출연 900 = 3,600", e3?.amount === 3600 && e3?.appearFee === 900, e3);
   const p1shares = await partnerOrderShares(P1.id, fees);
   const p1o3 = p1shares.find((x) => x.order.id === o3.id);
   check("P1 은 자기 상품 원가 12,000 + 몫 2,400 = 14,400 (에이전시 채널 판매)", p1o3?.share === 14400 && p1o3?.agencyFee === 0 && !p1o3?.appearFee, p1o3);
-  check("P1 은 에이전시 채널 이즈뷰 상품 주문에 몫 없음", !p1shares.some((x) => x.order.id === o2.id));
+  check("P1 은 에이전시 채널 본사 상품 주문에 몫 없음", !p1shares.some((x) => x.order.id === o2.id));
   const ledger = await agencyLedger(A.id);
   const chLines = ledger.lines.filter((l) => l.source === "CHANNEL");
   check("에이전시 정산에 채널 방송 줄 2개(5,880 + 3,600)", chLines.length === 2 && chLines.reduce((s, l) => s + l.amount, 0) === 9480, chLines.map((l) => l.amount));
   check("에이전시 정산 묶음에 '에이전시 채널 방송'", ledger.groups.some((g) => g.source === "CHANNEL"));
   const izLinesForChannel = ledger.lines.filter((l) => l.source !== "CHANNEL" && (l.key === o2.orderNumber || l.key === o3.orderNumber));
-  check("채널 주문에 에이전시 2%(이즈뷰)·파트너 소속 수수료 줄 없음", izLinesForChannel.length === 0, izLinesForChannel);
+  check("채널 주문에 에이전시 2%(본사)·파트너 소속 수수료 줄 없음", izLinesForChannel.length === 0, izLinesForChannel);
   const s2sum = await getSellerSettlementSummary(S2.profile.id, fees);
   check("S2 출연 수수료 1,470 + 900 = 2,370", s2sum.appearanceTotal === 2370, s2sum.appearanceTotal);
 
@@ -540,7 +541,7 @@ async function main() {
   const first = await agencyLedger(old.id, db, asOf);
   check("18개월 전 월 지급 50,000원과 최근 미지급 80,000원 분리", first.confirmed === 130000 && first.paidLegacy === 50000 && first.withdrawable === 80000, first.withdrawable);
   await db.mallOrder.update({ where: { id: sale.id }, data: { listAmount: 2010000, itemAmount: 2010000, finalAmount: 2010000 } });
-  await db.sellerdaAgencyPayoutRequest.createMany({ data: Array.from({ length: 201 }, () => ({ agencyId: old.id, amount: 1000, status: "PAID" })) });
+  await db.kliveboxAgencyPayoutRequest.createMany({ data: Array.from({ length: 201 }, () => ({ agencyId: old.id, amount: 1000, status: "PAID" })) });
   const full = await agencyLedger(old.id, db, asOf);
   check("지급 201건 전체 차감, 표시 200건과 분리", full.withdrawable === 0 && full.paid === 201000 && full.payouts.length === 200, full.withdrawable);
   await db.mallOrder.update({ where: { id: sale.id }, data: { listAmount: 2040000, itemAmount: 2040000, finalAmount: 2040000 } });
@@ -549,7 +550,7 @@ async function main() {
     if (key !== "$transaction") return target[key];
     return async (run: any) => { await interleave(); return target.$transaction(run); };
   } });
-  const lateAgency = beforeReserve(() => db.sellerdaAgencyPayoutRequest.create({ data: { agencyId: old.id, amount: 3000, status: "PAID" } }));
+  const lateAgency = beforeReserve(() => db.kliveboxAgencyPayoutRequest.create({ data: { agencyId: old.id, amount: 3000, status: "PAID" } }));
   const rejects = async (work: Promise<unknown>, word: string) => work.then(() => false, (error: Error) => error.message.includes(word));
   check("잠금 직전 지급된 에이전시 잔액을 재사용하지 않음", await rejects(requestAgencyPayout(old.id, au.id, { amount: 3000 }, lateAgency), "출금 가능 금액"));
   const broken = new Proxy(db, { get(target, key) { return key === "mallAgencyPayout" ? { findMany: async () => { throw Error("월 정산 조회 장애"); } } : target[key]; } });

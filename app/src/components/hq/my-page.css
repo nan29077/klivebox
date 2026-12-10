@@ -1,0 +1,132 @@
+/* 2026-12-02 K 라이브 박스 구매 회원 마이페이지(/my, /my/…) — 다른 화면과 같은 넓은 틀
+   - PC: 가운데 정렬, 첫 화면은 위(프로필·요약) 한 줄 + 아래 두 칸, 하위 화면은 읽기 좋은 폭의 카드
+   - 모바일: 화면 폭을 다 쓰고 한 줄로 쌓음, 하단 메뉴 자리만큼 아래 여백 */
+.hq-site .sub-main.hq-my {
+  width: min(1080px, 92%);
+  margin-inline: auto;
+  padding: 28px 0 72px;
+  color: #17202f;
+}
+
+/* 공통 규칙(:where(.hq-site) button { border: 0 })이 테두리 모양까지 지워 border 클래스가 안 보이던 문제 */
+.hq-site .hq-my button:is(.border, .border-2, .border-t, .border-b, .border-y, .border-x, .border-l, .border-r) {
+  border-style: solid;
+}
+
+/* 링크 기본 모양(사이트 공통 규칙에서 마이페이지는 뺐다 — 링크마다 지정한 글자색이 그대로 보이게) */
+.hq-site .hq-my a {
+  text-decoration: none;
+}
+
+/* 하위 화면 위쪽 고정 줄(뒤로가기·제목): 예전 상단 바(48px) 대신 이 틀의 상단 메뉴 높이 아래에 붙는다 */
+.hq-site .hq-my .sticky:is(.top-12, .top-0) {
+  top: 76px;
+}
+
+/* 첫 화면 — 프로필 칸은 이 사이트 강조색(파랑) 바탕이라 글자를 흰색으로 */
+.hq-site .hq-my .my-profile {
+  border-radius: 20px;
+}
+.hq-site .hq-my .my-profile :is(h1, p, a) {
+  color: #fff;
+}
+.hq-site .hq-my .my-profile p {
+  opacity: 0.8;
+}
+.hq-site .hq-my .my-bottom-menu {
+  margin-top: 8px;
+}
+
+/* 첫 화면 순서 — 1000px 이하(모바일·태블릿)는 원래 순서 그대로 한 줄(my-o-1~9),
+   PC 에서만 두 칸으로 나눈다(왼쪽: 메인 셀러·주문 현황·최근 주문·K 브랜드몰·입점 신청 / 오른쪽: 메뉴·찜) */
+.hq-site .hq-my .my-columns {
+  display: flex;
+  flex-direction: column;
+}
+.hq-site .hq-my .my-col {
+  display: contents;
+}
+.hq-site .hq-my .my-o-1 { order: 1; }
+.hq-site .hq-my .my-o-2 { order: 2; }
+.hq-site .hq-my .my-o-3 { order: 3; }
+.hq-site .hq-my .my-o-4 { order: 4; }
+.hq-site .hq-my .my-o-5 { order: 5; }
+.hq-site .hq-my .my-o-6 { order: 6; }
+.hq-site .hq-my .my-o-7 { order: 7; }
+.hq-site .hq-my .my-o-8 { order: 8; }
+.hq-site .hq-my .my-o-9 { order: 9; }
+/* PC 전용 카드(알림·설정·고객센터·로그아웃) — 모바일은 맨 아래 목록을 그대로 쓴다 */
+.hq-site .hq-my .my-pc-only {
+  display: none;
+}
+
+/* 하위 화면(주문내역·배송지·쿠폰 등): 읽기 좋은 폭의 흰 카드 */
+.hq-site .hq-my > :not([data-testid="my-home"]) {
+  max-width: 860px;
+  margin-inline: auto;
+  background: #fff;
+  border: 1px solid #e6ebf3;
+  border-radius: 20px;
+  overflow: clip;
+  min-height: 420px;
+}
+
+@media (min-width: 1001px) {
+  .hq-site .hq-my .my-profile {
+    padding: 32px 32px 52px;
+  }
+  .hq-site .hq-my [data-testid="my-home"] > .mx-4 {
+    margin-inline: 24px;
+  }
+  .hq-site .hq-my .my-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 0 8px;
+    align-items: start;
+    margin-top: 8px;
+  }
+  .hq-site .hq-my .my-col {
+    display: block;
+  }
+  .hq-site .hq-my .my-pc-only {
+    display: block;
+  }
+  /* 아래로 따로 떨어져 있던 목록은 PC 에서 위 카드로 옮겼으므로 숨긴다 */
+  .hq-site .hq-my .my-bottom-menu {
+    display: none;
+  }
+  /* 찜·최근 주문이 비어 있을 때 빈 칸이 크게 차지하지 않게 */
+  .hq-site .hq-my .my-columns .text-center.py-8 {
+    padding-block: 18px;
+  }
+  .hq-site .hq-my .my-columns .text-center.py-8 svg {
+    width: 28px;
+    height: 28px;
+  }
+}
+
+@media (max-width: 760px) {
+  .hq-site .sub-main.hq-my {
+    width: 100%;
+    padding: 0 0 calc(76px + env(safe-area-inset-bottom, 0px));
+  }
+  .hq-site .hq-my .sticky:is(.top-12, .top-0) {
+    top: 64px;
+  }
+  .hq-site .hq-my .my-profile {
+    border-radius: 0;
+  }
+  .hq-site .hq-my > :not([data-testid="my-home"]) {
+    max-width: none;
+    border: 0;
+    border-radius: 0;
+    min-height: 0;
+  }
+}
+
+/* 태블릿 폭(761~1023px)도 모바일 하단 메뉴가 보이므로 그만큼 아래 여백 */
+@media (min-width: 761px) and (max-width: 1023px) {
+  .hq-site .sub-main.hq-my {
+    padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
+}

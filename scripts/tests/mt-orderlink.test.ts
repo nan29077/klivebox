@@ -42,9 +42,9 @@ function ok(label: string, cond: boolean) {
 }
 
 const CTX = {
-  shopUrl: "https://sellerbricks.co.kr/shop/cheonsong",
-  orderUrl: "https://sellerbricks.co.kr/o/cheonsong",
-  shopName: "천송이쇼핑",
+  shopUrl: "https://klivebox.co.kr/shop/cheonsong",
+  orderUrl: "https://klivebox.co.kr/o/cheonsong",
+  shopName: "테스트샵",
 };
 
 function main() {
@@ -66,7 +66,7 @@ function main() {
     "{{셀러명}} 은 샵 이름으로 바뀐다",
     renderMtTemplate("{{셀러명}}입니다", CTX),
     // 링크가 하나도 없으므로 주문서 링크가 자동으로 붙는다
-    `천송이쇼핑입니다\n${CTX.orderUrl}`,
+    `테스트샵입니다\n${CTX.orderUrl}`,
   );
 
   eq(
@@ -108,7 +108,7 @@ function main() {
 
   ok(
     "기본 문구에 셀러명이 들어간다",
-    renderMtTemplate(null, CTX).includes("천송이쇼핑"),
+    renderMtTemplate(null, CTX).includes("테스트샵"),
   );
 
   ok("변수 버튼 목록에 주문서가 있다", MT_TEMPLATE_VARS.some((v) => v.key === "{{주문서}}"));

@@ -40,7 +40,7 @@ export async function PUT(request: Request) {
         await tx.user.update({ where: { id: profile.userId }, data: { managedByMiddleAdminId: partnerId } });
         const tag = await tx.mallSellerTag.findUnique({ where: { userId: profile.userId }, select: { agencyId: true } });
         if (tag?.agencyId) {
-          const links = await tx.sellerdaAgencyPartner.findMany({ where: { agencyId: tag.agencyId }, select: { middleAdminId: true, isHome: true, status: true } });
+          const links = await tx.kliveboxAgencyPartner.findMany({ where: { agencyId: tag.agencyId }, select: { middleAdminId: true, isHome: true, status: true } });
           if (links.some((l) => l.isHome) && !links.some((l) => l.status === "APPROVED" && l.middleAdminId === partnerId))
             await tx.mallSellerTag.update({ where: { userId: profile.userId }, data: { agencyId: null } });
         }

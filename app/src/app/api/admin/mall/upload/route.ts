@@ -15,8 +15,8 @@ export async function GET() {
   try {
     await requireSuperAdmin();
     const header = MALL_EXCEL_COLUMNS.map((c) => c.label);
-    const sample = ["IZ-1001", "리페어 펩타이드 앰플 50ml", "IZ:BEAU", "스킨케어>앰플", "", 38000, 19000, "", 100, "https://...", "", "", "상세설명", 29000, 33900, 32500];
-    const sample2 = ["IZ-1002", "벨벳 립 틴트", "IZ:BEAU", "메이크업>립", "", 16000, 7000, "", "", "", "", "로즈:0|코랄:0|레드:1000", "", "", "", ""];
+    const sample = ["KB-1001", "리페어 펩타이드 앰플 50ml", "샘플브랜드", "스킨케어>앰플", "", 38000, 19000, "", 100, "https://...", "", "", "상세설명", 29000, 33900, 32500];
+    const sample2 = ["KB-1002", "벨벳 립 틴트", "샘플브랜드", "메이크업>립", "", 16000, 7000, "", "", "", "", "로즈:0|코랄:0|레드:1000", "", "", "", ""];
     const ws = XLSX.utils.aoa_to_sheet([header, sample, sample2]);
     ws["!cols"] = header.map((h) => ({ wch: Math.max(12, h.length * 2 + 4) }));
     const guide = XLSX.utils.aoa_to_sheet([["열", "설명"], ...MALL_EXCEL_COLUMNS.map((c) => [c.label, c.hint])]);

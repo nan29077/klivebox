@@ -3,7 +3,7 @@ import { canViewOriginalVod } from "@/lib/vodAccess";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sellerProfileImage } from "@/lib/sellerLive";
-import { readPreviewSellerDesign } from "@/lib/izbeau/seller-preview-design";
+import { readPreviewSellerDesign } from "@/lib/hq/seller-preview-design";
 import { countLiveViewers } from "@/lib/liveViewers";
 import { viewerLivePrices } from "@/lib/live/priceServer";
 import { liveSaleStates } from "@/lib/productAccess";

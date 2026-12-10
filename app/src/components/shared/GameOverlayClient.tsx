@@ -146,7 +146,7 @@ export default function GameOverlayClient({
         {/* 상단 카드: 로고 + 게임 제목 */}
         <div className="bg-white/90 rounded-2xl shadow-lg px-4 py-3 text-center w-full max-w-sm flex-shrink-0">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/sellergames-logo.png" alt="SELLERGAMES" className="h-9 w-auto object-contain mx-auto mb-1" />
+          <img src="/klivebox/games-logo.svg" alt="K LIVE GAMES" className="h-9 w-auto object-contain mx-auto mb-1" />
           <p className="text-sm font-semibold text-gray-700">{state.title}</p>
         </div>
 
@@ -265,7 +265,7 @@ export default function GameOverlayClient({
         {/* 상단 카드: 로고 */}
         <header className="bg-white rounded-2xl shadow-sm p-5 text-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/sellergames-logo.png" alt="SELLERGAMES" className="h-10 w-auto mx-auto mb-2 object-contain" />
+          <img src="/klivebox/games-logo.svg" alt="K LIVE GAMES" className="h-10 w-auto mx-auto mb-2 object-contain" />
           <p className="text-sm font-medium text-brand-500">라이브 게임 참여</p>
         </header>
 

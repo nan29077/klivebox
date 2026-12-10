@@ -2,13 +2,14 @@
 // 2026-12-03 전체 점검 수정분 시뮬레이션 — 실제 API 처리 코드(route.ts)를 그대로 불러 시험 DB 에서 돌린다.
 //  · 로그인 세션·시드페이 승인/취소·알림톡은 가짜로 바꾼다(실제 결제망·발송 없음)
 //  · 일회용 로컬 DB 에서만 실행(운영 DB 주소면 바로 멈춤)
-// 실행(app 폴더): DATABASE_URL=mysql://…@127.0.0.1/<시험DB> npx tsx --tsconfig tsconfig.json scripts/settlement-tests/audit-fixes-sim.ts
+// 실행(app 폴더): KLIVEBOX_DATABASE_URL=mysql://…@127.0.0.1/<시험DB> npx tsx --tsconfig tsconfig.json scripts/settlement-tests/audit-fixes-sim.ts
 // SIM_NO_TABLE=1 → order_coupon_uses 표가 없는 DB 에서 "표가 없어도 주문·결제·취소는 된다"만 확인
+import "../klivebox-sim-guard.cjs";
 import { randomUUID } from "node:crypto";
 
 process.env.SEEDPAY_MID = "m";
 process.env.SEEDPAY_MERCHANT_KEY = "local-simulation-only";
-const dbUrl = new URL(process.env.DATABASE_URL || "mysql://x/x");
+const dbUrl = new URL(process.env.KLIVEBOX_DATABASE_URL || "mysql://x/x");
 if (!["127.0.0.1", "localhost"].includes(dbUrl.hostname)) throw new Error("시뮬레이션은 로컬 DB에서만 실행합니다.");
 const NO_TABLE = process.env.SIM_NO_TABLE === "1";
 
@@ -85,7 +86,7 @@ const form = (fields: Record<string, string>) => {
   for (const [k, v] of Object.entries(fields)) f.append(k, v);
   return new Request("http://localhost/x", { method: "POST", body: f });
 };
-// Next 15(셀러브릭스)는 params 가 Promise, Next 14(셀러다)는 객체 — 둘 다 되게
+// Next 15(K 라이브 박스)는 params 가 Promise, Next 14(K 라이브 박스)는 객체 — 둘 다 되게
 const params = (id: string) => ({ params: Object.assign(Promise.resolve({ id }), { id }) });
 const as = (u: any, role: string) => { SESSION = { user: { id: u.id, role, email: u.email, name: u.name } }; };
 async function call(fn: Promise<Response>) {

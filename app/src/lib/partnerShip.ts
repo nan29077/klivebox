@@ -3,7 +3,7 @@
 //    파트너가 본사닷컴에 발주 → 본사가 파트너에게 벌크로 보냄 → 파트너가 자기 상품과 함께 소비자에게 배송.
 //  - 주문의 모든 상품을 파트너가 보내는 주문(본사 상품 + 그 파트너의 직접 소싱 상품만)이면 구매자가 낸 배송비는 파트너가 받는다.
 //    셀러 직접 상품이 섞인 주문은 기존대로(출고처 여러 곳 → 최고관리자 처리, 배송비 정산 없음).
-//  - 적용 시점: settings 'sellerda.partnerShipStartAt'(배포 SQL 이 넣는 시각) 이후 결제된 주문부터. 값이 없으면 2026-12-15 00:00 KST(1차 오픈).
+//  - 적용 시점: settings 'klivebox.partnerShipStartAt'(배포 SQL 이 넣는 시각) 이후 결제된 주문부터. 값이 없으면 2026-12-15 00:00 KST(1차 오픈).
 //    그 전 주문은 예전 규칙(본사 상품은 최고관리자 출고) 그대로. 벌크 출고 표가 DB 에 없으면(SQL 실행 전) 규칙 전체가 꺼진다.
 //  - 본사 직속 셀러(파트너 없음)의 본사 상품은 지금처럼 최고관리자(본사)가 출고한다.
 // 서버 전용(설정 읽기). 판정 함수는 순수 함수.
@@ -11,16 +11,16 @@ import { prisma } from "@/lib/prisma";
 import { BRAND_ACCOUNTS_ENABLED, PARTNER_ENABLED, PARTNER_PRODUCTS_PRIVATE } from "@/lib/accountLabels";
 
 export const PARTNER_SHIP_ENABLED = PARTNER_ENABLED && PARTNER_PRODUCTS_PRIVATE;
-export const PARTNER_SHIP_START_KEY = "sellerda.partnerShipStartAt";
+export const PARTNER_SHIP_START_KEY = "klivebox.partnerShipStartAt";
 export const PARTNER_SHIP_DEFAULT_START = new Date("2026-12-15T00:00:00+09:00");
 
 /** 규칙이 꺼져 있을 때 쓰는 '아주 먼 미래' 시작 시각 */
 export const PARTNER_SHIP_NOT_READY = new Date("9999-12-31T00:00:00Z");
 async function bulkTableReady(): Promise<boolean> {
   const db = prisma as any;
-  if (!db.sellerdaBulkShip) return false;
+  if (!db.kliveboxBulkShip) return false;
   try {
-    await db.sellerdaBulkShip.findFirst({ select: { orderItemId: true } });
+    await db.kliveboxBulkShip.findFirst({ select: { orderItemId: true } });
     return true;
   } catch {
     return false;
@@ -33,7 +33,7 @@ export async function partnerShipStartAt(db: any = prisma): Promise<Date> {
   const now = Date.now();
   if (cache && now - cache.at < 60_000) return cache.value;
   let value = PARTNER_SHIP_DEFAULT_START;
-  // 벌크 출고 표(sellerda_bulk_ships)가 아직 없으면(SQL 실행 전) 규칙을 켜지 않는다 — 예전 규칙(본사 상품은 최고관리자 출고) 그대로.
+  // 벌크 출고 표(klivebox_bulk_ships)가 아직 없으면(SQL 실행 전) 규칙을 켜지 않는다 — 예전 규칙(본사 상품은 최고관리자 출고) 그대로.
   //  표 없이 켜지면 파트너가 '입고 완료'를 저장할 수 없어 송장 등록이 막히기 때문.
   if (!(await bulkTableReady())) {
     cache = { at: now, value: PARTNER_SHIP_NOT_READY };

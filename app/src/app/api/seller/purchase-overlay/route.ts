@@ -5,8 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { newOverlayToken } from "@/lib/gameSecrets";
 import { findPurchaseSticker, purchaseStickerKey } from "@/lib/purchaseOverlayDesign";
 import { getOverlayPurchases, getPurchaseStickerId, overlaySince } from "@/lib/purchaseOverlay";
-import { writePreviewSellerDesign } from "@/lib/izbeau/seller-preview-design";
-import { isReadonlyPreview } from "@/lib/izbeau/readonly";
+import { writePreviewSellerDesign } from "@/lib/hq/seller-preview-design";
+import { isReadonlyPreview } from "@/lib/hq/readonly";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 
 export const dynamic = "force-dynamic";

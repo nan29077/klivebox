@@ -30,9 +30,9 @@ eq("코드를 따로 주는 업체", parseInboundMo({ to: "15881234", subNumber:
 eq("필수값 없으면 거부", parseInboundMo({ message: "본문만" }), null);
 
 console.log("\n[3] MT 문구 치환");
-const ctx = { shopUrl: "https://sellerbricks.co.kr/shop/honey", orderUrl: "https://sellerbricks.co.kr/o/honey", shopName: "허니샵" };
-eq("셀러샵 링크 치환", renderMtTemplate("주문은 여기 {{셀러샵}}", ctx), "주문은 여기 https://sellerbricks.co.kr/shop/honey");
-eq("셀러명 치환", renderMtTemplate("{{셀러명}} 입니다 {{셀러샵}}", ctx), "허니샵 입니다 https://sellerbricks.co.kr/shop/honey");
+const ctx = { shopUrl: "https://klivebox.co.kr/shop/honey", orderUrl: "https://klivebox.co.kr/o/honey", shopName: "허니샵" };
+eq("셀러샵 링크 치환", renderMtTemplate("주문은 여기 {{셀러샵}}", ctx), "주문은 여기 https://klivebox.co.kr/shop/honey");
+eq("셀러명 치환", renderMtTemplate("{{셀러명}} 입니다 {{셀러샵}}", ctx), "허니샵 입니다 https://klivebox.co.kr/shop/honey");
 ok("링크 안 넣어도 자동 첨부(주문서 링크)", renderMtTemplate("감사합니다", ctx).includes(ctx.orderUrl));
 ok("빈 문구면 기본 문구 사용", renderMtTemplate("", ctx).includes("문자 주셔서 감사합니다"));
 ok("기본 문구는 주문서 링크를 쓴다", renderMtTemplate("", ctx).includes(ctx.orderUrl));

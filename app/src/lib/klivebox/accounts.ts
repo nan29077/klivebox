@@ -47,8 +47,8 @@ export function prepareLocalAccounts() {
       if (account.key === "agency" || account.key === "partner-agency") {
         const code = account.key === "agency" ? "KLBAGENCY" : "KLBPARTAG";
         const agency = await tx.mallAgency.upsert({ where: { code }, update: {}, create: { code, name: account.label } });
-        await tx.sellerdaAgencyAccount.upsert({ where: { userId: id }, update: {}, create: { userId: id, agencyId: agency.id, status: "APPROVED" } });
-        if (account.key === "partner-agency") await tx.sellerdaAgencyPartner.upsert({
+        await tx.kliveboxAgencyAccount.upsert({ where: { userId: id }, update: {}, create: { userId: id, agencyId: agency.id, status: "APPROVED" } });
+        if (account.key === "partner-agency") await tx.kliveboxAgencyPartner.upsert({
           where: { agencyId_middleAdminId: { agencyId: agency.id, middleAdminId: partnerId } }, update: {},
           create: { agencyId: agency.id, middleAdminId: partnerId, rate: 3, status: "APPROVED", origin: "PARTNER", isHome: true }
         });

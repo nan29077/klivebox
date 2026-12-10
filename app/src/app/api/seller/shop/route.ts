@@ -2,8 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { normalizeShopImage, sellerShopMarginKey } from "@/lib/shopAppearance";
-import { writePreviewSellerDesign } from "@/lib/izbeau/seller-preview-design";
-import { isReadonlyPreview } from "@/lib/izbeau/readonly";
+import { writePreviewSellerDesign } from "@/lib/hq/seller-preview-design";
+import { isReadonlyPreview } from "@/lib/hq/readonly";
 import { getSellerShopMargin } from "@/lib/shopAppearanceSettings";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 

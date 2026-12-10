@@ -1,4 +1,4 @@
-// 파트너·에이전시 라이브 채널 (2026-12-08, K 라이브 박스) — scripts/sql/izbeau_partner_agency_live_20261208.sql
+// 파트너·에이전시 라이브 채널 (2026-12-08, K 라이브 박스) — scripts/sql/hq_partner_agency_live_20261208.sql
 //
 // 구조
 //  - 채널 주인(파트너 PARTNER | 에이전시 AGENCY)마다 '방송실'을 동시 방송 수(기본 5, 최고관리자가 계정별로 바꿈)만큼 둔다.
@@ -54,11 +54,11 @@ export async function liveChannelReady(): Promise<boolean> {
   let ok = false;
   try {
     await Promise.all([
-      db.sellerdaLiveHost.findFirst({ select: { hostId: true } }),
-      db.sellerdaLiveHostSeller.findFirst({ select: { sellerId: true } }),
-      db.sellerdaLiveChannelSlot.findFirst({ select: { sellerId: true } }),
-      db.sellerdaLiveAppearance.findFirst({ select: { liveStreamId: true } }),
-      db.sellerdaAppearanceOrder.findFirst({ select: { orderId: true } }),
+      db.kliveboxLiveHost.findFirst({ select: { hostId: true } }),
+      db.kliveboxLiveHostSeller.findFirst({ select: { sellerId: true } }),
+      db.kliveboxLiveChannelSlot.findFirst({ select: { sellerId: true } }),
+      db.kliveboxLiveAppearance.findFirst({ select: { liveStreamId: true } }),
+      db.kliveboxAppearanceOrder.findFirst({ select: { orderId: true } }),
     ]);
     ok = true;
   } catch {
@@ -82,7 +82,7 @@ export async function channelSlotMap(): Promise<Map<string, SlotInfo>> {
   const map = new Map<string, SlotInfo>();
   if (await liveChannelReady()) {
     try {
-      const rows = await db.sellerdaLiveChannelSlot.findMany({ select: { sellerId: true, hostType: true, hostId: true, slotNo: true } });
+      const rows = await db.kliveboxLiveChannelSlot.findMany({ select: { sellerId: true, hostType: true, hostId: true, slotNo: true } });
       for (const r of rows) map.set(r.sellerId, { sellerId: r.sellerId, hostType: r.hostType, hostId: r.hostId, slotNo: r.slotNo });
     } catch {
       /* 표 없음 */
@@ -106,7 +106,7 @@ export function excludeSlotWhere<T extends Record<string, any>>(where: T, slotId
 export async function slotOf(sellerId: string | null | undefined): Promise<SlotInfo | null> {
   if (!sellerId || !(await liveChannelReady())) return null;
   try {
-    const r = await db.sellerdaLiveChannelSlot.findUnique({ where: { sellerId } });
+    const r = await db.kliveboxLiveChannelSlot.findUnique({ where: { sellerId } });
     return r ? { sellerId: r.sellerId, hostType: r.hostType, hostId: r.hostId, slotNo: r.slotNo } : null;
   } catch {
     return null;
@@ -118,7 +118,7 @@ export async function walletSellerId(sellerId: string): Promise<string> {
   const s = await slotOf(sellerId);
   if (!s || s.slotNo === 1) return sellerId;
   try {
-    const w = await db.sellerdaLiveChannelSlot.findFirst({ where: { hostType: s.hostType, hostId: s.hostId, slotNo: 1 }, select: { sellerId: true } });
+    const w = await db.kliveboxLiveChannelSlot.findFirst({ where: { hostType: s.hostType, hostId: s.hostId, slotNo: 1 }, select: { sellerId: true } });
     return w?.sellerId ?? sellerId;
   } catch {
     return sellerId;
@@ -130,7 +130,7 @@ export async function walletMembers(walletId: string): Promise<string[]> {
   const s = await slotOf(walletId);
   if (!s) return [walletId];
   try {
-    const rows = await db.sellerdaLiveChannelSlot.findMany({ where: { hostType: s.hostType, hostId: s.hostId }, select: { sellerId: true } });
+    const rows = await db.kliveboxLiveChannelSlot.findMany({ where: { hostType: s.hostType, hostId: s.hostId }, select: { sellerId: true } });
     return rows.map((r: any) => r.sellerId as string);
   } catch {
     return [walletId];
@@ -152,13 +152,13 @@ const DEFAULT_SETTINGS: HostSettings = { maxConcurrent: DEFAULT_MAX_CONCURRENT, 
 
 export async function getHostSettings(hostType: HostType, hostId: string): Promise<HostSettings> {
   if (!(await liveChannelReady())) return { ...DEFAULT_SETTINGS };
-  const r = await db.sellerdaLiveHost.findUnique({ where: { hostType_hostId: { hostType, hostId } } }).catch(() => null);
+  const r = await db.kliveboxLiveHost.findUnique({ where: { hostType_hostId: { hostType, hostId } } }).catch(() => null);
   if (!r) return { ...DEFAULT_SETTINGS };
   return { maxConcurrent: Number(r.maxConcurrent) || DEFAULT_MAX_CONCURRENT, personalLiveDefault: r.personalLiveDefault !== false, appearRateDefault: num(r.appearRateDefault) };
 }
 
 async function requireReady() {
-  if (!(await liveChannelReady())) throw new LiveChannelError("라이브 채널 표가 아직 DB 에 없어요. 배포 안내의 추가 SQL(izbeau_partner_agency_live_20261208.sql)을 실행하면 켜져요.", 503);
+  if (!(await liveChannelReady())) throw new LiveChannelError("라이브 채널 표가 아직 DB 에 없어요. 배포 안내의 추가 SQL(hq_partner_agency_live_20261208.sql)을 실행하면 켜져요.", 503);
 }
 
 export async function saveHostDefaults(hostType: HostType, hostId: string, raw: { personalLiveDefault?: unknown; appearRateDefault?: unknown }, by: string | null) {
@@ -170,7 +170,7 @@ export async function saveHostDefaults(hostType: HostType, hostId: string, raw: 
     if (r === null) throw new LiveChannelError("출연 수수료는 0~100% 사이로 넣어 주세요.");
     data.appearRateDefault = r;
   }
-  await db.sellerdaLiveHost.upsert({ where: { hostType_hostId: { hostType, hostId } }, create: { hostType, hostId, ...data }, update: data });
+  await db.kliveboxLiveHost.upsert({ where: { hostType_hostId: { hostType, hostId } }, create: { hostType, hostId, ...data }, update: data });
   return getHostSettings(hostType, hostId);
 }
 
@@ -179,13 +179,13 @@ export async function setHostMaxConcurrent(hostType: HostType, hostId: string, r
   await requireReady();
   const n = Math.floor(Number(raw));
   if (!Number.isFinite(n) || n < 1 || n > MAX_CONCURRENT_LIMIT) throw new LiveChannelError(`동시 방송 수는 1~${MAX_CONCURRENT_LIMIT} 사이로 넣어 주세요.`);
-  await db.sellerdaLiveHost.upsert({ where: { hostType_hostId: { hostType, hostId } }, create: { hostType, hostId, maxConcurrent: n, updatedBy: by }, update: { maxConcurrent: n, updatedBy: by } });
+  await db.kliveboxLiveHost.upsert({ where: { hostType_hostId: { hostType, hostId } }, create: { hostType, hostId, maxConcurrent: n, updatedBy: by }, update: { maxConcurrent: n, updatedBy: by } });
   return getHostSettings(hostType, hostId);
 }
 
 export async function listHostLimits(): Promise<{ hostType: HostType; hostId: string; maxConcurrent: number }[]> {
   if (!(await liveChannelReady())) return [];
-  const rows = await db.sellerdaLiveHost.findMany({ select: { hostType: true, hostId: true, maxConcurrent: true } }).catch(() => []);
+  const rows = await db.kliveboxLiveHost.findMany({ select: { hostType: true, hostId: true, maxConcurrent: true } }).catch(() => []);
   return rows.map((r: any) => ({ hostType: r.hostType, hostId: r.hostId, maxConcurrent: Number(r.maxConcurrent) }));
 }
 
@@ -221,7 +221,7 @@ async function liveNowSet(sellerIds: string[]): Promise<Set<string>> {
   const own = await prisma.liveStream.findMany({ where: { sellerId: { in: sellerIds }, status: "LIVE" }, select: { sellerId: true } });
   for (const r of own) out.add(r.sellerId);
   if (await liveChannelReady()) {
-    const apps = await db.sellerdaLiveAppearance.findMany({ where: { appearSellerId: { in: sellerIds } }, select: { appearSellerId: true, liveStreamId: true } }).catch(() => []);
+    const apps = await db.kliveboxLiveAppearance.findMany({ where: { appearSellerId: { in: sellerIds } }, select: { appearSellerId: true, liveStreamId: true } }).catch(() => []);
     if (apps.length) {
       const live = await prisma.liveStream.findMany({ where: { id: { in: apps.map((a: any) => a.liveStreamId) }, status: "LIVE" }, select: { id: true } });
       const liveIds = new Set(live.map((l) => l.id));
@@ -237,7 +237,7 @@ export async function listHostSellers(hostType: HostType, hostId: string): Promi
   const [profiles, settings, own, busy] = await Promise.all([
     prisma.sellerProfile.findMany({ where: { id: { in: ids } }, select: { id: true, shopName: true, slug: true, shopLogo: true }, orderBy: { shopName: "asc" } }),
     getHostSettings(hostType, hostId),
-    (await liveChannelReady()) ? db.sellerdaLiveHostSeller.findMany({ where: { hostType, hostId, sellerId: { in: ids } } }).catch(() => []) : [],
+    (await liveChannelReady()) ? db.kliveboxLiveHostSeller.findMany({ where: { hostType, hostId, sellerId: { in: ids } } }).catch(() => []) : [],
     liveNowSet(ids),
   ]);
   const ownBy = new Map<string, any>((own as any[]).map((r) => [r.sellerId, r]));
@@ -275,13 +275,13 @@ export async function saveHostSeller(hostType: HostType, hostId: string, raw: { 
     }
   }
   const key = { hostType_hostId_sellerId: { hostType, hostId, sellerId } };
-  await db.sellerdaLiveHostSeller.upsert({ where: key, create: { hostType, hostId, sellerId, ...data }, update: data });
+  await db.kliveboxLiveHostSeller.upsert({ where: key, create: { hostType, hostId, sellerId, ...data }, update: data });
 }
 
 async function effectivePersonalLive(hostType: HostType, hostId: string, sellerId: string): Promise<boolean> {
   const [s, own] = await Promise.all([
     getHostSettings(hostType, hostId),
-    db.sellerdaLiveHostSeller.findUnique({ where: { hostType_hostId_sellerId: { hostType, hostId, sellerId } } }).catch(() => null),
+    db.kliveboxLiveHostSeller.findUnique({ where: { hostType_hostId_sellerId: { hostType, hostId, sellerId } } }).catch(() => null),
   ]);
   return own?.personalLive ?? s.personalLiveDefault;
 }
@@ -289,7 +289,7 @@ async function effectivePersonalLive(hostType: HostType, hostId: string, sellerI
 export async function appearRateFor(hostType: HostType, hostId: string, sellerId: string): Promise<number> {
   const [s, own] = await Promise.all([
     getHostSettings(hostType, hostId),
-    db.sellerdaLiveHostSeller.findUnique({ where: { hostType_hostId_sellerId: { hostType, hostId, sellerId } } }).catch(() => null),
+    db.kliveboxLiveHostSeller.findUnique({ where: { hostType_hostId_sellerId: { hostType, hostId, sellerId } } }).catch(() => null),
   ]);
   return own?.appearRate != null ? num(own.appearRate) : s.appearRateDefault;
 }
@@ -341,10 +341,10 @@ async function createSlot(hostType: HostType, hostId: string, n: number, name: s
       });
       profileId = p.id;
     }
-    await tx.sellerdaLiveChannelSlot.create({ data: { sellerId: profileId, hostType, hostId, slotNo: n } });
+    await tx.kliveboxLiveChannelSlot.create({ data: { sellerId: profileId, hostType, hostId, slotNo: n } });
     // 파트너 방송실은 셀러 몫까지 모두 파트너 것(개별 배분율 100%)
     if (hostType === "PARTNER") {
-      await tx.sellerdaPartnerSellerSplit.upsert({
+      await tx.kliveboxPartnerSellerSplit.upsert({
         where: { sellerId: profileId },
         create: { sellerId: profileId, middleAdminId: hostId, partnerRate: 100 },
         update: { middleAdminId: hostId, partnerRate: 100 },
@@ -368,7 +368,7 @@ export type ChannelSlot = {
 export async function ensureSlots(hostType: HostType, hostId: string): Promise<ChannelSlot[]> {
   await requireReady();
   const settings = await getHostSettings(hostType, hostId);
-  let rows: any[] = await db.sellerdaLiveChannelSlot.findMany({ where: { hostType, hostId }, orderBy: { slotNo: "asc" } });
+  let rows: any[] = await db.kliveboxLiveChannelSlot.findMany({ where: { hostType, hostId }, orderBy: { slotNo: "asc" } });
   const have = new Set(rows.map((r) => r.slotNo));
   const missing: number[] = [];
   for (let n = 1; n <= settings.maxConcurrent; n++) if (!have.has(n)) missing.push(n);
@@ -385,7 +385,7 @@ export async function ensureSlots(hostType: HostType, hostId: string): Promise<C
         });
       }
     }
-    rows = await db.sellerdaLiveChannelSlot.findMany({ where: { hostType, hostId }, orderBy: { slotNo: "asc" } });
+    rows = await db.kliveboxLiveChannelSlot.findMany({ where: { hostType, hostId }, orderBy: { slotNo: "asc" } });
     // 새 방송실은 채널 스튜디오(방송실 1) 설정을 그대로 받는다
     await syncChannelRooms(hostType, hostId);
   }
@@ -404,7 +404,7 @@ export async function ensureSlots(hostType: HostType, hostId: string): Promise<C
     if (!cur || (cur.status !== "LIVE" && l.status === "LIVE")) liveBy.set(l.sellerId, l);
   }
   const liveIds = [...liveBy.values()].map((l) => l.id);
-  const apps = liveIds.length ? await db.sellerdaLiveAppearance.findMany({ where: { liveStreamId: { in: liveIds } } }).catch(() => []) : [];
+  const apps = liveIds.length ? await db.kliveboxLiveAppearance.findMany({ where: { liveStreamId: { in: liveIds } } }).catch(() => []) : [];
   const appBy = new Map<string, string>((apps as any[]).map((a) => [a.liveStreamId, a.appearSellerId]));
   const appSellers = appBy.size ? await prisma.sellerProfile.findMany({ where: { id: { in: [...new Set(appBy.values())] } }, select: { id: true, shopName: true } }) : [];
   const nameBy = new Map(appSellers.map((s) => [s.id, s.shopName]));
@@ -427,7 +427,7 @@ export async function slotUserId(hostType: HostType, hostId: string, slotNo: num
   const settings = await getHostSettings(hostType, hostId);
   if (!(slotNo >= 1 && slotNo <= settings.maxConcurrent)) throw new LiveChannelError(`방송실은 ${settings.maxConcurrent}개까지 쓸 수 있어요.`);
   await ensureSlots(hostType, hostId);
-  const row = await db.sellerdaLiveChannelSlot.findFirst({ where: { hostType, hostId, slotNo } });
+  const row = await db.kliveboxLiveChannelSlot.findFirst({ where: { hostType, hostId, slotNo } });
   if (!row) throw new LiveChannelError("방송실을 찾을 수 없어요.", 404);
   const p = await prisma.sellerProfile.findUnique({ where: { id: row.sellerId }, select: { userId: true } });
   if (!p) throw new LiveChannelError("방송실을 찾을 수 없어요.", 404);
@@ -455,7 +455,7 @@ function productScope(hostType: HostType, hostId: string, partnerIds: string[]) 
   return { isActive: true, isApproved: true, sellerId: null, OR: or };
 }
 
-export type ChannelProduct = { id: string; name: string; image: string | null; basePrice: number; source: "IZBEAU" | "PARTNER"; partnerName: string | null; added: boolean; pending: boolean };
+export type ChannelProduct = { id: string; name: string; image: string | null; basePrice: number; source: "HQ" | "PARTNER"; partnerName: string | null; added: boolean; pending: boolean };
 
 export async function listChannelProducts(hostType: HostType, hostId: string, q = ""): Promise<ChannelProduct[]> {
   const slots = await ensureSlots(hostType, hostId);
@@ -489,7 +489,7 @@ export async function listChannelProducts(hostType: HostType, hostId: string, q 
         name: p.name,
         image: firstImage((p as any).images),
         basePrice: num(p.basePrice),
-        source: (p.middleAdminId ? "PARTNER" : "IZBEAU") as ChannelProduct["source"],
+        source: (p.middleAdminId ? "PARTNER" : "HQ") as ChannelProduct["source"],
         partnerName: p.middleAdminId ? pName.get(p.middleAdminId) ?? "파트너" : null,
         added: !!sp,
         pending: !!sp && !sp.isApproved,
@@ -534,7 +534,7 @@ export async function sellerBusyReason(sellerId: string, exceptLiveId?: string |
   const own = await prisma.liveStream.findFirst({ where: { sellerId, status: "LIVE", ...(exceptLiveId ? { id: { not: exceptLiveId } } : {}) }, select: { id: true } });
   if (own) return "이 셀러는 지금 개인 방송 중이에요. 한 셀러는 동시에 방송 하나에만 나올 수 있어요.";
   if (!(await liveChannelReady())) return null;
-  const apps = await db.sellerdaLiveAppearance.findMany({ where: { appearSellerId: sellerId }, select: { liveStreamId: true } }).catch(() => []);
+  const apps = await db.kliveboxLiveAppearance.findMany({ where: { appearSellerId: sellerId }, select: { liveStreamId: true } }).catch(() => []);
   const others = (apps as any[]).map((a) => a.liveStreamId).filter((id) => id !== exceptLiveId);
   if (others.length) {
     const live = await prisma.liveStream.findFirst({ where: { id: { in: others }, status: "LIVE" }, select: { id: true } });
@@ -556,7 +556,7 @@ export async function checkAppearSeller(channelSellerId: string, appearSellerId:
 }
 
 export async function setAppearance(liveStreamId: string, slot: SlotInfo, appearSellerId: string) {
-  await db.sellerdaLiveAppearance.upsert({
+  await db.kliveboxLiveAppearance.upsert({
     where: { liveStreamId },
     create: { liveStreamId, appearSellerId, hostType: slot.hostType, hostId: slot.hostId },
     update: { appearSellerId, hostType: slot.hostType, hostId: slot.hostId },
@@ -565,7 +565,7 @@ export async function setAppearance(liveStreamId: string, slot: SlotInfo, appear
 
 export async function appearanceOfLive(liveStreamId: string): Promise<string | null> {
   if (!(await liveChannelReady())) return null;
-  const r = await db.sellerdaLiveAppearance.findUnique({ where: { liveStreamId } }).catch(() => null);
+  const r = await db.kliveboxLiveAppearance.findUnique({ where: { liveStreamId } }).catch(() => null);
   return r?.appearSellerId ?? null;
 }
 
@@ -598,7 +598,7 @@ type AppearanceSnapshot = {
 /** 주문 줄에 방송과 당시 출연료율을 함께 저장한다. */
 export async function orderAppearanceSnapshots(sellerId: string, items: { productId: string; liveStreamId?: string; itemType?: string }[]) {
   const ids = [...new Set(items.flatMap(i => typeof i.liveStreamId === "string" ? [i.liveStreamId] : []))];
-  const slot = await prisma.sellerdaLiveChannelSlot.findUnique({ where: { sellerId } });
+  const slot = await prisma.kliveboxLiveChannelSlot.findUnique({ where: { sellerId } });
   if (!slot && !ids.length) return [];
   const links = ids.length ? await prisma.liveStreamProduct.findMany({
     where: { liveStreamId: { in: ids }, liveStream: { sellerId }, productId: { in: items.map(i => i.productId) } },
@@ -612,13 +612,13 @@ export async function orderAppearanceSnapshots(sellerId: string, items: { produc
   const origins = items.map(i => i.liveStreamId && linked.has(i.liveStreamId + "/" + i.productId) ? i.liveStreamId : running?.id);
   const snapshots = new Map<string, AppearanceSnapshot>();
   if (slot && isHostType(slot.hostType)) {
-    const appearances = await prisma.sellerdaLiveAppearance.findMany({
+    const appearances = await prisma.kliveboxLiveAppearance.findMany({
       where: { liveStreamId: { in: origins.filter((id): id is string => !!id) }, hostType: slot.hostType, hostId: slot.hostId },
     });
     const hostType = slot.hostType;
     const [host, rates] = await Promise.all([
-      prisma.sellerdaLiveHost.findUnique({ where: { hostType_hostId: { hostType, hostId: slot.hostId } }, select: { appearRateDefault: true } }),
-      prisma.sellerdaLiveHostSeller.findMany({ where: { hostType, hostId: slot.hostId, sellerId: { in: appearances.map(a => a.appearSellerId) } },
+      prisma.kliveboxLiveHost.findUnique({ where: { hostType_hostId: { hostType, hostId: slot.hostId } }, select: { appearRateDefault: true } }),
+      prisma.kliveboxLiveHostSeller.findMany({ where: { hostType, hostId: slot.hostId, sellerId: { in: appearances.map(a => a.appearSellerId) } },
         select: { sellerId: true, appearRate: true } }),
     ]);
     const bySeller = new Map(rates.map(row => [row.sellerId, row.appearRate]));
@@ -646,10 +646,10 @@ export async function recordAppearanceOrder(orderId: string, sellerId: string, l
       liveId = running?.id ?? null;
     }
     if (!liveId) return;
-    const app = await db.sellerdaLiveAppearance.findUnique({ where: { liveStreamId: liveId } });
+    const app = await db.kliveboxLiveAppearance.findUnique({ where: { liveStreamId: liveId } });
     if (!app) return;
     const rate = await appearRateFor(slot.hostType, slot.hostId, app.appearSellerId);
-    await db.sellerdaAppearanceOrder.upsert({
+    await db.kliveboxAppearanceOrder.upsert({
       where: { orderId },
       create: { orderId, liveStreamId: liveId, channelSellerId: sellerId, appearSellerId: app.appearSellerId, hostType: slot.hostType, hostId: slot.hostId, rate },
       update: {},
@@ -755,7 +755,7 @@ export async function appearanceFees(filter: { appearSellerId?: string; hostType
     where.orderId = { in: filter.orderIds };
   }
   const [legacy, lines] = await Promise.all([
-    prisma.sellerdaAppearanceOrder.findMany({ where }),
+    prisma.kliveboxAppearanceOrder.findMany({ where }),
     prisma.orderItem.findMany({
       where: {
         appearSellerId: filter.appearSellerId ?? { not: null }, appearHostType: filter.hostType,
@@ -812,7 +812,7 @@ export type ChannelEarningRow = { orderId: string; orderNumber: string; names: s
 
 /** 에이전시 채널 방송 매출 — 주문별 (셀러 몫 − 수수료) − 진행 셀러 출연 수수료 */
 export async function channelOrderEarnings(hostType: HostType, hostId: string): Promise<ChannelEarningRow[]> {
-  const slots: any[] = await db.sellerdaLiveChannelSlot.findMany({ where: { hostType, hostId }, select: { sellerId: true } });
+  const slots: any[] = await db.kliveboxLiveChannelSlot.findMany({ where: { hostType, hostId }, select: { sellerId: true } });
   if (!slots.length) return [];
   const calced = await calcOrders({ sellerId: { in: slots.map((s) => s.sellerId) } });
   if (!calced.length) return [];
@@ -889,7 +889,7 @@ const CHATBOT_SKIP = new Set(["id", "sellerId", "createdAt", "updatedAt", "activ
 export async function syncChannelRooms(hostType: HostType, hostId: string): Promise<void> {
   try {
     if (!(await liveChannelReady())) return;
-    const rows: any[] = await db.sellerdaLiveChannelSlot.findMany({ where: { hostType, hostId }, select: { sellerId: true, slotNo: true } });
+    const rows: any[] = await db.kliveboxLiveChannelSlot.findMany({ where: { hostType, hostId }, select: { sellerId: true, slotNo: true } });
     const root = rows.find((r) => r.slotNo === 1)?.sellerId as string | undefined;
     const others = rows.filter((r) => r.slotNo !== 1).map((r) => r.sellerId as string);
     if (!root || !others.length) return;
@@ -948,9 +948,9 @@ export async function channelLiveInfo(lives: { id: string; sellerId: string }[])
   const chLives = lives.filter((l) => map.has(l.sellerId));
   if (!chLives.length) return out;
   try {
-    const roots: any[] = await db.sellerdaLiveChannelSlot.findMany({ where: { slotNo: 1, OR: [...new Set(chLives.map((l) => `${map.get(l.sellerId)!.hostType}|${map.get(l.sellerId)!.hostId}`))].map((k) => ({ hostType: k.split("|")[0], hostId: k.split("|")[1] })) }, select: { sellerId: true, hostType: true, hostId: true } });
+    const roots: any[] = await db.kliveboxLiveChannelSlot.findMany({ where: { slotNo: 1, OR: [...new Set(chLives.map((l) => `${map.get(l.sellerId)!.hostType}|${map.get(l.sellerId)!.hostId}`))].map((k) => ({ hostType: k.split("|")[0], hostId: k.split("|")[1] })) }, select: { sellerId: true, hostType: true, hostId: true } });
     const rootKey = new Map(roots.map((r) => [`${r.hostType}|${r.hostId}`, r.sellerId as string]));
-    const apps: any[] = await db.sellerdaLiveAppearance.findMany({ where: { liveStreamId: { in: chLives.map((l) => l.id) } } });
+    const apps: any[] = await db.kliveboxLiveAppearance.findMany({ where: { liveStreamId: { in: chLives.map((l) => l.id) } } });
     const appBy = new Map(apps.map((a) => [a.liveStreamId as string, a.appearSellerId as string]));
     const profIds = [...new Set([...rootKey.values(), ...appBy.values()])];
     const profs = profIds.length
@@ -1020,7 +1020,7 @@ export type ChannelOrderRow = {
 /** 채널 주문 — 모든 방송실 주문을 한 화면에. 주문마다 어느 방송실·어느 방송·진행 셀러인지 */
 export async function listChannelOrders(hostType: HostType, hostId: string, opts: { slotNo?: number | null; take?: number } = {}): Promise<ChannelOrderRow[]> {
   await requireReady();
-  const slots: any[] = await db.sellerdaLiveChannelSlot.findMany({ where: { hostType, hostId }, select: { sellerId: true, slotNo: true } });
+  const slots: any[] = await db.kliveboxLiveChannelSlot.findMany({ where: { hostType, hostId }, select: { sellerId: true, slotNo: true } });
   const slotNoBy = new Map(slots.map((s) => [s.sellerId as string, s.slotNo as number]));
   const ids = slots.filter((s) => !opts.slotNo || s.slotNo === opts.slotNo).map((s) => s.sellerId as string);
   if (!ids.length) return [];
@@ -1035,8 +1035,8 @@ export async function listChannelOrders(hostType: HostType, hostId: string, opts
   const liveIds = [...new Set(orders.flatMap(o => [o.liveStreamId, ...o.items.map((it: any) => it.liveOriginId)]).filter(Boolean))] as string[];
   const [lives, apOrders, apLives] = await Promise.all([
     liveIds.length ? prisma.liveStream.findMany({ where: { id: { in: liveIds } }, select: { id: true, title: true, shareCode: true } }) : [],
-    db.sellerdaAppearanceOrder.findMany({ where: { orderId: { in: orders.map((o) => o.id) } }, select: { orderId: true, appearSellerId: true } }).catch(() => []),
-    liveIds.length ? db.sellerdaLiveAppearance.findMany({ where: { liveStreamId: { in: liveIds } }, select: { liveStreamId: true, appearSellerId: true } }).catch(() => []) : [],
+    db.kliveboxAppearanceOrder.findMany({ where: { orderId: { in: orders.map((o) => o.id) } }, select: { orderId: true, appearSellerId: true } }).catch(() => []),
+    liveIds.length ? db.kliveboxLiveAppearance.findMany({ where: { liveStreamId: { in: liveIds } }, select: { liveStreamId: true, appearSellerId: true } }).catch(() => []) : [],
   ]);
   const liveBy = new Map(lives.map((l) => [l.id, l]));
   const apByOrder = new Map((apOrders as any[]).map((a) => [a.orderId as string, a.appearSellerId as string]));

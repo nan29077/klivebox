@@ -1,6 +1,7 @@
 // 일회용 로컬 MariaDB와 같은 DB를 쓰는 로컬 Next 서버가 필요하다. 시험 주문 2,020건을 생성한다.
-// DATABASE_URL, SIM_BASE, AUTH_SECRET, CHROME_PATH를 지정하고 app에서 실행:
+// KLIVEBOX_DATABASE_URL, SIM_BASE, AUTH_SECRET, CHROME_PATH를 지정하고 app에서 실행:
 // npx tsx scripts/shipping-tests/shipping-regression.ts
+import "../klivebox-sim-guard.cjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { encode } from "next-auth/jwt";
@@ -8,12 +9,12 @@ import * as XLSX from "xlsx";
 import { PrismaClient } from "@/generated/prisma";
 const base = process.env.SIM_BASE || "";
 if (
-  ![base, process.env.DATABASE_URL || ""].every((s) =>
+  ![base, process.env.KLIVEBOX_DATABASE_URL || ""].every((s) =>
     ["localhost", "127.0.0.1"].includes(new URL(s).hostname),
   )
 )
   throw Error("로컬 시험 서버와 DB가 필요합니다.");
-if (!/^\/repair_(sb|da)$/.test(new URL(process.env.DATABASE_URL!).pathname))
+if (!/^\/repair_(sb|da)$/.test(new URL(process.env.KLIVEBOX_DATABASE_URL!).pathname))
   throw Error("일회용 repair_sb 또는 repair_da 시험 DB가 필요합니다.");
 const db = new PrismaClient();
 const tag = randomUUID().slice(0, 8);

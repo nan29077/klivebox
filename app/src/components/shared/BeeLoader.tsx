@@ -1,4 +1,4 @@
-import SellerdaLoader from "./SellerdaLoader";
+import KliveboxLoader from "./KliveboxLoader";
 export default function BeeLoader({ size = 96 }: { size?: number }) {
-  return <SellerdaLoader size={size} />;
+  return <KliveboxLoader size={size} />;
 }

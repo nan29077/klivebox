@@ -322,7 +322,7 @@ export default function CheckoutView({
               onChange={(e) => setAgree(e.target.checked)}
               className="mt-0.5 h-4 w-4 accent-[#0050c8]"
             />
-            주문 상품과 결제 금액을 확인했으며, 배송·반품은 본사(IZ:BEAU)가
+            주문 상품과 결제 금액을 확인했으며, 배송·반품은 K 브랜드몰 본사가
             진행하는 데 동의합니다.
           </label>
           {error && (

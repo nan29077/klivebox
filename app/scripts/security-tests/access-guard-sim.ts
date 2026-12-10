@@ -4,13 +4,14 @@
 //  [F-4] 셀러샵 주문서 카드결제 — 취소된 주문서 결제 완료 방지·자동 취소   [E] 계정 정지 API(본인 정지 방지)
 //  · 로그인 세션·시드페이 승인/취소·알림은 가짜로 바꾼다(실제 결제망·발송 없음)
 //  · 일회용 로컬 DB 에서만 실행(운영 DB 주소면 바로 멈춤)
-// 실행(app 폴더): DATABASE_URL=mysql://…@127.0.0.1/<시험DB> npx tsx --tsconfig tsconfig.json scripts/security-tests/access-guard-sim.ts
+// 실행(app 폴더): KLIVEBOX_DATABASE_URL=mysql://…@127.0.0.1/<시험DB> npx tsx --tsconfig tsconfig.json scripts/security-tests/access-guard-sim.ts
 // (로그인 상태 재확인[E]·화면 이동[F-2]은 실제 서버가 필요해 session-guard-http.ts 에서 확인한다)
+import "../klivebox-sim-guard.cjs";
 import { randomUUID } from "node:crypto";
 
 process.env.SEEDPAY_MID = "testmid0001";
 process.env.SEEDPAY_MERCHANT_KEY = "local-simulation-only";
-const dbUrl = new URL(process.env.DATABASE_URL || "mysql://x/x");
+const dbUrl = new URL(process.env.KLIVEBOX_DATABASE_URL || "mysql://x/x");
 if (!["127.0.0.1", "localhost"].includes(dbUrl.hostname)) throw new Error("시뮬레이션은 로컬 DB에서만 실행합니다.");
 
 // ── 가짜 모듈 ─────────────────────────────────────────
@@ -69,7 +70,7 @@ const form = (fields: Record<string, string>) => {
   for (const [k, v] of Object.entries(fields)) f.append(k, v);
   return new Request("http://localhost/api/payments/seedpay/form-result", { method: "POST", body: f });
 };
-// Next 15(셀러브릭스)는 params 가 Promise, Next 14(셀러다)는 객체 — 둘 다 되게
+// Next 15(K 라이브 박스)는 params 가 Promise, Next 14(K 라이브 박스)는 객체 — 둘 다 되게
 const params = (o: Record<string, string>) => ({ params: Object.assign(Promise.resolve(o), o) });
 const sess = (u: any, extra: any = {}) => ({ user: { id: u.id, role: u.role, email: u.email, name: u.name, ...extra } });
 async function call(fn: Promise<Response>) {

@@ -1,0 +1,955 @@
+/* 본사 실제 공개 색상: pink #FFD2D7 / blue #0050C8. 로즈골드는 선 장식에만 사용. */
+.hq-site[data-brand="hq"][data-concept],
+.hq-site.hq-sub[data-brand="hq"][data-concept] {
+  --page: #fff;
+  --surface: #fff;
+  --fg: #111;
+  --subtle: #616975;
+  --rule: #e7e8ed;
+  --tile: #fff;
+  --accent: #0050c8;
+  --accent-ink: #fff;
+  --wash: #fff3f5;
+  --radius: 16px;
+  --image-radius: 12px;
+  --card-shadow: 0 10px 32px #18366106;
+  --pink: #ffd2d7;
+  --ink: #0050c8;
+  --focus: #0050c8;
+  --heading-font: "Pretendard", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  --font: var(--heading-font);
+  --login-bg: #f8faff;
+  --login-accent: #0050c8;
+  --login-radius: 16px;
+  background: #fff;
+  color: #111;
+  font-family: var(--heading-font);
+}
+.hq-site[data-brand="hq"] :is(h1, h2, h3) {
+  font-family: var(--heading-font);
+}
+.hq-site[data-brand="hq"] .header {
+  position: sticky;
+  top: 0;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 24px;
+  width: 100%;
+  height: 76px;
+  min-height: 76px;
+  padding: 14px clamp(24px, 4vw, 72px);
+  background: #ffffffed;
+  color: #111;
+  border-bottom: 1px solid #eeeeef;
+  backdrop-filter: blur(15px);
+  z-index: 30;
+}
+.hq-site[data-brand="hq"] .desktop-nav {
+  gap: clamp(18px, 2.3vw, 36px);
+  min-width: 0;
+  justify-content: center;
+}
+.hq-site[data-brand="hq"] .desktop-nav a {
+  color: #5c626c;
+  font-size: 14px;
+  font-weight: 550;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hq-site[data-brand="hq"] .desktop-nav a:hover,
+.hq-site[data-brand="hq"] .desktop-nav a[aria-current] {
+  color: #0050c8;
+}
+.hq-site[data-brand="hq"] .header .klivebox-wordmark {
+  color: #111;
+  filter: none;
+}
+.hq-site[data-brand="hq"] .button.primary {
+  background: #0050c8;
+  color: #fff;
+  border-color: #0050c8;
+  border-radius: 8px;
+}
+.hq-site[data-brand="hq"] .button.primary:hover {
+  background: #003e9e;
+}
+.hq-site[data-brand="hq"] .button.quiet {
+  background: #fff3f5;
+  color: #0050c8;
+  border-color: #ffd2d7;
+}
+.hq-site[data-brand="hq"] .menu-toggle {
+  color: #0050c8;
+  border-color: #dfe7f1;
+  border-radius: 8px;
+  background: #fff;
+}
+.hq-site[data-brand="hq"] .dialog[data-mode="menu"] {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(390px, 90vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: 100dvh;
+  padding: 34px 28px;
+  border: 0;
+  border-left: 1px solid #e3e8f0;
+  border-radius: 20px 0 0 20px;
+  background: #fff;
+  color: #111;
+  box-shadow: -20px 0 80px #0f285d14;
+}
+.hq-site[data-brand="hq"] .dialog::backdrop {
+  background: #10213d66;
+  backdrop-filter: blur(3px);
+}
+.hq-site[data-brand="hq"] .dialog-close {
+  background: #f3f6fb;
+  color: #0050c8;
+  border-radius: 50%;
+}
+.hq-site[data-brand="hq"] .dialog h2 {
+  font-size: 24px;
+  margin-top: 40px;
+}
+.hq-site[data-brand="hq"] .menu-pages {
+  display: grid;
+  gap: 0;
+  margin-top: 28px;
+}
+.hq-site[data-brand="hq"] .menu-pages a {
+  font-size: 18px;
+  font-weight: 550;
+  border-bottom: 1px solid #eef0f4;
+  border-radius: 0;
+  padding: 19px 0;
+  background: none;
+  color: #222;
+}
+.hq-site[data-brand="hq"] .menu-pages a:hover {
+  color: #0050c8;
+  background: none;
+}
+.hq-site[data-brand="hq"] .menu-account {
+  margin-top: 28px;
+  padding: 20px;
+  background: #fff3f5;
+  border: 0;
+  border-radius: 12px;
+  color: #0050c8;
+}
+.hq-site[data-brand="hq"] .sub-main {
+  padding-top: clamp(36px, 5vw, 70px);
+}
+.hq-site[data-brand="hq"] .sub-main:not(.hq-my) h1 {
+  font-size: clamp(36px, 4.3vw, 64px);
+  font-weight: 650;
+  line-height: 1.2;
+}
+.hq-site[data-brand="hq"] .sub-tile {
+  padding: 10px;
+  border-top-width: 1px;
+}
+.hq-site[data-brand="hq"] .sub-tile-copy {
+  padding: 18px 14px;
+}
+.hq-site[data-brand="hq"] .hq-catalog-image {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+  border-radius: 12px;
+}
+.hq-site[data-brand="hq"] .hq-catalog-image img {
+  object-fit: contain;
+  aspect-ratio: auto;
+}
+.hq-site[data-brand="hq"] .sub-info {
+  background: #fafbfe;
+  border-color: #e9ecf3;
+  border-radius: 12px;
+}
+.hq-site[data-brand="hq"] .detail > div {
+  border: 0;
+  padding: 0;
+  background: transparent;
+}
+.hq-site[data-brand="hq"] .partner-hub-card {
+  border-top-width: 1px;
+}
+.hq-site[data-brand="hq"] .hq-seller-partner {
+  --sp-bg: #fff;
+  --sp-card: #fff;
+  --sp-ink: #111;
+  --sp-muted: #616975;
+  --sp-accent: #0050c8;
+  --sp-button-ink: #fff;
+  --sp-line: #e3e8f0;
+  --sp-wash: #fff1f4;
+  --sp-radius: 16px;
+}
+.hq-site[data-brand="hq"] .hq-login-main {
+  background: #f8faff;
+}
+.hq-site[data-brand="hq"] .hq-login-card .btn-primary {
+  background: #0050c8;
+  border-color: #0050c8;
+}
+.hq-site[data-brand="hq"] .hq-login-heading .klivebox-wordmark {
+  color: #111;
+  filter: none;
+}
+.hq-site[data-brand="hq"] .hq-footer {
+  font-size: 12px;
+  border-top: 1px solid #ede7e5;
+  color: #68707d;
+}
+.hq-site[data-brand="hq"] .hq-footer a:hover {
+  color: #0050c8;
+}
+.hq-site[data-brand="hq"] .hq-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.hq-site[data-brand="hq"] .hq-footer nav {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.hq-site[data-brand="hq"] .hq-footer button {
+  border: 0;
+  background: none;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+  font: inherit;
+}
+.hq-site[data-brand="hq"] .hq-info-dialog {
+  position: fixed;
+  margin: auto;
+  inset: 0;
+  padding: 0;
+  width: min(680px, calc(100vw - 36px));
+  height: min(680px, 85dvh);
+  max-height: 85dvh;
+  max-width: none;
+  border: 1px solid #eedbd6;
+  border-radius: 20px;
+  background: #fff;
+  color: #111;
+  box-shadow: 0 20px 100px #142b532b;
+  overflow: hidden;
+}
+.hq-site[data-brand="hq"] .hq-info-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.hq-site[data-brand="hq"] .hq-info-dialog > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20px 24px;
+  gap: 20px;
+  border-bottom: 1px solid #f1dce1;
+  background: #fff7f8;
+}
+.hq-site[data-brand="hq"] .hq-info-dialog h2 {
+  margin: 0;
+  color: #173764;
+  font-size: 21px;
+  line-height: 1.4;
+}
+.hq-site[data-brand="hq"] .hq-info-dialog > header button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: #0050c8;
+}
+.hq-site[data-brand="hq"] .hq-info-dialog > iframe {
+  width: 100%;
+  border: 0;
+  flex: 1;
+  min-height: 0;
+  background: #fff;
+}
+.hq-site[data-brand="hq"] .hq-info-business {
+  padding: 27px;
+  overflow: auto;
+  font-size: 15px;
+  line-height: 1.8;
+}
+.hq-site[data-brand="hq"] .hq-info-business strong {
+  color: #111;
+  font-size: 19px;
+}
+.hq-site[data-brand="hq"] .hq-info-business dl {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: 12px;
+  margin: 24px 0;
+}
+.hq-site[data-brand="hq"] .hq-info-business dt {
+  color: #858b96;
+}
+.hq-site[data-brand="hq"] .hq-info-business dd {
+  margin: 0;
+}
+.hq-site[data-brand="hq"] .hq-info-business > p {
+  border-top: 1px solid #eee;
+  padding-top: 20px;
+  font-size: 13px;
+}
+.hq-site[data-brand="hq"]
+  :is(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid #0050c8;
+  outline-offset: 4px;
+}
+.hq-site[data-brand="hq"] .platform-guide {
+  scroll-margin-top: 100px;
+  padding: 65px 0 10px;
+}
+.hq-site[data-brand="hq"] .platform-guide > h2 {
+  font-size: 30px;
+  margin-bottom: 24px;
+}
+.hq-site[data-brand="hq"] .platform-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+.hq-site[data-brand="hq"] .platform-guide article {
+  border: 1px solid #e4e9f3;
+  border-radius: 14px;
+  background: #fafbfe;
+  padding: 25px;
+}
+.hq-site[data-brand="hq"] .platform-guide article svg {
+  color: #0050c8;
+  background: #ffd2d766;
+  padding: 8px;
+  box-sizing: content-box;
+  border-radius: 10px;
+  margin-bottom: 18px;
+}
+.hq-site[data-brand="hq"] .platform-guide article h3 {
+  font-size: 18px;
+}
+.hq-site[data-brand="hq"] .platform-guide article p {
+  margin-bottom: 0;
+  font-size: 15px;
+}
+@media (max-width: 1000px) and (min-width: 761px) {
+  .hq-site[data-brand="hq"] .header {
+    padding-inline: 24px;
+    gap: 16px;
+  }
+  .hq-site[data-brand="hq"] .desktop-nav {
+    gap: 15px;
+  }
+  .hq-site[data-brand="hq"] .header .klivebox-wordmark {
+    --signature-width: 140px;
+  }
+  .hq-site[data-brand="hq"] .desktop-account {
+    gap: 12px;
+  }
+}
+@media (max-width: 760px) {
+  .hq-site[data-brand="hq"] .header {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    height: 64px;
+    min-height: 64px;
+    padding: 10px 22px;
+  }
+  .hq-site[data-brand="hq"] .desktop-nav,
+  .hq-site[data-brand="hq"] .desktop-account {
+    display: none;
+  }
+  .hq-site[data-brand="hq"] .menu-toggle {
+    display: grid;
+  }
+  .hq-site[data-brand="hq"] .sub-main:not(.hq-my) h1 {
+    font-size: clamp(33px, 8.8vw, 42px);
+  }
+  .hq-site[data-brand="hq"] .platform-guide-grid {
+    grid-template-columns: 1fr;
+  }
+  .hq-site[data-brand="hq"] .platform-guide {
+    padding-top: 45px;
+  }
+}
+
+/* ── 하단 정보(약관·사업자정보·공지) 정리 ── */
+.hq-site[data-brand="hq"] .hq-footer {
+  align-items: center;
+  gap: 10px 24px;
+  border-top: 1px solid #edf0f5;
+  color: #7b8494;
+  font-size: 12px;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+}
+.hq-site[data-brand="hq"] .hq-footer-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.hq-site[data-brand="hq"] .hq-footer-copy {
+  color: #a1a8b4;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+.hq-site[data-brand="hq"] .hq-footer .hq-footer-biz {
+  padding: 4px 11px;
+  border: 1px solid #e2e7ef;
+  border-radius: 999px;
+  color: #4b5465;
+  background: #fff;
+  transition: border-color 0.15s, color 0.15s;
+}
+.hq-site[data-brand="hq"] .hq-footer .hq-footer-biz:hover {
+  border-color: #0050c8;
+  color: #0050c8;
+}
+.hq-site[data-brand="hq"] .hq-footer nav {
+  gap: 0;
+  row-gap: 6px;
+}
+.hq-site[data-brand="hq"] .hq-footer nav > * {
+  display: inline-flex;
+  align-items: center;
+  color: #7b8494;
+  transition: color 0.15s;
+}
+.hq-site[data-brand="hq"] .hq-footer nav > * + *::before {
+  content: "";
+  display: inline-block;
+  width: 1px;
+  height: 10px;
+  margin: 0 12px;
+  background: #dfe3ea;
+}
+.hq-site[data-brand="hq"] .hq-footer nav > :hover {
+  color: #0050c8;
+}
+
+@media (max-width: 760px) {
+  .hq-site[data-brand="hq"] .hq-footer {
+    flex-direction: column-reverse;
+    justify-content: center;
+    gap: 8px;
+    text-align: center;
+  }
+  /* 모바일: 약관·공지 링크를 줄바꿈 없이 한 줄로(화면 폭에 맞춰 글자 크기 자동 조절) */
+  .hq-site[data-brand="hq"] .hq-footer nav {
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    max-width: 100%;
+    font-size: clamp(9px, 2.9vw, 11.5px);
+    letter-spacing: -0.03em;
+    white-space: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .hq-site[data-brand="hq"] .hq-footer nav::-webkit-scrollbar {
+    display: none;
+  }
+  .hq-site[data-brand="hq"] .hq-footer nav > * {
+    flex: none;
+    white-space: nowrap;
+  }
+  /* 가운데 정렬은 양끝 auto 여백으로(넘칠 때 왼쪽이 잘리지 않게) */
+  .hq-site[data-brand="hq"] .hq-footer nav > :first-child {
+    margin-left: auto;
+  }
+  .hq-site[data-brand="hq"] .hq-footer nav > :last-child {
+    margin-right: auto;
+  }
+  .hq-site[data-brand="hq"] .hq-footer nav > * + *::before {
+    margin: 0 clamp(4px, 1.4vw, 8px);
+    height: 9px;
+  }
+  .hq-site[data-brand="hq"] .hq-footer-brand {
+    gap: 10px;
+    font-size: 11px;
+  }
+  .hq-site[data-brand="hq"] .hq-footer .hq-footer-biz {
+    padding: 3px 10px;
+  }
+}
+
+/* ── 브랜드 상품: 카드/리스트 보기 (PC 한 줄 5개, 모바일 2개) ── */
+.hq-site[data-brand="hq"] .sub-main[data-page="products"] {
+  width: min(1320px, 92%);
+}
+.hq-site[data-brand="hq"] .hq-view-toggle {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 22px 0 -8px;
+}
+.hq-site[data-brand="hq"] .hq-view-toggle a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid #e2e7ef;
+  border-radius: 8px;
+  background: #fff;
+  color: #5b6474;
+  font-size: 13px;
+  font-weight: 500;
+  transition: border-color 0.15s, color 0.15s;
+}
+.hq-site[data-brand="hq"] .hq-view-toggle a:hover {
+  border-color: #0050c8;
+  color: #0050c8;
+}
+.hq-site[data-brand="hq"] .hq-view-toggle a[aria-current="true"] {
+  border-color: #0050c8;
+  background: #0050c8;
+  color: #fff;
+}
+.hq-site[data-brand="hq"] .hq-view-toggle svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+/* 카드 보기 */
+.hq-site[data-brand="hq"] .hq-catalog-grid[data-view="card"] {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 18px;
+}
+.hq-site[data-brand="hq"] .hq-catalog-grid[data-view="card"] .sub-tile {
+  padding: 8px;
+}
+.hq-site[data-brand="hq"] .hq-catalog-grid .sub-tile-copy {
+  padding: 12px 6px 8px;
+}
+.hq-site[data-brand="hq"] .hq-catalog-grid .sub-tile h2 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  margin: 8px 0 4px;
+  padding-inline-end: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.hq-site[data-brand="hq"] .hq-catalog-grid .sub-tile h2::after {
+  content: none;
+}
+.hq-site[data-brand="hq"] .hq-catalog-grid .sub-tile p {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hq-site[data-brand="hq"] .hq-catalog-grid .hq-price {
+  font-size: 14px;
+}
+/* 리스트 보기 */
+.hq-site[data-brand="hq"] .hq-catalog-grid[data-view="list"] {
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+.hq-site[data-brand="hq"] .hq-catalog-grid[data-view="list"] .sub-tile {
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+  padding: 10px;
+}
+.hq-site[data-brand="hq"] .hq-catalog-grid[data-view="list"] .sub-tile:hover {
+  transform: none;
+}
+.hq-site[data-brand="hq"] .hq-catalog-grid[data-view="list"] .hq-catalog-image {
+  flex: none;
+  width: 104px;
+  border-radius: 10px;
+}
+.hq-site[data-brand="hq"] .hq-catalog-grid[data-view="list"] .sub-tile-copy {
+  min-width: 0;
+  padding: 0;
+}
+.hq-site[data-brand="hq"] .hq-catalog-grid[data-view="list"] .sub-tile h2 {
+  font-size: 16px;
+}
+.hq-site[data-brand="hq"] .hq-catalog-grid[data-view="list"] .hq-price-seller {
+  max-width: 320px;
+}
+@media (max-width: 1100px) {
+  .hq-site[data-brand="hq"] .hq-catalog-grid[data-view="card"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (max-width: 900px) {
+  .hq-site[data-brand="hq"] .hq-catalog-grid[data-view="card"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .hq-site[data-brand="hq"] .hq-catalog-grid[data-view="card"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .hq-site[data-brand="hq"] .hq-catalog-grid[data-view="card"] .sub-tile {
+    padding: 6px;
+  }
+  .hq-site[data-brand="hq"] .hq-catalog-grid .sub-tile h2 {
+    font-size: 14px;
+  }
+  .hq-site[data-brand="hq"] .hq-catalog-grid .hq-price-seller {
+    font-size: 12px;
+  }
+  .hq-site[data-brand="hq"] .hq-catalog-grid[data-view="list"] .hq-catalog-image {
+    width: 84px;
+  }
+  .hq-site[data-brand="hq"] .hq-catalog-grid[data-view="list"] .sub-tile {
+    gap: 12px;
+    padding: 8px;
+  }
+  .hq-site[data-brand="hq"] .hq-view-toggle {
+    margin-top: 16px;
+  }
+  .hq-site[data-brand="hq"] .hq-view-toggle a {
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+}
+
+/* ── 모바일 메뉴(오른쪽 서랍) 정리: 내용 폭에 맞춘 크기, 깔끔한 선·색 ── */
+.hq-site[data-brand="hq"][data-concept] .dialog[data-mode="menu"] {
+  --menu-bg: #fff;
+  --menu-fg: #111;
+  --menu-line: #e8ecf2;
+  --menu-hover: #f2f6fd;
+  --menu-close: #f3f6fb;
+  --menu-button: 10px;
+  width: fit-content;
+  min-width: 240px;
+  max-width: min(300px, 82vw);
+  padding: 22px 24px calc(24px + env(safe-area-inset-bottom));
+  border-radius: 18px 0 0 18px;
+  background: #fff;
+}
+.hq-site[data-brand="hq"][data-concept] .dialog[data-mode="menu"] form {
+  display: flex;
+  justify-content: flex-end;
+}
+.hq-site[data-brand="hq"][data-concept] .dialog[data-mode="menu"] .dialog-close {
+  position: static;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: #f3f6fb;
+  color: #3d4554;
+  outline: none;
+}
+/* 메뉴를 열 때 자동으로 닫기 버튼에 초점이 가며 파란 테두리가 생기던 것 제거 */
+.hq-site[data-brand="hq"][data-concept] .dialog[data-mode="menu"] .dialog-close:is(:focus, :focus-visible) {
+  outline: none !important;
+  box-shadow: none !important;
+}
+.hq-site[data-brand="hq"][data-concept] .dialog[data-mode="menu"] .dialog-close:hover {
+  background: #e8eef8;
+}
+.hq-site[data-brand="hq"][data-concept] .dialog[data-mode="menu"] h2 {
+  margin: 6px 0 0;
+  padding: 0;
+  color: #8a93a3;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+.hq-site[data-brand="hq"][data-concept] .dialog[data-mode="menu"] .dialog-menu {
+  gap: 22px;
+  margin-top: 10px;
+}
+.hq-site[data-brand="hq"][data-concept] .dialog[data-mode="menu"] .menu-pages {
+  margin-top: 0;
+}
+.hq-site[data-brand="hq"][data-concept] .dialog[data-mode="menu"] .menu-pages a {
+  min-height: 52px;
+  padding: 0 4px;
+  border-bottom: 1px solid #eef1f5;
+  color: #1b2230;
+  font-size: 17px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hq-site[data-brand="hq"][data-concept] .dialog[data-mode="menu"] .menu-pages a:last-child {
+  border-bottom: 0;
+}
+.hq-site[data-brand="hq"][data-concept] .dialog[data-mode="menu"] .menu-pages a[aria-current="page"] {
+  color: #0050c8;
+}
+.hq-site[data-brand="hq"][data-concept] .dialog[data-mode="menu"] .menu-account {
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+.hq-site[data-brand="hq"][data-concept] .dialog[data-mode="menu"] .menu-account :is(a, button) {
+  min-height: 42px;
+  padding: 0 14px;
+  border: 1px solid #e2e7ef;
+  border-radius: 10px;
+  background: #fff;
+  color: #3d4554;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.hq-site[data-brand="hq"][data-concept] .dialog[data-mode="menu"] .menu-account a:first-child {
+  border-color: #0050c8;
+  background: #0050c8;
+  color: #fff;
+}
+
+/* ── 브랜드 상품 카테고리: 작고 고른 칩, 모바일은 한 줄 가로 스크롤 ── */
+.hq-site[data-brand="hq"] .filterbar {
+  gap: 6px;
+  margin-top: 18px;
+}
+.hq-site[data-brand="hq"] .filterbar a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid #e2e7ef;
+  border-radius: 999px;
+  background: #fff;
+  color: #4b5465;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: border-color 0.15s, color 0.15s;
+}
+.hq-site[data-brand="hq"] .filterbar a:hover {
+  border-color: #0050c8;
+  color: #0050c8;
+}
+.hq-site[data-brand="hq"] .filterbar a[aria-current] {
+  border-color: #0050c8;
+  background: #0050c8;
+  color: #fff;
+  font-weight: 600;
+}
+@media (max-width: 760px) {
+  .hq-site[data-brand="hq"] .filterbar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    margin-inline: calc((100% - 100vw) / 2);
+    padding: 2px calc((100vw - 100%) / 2) 6px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .hq-site[data-brand="hq"] .filterbar::-webkit-scrollbar {
+    display: none;
+  }
+  .hq-site[data-brand="hq"] .filterbar a {
+    flex: none;
+    min-height: 32px;
+    padding: 0 12px;
+  }
+}
+
+/* 하단 정보 팝업 닫기(X) 버튼: 열릴 때 자동 초점으로 생기던 파란 네모 테두리 제거, 부드러운 동그라미로 */
+.hq-site[data-brand="hq"] .hq-info-dialog header button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #f3f6fb;
+  color: #3d4554;
+  outline: none;
+  box-shadow: none;
+  cursor: pointer;
+}
+.hq-site[data-brand="hq"] .hq-info-dialog header button:is(:focus, :focus-visible) {
+  outline: none !important;
+  box-shadow: none !important;
+}
+.hq-site[data-brand="hq"] .hq-info-dialog header button:hover {
+  background: #e8eef8;
+  color: #0050c8;
+}
+
+/* ── 하단 정보 팝업(약관·개인정보·배송·사업자정보·공지) 디자인 정리 ── */
+.hq-site[data-brand="hq"] .hq-info-dialog {
+  width: min(720px, calc(100vw - 48px));
+  height: min(760px, 86dvh);
+  max-height: 86dvh;
+  border: 0;
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 30px 80px #0b2f6b33, 0 2px 8px #0b2f6b14;
+}
+.hq-site[data-brand="hq"] .hq-info-dialog::backdrop {
+  background: #0d1f3f73;
+  backdrop-filter: blur(4px);
+}
+.hq-site[data-brand="hq"] .hq-info-dialog > header {
+  padding: 20px 22px 18px 28px;
+  border-bottom: 1px solid #eef1f5;
+  background: #fff;
+}
+.hq-site[data-brand="hq"] .hq-info-dialog h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #111827;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.hq-site[data-brand="hq"] .hq-info-dialog h2::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #0050c8;
+  box-shadow: 12px 0 0 #ffd2d7;
+  margin-right: 12px;
+}
+.hq-site[data-brand="hq"] .hq-info-business {
+  padding: 28px 32px 36px;
+  color: #3d4554;
+  font-size: 14.5px;
+  line-height: 1.7;
+}
+.hq-site[data-brand="hq"] .hq-info-business strong {
+  display: block;
+  color: #0b2f6b;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.hq-site[data-brand="hq"] .hq-info-business dl {
+  grid-template-columns: 128px 1fr;
+  gap: 0;
+  margin: 20px 0 24px;
+  border-top: 1px solid #eef1f5;
+}
+.hq-site[data-brand="hq"] .hq-info-business :is(dt, dd) {
+  padding: 13px 0;
+  border-bottom: 1px solid #eef1f5;
+}
+.hq-site[data-brand="hq"] .hq-info-business dt {
+  color: #8a93a3;
+  font-size: 13px;
+}
+.hq-site[data-brand="hq"] .hq-info-business dd {
+  color: #1b2230;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.hq-site[data-brand="hq"] .hq-info-business > p {
+  margin: 0;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: #f5f8fd;
+  color: #6b7486;
+  font-size: 12.5px;
+  line-height: 1.7;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hq-site[data-brand="hq"] .hq-info-dialog[open] {
+    animation: hq-info-in 0.22s ease-out;
+  }
+  @keyframes hq-info-in {
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+/* 모바일: 아래에서 올라오는 시트 */
+@media (max-width: 760px) {
+  .hq-site[data-brand="hq"] .hq-info-dialog {
+    inset: auto 0 0 0;
+    width: 100vw;
+    max-width: 100vw;
+    height: 88dvh;
+    max-height: 88dvh;
+    margin: 0;
+    border-radius: 22px 22px 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .hq-site[data-brand="hq"] .hq-info-dialog > header {
+    position: relative;
+    padding: 24px 16px 14px 20px;
+  }
+  .hq-site[data-brand="hq"] .hq-info-dialog > header::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    width: 36px;
+    height: 4px;
+    margin-left: -18px;
+    border-radius: 4px;
+    background: #dfe4ec;
+  }
+  .hq-site[data-brand="hq"] .hq-info-dialog h2 {
+    font-size: 17px;
+  }
+  .hq-site[data-brand="hq"] .hq-info-business {
+    padding: 20px 20px 28px;
+    font-size: 14px;
+  }
+  .hq-site[data-brand="hq"] .hq-info-business dl {
+    grid-template-columns: 104px 1fr;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .hq-site[data-brand="hq"] .hq-info-dialog[open] {
+      animation-name: hq-info-sheet;
+    }
+    @keyframes hq-info-sheet {
+      from {
+        transform: translateY(40px);
+        opacity: 0.6;
+      }
+      to {
+        transform: none;
+        opacity: 1;
+      }
+    }
+  }
+}
+/* 사업자정보처럼 짧은 내용은 내용 높이에 맞춘다 */
+.hq-site[data-brand="hq"] .hq-info-dialog:has(.hq-info-business) {
+  height: auto;
+  width: min(560px, calc(100vw - 48px));
+}
+@media (max-width: 760px) {
+  .hq-site[data-brand="hq"] .hq-info-dialog:has(.hq-info-business) {
+    width: 100vw;
+  }
+}

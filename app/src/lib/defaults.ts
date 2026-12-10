@@ -124,7 +124,7 @@ export const DEFAULT_AVATAR = BUYER_FEMALE_AVATARS[0];
 
 // ─── 아바타 제외 목록 ──────────────────────────────────────────────────────────
 // 아래 이름의 계정은 랜덤 캐릭터를 적용하지 않고 기존 프로필 이미지 또는 이미지 없음 상태 유지.
-export const AVATAR_EXCLUSIONS: ReadonlySet<string> = new Set(["김혜선", "천송이 쇼핑"]);
+export const AVATAR_EXCLUSIONS: ReadonlySet<string> = new Set<string>();
 
 // name 또는 shopName 이 제외 목록에 있으면 false 반환.
 export function shouldUseAvatar(name?: string | null, shopName?: string | null): boolean {

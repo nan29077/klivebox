@@ -5,7 +5,7 @@ import demoMedia from "./demo-media.json";
 import type { MallLiveView } from "./live-types";
 
 export const isLiveDemoEnabled = () =>
-  process.env.NODE_ENV !== "production" && process.env.IZBEAU_LOCAL_PREVIEW === "1";
+  process.env.NODE_ENV !== "production" && process.env.KLIVEBOX_LOCAL_PREVIEW === "1";
 
 const SELLERS = demoMedia.lives;
 const VIEWERS = [1284, 873, 2105, 642, 1530];

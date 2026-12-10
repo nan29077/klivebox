@@ -1,8 +1,7 @@
 import { CREW_LABEL, HIDE_MAIN_DISTRIBUTOR, PARTNER_ENABLED } from "@/lib/accountLabels";
 import { Icon } from '@/components/shared/Icon';
-import { brandText } from "@/lib/brandText";
 import { redirect } from "next/navigation";
-import { guardSellerda } from "@/lib/sellerdaGuard";
+import { guardKlivebox } from "@/lib/kliveboxGuard";
 import Link from "next/link";
 import Image from "next/image";
 import { Package } from "lucide-react";
@@ -33,7 +32,7 @@ export const dynamic = "force-dynamic";
 
 export default async function SellerDashboard() {
   // 인플루언서(K 라이브 박스 사용 OFF)는 폐쇄몰 화면이 홈 (2026-11-22)
-  await guardSellerda();
+  await guardKlivebox();
     const { beeDecoration: SHOW_BEES, referral: FEATURE_REFERRAL, liveCommerce: FEATURE_LIVE } = await getFeatureFlags();
   const session = await auth();
   if (!session) redirect("/auth/login");
@@ -242,8 +241,8 @@ export default async function SellerDashboard() {
       <SellerNoticeSection
         notices={notices.map((n) => ({
           ...n,
-          title: brandText(n.title),
-          content: brandText(n.content),
+          title: n.title,
+          content: n.content,
           createdAt: n.createdAt.toISOString(),
         }))}
       />

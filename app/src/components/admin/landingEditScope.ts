@@ -1,4 +1,4 @@
-import type { SiteConfig } from "@/lib/izbeau/config";
+import type { SiteConfig } from "@/lib/hq/config";
 
 type Landing = SiteConfig["landing"];
 type Banner = Landing["banners"][number];

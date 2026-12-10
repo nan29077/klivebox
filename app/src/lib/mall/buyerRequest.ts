@@ -4,13 +4,15 @@ import { confirmOrder,markOrderPaid } from "@/lib/mall/core";
 import { cancelWithPg } from "@/lib/mall/pgCancel";
 import { serializeOrder } from "@/lib/mall/orderView";
 import { writeAdminNotifications } from "@/lib/notifications";
+import { isSafeTestDatabase } from "@/lib/testLogin";
 
 export async function applyBuyerOrderAction(req:NextRequest,id:string,userId:string) {
   const body=await req.json().catch(()=>({}));
   if (body.action==="cancel") await cancelWithPg(id,String(body.reason ?? "고객 취소").slice(0,200),userId);
   else if(body.action==="confirm") await confirmOrder(prisma,id,userId);
   else if(body.action==="test-pay") {
-    if(process.env.NODE_ENV==="production") return NextResponse.json({error:"사용할 수 없습니다."},{status:403});
+    // 개발 서버 + K 라이브 박스 전용 로컬 DB에서만 결제 없이 결제 완료로 바꾼다.
+    if(!isSafeTestDatabase()) return NextResponse.json({error:"사용할 수 없습니다."},{status:403});
     await markOrderPaid(prisma,id,{payMethod:"TEST",pgProvider:"test"});
   } else return NextResponse.json({error:"알 수 없는 요청입니다."},{status:400});
   const order=await prisma.mallOrder.findUnique({where:{id},include:{items:true}});

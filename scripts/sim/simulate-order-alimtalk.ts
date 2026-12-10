@@ -15,6 +15,7 @@
  * 만든 데이터는 끝에서 반드시 지운다.
  */
 
+require("../../app/scripts/klivebox-sim-guard.cjs");
 const react = require("react");
 if (typeof react.cache !== "function") react.cache = (fn: any) => fn;
 

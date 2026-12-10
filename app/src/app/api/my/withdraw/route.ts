@@ -42,7 +42,7 @@ export async function POST(request: Request) {
     const current = await tx.user.findUnique({ where: { id: userId }, select: { role: true, isActive: true, password: true } });
     if (!current?.isActive || current.role !== "BUYER" || current.password !== user.password)
       return NextResponse.json({ error: "계정 상태가 바뀌었습니다. 다시 로그인해 주세요." }, { status: 409 });
-    const agency = await tx.sellerdaAgencyAccount.findUnique({ where: { userId }, select: { agencyId: true } });
+    const agency = await tx.kliveboxAgencyAccount.findUnique({ where: { userId }, select: { agencyId: true } });
     if (agency) return NextResponse.json({ error: "에이전시 계정은 정산 정리를 위해 고객센터로 탈퇴를 요청해 주세요." }, { status: 403 });
 
     const pendingClaim = { some: { status: { in: ["REQUESTED", "PROCESSING"] } } };

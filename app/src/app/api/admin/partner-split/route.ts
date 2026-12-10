@@ -27,7 +27,7 @@ const pdb = prisma as any;
 /** 파트너별 K 브랜드몰 수수료(직접 정한 값) */
 async function mallRatesOf(ids: string[]) {
   if (!ids.length) return {} as Record<string, number | null>;
-  const rows = await pdb.sellerdaPartnerInfo.findMany({ where: { middleAdminId: { in: ids } }, select: { middleAdminId: true, mallRate: true } }).catch(() => []);
+  const rows = await pdb.kliveboxPartnerInfo.findMany({ where: { middleAdminId: { in: ids } }, select: { middleAdminId: true, mallRate: true } }).catch(() => []);
   return Object.fromEntries(rows.map((r: { middleAdminId: string; mallRate: unknown }) => [r.middleAdminId, r.mallRate == null ? null : Number(r.mallRate)]));
 }
 
@@ -93,7 +93,7 @@ export async function POST(req: NextRequest) {
       }
       const mp = await pdb.middleAdminProfile.findUnique({ where: { id: body.middleAdminId }, select: { id: true } });
       if (!mp) throw new PartnerSplitError("파트너를 찾을 수 없어요.", 404);
-      await pdb.sellerdaPartnerInfo.upsert({ where: { middleAdminId: body.middleAdminId }, update: { mallRate: v }, create: { middleAdminId: body.middleAdminId, mallRate: v } });
+      await pdb.kliveboxPartnerInfo.upsert({ where: { middleAdminId: body.middleAdminId }, update: { mallRate: v }, create: { middleAdminId: body.middleAdminId, mallRate: v } });
       return NextResponse.json({ ok: true });
     }
     if (body?.action === "lock") {

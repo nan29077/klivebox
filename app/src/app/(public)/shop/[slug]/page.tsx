@@ -30,7 +30,7 @@ import {
   normalizeShopSalesMode,
   showsOrderForm,
 } from "@/lib/shopSalesMode";
-import { isInfluencerShop } from "@/lib/sellerdaGuard";
+import { isInfluencerShop } from "@/lib/kliveboxGuard";
 import { auth } from "@/lib/auth";
 import { ShopNotReady, ShopPreviewBanner } from "@/components/shared/ShopNotReady";
 

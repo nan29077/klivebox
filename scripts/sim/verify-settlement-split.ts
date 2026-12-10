@@ -13,6 +13,7 @@
 // settlement.ts → settings.ts 가 React 의 cache() 를 쓴다. tsx(CJS) 환경에는 없으므로
 // 먼저 그대로 통과시키는 함수로 채워 둔다. 캐시가 없을 뿐 계산 결과는 동일하다.
 /* eslint-disable @typescript-eslint/no-var-requires */
+require("../../app/scripts/klivebox-sim-guard.cjs");
 const react = require("react");
 if (typeof react.cache !== "function") react.cache = (fn: any) => fn;
 

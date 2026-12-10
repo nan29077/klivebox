@@ -8,7 +8,7 @@ import {
   revokeDesignCoupon,
   recordCouponDelivery,
 } from "@/lib/mall/coupon-studio";
-import { isReadonlyPreview } from "@/lib/izbeau/readonly";
+import { isReadonlyPreview } from "@/lib/hq/readonly";
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "private, no-store" };
 async function writable() {

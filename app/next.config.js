@@ -1,3 +1,18 @@
+// 개발 서버 실시간 갱신(웹소켓) 주소. 운영 도메인이 정해지면 NEXT_PUBLIC_APP_URL 만 바꾸면 된다.
+const appUrl = new URL(process.env.NEXT_PUBLIC_APP_URL || "http://127.0.0.1:3099");
+const socketOrigins =
+  appUrl.protocol === "https:"
+    ? `wss://${appUrl.host}`
+    : `ws://${appUrl.host} ws://localhost:${appUrl.port || "80"}`;
+
+// 개발 서버는 브라우저에서도 외부 연결을 막는다(원본 서비스·외부 연동과 분리).
+// 운영 빌드는 라이브 영상(IVS)·결제창(PG) 등 외부 연동이 필요하므로 연결을 막지 않고, 결제창 form 전송만 PG 주소로 허용한다.
+const PG_FORM_HOSTS = "https://*.seedpayments.co.kr https://*.smartropay.co.kr";
+const contentSecurityPolicy =
+  process.env.NODE_ENV === "production"
+    ? `form-action 'self' ${PG_FORM_HOSTS}; object-src 'none'; base-uri 'self'`
+    : `connect-src 'self' ${socketOrigins}; form-action 'self'; object-src 'none'; base-uri 'self'`;
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // Windows 로컬 빌드는 설치된 node_modules로 실행한다. 패키징용 파일 추적은 배포 플랫폼에서 수행한다.
@@ -21,7 +36,7 @@ const nextConfig = {
     ignoreDuringBuilds: true,
   },
   async headers() {
-    return [{ source: "/:path*", headers: [{ key: "Content-Security-Policy", value: "connect-src \'self\' ws://127.0.0.1:3099 ws://localhost:3099; form-action \'self\'; object-src \'none\'; base-uri \'self\'" }] }];
+    return [{ source: "/:path*", headers: [{ key: "Content-Security-Policy", value: contentSecurityPolicy }] }];
   },
   // 공동구매 기능 제거(2026-10) — 예전 링크(알림톡·배너·북마크)가 404 가 되지 않도록 돌려보낸다
   async redirects() {

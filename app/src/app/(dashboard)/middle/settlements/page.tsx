@@ -79,7 +79,7 @@ export default async function MiddleSettlementsPage() {
       const [[sum], cfg, info, recent] = await Promise.all([
         partnerMallSettlementSummary(prisma as any, userId),
         getFeeConfig(),
-        (prisma as any).sellerdaPartnerInfo.findUnique({ where: { middleAdminId }, select: { mallRate: true } }).catch(() => null),
+        (prisma as any).kliveboxPartnerInfo.findUnique({ where: { middleAdminId }, select: { mallRate: true } }).catch(() => null),
         (prisma as any).mallPartnerReward.findMany({ where: { partnerUserId: userId }, orderBy: { createdAt: "desc" }, take: 30, select: { orderId: true, baseAmount: true, rate: true, amount: true, status: true, settledAt: true } }),
       ]);
       const orders = recent.length

@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { readPreviewSellerDesign } from "@/lib/izbeau/seller-preview-design";
+import { readPreviewSellerDesign } from "@/lib/hq/seller-preview-design";
 import { normalizeShopImage, sellerShopMarginKey } from "@/lib/shopAppearance";
 
 export async function getSellerShopMargin(sellerId: string) {

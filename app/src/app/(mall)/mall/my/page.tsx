@@ -20,7 +20,7 @@ export default async function MallMy() {
     : user.role === "NODE" ? "DISTRIBUTOR"
     : user.role === "MIDDLE_ADMIN" ? "PARTNER"
     : user.role === "BRAND_ADMIN" ? "BRAND"
-    : user.role === "SELLER" ? (acc?.type === "INFLUENCER" && !acc.sellerdaEnabled ? "INFLUENCER" : "SELLER")
+    : user.role === "SELLER" ? (acc?.type === "INFLUENCER" && !acc.kliveboxEnabled ? "INFLUENCER" : "SELLER")
     : "MEMBER";
   return (
     <div className="mall-container mall-my-page pt-8">

@@ -119,9 +119,9 @@ function main() {
 
   console.log("\n── 템플릿 변수 ───────────────────────────────");
 
-  const v = buildOrderVariables(good(), "천송이쇼핑");
+  const v = buildOrderVariables(good(), "테스트샵");
   eq("고객명", v["고객명"], "김영희");
-  eq("셀러샵명", v["셀러샵명"], "천송이쇼핑");
+  eq("셀러샵명", v["셀러샵명"], "테스트샵");
   eq("주문서명", v["주문서명"], "08.30 슈니(김영희) 주문건");
   eq("금액은 쉼표 표기", v["금액"], "187,000");
   eq("주문서id", v["주문서id"], "o1");
@@ -139,7 +139,7 @@ function main() {
   ok("값이 비어도 빈칸을 남기지 않는다",
     Object.values(bare).every((s) => String(s).length > 0));
   eq("이름이 없으면 '고객'", bare["고객명"], "고객");
-  eq("샵 이름이 없으면 '이즈뷰셀러다'", bare["셀러샵명"], "이즈뷰셀러다");
+  eq("샵 이름이 없으면 'K 라이브 박스'", bare["셀러샵명"], "K 라이브 박스");
 
   console.log("\n── 입금 요청 알림톡 (계좌 입금 주문서) ───────");
 
@@ -162,12 +162,12 @@ function main() {
   const mixed = summarizeTargets([good({ id: "card" }), account], now, {});
   eq("계좌 미등록이면 계좌 주문서만 빠진다", mixed.sendable.map((o) => o.id), ["card"]);
 
-  const dv = buildDepositVariables(account, "천송이쇼핑", bank);
+  const dv = buildDepositVariables(account, "테스트샵", bank);
   eq("은행", dv["은행"], "국민은행");
   eq("계좌번호", dv["계좌번호"], "123456-01-123456");
   eq("예금주", dv["예금주"], "천송이");
   eq("예금주가 없으면 샵 이름",
-    buildDepositVariables(account, "천송이쇼핑", { bankName: "국민은행" })["예금주"], "천송이쇼핑");
+    buildDepositVariables(account, "테스트샵", { bankName: "국민은행" })["예금주"], "테스트샵");
 
   // 주문 내역(셀러 메모) — 줄바꿈은 한 줄로 합치고, 없으면 빈칸을 남기지 않는다
   eq("주문내역은 셀러 메모",
@@ -187,10 +187,10 @@ function main() {
     [...(ddef?.variables ?? [])].sort().join());
 
   eq("계좌 주문서는 계좌까지 채운 변수를 쓴다",
-    Object.keys(buildVariablesForOrder(account, "천송이쇼핑", bank)).sort(),
+    Object.keys(buildVariablesForOrder(account, "테스트샵", bank)).sort(),
     [...(ddef?.variables ?? [])].sort());
   eq("카드 주문서는 기존 변수 그대로",
-    Object.keys(buildVariablesForOrder(good(), "천송이쇼핑", bank)).sort(),
+    Object.keys(buildVariablesForOrder(good(), "테스트샵", bank)).sort(),
     [...(ALIMTALK_PURPOSES[SHOP_ORDER_PURPOSE]?.variables ?? [])].sort());
 
   // ★ 템플릿 초안이 이 용도에서 못 쓰는 변수를 쓰면 알리고 등록 자체가 거절된다

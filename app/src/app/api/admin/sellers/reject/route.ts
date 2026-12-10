@@ -37,7 +37,7 @@ export async function POST(request: Request) {
     if (seller.user.role === "BUYER") {
       await tx.sellerProfile.delete({ where: { id: sellerId } });
     } else {
-      await tx.sellerdaAgencySellerReg.deleteMany({ where: { userId: seller.userId } });
+      await tx.kliveboxAgencySellerReg.deleteMany({ where: { userId: seller.userId } });
       await tx.user.delete({ where: { id: seller.userId } });
     }
     return null;

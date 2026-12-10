@@ -20,19 +20,19 @@ const D = (s: string) => new Date(s);
 
 function main() {
   console.log("\n── 상품주문 ──────────────────────────────────");
-  const base = { id: "1", orderNumber: "SB1", finalAmount: 29000, partialCancelAmount: 0, createdAt: D("2026-10-06T01:00:00Z"), buyerName: "김혜선", shopName: "천송이쇼핑" };
+  const base = { id: "1", orderNumber: "SB1", finalAmount: 29000, partialCancelAmount: 0, createdAt: D("2026-10-06T01:00:00Z"), buyerName: "홍길동", shopName: "테스트샵" };
   eq("결제 실패(취소·결제기록 없음)는 뺀다", productToRecent({ ...base, status: "CANCELLED", pgTid: null, paidAt: null }), null);
   eq("미결제 PENDING 은 뺀다", productToRecent({ ...base, status: "PENDING" }), null);
   eq("결제 후 취소는 '취소'로 보인다", productToRecent({ ...base, status: "CANCELLED", pgTid: "T1" })?.state, "CANCELLED");
   eq("결제완료", productToRecent({ ...base, status: "PAID", pgTid: "T1" })?.state, "PAID");
-  eq("부분취소 차감 금액", productToRecent({ ...base, status: "PAID", pgTid: "T1", partialCancelAmount: 9000 }), { key: "o:1", kind: "PRODUCT", id: "1", title: "SB1", buyer: "김혜선", shopName: "천송이쇼핑", amount: 20000, state: "PARTIAL", at: base.createdAt });
+  eq("부분취소 차감 금액", productToRecent({ ...base, status: "PAID", pgTid: "T1", partialCancelAmount: 9000 }), { key: "o:1", kind: "PRODUCT", id: "1", title: "SB1", buyer: "홍길동", shopName: "테스트샵", amount: 20000, state: "PARTIAL", at: base.createdAt });
   eq("배송중", productToRecent({ ...base, status: "SHIPPING" })?.state, "SHIPPING");
   eq("비회원 이름", productToRecent({ ...base, status: "PAID", buyerName: null })?.buyer, "비회원");
   ok("isPaidProductOrder: 환불요청+결제기록 = 결제됨", isPaidProductOrder({ status: "REFUND_REQUESTED", paidAt: D("2026-10-01") }));
 
   console.log("\n── 카드결제 주문서 ────────────────────────────");
-  const c = { id: "c1", title: "10.06 쪄니(김지현) 주문건", name: "김지현", snsNickname: "쪄니", amount: 180000, partialCancelledAmount: 0, paymentStatus: "PAID", cancelStatus: null, orderType: "CARD", paidAt: D("2026-10-06T05:00:00Z"), createdAt: D("2026-10-06T04:00:00Z"), shopName: "천송이쇼핑" };
-  eq("결제완료 주문서", cardToRecent(c), { key: "s:c1", kind: "CARD", id: "c1", title: "10.06 쪄니(김지현) 주문건", buyer: "쪄니(김지현)", shopName: "천송이쇼핑", amount: 180000, state: "PAID", at: c.paidAt });
+  const c = { id: "c1", title: "10.06 쪄니(김지현) 주문건", name: "김지현", snsNickname: "쪄니", amount: 180000, partialCancelledAmount: 0, paymentStatus: "PAID", cancelStatus: null, orderType: "CARD", paidAt: D("2026-10-06T05:00:00Z"), createdAt: D("2026-10-06T04:00:00Z"), shopName: "테스트샵" };
+  eq("결제완료 주문서", cardToRecent(c), { key: "s:c1", kind: "CARD", id: "c1", title: "10.06 쪄니(김지현) 주문건", buyer: "쪄니(김지현)", shopName: "테스트샵", amount: 180000, state: "PAID", at: c.paidAt });
   eq("결제 전 주문서는 뺀다", cardToRecent({ ...c, paymentStatus: "PENDING", paidAt: null }), null);
   eq("결제시각 없는 PAID 도 뺀다(이상값)", cardToRecent({ ...c, paidAt: null }), null);
   eq("계좌입금 주문서는 뺀다", cardToRecent({ ...c, orderType: "ACCOUNT" }), null);

@@ -10,7 +10,7 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { isReadonlyPreview } from "@/lib/izbeau/readonly";
+import { isReadonlyPreview } from "@/lib/hq/readonly";
 import type { InquiryVia } from "@/lib/inquirySource";
 
 export type InboxInquiry = {
@@ -136,7 +136,7 @@ export function inquiryInbox() {
   return createInquiryInbox(
     path.join(
       process.cwd(),
-      isReadonlyPreview() ? ".izbeau-preview" : "data",
+      isReadonlyPreview() ? ".hq-preview" : "data",
       "inquiries.json",
     ),
   );

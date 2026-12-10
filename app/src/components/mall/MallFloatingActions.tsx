@@ -27,7 +27,7 @@ import {
   type MallInquiryView,
 } from "@/lib/mall/inquiries";
 type Receipt = { id: string; token: string; createdAt: string };
-const RECEIPTS = "brandda-mall-inquiry-receipts";
+const RECEIPTS = "brandmall-mall-inquiry-receipts";
 function receipts(): Receipt[] {
   try {
     const a = JSON.parse(localStorage.getItem(RECEIPTS) || "[]");

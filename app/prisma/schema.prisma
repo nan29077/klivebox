@@ -218,7 +218,7 @@ model SellerProfile {
   liveLink             String?
   manualLiveProductIds String?   @db.Text
   isApproved           Boolean   @default(false)
-  // 2026-12-06 셀러다 핵심 지표(신규 셀러 유입): 승인된 시각. 옛 승인 셀러는 가입일(createdAt)로 채운다
+  // 2026-12-06 K 라이브 박스 핵심 지표(신규 셀러 유입): 승인된 시각. 옛 승인 셀러는 가입일(createdAt)로 채운다
   approvedAt           DateTime?
   isRecommended        Boolean   @default(false)
   commissionRate       Decimal   @default(5) @db.Decimal(5, 2)
@@ -241,7 +241,7 @@ model SellerProfile {
   csHours                String?
 
   // ── 자체 송출(Amazon IVS) — 유료 셀러 전용 ──────────────────────
-  // 최고관리자가 켜 주면 라이브 생성 시 "이즈뷰셀러다 송출" 플랫폼을 고를 수 있다.
+  // 최고관리자가 켜 주면 라이브 생성 시 "K 라이브 박스 송출" 플랫폼을 고를 수 있다.
   // 채널은 셀러당 1개를 만들어 재사용하고(sellerId 태그 → AWS 비용 할당), 라이브별 구분은 LiveUsage 로 한다.
   selfStreamEnabled   Boolean   @default(false)
   selfStreamEnabledAt DateTime?
@@ -701,8 +701,8 @@ model Product {
   // 외부 플랫폼 최저가 참고용 (셀러 상품 신청 화면에 표시)
   coupangLowestPrice Decimal? @db.Decimal(12, 2)
   naverLowestPrice   Decimal? @db.Decimal(12, 2)
-  // 2026-12-06 셀러다 핵심 지표(이즈뷰 마진율): 이즈뷰 원가(매입가, 1개당). 최고관리자만 입력·조회
-  izbeauCostPrice    Decimal? @db.Decimal(12, 2)
+  // 2026-12-06 K 라이브 박스 핵심 지표(본사 마진율): 본사 원가(매입가, 1개당). 최고관리자만 입력·조회
+  hqCostPrice    Decimal? @db.Decimal(12, 2)
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
@@ -886,7 +886,7 @@ model Order {
   // 스냅샷을 저장할 곳이 없어, 요율을 바꾸면 과거 정산액이 소급 변동한다. 그 구멍을 막는다.
   sellerFeeRateSnap Decimal? @db.Decimal(5, 2)
 
-  // 2026-12-06 라방 구매 전환율: 주문한 브라우저의 라이브 시청자 키(시청 화면 쿠키 sd_vk). 시청 기록과 주문을 잇는다
+  // 2026-12-06 라방 구매 전환율: 주문한 브라우저의 라이브 시청자 키(시청 화면 쿠키 klb_vk). 시청 기록과 주문을 잇는다
   viewerKey    String? @db.VarChar(64)
   // 2026-12-06 라방 구매 전환율 보완: 방송 화면에서 담아 결제한 주문이면 그 방송(특가가 없어도). 셀러 본인 방송만 저장
   liveStreamId String? @db.VarChar(191)
@@ -966,8 +966,8 @@ model OrderItem {
   isSellerProductSnap       Boolean? // 판매 셀러가 직접 등록한 상품인지(Case 1 판정)
   recipientRole             String? // 공급분 정산 수취인 역할: SELLER | MIDDLE_ADMIN | BRAND
   recipientId               String? // 공급분 정산 수취인 ID
-  // 2026-12-06 이즈뷰 원가 스냅샷(1개당). 원가를 입력한 뒤 처음 지표를 계산할 때 고정 — 나중에 원가를 바꿔도 이 주문은 그대로
-  izbeauCostSnap            Decimal? @db.Decimal(12, 2)
+  // 2026-12-06 본사 원가 스냅샷(1개당). 원가를 입력한 뒤 처음 지표를 계산할 때 고정 — 나중에 원가를 바꿔도 이 주문은 그대로
+  hqCostSnap            Decimal? @db.Decimal(12, 2)
 
   sourceCartItemId String?
   liveOriginId     String?
@@ -1683,7 +1683,7 @@ model LiveChatMessage {
   isBot        Boolean    @default(false) // AI 챗봇이 발송한 메시지
   isHidden     Boolean    @default(false) // 스팸/금지어 필터로 숨김 처리된 메시지
   isYoutube    Boolean    @default(false) // YouTube 라이브 채팅에서 수집한 메시지 (YT 배지 표시)
-  isSms        Boolean    @default(false) // MO 평생번호로 받은 문자 (SELLER:DA 문자 배지 표시)
+  isSms        Boolean    @default(false) // MO 평생번호로 받은 문자 (K LIVE BOX 문자 배지 표시)
   ytMessageId  String?    @db.VarChar(191) // YouTube 메시지 ID (중복 수집 방지용)
   createdAt    DateTime   @default(now())
 
@@ -2320,7 +2320,7 @@ model SocialOrder {
   orderChannel String? @db.VarChar(20)
   // 주문 당시 진행 중이던 방송. 조건부 무료배송의 '같은 방송' 판정에 쓴다.
   liveStreamId String? @db.VarChar(191)
-  // 2026-12-06 라방 구매 전환율: 주문한 브라우저의 라이브 시청자 키(쿠키 sd_vk)
+  // 2026-12-06 라방 구매 전환율: 주문한 브라우저의 라이브 시청자 키(쿠키 klb_vk)
   viewerKey    String? @db.VarChar(64)
 
   createdAt DateTime? @default(now())
@@ -2539,7 +2539,7 @@ model PackagePurchaseOrder {
 // 방문 1건 = 같은 브라우저에서 30분 안에 이어진 페이지 보기 묶음
 model AnalyticsSession {
   id           String   @id @db.VarChar(36)
-  visitorId    String   @db.VarChar(36) // 익명 방문자 쿠키(sb_vid)
+  visitorId    String   @db.VarChar(36) // 익명 방문자 쿠키(klb_vid)
   userId       String?  @db.VarChar(191) // 로그인한 구매회원이면 기록
   isNew        Boolean  @default(false) // 처음 온 방문자
   startedAt    DateTime @default(now()) @db.DateTime(3)
@@ -2609,7 +2609,7 @@ model BankBalanceSnapshot {
 }
 
 // ─────────────────────────────────────────────
-// 이즈뷰셀러다 종합 폐쇄몰 (2026-11-20 신규)
+// K 라이브 박스 종합 폐쇄몰 (2026-11-20 신규)
 // 기존 셀러샵·주문·정산과 완전히 분리된 별도 테이블. 이름은 모두 mall_ 로 시작한다.
 // 수익 구조: 모든 지급은 "직접 데려온 사람의 구매" 1단계까지만.
 //   - 셀러 코드·쿠폰으로 온 회원(크루)의 구매 → 셀러(캡틴)에게 추천 수익
@@ -2618,7 +2618,7 @@ model BankBalanceSnapshot {
 // ─────────────────────────────────────────────
 
 enum MallProductSource {
-  API // 이즈뷰 API 연동
+  API // 본사 API 연동
   MANUAL // 관리자 직접 등록
   EXCEL // 엑셀 대량 업로드
 }
@@ -2633,7 +2633,7 @@ enum MallEntryType {
 enum MallOrderStatus {
   PENDING // 결제 대기
   PAID // 결제 완료
-  PREPARING // 이즈뷰 전달·상품 준비
+  PREPARING // 본사 전달·상품 준비
   SHIPPING // 배송 중
   DELIVERED // 배송 완료
   CONFIRMED // 구매 확정
@@ -2660,8 +2660,8 @@ enum MallCsType {
 }
 
 enum MallCsStatus {
-  RECEIVED // 셀러다 접수
-  REQUESTED // 이즈뷰에 요청함
+  RECEIVED // K 라이브 박스 접수
+  REQUESTED // 본사에 요청함
   DONE // 처리 완료
   REJECTED // 반려
 }
@@ -2675,7 +2675,7 @@ model MallCategory {
   imageUrl   String?
   sortOrder  Int            @default(0)
   isActive   Boolean        @default(true)
-  // 이즈뷰 원본 분류 → 이 카테고리로 연결 (JSON 배열 문자열)
+  // 본사 원본 분류 → 이 카테고리로 연결 (JSON 배열 문자열)
   sourceKeys String?        @db.Text
   products   MallProduct[]
   createdAt  DateTime       @default(now())
@@ -2741,8 +2741,8 @@ model MallProduct {
   groupListings GroupListing[]
   id              String            @id @default(cuid())
   source          MallProductSource @default(MANUAL)
-  externalId      String? // 이즈뷰 상품 ID (API 연동)
-  sourceCategory  String? // 이즈뷰 원본 분류명
+  externalId      String? // 본사 상품 ID (API 연동)
+  sourceCategory  String? // 본사 원본 분류명
   categoryId      String?
   category        MallCategory?     @relation(fields: [categoryId], references: [id])
   name            String
@@ -2752,7 +2752,7 @@ model MallProduct {
   description     String?           @db.LongText
   options         String?           @db.Text // JSON 배열 [{name, values:[{label, extraPrice, stock}]}]
   listPrice       Decimal           @db.Decimal(12, 2) // 정상가(일반 회원 판매가)
-  supplyPrice     Decimal           @db.Decimal(12, 2) // 공급가(이즈뷰 공급 단가)
+  supplyPrice     Decimal           @db.Decimal(12, 2) // 공급가(본사 공급 단가)
   shippingFee     Decimal           @default(0) @db.Decimal(12, 2)
   stock           Int? // null = 재고 관리 안 함
   isActive        Boolean           @default(true)
@@ -2761,8 +2761,8 @@ model MallProduct {
   syncedAt        DateTime?
   // 폐쇄몰에도 올리기(2026-12-03): 상품 관리 상품과 연결. 연결되면 이름·사진·설명·옵션은 그 상품을 따르고 재고도 같이 쓴다(가격은 따로)
   linkedProductId String?           @unique
-  // 2026-12-06 이즈뷰 원가(1개당). 상품관리와 연결된 몰 상품은 연결 상품의 원가를 쓴다
-  izbeauCostPrice Decimal?          @db.Decimal(12, 2)
+  // 2026-12-06 본사 원가(1개당). 상품관리와 연결된 몰 상품은 연결 상품의 원가를 쓴다
+  hqCostPrice Decimal?          @db.Decimal(12, 2)
   orderItems      MallOrderItem[]
   cartItems       MallCartItem[]
   createdAt       DateTime          @default(now())
@@ -2911,12 +2911,12 @@ model MallOrder {
   id                String          @id @default(cuid())
   agencyIdSnap      String? // 주문 당시 소속. 미소속이면 null
   agencyRateSnap    Decimal?        @db.Decimal(5, 2)
-  // 2026-11-30 브랜드다 배분 기준(주문 당시 값) — 카드 결제 수수료를 뺀 금액에서 나눈다. 비어 있으면 옛 주문(판매금액 기준)
+  // 2026-11-30 K 브랜드몰 배분 기준(주문 당시 값) — 카드 결제 수수료를 뺀 금액에서 나눈다. 비어 있으면 옛 주문(판매금액 기준)
   cardRateSnap      Decimal?        @db.Decimal(5, 2) // 카드 결제 수수료율 %
-  izbeauRateSnap    Decimal?        @db.Decimal(5, 2) // 이즈뷰 → 셀러다 수수료율 %
+  hqRateSnap    Decimal?        @db.Decimal(5, 2) // 본사 → K 라이브 박스 수수료율 %
   partnerUserIdSnap String? // 소속 파트너(사용자 id). 없으면 null
-  partnerRateSnap   Decimal?        @db.Decimal(5, 2) // 파트너 브랜드다 수수료율 %
-  rewardPayerSnap   String?         @db.VarChar(10) // 셀러 적립금을 누가 내는지 IZBEAU | SELLERDA (비어 있으면 이즈뷰)
+  partnerRateSnap   Decimal?        @db.Decimal(5, 2) // 파트너 K 브랜드몰 수수료율 %
+  rewardPayerSnap   String?         @db.VarChar(10) // 셀러 적립금을 누가 내는지 HQ | KLIVEBOX (비어 있으면 본사)
   orderNumber       String          @unique
   userId            String
   status            MallOrderStatus @default(PENDING)
@@ -2944,7 +2944,7 @@ model MallOrder {
   address1          String?
   address2          String?
   memo              String?
-  // 이즈뷰 전달·배송
+  // 본사 전달·배송
   externalOrderNo   String?
   forwardedAt       DateTime?
   courier           String?
@@ -2980,8 +2980,8 @@ model MallOrderItem {
   unitPrice      Decimal     @db.Decimal(12, 2) // 할인 적용 단가
   unitSupply     Decimal     @db.Decimal(12, 2)
   lineAmount     Decimal     @db.Decimal(12, 2)
-  // 2026-12-06 이즈뷰 원가 스냅샷(1개당)
-  izbeauCostSnap Decimal?    @db.Decimal(12, 2)
+  // 2026-12-06 본사 원가 스냅샷(1개당)
+  hqCostSnap Decimal?    @db.Decimal(12, 2)
 
   @@index([orderId])
   @@map("mall_order_items")
@@ -3036,7 +3036,7 @@ model MallCsRequest {
   content    String       @db.Text
   status     MallCsStatus @default(RECEIVED)
   adminMemo  String?      @db.Text
-  izbeauRef  String? // 이즈뷰 쪽 접수 번호
+  hqRef  String? // 본사 쪽 접수 번호
   answeredAt DateTime?
   createdAt  DateTime     @default(now())
   updatedAt  DateTime     @updatedAt
@@ -3071,7 +3071,7 @@ model AccountApplication {
   @@map("account_applications")
 }
 
-// 몰 계정 설정 — 인플루언서(셀러 계정을 몰 전용으로 사용)·파트너·바이어의 소속·개인별 수익률·셀러다 사용 스위치
+// 몰 계정 설정 — 인플루언서(셀러 계정을 몰 전용으로 사용)·파트너·바이어의 소속·개인별 수익률·K 라이브 박스 사용 스위치
 model MallAccountProfile {
   userId            String    @id
   type              String // DISTRIBUTOR(총판) | PARTNER(파트너=중간관리자) | BUYER(바이어=브랜드사) | INFLUENCER | SELLER
@@ -3081,7 +3081,7 @@ model MallAccountProfile {
   canApprove        Boolean   @default(false) // 하위 가입 승인 권한(총판은 기본 켜짐, 파트너는 최고관리자가 켬)
   brandBasis        String? // 바이어(브랜드사) 정산 기준: SALES(매출 기준) | SUPPLY(공급가 기준)
   brandRate         Decimal?  @db.Decimal(5, 2) // 바이어 매출 기준일 때 플랫폼 수수료(%)
-  sellerdaEnabled   Boolean   @default(false) // 인플루언서: 셀러 승인 여부 — 꺼도 데이터는 유지
+  kliveboxEnabled   Boolean   @default(false) // 인플루언서: 셀러 승인 여부 — 꺼도 데이터는 유지
   sellerRequestedAt DateTime? // 인플루언서가 셀러 신청한 시각(승인·반려되면 비움)
   isTest            Boolean   @default(false) // 테스트 계정(수익·정산 제외)
   createdAt         DateTime  @default(now())
@@ -3388,8 +3388,8 @@ model LivePriceOrder {
   @@map("live_price_orders")
 }
 
-// 2026-12-06 셀러다 셀링카드(셀러 전용 방송 준비 카드) — 최고관리자(이즈뷰)만 작성.
-// productKind: PRODUCT(상품관리) | MALL(브랜드다 몰 전용 상품). 상품관리와 연결된 몰 상품은 연결 상품의 카드를 쓴다.
+// 2026-12-06 K 라이브 박스 셀링카드(셀러 전용 방송 준비 카드) — 최고관리자(본사)만 작성.
+// productKind: PRODUCT(상품관리) | MALL(K 브랜드몰 몰 전용 상품). 상품관리와 연결된 몰 상품은 연결 상품의 카드를 쓴다.
 // data = 작성 중 내용, publishedData = 셀러에게 보이는 게시본(게시할 때 data 를 복사). 둘 다 JSON 문자열.
 model SellingCard {
   id            String    @id @default(cuid())
@@ -3429,7 +3429,7 @@ model SellingCardAiLog {
   @@map("selling_card_ai_logs")
 }
 
-// 2026-12-06 셀러다 라방 구매 전환율 — 방송별 시청자 기록(같은 브라우저는 방송당 1줄).
+// 2026-12-06 K 라이브 박스 라방 구매 전환율 — 방송별 시청자 기록(같은 브라우저는 방송당 1줄).
 // 시청 화면이 20초마다 보내는 신호로 채운다(1분에 한 번만 저장). 관계(FK) 없이 ID 만 저장 — 표가 없어도 시청은 그대로 동작.
 model LiveViewerLog {
   id           String   @id @default(cuid())
@@ -3531,7 +3531,7 @@ model MallProductMarketPrice {
   @@map("mall_product_market_prices")
 }
 
-// ── 2026-11-24 에이전시·셀러 직업군 (셀러다·브랜드다·바이브릭스 공통, 새 표만 추가) ──
+// ── 2026-11-24 에이전시·셀러 직업군 (K 라이브 박스·K 브랜드몰·K 브랜드몰 공통, 새 표만 추가) ──
 // 에이전시: 로그인 없는 꼬리표 계정. 최고관리자가 등록하고, 셀러가 가입할 때 에이전시 코드를 넣으면 소속이 된다.
 model MallAgency {
   id            String   @id @default(cuid())
@@ -3544,8 +3544,8 @@ model MallAgency {
   bankName      String?
   accountNumber String?
   accountHolder String?
-  sellerdaRate  Decimal? @db.Decimal(5, 2) // 본 사이트(라이브) 매출 수수료 % — 비우면 기본값
-  mallRate      Decimal? @db.Decimal(5, 2) // 몰(브랜드다·바이브릭스) 매출 수수료 % — 비우면 기본값
+  kliveboxRate  Decimal? @db.Decimal(5, 2) // 본 사이트(라이브) 매출 수수료 % — 비우면 기본값
+  mallRate      Decimal? @db.Decimal(5, 2) // 몰(K 브랜드몰·K 브랜드몰) 매출 수수료 % — 비우면 기본값
   isActive      Boolean  @default(true)
   memo          String?  @db.Text
   createdAt     DateTime @default(now())
@@ -3566,11 +3566,11 @@ model MallSellerTag {
   @@map("mall_seller_tags")
 }
 
-// 에이전시 로그인 계정·가입 신청 (2026-11-28, 셀러다) — scripts/sql/izbeau_agency_login_20261128.sql
+// 에이전시 로그인 계정·가입 신청 (2026-11-28, K 라이브 박스) — scripts/sql/hq_agency_login_20261128.sql
 // 에이전시가 직접 가입하면 mall_agencies 에 '쉬는 중'으로 만들고 이 표에 승인 대기로 연결한다.
 // 최고관리자가 승인하면 mall_agencies.isActive = true, status = APPROVED. 로그인 계정은 역할을 바꾸지 않고(BUYER) 이 연결로 구분한다
-// (운영 DB 가 셀러브릭스와 같아도 역할 값을 늘리지 않기 위해).
-model SellerdaAgencyAccount {
+// (운영 DB 가 K 라이브 박스와 같아도 역할 값을 늘리지 않기 위해).
+model KliveboxAgencyAccount {
   agencyId     String    @id
   userId       String    @unique
   status       String    @default("PENDING") @db.VarChar(12) // PENDING | APPROVED | REJECTED
@@ -3585,27 +3585,27 @@ model SellerdaAgencyAccount {
   updatedAt    DateTime  @updatedAt
 
   @@index([status])
-  @@map("sellerda_agency_accounts")
+  @@map("klivebox_agency_accounts")
 }
 
 // 에이전시가 직접 등록한 셀러 (2026-11-28) — 최고관리자 승인 후 활동
-model SellerdaAgencySellerReg {
+model KliveboxAgencySellerReg {
   userId    String   @id // 셀러 User.id
   agencyId  String
   createdBy String? // 등록한 에이전시 로그인 User.id
   createdAt DateTime @default(now())
 
   @@index([agencyId])
-  @@map("sellerda_agency_seller_regs")
+  @@map("klivebox_agency_seller_regs")
 }
 
 // ─────────────────────────────────────────────
-// 셀러다 파트너 배분 · 파트너 추가 수수료 (2026-11-28) — 계산은 lib/partnerSplit.ts
+// K 라이브 박스 파트너 배분 · 파트너 추가 수수료 (2026-11-28) — 계산은 lib/partnerSplit.ts
 //  - 파트너 소속 셀러가 팔면 셀러 몫이 될 금액(판매가 − 공급가 등)을 파트너가 정한 비율로 나눈다.
-//  - 셀러다(이즈뷰) 공급 상품이면 셀러다가 파트너에게 추가 수수료(공통 3%, 파트너별 값 우선)를 준다.
-//  - 새 표만 쓴다(기존 표는 바꾸지 않음). 셀러브릭스 코드는 이 표를 쓰지 않는다.
+//  - K 라이브 박스(본사) 공급 상품이면 K 라이브 박스가 파트너에게 추가 수수료(공통 3%, 파트너별 값 우선)를 준다.
+//  - 새 표만 쓴다(기존 표는 바꾸지 않음). K 라이브 박스 코드는 이 표를 쓰지 않는다.
 // ─────────────────────────────────────────────
-model SellerdaPartnerSplit {
+model KliveboxPartnerSplit {
   middleAdminId String   @id // 파트너(MiddleAdminProfile.id)
   partnerRate   Decimal  @default(0) @db.Decimal(5, 2) // 나눌 금액 중 파트너 몫 % (파트너 기본값, 파트너가 정함)
   bonusRate     Decimal? @db.Decimal(5, 2) // 추가 수수료 % (최고관리자, 비우면 공통값)
@@ -3614,37 +3614,37 @@ model SellerdaPartnerSplit {
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  @@map("sellerda_partner_split")
+  @@map("klivebox_partner_split")
 }
 
-// 셀러다 파트너 추가 정보 (2026-11-28) — 가입할 때 고른 '하는 일'. 기존 middle_admin_profiles 표는 건드리지 않으려고 따로 둔다
-model SellerdaPartnerInfo {
+// K 라이브 박스 파트너 추가 정보 (2026-11-28) — 가입할 때 고른 '하는 일'. 기존 middle_admin_profiles 표는 건드리지 않으려고 따로 둔다
+model KliveboxPartnerInfo {
   middleAdminId String   @id // 파트너(MiddleAdminProfile.id)
   occupation    String?  @db.VarChar(40) // 아카데미 | MCN | 쇼룸 | "기타: 직접 입력"
-  mallRate      Decimal? @db.Decimal(5, 2) // 브랜드다 수수료 %(비우면 공통 기본값) — 2026-11-30
+  mallRate      Decimal? @db.Decimal(5, 2) // K 브랜드몰 수수료 %(비우면 공통 기본값) — 2026-11-30
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
-  @@map("sellerda_partner_info")
+  @@map("klivebox_partner_info")
 }
 
 // 소속 셀러별 파트너 몫 % (있으면 파트너 기본값보다 우선)
-model SellerdaPartnerSellerSplit {
+model KliveboxPartnerSellerSplit {
   sellerId      String   @id // SellerProfile.id
   middleAdminId String
   partnerRate   Decimal  @db.Decimal(5, 2)
   updatedAt     DateTime @updatedAt
 
   @@index([middleAdminId])
-  @@map("sellerda_partner_seller_split")
+  @@map("klivebox_partner_seller_split")
 }
 
 // 주문 상품별 배분 기준 고정 기록 (오픈 고정 이후 — 비율을 바꿔도 지난 주문은 그대로)
-model SellerdaOrderItemSplit {
+model KliveboxOrderItemSplit {
   orderItemId   String   @id
   orderId       String
   middleAdminId String
-  kind          String   @db.VarChar(10) // SOURCED(파트너 직접 소싱) | SUPPLIED(셀러다 공급)
+  kind          String   @db.VarChar(10) // SOURCED(파트너 직접 소싱) | SUPPLIED(K 라이브 박스 공급)
   partnerRate   Decimal  @db.Decimal(5, 2)
   bonusRate     Decimal  @db.Decimal(5, 2)
   bonusBase     String   @db.VarChar(10)
@@ -3652,10 +3652,10 @@ model SellerdaOrderItemSplit {
 
   @@index([orderId])
   @@index([middleAdminId])
-  @@map("sellerda_order_item_split")
+  @@map("klivebox_order_item_split")
 }
 
-// 에이전시 월 정산(입금 완료 기록) — 채널: SELLERDA(본 사이트) | MALL(몰)
+// 에이전시 월 정산(입금 완료 기록) — 채널: KLIVEBOX(본 사이트) | MALL(몰)
 model MallAgencyPayout {
   id           String   @id @default(cuid())
   agencyId     String
@@ -3677,13 +3677,13 @@ model MallAgencyPayout {
 
 // 폐쇄몰 셀러 출금 신청 (2026-11-25) — scripts/sql/*_mall_payout_20261125.sql
 // 셀러의 몰 적립금(MallReward CAPTAIN_COMMISSION 확정분)을 셀러가 출금 신청 → 최고관리자 승인·지급·반려.
-// 도메인이 나뉘어도 API(/api/seller/mall/payouts, /api/admin/mall-payouts)로 연결할 수 있게 셀러다 정산과 표를 분리한다.
+// 도메인이 나뉘어도 API(/api/seller/mall/payouts, /api/admin/mall-payouts)로 연결할 수 있게 K 라이브 박스 정산과 표를 분리한다.
 model MallPayoutRequest {
   id                   String    @id @default(cuid())
   sellerId             String // SellerProfile.id
   userId               String // 신청한 셀러 User.id
   channel              String    @default("MALL") @db.VarChar(20)
-  mallName             String    @db.VarChar(40) // 신청 당시 몰 이름(브랜드다·바이브릭스)
+  mallName             String    @db.VarChar(40) // 신청 당시 몰 이름(K 브랜드몰·K 브랜드몰)
   amount               Decimal   @db.Decimal(12, 2)
   commissionRate       Decimal   @default(0) @db.Decimal(5, 2)
   commissionAmount     Decimal   @default(0) @db.Decimal(12, 2)
@@ -3708,7 +3708,7 @@ model MallPayoutRequest {
   @@map("mall_payout_requests")
 }
 
-// 브랜드사(바이어) 몰 월 정산 지급 기록 (2026-11-25, 셀러브릭스·바이브릭스)
+// 브랜드사(바이어) 몰 월 정산 지급 기록 (2026-11-25, K 라이브 박스·K 브랜드몰)
 // 그달 구매 확정 주문 기준 정산 금액을 최고관리자가 '지급 완료'로 표시할 때 금액을 고정해 남긴다. 실제 입금은 시스템 밖에서.
 model MallBrandSettlement {
   id          String   @id @default(cuid())
@@ -3836,13 +3836,13 @@ model ShippingPackageTracking {
 }
 
 // ─────────────────────────────────────────────
-// 2026-12-04 셀러다 — 파트너 소속 에이전시 · 회원별 정산 확정일 · 에이전시 출금 · 이즈뷰→파트너 벌크 출고
-//  scripts/sql/izbeau_partner_agency_settle_bulk_20261204.sql (새 표 5개, 기존 표 변경 없음)
-//  셀러브릭스 코드는 이 표를 쓰지 않는다.
+// 2026-12-04 K 라이브 박스 — 파트너 소속 에이전시 · 회원별 정산 확정일 · 에이전시 출금 · 본사→파트너 벌크 출고
+//  scripts/sql/hq_partner_agency_settle_bulk_20261204.sql (새 표 5개, 기존 표 변경 없음)
+//  K 라이브 박스 코드는 이 표를 쓰지 않는다.
 // ─────────────────────────────────────────────
 
-// 파트너가 등록한 소속 에이전시 — 에이전시 본체(mall_agencies)·로그인(sellerda_agency_accounts)은 기존 표를 쓰고 여기서 파트너와 잇는다
-model SellerdaPartnerAgency {
+// 파트너가 등록한 소속 에이전시 — 에이전시 본체(mall_agencies)·로그인(klivebox_agency_accounts)은 기존 표를 쓰고 여기서 파트너와 잇는다
+model KliveboxPartnerAgency {
   agencyId      String   @id // MallAgency.id
   middleAdminId String // 파트너(MiddleAdminProfile.id)
   rate          Decimal  @default(0) @db.Decimal(5, 2) // 판매가(결제한 상품 금액) × % — 파트너 몫에서 지급
@@ -3851,30 +3851,30 @@ model SellerdaPartnerAgency {
   updatedAt     DateTime @updatedAt
 
   @@index([middleAdminId])
-  @@map("sellerda_partner_agencies")
+  @@map("klivebox_partner_agencies")
 }
 
 // 주문 당시 파트너 소속 에이전시·요율 기록 — 이후 요율·소속을 바꿔도 지난 주문은 그대로
-model SellerdaPartnerAgencyOrder {
+model KliveboxPartnerAgencyOrder {
   id            String   @id @default(cuid())
-  channel       String   @db.VarChar(10) // SELLERDA(라이브·상품 주문) | MALL(브랜드다)
+  channel       String   @db.VarChar(10) // KLIVEBOX(라이브·상품 주문) | MALL(K 브랜드몰)
   orderId       String
   agencyId      String
   middleAdminId String
   rate          Decimal  @db.Decimal(5, 2)
-  fixedFee      Decimal? @db.Decimal(12, 2) // 브랜드다: 파트너 수수료에서 뗀 금액(주문 때 확정)
+  fixedFee      Decimal? @db.Decimal(12, 2) // K 브랜드몰: 파트너 수수료에서 뗀 금액(주문 때 확정)
   createdAt     DateTime @default(now())
 
   @@unique([channel, orderId])
   @@index([agencyId])
   @@index([middleAdminId])
-  @@map("sellerda_partner_agency_orders")
+  @@map("klivebox_partner_agency_orders")
 }
 
-// 에이전시 ↔ 파트너 연결 (2026-12-08, 셀러다) — 에이전시 1곳이 여러 파트너에 소속될 수 있다.
+// 에이전시 ↔ 파트너 연결 (2026-12-08, K 라이브 박스) — 에이전시 1곳이 여러 파트너에 소속될 수 있다.
 //  파트너가 승인해야 활동(APPROVED). 연결마다 셀러 가입 코드(code)와 에이전시 수수료 %(rate, 파트너가 정함)를 따로 둔다.
-//  예전 표(sellerda_partner_agencies, 파트너 1곳)는 남겨 두고 이 표를 쓴다(추가 SQL 이 예전 행을 옮겨 둔다).
-model SellerdaAgencyPartner {
+//  예전 표(klivebox_partner_agencies, 파트너 1곳)는 남겨 두고 이 표를 쓴다(추가 SQL 이 예전 행을 옮겨 둔다).
+model KliveboxAgencyPartner {
   id            String    @id @default(cuid())
   agencyId      String    @db.VarChar(191) // MallAgency.id
   middleAdminId String    @db.VarChar(191) // MiddleAdminProfile.id
@@ -3892,11 +3892,11 @@ model SellerdaAgencyPartner {
 
   @@unique([agencyId, middleAdminId])
   @@index([middleAdminId, status])
-  @@map("sellerda_agency_partners")
+  @@map("klivebox_agency_partners")
 }
 
 // 파트너·에이전시 라이브 채널 설정 (2026-12-08) — 동시 방송 수(최고관리자), 소속 셀러 개인 방송 허용 기본값, 출연 수수료 기본값
-model SellerdaLiveHost {
+model KliveboxLiveHost {
   hostType            String   @db.VarChar(10) // PARTNER | AGENCY
   hostId              String   @db.VarChar(191) // MiddleAdminProfile.id | MallAgency.id
   maxConcurrent       Int      @default(5)
@@ -3907,11 +3907,11 @@ model SellerdaLiveHost {
   updatedAt           DateTime @updatedAt
 
   @@id([hostType, hostId])
-  @@map("sellerda_live_hosts")
+  @@map("klivebox_live_hosts")
 }
 
 // 소속 셀러별 개별 값(비우면 기본값) — 개인 방송 허용 · 출연 수수료 %
-model SellerdaLiveHostSeller {
+model KliveboxLiveHostSeller {
   hostType     String   @db.VarChar(10)
   hostId       String   @db.VarChar(191)
   sellerId     String   @db.VarChar(191) // SellerProfile.id
@@ -3921,11 +3921,11 @@ model SellerdaLiveHostSeller {
 
   @@id([hostType, hostId, sellerId])
   @@index([sellerId])
-  @@map("sellerda_live_host_sellers")
+  @@map("klivebox_live_host_sellers")
 }
 
 // 채널 방송실 — 파트너·에이전시 채널의 방송 한 칸 = 숨은 셀러 프로필 1개(동시 방송 수만큼). 매출은 채널 주인 것
-model SellerdaLiveChannelSlot {
+model KliveboxLiveChannelSlot {
   sellerId  String   @id @db.VarChar(191) // SellerProfile.id (숨은 채널 프로필)
   hostType  String   @db.VarChar(10)
   hostId    String   @db.VarChar(191)
@@ -3933,11 +3933,11 @@ model SellerdaLiveChannelSlot {
   createdAt DateTime @default(now())
 
   @@unique([hostType, hostId, slotNo])
-  @@map("sellerda_live_channel_slots")
+  @@map("klivebox_live_channel_slots")
 }
 
 // 채널 방송의 진행(출연) 셀러
-model SellerdaLiveAppearance {
+model KliveboxLiveAppearance {
   liveStreamId   String   @id @db.VarChar(191)
   appearSellerId String   @db.VarChar(191)
   hostType       String   @db.VarChar(10)
@@ -3946,11 +3946,11 @@ model SellerdaLiveAppearance {
   updatedAt      DateTime @updatedAt
 
   @@index([appearSellerId])
-  @@map("sellerda_live_appearances")
+  @@map("klivebox_live_appearances")
 }
 
 // 주문 당시 출연 수수료 기록 — 이후 %를 바꿔도 지난 주문은 그대로(취소되면 금액이 줄어든다)
-model SellerdaAppearanceOrder {
+model KliveboxAppearanceOrder {
   orderId         String   @id @db.VarChar(191)
   liveStreamId    String   @db.VarChar(191)
   channelSellerId String   @db.VarChar(191)
@@ -3962,11 +3962,11 @@ model SellerdaAppearanceOrder {
 
   @@index([appearSellerId])
   @@index([hostType, hostId])
-  @@map("sellerda_appearance_orders")
+  @@map("klivebox_appearance_orders")
 }
 
-// 회원별 정산 확정일(개별 값) — 종류별 기본값(일괄 적용)은 settings 표(sellerda.settleRule.*)에 둔다. 개별 값이 우선
-model SellerdaSettleRule {
+// 회원별 정산 확정일(개별 값) — 종류별 기본값(일괄 적용)은 settings 표(klivebox.settleRule.*)에 둔다. 개별 값이 우선
+model KliveboxSettleRule {
   targetType String   @db.VarChar(10) // SELLER | PARTNER | AGENCY
   targetId   String   @db.VarChar(191) // SellerProfile.id | MiddleAdminProfile.id | MallAgency.id
   mode       String   @db.VarChar(10) // BIZ_DAYS(결제 후 N영업일) | MONTHLY(매월 N일, 지난달분)
@@ -3976,11 +3976,11 @@ model SellerdaSettleRule {
   updatedAt  DateTime @updatedAt
 
   @@id([targetType, targetId])
-  @@map("sellerda_settle_rules")
+  @@map("klivebox_settle_rules")
 }
 
 // 에이전시 출금 신청 — 에이전시가 신청, 최고관리자가 지급·반려
-model SellerdaAgencyPayoutRequest {
+model KliveboxAgencyPayoutRequest {
   id            String    @id @default(cuid())
   agencyId      String
   amount        Decimal   @db.Decimal(12, 2)
@@ -3996,16 +3996,16 @@ model SellerdaAgencyPayoutRequest {
   processedBy   String?
 
   @@index([agencyId, status])
-  @@map("sellerda_agency_payout_requests")
+  @@map("klivebox_agency_payout_requests")
 }
 
-// 이즈뷰 → 파트너 벌크 출고 단계(파트너 소속 셀러가 판 이즈뷰 상품) — 줄이 없으면 '이즈뷰 발주 대기'
-model SellerdaBulkShip {
+// 본사 → 파트너 벌크 출고 단계(파트너 소속 셀러가 판 본사 상품) — 줄이 없으면 '본사 발주 대기'
+model KliveboxBulkShip {
   orderItemId   String   @id
   orderId       String
   middleAdminId String
-  stage         String   @default("WAIT_ORDER") @db.VarChar(16) // WAIT_ORDER | ORDERED | IZBEAU_SHIPPED | RECEIVED
-  poNumber      String?  @db.VarChar(100) // 이즈뷰닷컴 발주번호
+  stage         String   @default("WAIT_ORDER") @db.VarChar(16) // WAIT_ORDER | ORDERED | HQ_SHIPPED | RECEIVED
+  poNumber      String?  @db.VarChar(100) // 본사닷컴 발주번호
   b2bCourier    String?  @db.VarChar(50)
   b2bTracking   String?  @db.VarChar(50)
   updatedBy     String?
@@ -4014,5 +4014,5 @@ model SellerdaBulkShip {
 
   @@index([middleAdminId, stage])
   @@index([orderId])
-  @@map("sellerda_bulk_ships")
+  @@map("klivebox_bulk_ships")
 }

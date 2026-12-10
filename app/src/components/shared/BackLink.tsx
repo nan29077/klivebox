@@ -3,7 +3,7 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 
-const NAV_KEY = "sb_in_app_nav";
+const NAV_KEY = "klb_in_app_nav";
 
 /** 이 탭에서 앱 안 이동이 있었는지 기록한다 (루트 레이아웃에 한 번 넣는다) */
 export function BackNavTracker() {

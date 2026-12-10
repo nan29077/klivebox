@@ -1,6 +1,7 @@
 // @ts-nocheck — 개발용 시뮬레이션 스크립트(빌드 타입 검사 제외). 실행 방법은 docs/MALL.md 참고.
 // 폐쇄몰 시뮬레이션: 캡틴 → 크루A → 크루B → 크루C, 포인트, 취소·반품, 정산, 동시성
 // 별도 시뮬레이션 DB(로컬 mariadb)에서만 실행한다.
+import "../klivebox-sim-guard.cjs";
 import "./react-cache-for-sim.cjs";
 import { PrismaClient } from "@/generated/prisma";
 import { parseMallExcel } from "@/lib/mall/excel";
@@ -11,7 +12,7 @@ import {
   adjustPoints, captainSettlementSummary, settleCaptain, MallError,
 } from "@/lib/mall/core";
 
-const url = process.env.DATABASE_URL || "";
+const url = process.env.KLIVEBOX_DATABASE_URL || "";
 if (!/localhost|127\.0\.0\.1/.test(url)) throw new Error("시뮬레이션은 로컬 DB에서만 실행합니다.");
 const db = new PrismaClient();
 

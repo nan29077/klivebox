@@ -35,7 +35,7 @@ type Agency = {
   bankName: string | null;
   accountMasked: string | null;
   accountHolder: string | null;
-  sellerdaRate: number | null;
+  kliveboxRate: number | null;
   mallRate: number | null;
   isActive: boolean;
   memo: string | null;
@@ -44,7 +44,7 @@ type Agency = {
   partnerName?: string | null;
 };
 type AccountRow = { agencyId: string; userId: string; status: "PENDING" | "APPROVED" | "REJECTED"; rejectReason: string | null; appliedAt: string; decidedAt: string | null; loginEmail: string | null; loginName: string | null; occupation?: string | null; bizNumber?: string | null; partnerApprover?: string | null; agency: Agency };
-type ListResp = { ready: boolean; loginReady?: boolean; readonlyPreview?: boolean; mainChannel: boolean; mainTag?: boolean; thisMonth: string; defaults: { sellerdaRate: number; mallRate: number; sellerdaBase?: "SALE" | "SUPPLY" }; agencies: Agency[]; accounts?: AccountRow[]; error?: string };
+type ListResp = { ready: boolean; loginReady?: boolean; readonlyPreview?: boolean; mainChannel: boolean; mainTag?: boolean; thisMonth: string; defaults: { kliveboxRate: number; mallRate: number; kliveboxBase?: "SALE" | "SUPPLY" }; agencies: Agency[]; accounts?: AccountRow[]; error?: string };
 
 async function api(body?: any) {
   const r = await fetch("/api/admin/agencies", body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store" });
@@ -94,7 +94,7 @@ function Manage({ d, reload }: { d: ListResp; reload: () => Promise<void> }) {
   const applications = accounts.filter((a) => a.status !== "APPROVED");
   const [edit, setEdit] = useState<Partial<Agency> & { accountNumber?: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [def, setDef] = useState({ sellerdaRate: String(d.defaults.sellerdaRate), mallRate: String(d.defaults.mallRate), sellerdaBase: d.defaults.sellerdaBase ?? "SALE" });
+  const [def, setDef] = useState({ kliveboxRate: String(d.defaults.kliveboxRate), mallRate: String(d.defaults.mallRate), kliveboxBase: d.defaults.kliveboxBase ?? "SALE" });
   const run = async (body: any, ok?: string) => {
     setBusy(true);
     try {
@@ -123,7 +123,7 @@ function Manage({ d, reload }: { d: ListResp; reload: () => Promise<void> }) {
     <section className="space-y-4" data-testid="agency-manage">
       {!d.loginReady && (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800" data-testid="agency-login-not-ready">
-          {AGENCY_LABEL} 직접 가입·로그인 표가 아직 DB 에 없어요. 배포 안내의 추가 SQL(izbeau_agency_login_20261128.sql)을 실행하면 가입 신청·로그인이 켜져요. 대리 등록은 지금도 쓸 수 있어요.
+          {AGENCY_LABEL} 직접 가입·로그인 표가 아직 DB 에 없어요. 배포 안내의 추가 SQL(hq_agency_login_20261128.sql)을 실행하면 가입 신청·로그인이 켜져요. 대리 등록은 지금도 쓸 수 있어요.
         </p>
       )}
       {applications.length > 0 && (
@@ -177,19 +177,19 @@ function Manage({ d, reload }: { d: ListResp; reload: () => Promise<void> }) {
         <h2 className="text-sm font-bold text-gray-900">기본 {AGENCY_LABEL} 수수료</h2>
         <p className="mt-1 text-xs text-gray-500">
           {AGENCY_LABEL}마다 따로 정하지 않으면 이 값을 써요. 소속 셀러 매출 × 수수료로 달마다 계산해요.
-          {d.mainChannel && d.defaults.sellerdaBase !== undefined && ` ${AGENCY_LABEL} 수수료는 본사가 내요(${SELLER_SERVICE_NAME}가 대신 지급하고 본사 정산에서 빼요). ${SELLER_SERVICE_NAME} 판매분은 본사 공급 상품만 계산해요(파트너 직접 소싱·셀러 직접 상품 제외).`}
+          {d.mainChannel && d.defaults.kliveboxBase !== undefined && ` ${AGENCY_LABEL} 수수료는 본사가 내요(${SELLER_SERVICE_NAME}가 대신 지급하고 본사 정산에서 빼요). ${SELLER_SERVICE_NAME} 판매분은 본사 공급 상품만 계산해요(파트너 직접 소싱·셀러 직접 상품 제외).`}
         </p>
         <div className="mt-3 flex flex-wrap items-end gap-2">
           {d.mainChannel && (
             <label className="text-xs text-gray-600">
               {SELLER_SERVICE_NAME}(라이브 판매) %
-              <input className={`${input} w-28`} inputMode="decimal" value={def.sellerdaRate} onChange={(e) => setDef((v) => ({ ...v, sellerdaRate: e.target.value }))} data-testid="def-sellerda" />
+              <input className={`${input} w-28`} inputMode="decimal" value={def.kliveboxRate} onChange={(e) => setDef((v) => ({ ...v, kliveboxRate: e.target.value }))} data-testid="def-klivebox" />
             </label>
           )}
-          {d.mainChannel && d.defaults.sellerdaBase !== undefined && (
+          {d.mainChannel && d.defaults.kliveboxBase !== undefined && (
             <label className="text-xs text-gray-600">
               {SELLER_SERVICE_NAME} 기준
-              <select className={`${input} w-32`} value={def.sellerdaBase} onChange={(e) => setDef((v) => ({ ...v, sellerdaBase: e.target.value === "SUPPLY" ? "SUPPLY" : "SALE" }))} data-testid="def-sellerda-base">
+              <select className={`${input} w-32`} value={def.kliveboxBase} onChange={(e) => setDef((v) => ({ ...v, kliveboxBase: e.target.value === "SUPPLY" ? "SUPPLY" : "SALE" }))} data-testid="def-klivebox-base">
                 <option value="SALE">판매가 기준</option>
                 <option value="SUPPLY">공급가 기준</option>
               </select>
@@ -199,7 +199,7 @@ function Manage({ d, reload }: { d: ListResp; reload: () => Promise<void> }) {
             {MALL_NAME} %
             <input className={`${input} w-28`} inputMode="decimal" value={def.mallRate} onChange={(e) => setDef((v) => ({ ...v, mallRate: e.target.value }))} data-testid="def-mall" />
           </label>
-          <button className={`${btn} ${SOFT}`} disabled={busy} onClick={() => run({ action: "defaults", ...(d.mainChannel ? { sellerdaRate: def.sellerdaRate, ...(d.defaults.sellerdaBase !== undefined ? { sellerdaBase: def.sellerdaBase } : {}) } : {}), mallRate: def.mallRate }, "기본 수수료를 저장했어요.")} data-testid="def-save">
+          <button className={`${btn} ${SOFT}`} disabled={busy} onClick={() => run({ action: "defaults", ...(d.mainChannel ? { kliveboxRate: def.kliveboxRate, ...(d.defaults.kliveboxBase !== undefined ? { kliveboxBase: def.kliveboxBase } : {}) } : {}), mallRate: def.mallRate }, "기본 수수료를 저장했어요.")} data-testid="def-save">
             저장
           </button>
         </div>
@@ -254,7 +254,7 @@ function Manage({ d, reload }: { d: ListResp; reload: () => Promise<void> }) {
               <input type="checkbox" checked={edit.isActive !== false} onChange={(e) => setEdit({ ...edit, isActive: e.target.checked })} /> 사용 중(끄면 새 가입에 코드를 못 써요)
             </label>
             {d.mainChannel && (
-              <label className="text-xs text-gray-600">{SELLER_SERVICE_NAME} 수수료 % (비우면 기본 {d.defaults.sellerdaRate}%)<input className={input} inputMode="decimal" value={edit.sellerdaRate ?? ""} onChange={(e) => setEdit({ ...edit, sellerdaRate: e.target.value as any })} /></label>
+              <label className="text-xs text-gray-600">{SELLER_SERVICE_NAME} 수수료 % (비우면 기본 {d.defaults.kliveboxRate}%)<input className={input} inputMode="decimal" value={edit.kliveboxRate ?? ""} onChange={(e) => setEdit({ ...edit, kliveboxRate: e.target.value as any })} /></label>
             )}
             <label className="text-xs text-gray-600">{MALL_NAME} 수수료 % (비우면 기본 {d.defaults.mallRate}%)<input className={input} inputMode="decimal" value={edit.mallRate ?? ""} onChange={(e) => setEdit({ ...edit, mallRate: e.target.value as any })} /></label>
             <span />
@@ -304,7 +304,7 @@ function Manage({ d, reload }: { d: ListResp; reload: () => Promise<void> }) {
                   <div className="mt-1"><LiveHostLimit hostType="AGENCY" hostId={a.id} /></div>
                 </td>
                 <td className="px-3 py-2.5 text-xs">
-                  {d.mainChannel && <p>{SELLER_SERVICE_NAME} {a.sellerdaRate ?? d.defaults.sellerdaRate}%{a.sellerdaRate == null ? " (기본)" : ""}</p>}
+                  {d.mainChannel && <p>{SELLER_SERVICE_NAME} {a.kliveboxRate ?? d.defaults.kliveboxRate}%{a.kliveboxRate == null ? " (기본)" : ""}</p>}
                   <p>{MALL_NAME} {a.mallRate ?? d.defaults.mallRate}%{a.mallRate == null ? " (기본)" : ""}</p>
                 </td>
                 <td className="px-3 py-2.5 text-xs">
@@ -392,7 +392,7 @@ function Settle({ d }: { d: ListResp }) {
   }, [load]);
   const isPast = month < d.thisMonth;
   const paid = (r: Row, ch: string) => r.payouts.find((p) => p.channel === ch);
-  const mark = async (r: Row, ch: "SELLERDA" | "MALL") => {
+  const mark = async (r: Row, ch: "KLIVEBOX" | "MALL") => {
     const amount = ch === "MALL" ? r.mallFee : r.mainFee;
     if (!(await appConfirm(amount === 0 ? `${r.name} ${month} 수수료를 환불액과 상계하고 지급액 0원으로 확정할까요?` : `${r.name} ${month} ${ch === "MALL" ? MALL_NAME : SELLER_SERVICE_NAME} 수수료 ${won(amount)}을 입금 완료로 표시할까요?\n실제 입금(계산서·기부 등)은 따로 처리해 주세요.`))) return;
     const memo = await appPrompt({ message: "메모(선택) — 예) 계산서 번호, 입금일", placeholder: "" });
@@ -488,7 +488,7 @@ function Settle({ d }: { d: ListResp }) {
                     <td className="px-3 py-2.5 text-sm font-bold" style={{ color: ACCENT }}>{won(r.totalFee)}</td>
                     <td className="px-3 py-2.5">
                       <div className="flex flex-col gap-1">
-                        {(rep.mainChannel ? (["SELLERDA", "MALL"] as const) : (["MALL"] as const)).map((ch) => {
+                        {(rep.mainChannel ? (["KLIVEBOX", "MALL"] as const) : (["MALL"] as const)).map((ch) => {
                           const p = paid(r, ch);
                           const amount = ch === "MALL" ? r.mallFee : r.mainFee;
                           const label = ch === "MALL" ? MALL_NAME : SELLER_SERVICE_NAME;

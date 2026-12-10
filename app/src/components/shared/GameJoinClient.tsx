@@ -38,7 +38,7 @@ export default function GameJoinClient({
   const [loginHref, setLoginHref] = useState("/auth/login");
 
   // updatedAt을 포함해서 셀러가 게임을 재시작(새 회차)하면 storageKey가 바뀌어 재참여 가능
-  const storageKey = `sb_game_joined_${game.id}_${game.updatedAt}`;
+  const storageKey = `klb_game_joined_${game.id}_${game.updatedAt}`;
 
   // 로그인 후 이 참여 페이지로 돌아오도록 callbackUrl 구성
   useEffect(() => {
@@ -212,7 +212,7 @@ export default function GameJoinClient({
         {/* 상단 로고 헤더 */}
         <header className="mb-5 flex flex-col items-center rounded-2xl bg-white border border-brand-100 py-4 px-6">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/sellergames-logo.png" alt="SELLERGAMES" className="h-8 w-auto object-contain" />
+          <img src="/klivebox/games-logo.svg" alt="K LIVE GAMES" className="h-8 w-auto object-contain" />
           <p className="mt-2 text-[11px] font-semibold text-brand-700/70">라이브 게임 참여</p>
         </header>
 

@@ -71,8 +71,8 @@ export default function MallWatchNavigation({
   useEffect(() => {
     if (!enabled || !mobile || lives.length < 2) return;
     try {
-      if (sessionStorage.getItem("brandda-watch-swipe-guide")) return;
-      sessionStorage.setItem("brandda-watch-swipe-guide", "1");
+      if (sessionStorage.getItem("brandmall-watch-swipe-guide")) return;
+      sessionStorage.setItem("brandmall-watch-swipe-guide", "1");
     } catch {}
     setGuide(true);
     const t = setTimeout(() => setGuide(false), 5500);

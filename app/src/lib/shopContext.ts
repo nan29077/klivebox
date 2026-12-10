@@ -3,7 +3,7 @@
 //   장바구니/주문내역/내정보 등 구매자 서브페이지에서도 셀러 전용 헤더·하단바를 유지한다.
 // - 이 모듈은 prisma/document 등 환경 의존 코드를 두지 않아 서버·클라이언트 양쪽에서 import 가능.
 
-export const SB_SHOP_COOKIE = "sb_shop";
+export const KLB_SHOP_COOKIE = "klb_shop";
 
 export interface ShopMini {
   slug: string;

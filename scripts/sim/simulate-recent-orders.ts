@@ -3,7 +3,7 @@
  *
  *   cd app && npx tsx ../scripts/sim/simulate-recent-orders.ts
  *
- * 최고관리자·셀러(천송이쇼핑) 대시보드와 같은 조건으로 최근 주문을 만들어,
+ * 최고관리자·셀러(테스트샵) 대시보드와 같은 조건으로 최근 주문을 만들어,
  * 결제된 것만 있는지 / 셀러샵 이름이 붙는지 / 계좌입금 주문서가 없는지 확인한다.
  * 셀러 주문 수는 예전 계산(상품주문만, 서버 시각 기준)과 새 계산을 나란히 보여 준다.
  */
@@ -48,8 +48,8 @@ async function main() {
   const old = await prisma.order.findMany({ orderBy: { createdAt: "desc" }, take: 5, select: { orderNumber: true, status: true, pgTid: true } });
   console.log(`   (예전 목록: ${old.map((o) => `${o.orderNumber} ${o.status}${o.pgTid ? "" : "·결제기록없음"}`).join(", ")})`);
 
-  // ── 셀러 (천송이쇼핑) ──
-  console.log("\n── 셀러 대시보드 (천송이쇼핑) ───────────────────");
+  // ── 셀러 (테스트샵) ──
+  console.log("\n── 셀러 대시보드 (테스트샵) ───────────────────");
   const seller = await prisma.sellerProfile.findFirst({ where: { shopName: { contains: "천송이" } }, select: { id: true } });
   const KST = 9 * 3600e3; const nowKST = new Date(Date.now() + KST);
   const y = nowKST.getUTCFullYear(), m = nowKST.getUTCMonth(), d = nowKST.getUTCDate();

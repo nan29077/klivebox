@@ -676,8 +676,8 @@ function PayoutsTab({ d, agency }: { d: Dash; agency: Agency }) {
 
 // ── 정산 예정·확정·출금 (2026-12-04) ─────────────────────
 type Ledger = {
-  kind: "IZBEAU" | "PARTNER" | "MIXED";
-  groups?: { key: string; source: "IZBEAU" | "PARTNER" | "CHANNEL"; label: string; rate: number | null; status: string | null; scheduled: number; confirmed: number; count: number }[];
+  kind: "HQ" | "PARTNER" | "MIXED";
+  groups?: { key: string; source: "HQ" | "PARTNER" | "CHANNEL"; label: string; rate: number | null; status: string | null; scheduled: number; confirmed: number; count: number }[];
   partnerName: string | null;
   partnerRate: number | null;
   ruleText: string;
@@ -809,7 +809,7 @@ function AgencyLedgerBox() {
             {lines.map((x) => (
               <li key={`${x.channel}-${x.key}`} className="flex items-center justify-between py-2 text-[13px]">
                 <span className="min-w-0 truncate text-gray-600">
-                  {x.source === "PARTNER" && x.partnerName ? <span className="text-gray-400">[{x.partnerName}] </span> : x.source === "IZBEAU" && l.kind === "MIXED" ? <span className="text-gray-400">[독립 활동] </span> : null}
+                  {x.source === "PARTNER" && x.partnerName ? <span className="text-gray-400">[{x.partnerName}] </span> : x.source === "HQ" && l.kind === "MIXED" ? <span className="text-gray-400">[독립 활동] </span> : null}
                   {x.channel === "MALL" ? `${MALL_NAME} · ` : ""}{x.label} {x.channel !== "MONTH" ? <span className="text-gray-400">{x.key}</span> : null}
                   <span className="ml-1 text-[11px] text-gray-400">· 확정일 {x.settleYmd}</span>
                 </span>

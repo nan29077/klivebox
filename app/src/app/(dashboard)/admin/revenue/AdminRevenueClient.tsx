@@ -42,7 +42,7 @@ export default function AdminRevenueClient({ revenue, period }: Props) {
   const totalMiddleCommission = revenue.totalMiddleCommission ?? 0;
   const totalPartnerCommission = revenue.totalPartnerCommission ?? 0;
   // K 라이브 박스: 본사(공급 사업자)는 다른 사업자 — K 라이브 박스 수익과 본사 정산을 나눠 보여 준다 (2026-11-28)
-  const iz = revenue.izbeau;
+  const iz = revenue.hq;
 
   const { pageItems, page, setPage, totalPages } = usePagination(rows, 20);
 
@@ -112,7 +112,7 @@ export default function AdminRevenueClient({ revenue, period }: Props) {
               </div>
               <p className="text-sm font-medium text-gray-600">본사 정산 (K 라이브 박스 판매분)</p>
             </div>
-            <p className="text-2xl font-bold text-gray-900" data-testid="rev-izbeau-settle">{formatPrice(iz.settle)}</p>
+            <p className="text-2xl font-bold text-gray-900" data-testid="rev-hq-settle">{formatPrice(iz.settle)}</p>
             <p className="text-[11px] text-gray-400 mt-1">공급가 − K 라이브 박스 수수료 − 파트너·에이전시 수수료</p>
           </div>
         ) : (
@@ -131,14 +131,14 @@ export default function AdminRevenueClient({ revenue, period }: Props) {
 
       {iz ? (
         <div className="grid gap-4 lg:grid-cols-2 mb-6">
-          <div className="bg-white rounded-xl border border-gray-100 p-4" data-testid="rev-sellerda">
+          <div className="bg-white rounded-xl border border-gray-100 p-4" data-testid="rev-klivebox">
             <h2 className="text-sm font-bold text-gray-900 mb-3">K 라이브 박스 수익 구성</h2>
             <dl className="space-y-1.5 text-[13px]">
               <div className="flex justify-between"><dt className="text-gray-500">K 라이브 박스 판매금액 (결제액)</dt><dd className="font-medium text-gray-900">{formatPrice(totalSales)}</dd></div>
               <div className="flex justify-between"><dt className="text-gray-500">셀러 수수료</dt><dd className="text-emerald-700">+ {formatPrice(totalSellerFee)}</dd></div>
               <div className="flex justify-between"><dt className="text-gray-500">본사 수수료 (K 라이브 박스 판매분)</dt><dd className="text-emerald-700">+ {formatPrice(iz.fee)}</dd></div>
-              <div className="flex justify-between"><dt className="text-gray-500">본사 수수료 (K 브랜드몰 판매분, 카드 수수료 뺀 금액 기준)</dt><dd className="text-emerald-700" data-testid="rev-mall-izfee">+ {formatPrice(iz.mall.izbeauFee ?? iz.mall.fee)}</dd></div>
-              {(iz.mall.rewardBySellerda ?? 0) !== 0 && <div className="flex justify-between"><dt className="text-gray-500">K 브랜드몰 셀러 적립금 (K 라이브 박스 부담)</dt><dd className="text-rose-600">− {formatPrice(iz.mall.rewardBySellerda ?? 0)}</dd></div>}
+              <div className="flex justify-between"><dt className="text-gray-500">본사 수수료 (K 브랜드몰 판매분, 카드 수수료 뺀 금액 기준)</dt><dd className="text-emerald-700" data-testid="rev-mall-izfee">+ {formatPrice(iz.mall.hqFee ?? iz.mall.fee)}</dd></div>
+              {(iz.mall.rewardByKlivebox ?? 0) !== 0 && <div className="flex justify-between"><dt className="text-gray-500">K 브랜드몰 셀러 적립금 (K 라이브 박스 부담)</dt><dd className="text-rose-600">− {formatPrice(iz.mall.rewardByKlivebox ?? 0)}</dd></div>}
               {totalSupplierFee !== 0 && <div className="flex justify-between"><dt className="text-gray-500">공급자 수수료</dt><dd className="text-emerald-700">+ {formatPrice(totalSupplierFee)}</dd></div>}
               {totalMarginRevenue !== 0 && <div className="flex justify-between"><dt className="text-gray-500">상품 마진 수익</dt><dd className="text-brand-700">+ {formatPrice(totalMarginRevenue)}</dd></div>}
               <div className="flex justify-between"><dt className="text-gray-500">카드 결제 수수료 (주문별 적용률{revenue.estimatedPgOrders > 0 ? ` · 과거 ${revenue.estimatedPgOrders}건은 2.86% 추정` : ""}, K 라이브 박스 판매분 · K 라이브 박스 부담)</dt><dd className="text-rose-600">− {formatPrice(totalPgFee)}</dd></div>
@@ -148,7 +148,7 @@ export default function AdminRevenueClient({ revenue, period }: Props) {
             </dl>
             <p className="text-[11px] text-gray-400 mt-3">본사 수수료율은 수수료 설정(기본 {iz.rate}%, 카테고리별 변경 가능)에서 정해요. 파트너 직접 소싱·셀러 직접 상품에는 붙지 않아요.</p>
           </div>
-          <div className="bg-white rounded-xl border border-gray-100 p-4" data-testid="rev-izbeau">
+          <div className="bg-white rounded-xl border border-gray-100 p-4" data-testid="rev-hq">
             <h2 className="text-sm font-bold text-gray-900 mb-3">본사 정산 (공급 사업자)</h2>
             <dl className="space-y-1.5 text-[13px]">
               <div className="flex justify-between"><dt className="text-gray-500">본사 공급가 (K 라이브 박스 판매분)</dt><dd className="font-medium text-gray-900">{formatPrice(iz.supply)}</dd></div>
@@ -162,13 +162,13 @@ export default function AdminRevenueClient({ revenue, period }: Props) {
               <div className="mt-1 flex justify-between"><span className="text-gray-500">판매금액 (상품)</span><span className="text-gray-900">{formatPrice(iz.mall.sales)}</span></div>
               <div className="flex justify-between"><span className="text-gray-500">카드 결제 수수료 (상품분)</span><span className="text-rose-600">− {formatPrice(iz.mall.sales - (iz.mall.netBase ?? iz.mall.sales))}</span></div>
               <div className="flex justify-between border-t border-gray-200 pt-1 mt-1"><span className="text-gray-700">나누는 기준 금액</span><span className="font-medium text-gray-900" data-testid="rev-mall-base">{formatPrice(iz.mall.netBase ?? iz.mall.sales)}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">K 라이브 박스 수수료 (본사 → K 라이브 박스)</span><span className="text-rose-600">− {formatPrice(iz.mall.izbeauFee ?? iz.mall.fee)}</span></div>
-              <div className="flex justify-between"><span className="text-gray-500">셀러 적립금 (본사 부담)</span><span className="text-rose-600">− {formatPrice((iz.mall.reward ?? 0) - (iz.mall.rewardBySellerda ?? 0))}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">K 라이브 박스 수수료 (본사 → K 라이브 박스)</span><span className="text-rose-600">− {formatPrice(iz.mall.hqFee ?? iz.mall.fee)}</span></div>
+              <div className="flex justify-between"><span className="text-gray-500">셀러 적립금 (본사 부담)</span><span className="text-rose-600">− {formatPrice((iz.mall.reward ?? 0) - (iz.mall.rewardByKlivebox ?? 0))}</span></div>
               <div className="flex justify-between"><span className="text-gray-500">에이전시 수수료 (본사 부담)</span><span className="text-rose-600">− {formatPrice(iz.mall.agencyFee)}</span></div>
               <div className="flex justify-between"><span className="text-gray-500">파트너 수수료 (본사 부담)</span><span className="text-rose-600">− {formatPrice(iz.mall.partnerFee ?? 0)}</span></div>
               <div className="flex justify-between"><span className="text-gray-500">배송비 (카드 수수료 뺀 금액)</span><span className="text-emerald-700">+ {formatPrice((iz.mall.shipping ?? 0) - ((iz.mall.cardFee ?? 0) - (iz.mall.sales - (iz.mall.netBase ?? iz.mall.sales))))}</span></div>
-              <div className="flex justify-between border-t border-gray-200 pt-1 mt-1"><span className="font-semibold text-gray-800">본사 정산 (K 브랜드몰 판매분)</span><span className="font-bold text-blue-700" data-testid="rev-mall-settle">{formatPrice(iz.mall.izbeauSettle ?? 0)}</span></div>
-              <p className="mt-1 text-[11px] text-gray-400">카드 결제 수수료 {iz.mall.cardRate ?? 2.86}%는 K 라이브 박스가 결제 금액에서 먼저 빼고, 남은 금액을 본사가 나눠요. 셀러 적립금 부담: {iz.mall.rewardPayer === "SELLERDA" ? "K 라이브 박스" : "본사"} (수수료 설정에서 바꿀 수 있어요)</p>
+              <div className="flex justify-between border-t border-gray-200 pt-1 mt-1"><span className="font-semibold text-gray-800">본사 정산 (K 브랜드몰 판매분)</span><span className="font-bold text-blue-700" data-testid="rev-mall-settle">{formatPrice(iz.mall.hqSettle ?? 0)}</span></div>
+              <p className="mt-1 text-[11px] text-gray-400">카드 결제 수수료 {iz.mall.cardRate ?? 2.86}%는 K 라이브 박스가 결제 금액에서 먼저 빼고, 남은 금액을 본사가 나눠요. 셀러 적립금 부담: {iz.mall.rewardPayer === "KLIVEBOX" ? "K 라이브 박스" : "본사"} (수수료 설정에서 바꿀 수 있어요)</p>
             </div>
             <p className="text-[11px] text-gray-400 mt-3">파트너·에이전시 수수료는 K 라이브 박스가 대신 지급하고 본사 정산에서 빼요. 에이전시 수수료는 달마다 에이전시 관리에서 확정해요.</p>
           </div>
@@ -266,7 +266,7 @@ export default function AdminRevenueClient({ revenue, period }: Props) {
                     {iz ? (
                       <div className="bg-brand-50 rounded-lg py-1.5 px-1">
                         <p className="text-[10px] text-brand-600/70 mb-0.5">본사 정산</p>
-                        <p className="text-[12px] font-semibold text-brand-700">{row.izbeauSupply ? formatPrice(row.izbeauSettle ?? 0) : "—"}</p>
+                        <p className="text-[12px] font-semibold text-brand-700">{row.hqSupply ? formatPrice(row.hqSettle ?? 0) : "—"}</p>
                       </div>
                     ) : (
                     <div className="bg-brand-50 rounded-lg py-1.5 px-1">
@@ -279,7 +279,7 @@ export default function AdminRevenueClient({ revenue, period }: Props) {
                     {iz ? (
                       <div className="bg-blue-50 rounded-lg py-1.5 px-1">
                         <p className="text-[10px] text-blue-600/70 mb-0.5">파트너·에이전시</p>
-                        <p className="text-[12px] font-bold text-blue-700">{(row.izbeauBonus ?? 0) + (row.agencyFee ?? 0) ? formatPrice((row.izbeauBonus ?? 0) + (row.agencyFee ?? 0)) : "—"}</p>
+                        <p className="text-[12px] font-bold text-blue-700">{(row.hqBonus ?? 0) + (row.agencyFee ?? 0) ? formatPrice((row.hqBonus ?? 0) + (row.agencyFee ?? 0)) : "—"}</p>
                       </div>
                     ) : (
                     <div className="bg-blue-50 rounded-lg py-1.5 px-1">
@@ -352,12 +352,12 @@ export default function AdminRevenueClient({ revenue, period }: Props) {
                       {formatPrice(row.platformFee)}
                     </td>
                     <td className="px-4 py-2.5 text-[12px] text-brand-700 text-right whitespace-nowrap">
-                      {iz ? (row.izbeauSupply ? formatPrice(row.izbeauSettle ?? 0) : <span className="text-gray-300">—</span>) : row.marginRevenue > 0 ? formatPrice(row.marginRevenue) : (
+                      {iz ? (row.hqSupply ? formatPrice(row.hqSettle ?? 0) : <span className="text-gray-300">—</span>) : row.marginRevenue > 0 ? formatPrice(row.marginRevenue) : (
                         <span className="text-gray-300">—</span>
                       )}
                     </td>
                     <td className="px-4 py-2.5 text-[12px] text-blue-700 text-right whitespace-nowrap font-bold">
-                      {iz ? ((row.izbeauBonus ?? 0) + (row.agencyFee ?? 0) ? formatPrice((row.izbeauBonus ?? 0) + (row.agencyFee ?? 0)) : <span className="text-gray-300 font-normal">—</span>) : formatPrice(row.platformFee + row.marginRevenue)}
+                      {iz ? ((row.hqBonus ?? 0) + (row.agencyFee ?? 0) ? formatPrice((row.hqBonus ?? 0) + (row.agencyFee ?? 0)) : <span className="text-gray-300 font-normal">—</span>) : formatPrice(row.platformFee + row.marginRevenue)}
                     </td>
                   </tr>
                 ))}

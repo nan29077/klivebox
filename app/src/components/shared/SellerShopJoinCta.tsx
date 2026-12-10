@@ -16,7 +16,7 @@ interface SellerShopJoinCtaProps {
  * 셀러 페이지의 비로그인 방문자에게 "이 셀러로 가입하기" CTA 를 노출한다.
  *
  * 클릭 시 `/auth/register?ref=<slug>` 로 이동.
- * (셀러 페이지 진입 시점에 미들웨어가 이미 sb_ref 쿠키도 set 해두므로
+ * (셀러 페이지 진입 시점에 미들웨어가 이미 klb_ref 쿠키도 set 해두므로
  *  이후 다른 페이지를 거쳐도 7일 이내 가입 시 추천인이 유지된다.)
  */
 export default function SellerShopJoinCta({

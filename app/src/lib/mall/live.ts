@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { shownLivePrice } from "@/lib/live/price";
 import { hotCached } from "@/lib/hotCache";
 import { sellerProfileImage } from "@/lib/sellerLive";
-import { isReadonlyPreview } from "@/lib/izbeau/readonly";
+import { isReadonlyPreview } from "@/lib/hq/readonly";
 import { IVS_PLATFORM } from "@/lib/ivsRatesShared";
 import type { MallLiveFeed, MallLiveView } from "./live-types";
 import { demoLives, isLiveDemoEnabled } from "./live-demo";

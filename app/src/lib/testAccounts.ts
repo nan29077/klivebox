@@ -75,7 +75,7 @@ async function ensureCode(userId: string, code: string, name: string) {
 }
 
 /** 운영 DB 등 로컬이 아닌 DB 에 만들 때 — 실서버 보호 모드
- *  2026-12-01: 서버·DB 분리 후 K 라이브 박스 전용 개발 DB(SELLERDA_OWN_DB=1, 개발 서버만)도 내 컴퓨터 DB 처럼 취급 → 테스트 에이전시·파트너도 만든다 */
+ *  2026-12-01: 서버·DB 분리 후 K 라이브 박스 전용 개발 DB(KLIVEBOX_OWN_DB=1, 개발 서버만)도 내 컴퓨터 DB 처럼 취급 → 테스트 에이전시·파트너도 만든다 */
 const guarded = () => !isSafeTestDatabase();
 
 /** 실서버 보호: 공개 셀러 목록에서 빼기 위해 미승인으로 돌린다 */
@@ -140,7 +140,7 @@ async function run() {
   const withAgency = (d: Record<string, string>, occupation: string) => (AGENCY_MODE ? { ...d, occupation, ...(agencyCode ? { agencyCode } : {}) } : d);
 
   // 3) 바이어(브랜드사) — 파트너 코드로 신청 → 승인, 정산 기준 공급가
-  //    K 라이브 박스·K 브랜드몰은 브랜드사 계정을 쓰지 않는다(2026-11-23) → 만들지 않는다(K 라이브 박스·바이브릭스만)
+  //    K 라이브 박스·K 브랜드몰은 브랜드사 계정을 쓰지 않는다(2026-11-23) → 만들지 않는다(K 라이브 박스·K 브랜드몰만)
   if (BRAND_ACCOUNTS_ENABLED) {
     const buyer = await ensureUser(SPECS.buyer, hash);
     if (buyer.role !== "BUYER" && buyer.role !== "BRAND_ADMIN") await resetOldTestUser(buyer.id);
@@ -165,7 +165,7 @@ async function run() {
   // 5) 셀러(인플루언서로 가입 → 셀러 승인 완료) — 총판 바로 아래 8%, 쿠폰 TESTSEL
   const seller = await ensureUser(SPECS.seller, hash);
   await applyAndApprove(seller.id, base(SPECS.seller, "INFLUENCER", withAgency({ channelUrl: "https://instagram.com/test-seller", channelName: "테스트 셀러샵", subscribers: "50000" }, "라이브 커머스 셀러"), dist.code));
-  await db.mallAccountProfile.updateMany({ where: { userId: seller.id }, data: { sellerdaEnabled: true } });
+  await db.mallAccountProfile.updateMany({ where: { userId: seller.id }, data: { kliveboxEnabled: true } });
   await markTest(seller.id, SPECS.seller);
   await hideSeller(seller.id);
   await ensureSellerRate(seller.id, 8);
@@ -201,9 +201,9 @@ async function run() {
 
 /** 테스트 파트너 소속 에이전시(코드 TESTPAGN, 3%) + 로그인 — 표가 있을 때만, 로컬 DB·K 라이브 박스 전용 개발 DB 만 (2026-12-04) */
 async function ensureTestPartnerAgency(hash: string | null) {
-  if (guarded() || !db.sellerdaAgencyPartner || !db.sellerdaAgencyAccount) return;
+  if (guarded() || !db.kliveboxAgencyPartner || !db.kliveboxAgencyAccount) return;
   try {
-    await db.sellerdaAgencyPartner.findFirst({ select: { id: true } });
+    await db.kliveboxAgencyPartner.findFirst({ select: { id: true } });
   } catch {
     return; // 표 없음(SQL 실행 전)
   }
@@ -212,29 +212,29 @@ async function ensureTestPartnerAgency(hash: string | null) {
   if (!mp) return;
   let ag = await db.mallAgency.findUnique({ where: { code: "TESTPAGN" } }).catch(() => null);
   if (!ag) ag = await db.mallAgency.create({ data: { name: `테스트 파트너 소속 ${AGENCY_LABEL}`, code: "TESTPAGN", managerName: "테스트 담당자", isActive: true, memo: "테스트용(로컬) · 파트너 소속" } });
-  if (!(await db.sellerdaAgencyPartner.findUnique({ where: { agencyId_middleAdminId: { agencyId: ag.id, middleAdminId: mp.id } } })))
-    await db.sellerdaAgencyPartner.create({ data: { agencyId: ag.id, middleAdminId: mp.id, rate: 3, status: "APPROVED", origin: "PARTNER", isHome: true, requestedBy: "test-seed", decidedAt: new Date(), decidedBy: "test-seed" } });
+  if (!(await db.kliveboxAgencyPartner.findUnique({ where: { agencyId_middleAdminId: { agencyId: ag.id, middleAdminId: mp.id } } })))
+    await db.kliveboxAgencyPartner.create({ data: { agencyId: ag.id, middleAdminId: mp.id, rate: 3, status: "APPROVED", origin: "PARTNER", isHome: true, requestedBy: "test-seed", decidedAt: new Date(), decidedBy: "test-seed" } });
   const u = await ensureUser(SPECS.partnerAgencyLogin, hash, "BUYER");
-  if (!(await db.sellerdaAgencyAccount.findUnique({ where: { agencyId: ag.id } })) && !(await db.sellerdaAgencyAccount.findUnique({ where: { userId: u.id } })))
-    await db.sellerdaAgencyAccount.create({ data: { agencyId: ag.id, userId: u.id, status: "APPROVED", decidedAt: new Date(), decidedBy: "test-seed" } });
+  if (!(await db.kliveboxAgencyAccount.findUnique({ where: { agencyId: ag.id } })) && !(await db.kliveboxAgencyAccount.findUnique({ where: { userId: u.id } })))
+    await db.kliveboxAgencyAccount.create({ data: { agencyId: ag.id, userId: u.id, status: "APPROVED", decidedAt: new Date(), decidedBy: "test-seed" } });
   await markTest(u.id, SPECS.partnerAgencyLogin);
 }
 
 /** 테스트 에이전시(TESTAGEN) 로그인 계정 — 에이전시 로그인 표가 있을 때만, 로컬 DB 만 */
 async function ensureTestAgencyLogin(hash: string | null) {
-  if (guarded() || !db.sellerdaAgencyAccount) return;
+  if (guarded() || !db.kliveboxAgencyAccount) return;
   try {
-    await db.sellerdaAgencyAccount.findFirst({ select: { agencyId: true } });
+    await db.kliveboxAgencyAccount.findFirst({ select: { agencyId: true } });
   } catch {
     return; // 표 없음(SQL 실행 전)
   }
   const ag = await db.mallAgency.findUnique({ where: { code: "TESTAGEN" } }).catch(() => null);
   if (!ag) return;
   const u = await ensureUser(SPECS.agencyLogin, hash, "BUYER");
-  const link = await db.sellerdaAgencyAccount.findUnique({ where: { agencyId: ag.id } });
+  const link = await db.kliveboxAgencyAccount.findUnique({ where: { agencyId: ag.id } });
   if (!link) {
-    if (!(await db.sellerdaAgencyAccount.findUnique({ where: { userId: u.id } })))
-      await db.sellerdaAgencyAccount.create({ data: { agencyId: ag.id, userId: u.id, status: "APPROVED", decidedAt: new Date(), decidedBy: "test-seed" } });
+    if (!(await db.kliveboxAgencyAccount.findUnique({ where: { userId: u.id } })))
+      await db.kliveboxAgencyAccount.create({ data: { agencyId: ag.id, userId: u.id, status: "APPROVED", decidedAt: new Date(), decidedBy: "test-seed" } });
   }
   if (!ag.isActive) await db.mallAgency.update({ where: { id: ag.id }, data: { isActive: true } });
   await markTest(u.id, SPECS.agencyLogin);

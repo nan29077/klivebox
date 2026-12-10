@@ -1,0 +1,70 @@
+.hq-site .klivebox-wordmark {
+  --signature-width: 194px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-self: start;
+  width: var(--signature-width);
+  gap: 8px;
+  padding: 0;
+  color: inherit;
+  line-height: 1;
+  text-decoration: none;
+}
+/* 완성 로고의 여백 없는 폭(276)을 기존 시그니처 캔버스(328)에 맞춰 크기를 유지한다. */
+.hq-site .klivebox-combined-mark {
+  display: block;
+  width: calc(var(--signature-width) * 276 / 328);
+  height: auto;
+  aspect-ratio: 276 / 84;
+}
+.hq-site .klivebox-hq-mark {
+  display: block;
+  width: calc(var(--signature-width) * 142 / 328);
+  aspect-ratio: 123 / 28;
+  background: currentColor;
+  mask-mode: alpha, luminance;
+  mask-composite: exclude;
+  mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+  clip-path: inset(0.6px);
+}
+.hq-site .klivebox-signature {
+  display: block;
+  width: var(--signature-width);
+  max-width: none;
+  height: auto;
+}
+.hq-site.hq-home .klivebox-wordmark {
+  color: #fffaf7;
+  filter: drop-shadow(0 1px 3px #0c0a10ad);
+}
+.hq-site.hq-sub[data-concept="A"] .klivebox-wordmark {
+  color: #fffaf7;
+}
+.hq-site.hq-sub:not([data-concept="A"]) .klivebox-wordmark {
+  color: #252129;
+}
+.hq-site .klivebox-wordmark:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 6px;
+  border-radius: 2px;
+}
+@media (max-width: 760px) {
+  .hq-site .klivebox-wordmark {
+    --signature-width: 170px;
+    gap: 7px;
+  }
+}
+
+/* 공개 사이트·로그인·가입 안내의 헤더 로고를 같은 크기로 맞춘다. */
+.hq-site .header .klivebox-wordmark {
+  --signature-width: 160px;
+  gap: 6px;
+}
+@media (max-width: 760px) {
+  .hq-site .header .klivebox-wordmark {
+    --signature-width: 140px;
+    gap: 5px;
+  }
+}

@@ -8,7 +8,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { isAligoConfigured, normalizePhone, type AligoRecipient } from "@/lib/aligo";
 import { sendTemplatedAlimtalk } from "@/lib/alimtalkEngine";
-import { isReadonlyPreview } from "@/lib/izbeau/readonly";
+import { isReadonlyPreview } from "@/lib/hq/readonly";
 import { MallError, randomCode, sellerEffectiveRates } from "./core";
 import { getMallRates } from "./server";
 
@@ -19,7 +19,7 @@ export const PERSONAL_INVITE_DAYS = 14;
 
 /** 실제 발송을 막아야 하는 환경(로컬 미리보기·읽기 전용 운영 DB 연결) */
 export function mallInviteSendBlocked(): string | null {
-  if (process.env.NODE_ENV !== "production" && process.env.IZBEAU_LOCAL_PREVIEW === "1")
+  if (process.env.NODE_ENV !== "production" && process.env.KLIVEBOX_LOCAL_PREVIEW === "1")
     return "미리보기에서는 알림톡을 실제로 보내지 않아요.";
   if (isReadonlyPreview()) return "읽기 전용 환경에서는 알림톡을 보낼 수 없어요.";
   return null;

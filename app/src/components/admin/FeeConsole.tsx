@@ -17,16 +17,16 @@ const SRC: Record<string, string> = { SET: "직접 정함", PARENT: "위 카테�
 
 type Cat = { id: string; name: string; parentId: string | null; rate: number | null; source: string };
 type Resp = {
-  izbeau: boolean;
+  hq: boolean;
   thisMonth: string;
-  config: { sellerFeeRate: number; sellerFeeRateVat: number; categoryRates: Record<string, number>; otherRate: number | null; mallPlatformRate: number | null; cardRate?: number; cardRateSet?: boolean; mallRewardPayer?: "IZBEAU" | "SELLERDA"; partnerMallRate?: number };
+  config: { sellerFeeRate: number; sellerFeeRateVat: number; categoryRates: Record<string, number>; otherRate: number | null; mallPlatformRate: number | null; cardRate?: number; cardRateSet?: boolean; mallRewardPayer?: "HQ" | "KLIVEBOX"; partnerMallRate?: number };
   categories: Cat[];
   report: {
     month: string;
     main: null | { sales: number; fee: number; unsetSales: number; byCategory: { categoryId: string | null; name: string; rate: number | null; source: string; sales: number; fee: number }[] };
     mall: { sales: number; rate: number | null; fee: number | null; cardFee?: number; netBase?: number };
   };
-  agency: { sellerdaRate: number; mallRate: number; sellerdaBase?: "SALE" | "SUPPLY" };
+  agency: { kliveboxRate: number; mallRate: number; kliveboxBase?: "SALE" | "SUPPLY" };
   mall: { sellerRate: number; discountRate: number } | null;
   error?: string;
 };
@@ -60,7 +60,7 @@ export default function FeeConsole() {
   const [other, setOther] = useState("");
   const [mallRate, setMallRate] = useState("");
   const [cardRate, setCardRate] = useState("");
-  const [payer, setPayer] = useState<"IZBEAU" | "SELLERDA">("IZBEAU");
+  const [payer, setPayer] = useState<"HQ" | "KLIVEBOX">("HQ");
   const [partnerRate, setPartnerRate] = useState("");
   const load = useCallback(async (m?: string) => {
     try {
@@ -73,7 +73,7 @@ export default function FeeConsole() {
       setOther(j.config.otherRate == null ? "" : String(j.config.otherRate));
       setMallRate(j.config.mallPlatformRate == null ? "" : String(j.config.mallPlatformRate));
       setCardRate(j.config.cardRateSet ? String(j.config.cardRate) : "");
-      setPayer(j.config.mallRewardPayer === "SELLERDA" ? "SELLERDA" : "IZBEAU");
+      setPayer(j.config.mallRewardPayer === "KLIVEBOX" ? "KLIVEBOX" : "HQ");
       setPartnerRate(j.config.partnerMallRate == null || j.config.partnerMallRate === 2 ? "" : String(j.config.partnerMallRate));
       setErr("");
     } catch (e) {
@@ -123,13 +123,13 @@ export default function FeeConsole() {
       <div>
         <h1 className="text-xl font-bold text-gray-900">수수료 설정</h1>
         <p className="mt-1 text-sm text-gray-600">
-          {d.izbeau
+          {d.hq
             ? `${SELLER_SERVICE_NAME}(라이브 판매)와 ${MALL_NAME}(몰)의 매출을 따로 잡고, 수수료도 따로 정해요. 셀러 정산 계산은 바꾸지 않고, 본사와 주고받을 금액을 달마다 확인하는 곳이에요.`
             : `${MALL_NAME} 셀러·${AGENCY_LABEL} 기본 수수료를 한곳에서 확인해요.`}
         </p>
       </div>
 
-      {d.izbeau && (
+      {d.hq && (
         <section className={box} data-testid="fee-card">
           <h2 className="text-base font-bold text-gray-900">카드 결제 수수료 ({SELLER_SERVICE_NAME}·{MALL_NAME} 공통)</h2>
           <p className="mt-1 text-[11px] leading-relaxed text-gray-500">
@@ -144,12 +144,12 @@ export default function FeeConsole() {
         </section>
       )}
 
-      {d.izbeau && (
+      {d.hq && (
         <section className={box} data-testid="fee-main">
           <h2 className="text-base font-bold text-gray-900">{SELLER_SERVICE_NAME} (라이브 판매)</h2>
           <div className="mt-2">
             <Row label={`셀러 → ${SELLER_SERVICE_NAME} 플랫폼 수수료`} value={`${d.config.sellerFeeRateVat}% (부가세 포함)`} hint={`= ${d.config.sellerFeeRate}% + 부가세. 셀러 정산에서 빼요(셀러별로 따로 정한 값이 있으면 그 값).`} href="/admin/settings" linkLabel="권한 설정에서 바꾸기" />
-            <Row label={`${AGENCY_LABEL} 수수료(기본, 본사가 지급)`} value={`${d.agency.sellerdaRate}% · ${d.agency.sellerdaBase === "SUPPLY" ? "공급가 기준" : "판매가 기준"}`} hint={`소속 셀러가 판 본사 공급 상품 × 수수료(파트너 직접 소싱·셀러 직접 상품 제외). 본사가 내고, ${SELLER_SERVICE_NAME}가 대신 지급한 뒤 본사 정산에서 빼요. ${AGENCY_LABEL}마다 율을 바꿀 수 있어요.`} href="/admin/accounts?tab=agency" linkLabel={`${AGENCY_LABEL} 관리`} />
+            <Row label={`${AGENCY_LABEL} 수수료(기본, 본사가 지급)`} value={`${d.agency.kliveboxRate}% · ${d.agency.kliveboxBase === "SUPPLY" ? "공급가 기준" : "판매가 기준"}`} hint={`소속 셀러가 판 본사 공급 상품 × 수수료(파트너 직접 소싱·셀러 직접 상품 제외). 본사가 내고, ${SELLER_SERVICE_NAME}가 대신 지급한 뒤 본사 정산에서 빼요. ${AGENCY_LABEL}마다 율을 바꿀 수 있어요.`} href="/admin/accounts?tab=agency" linkLabel={`${AGENCY_LABEL} 관리`} />
           </div>
           <h3 className="mt-4 text-sm font-bold text-gray-900">본사 → {SELLER_SERVICE_NAME} 수수료 (기본 3%, 카테고리별로 바꿀 수 있음)</h3>
           <p className="mt-1 text-[11px] leading-relaxed text-gray-500">
@@ -195,7 +195,7 @@ export default function FeeConsole() {
           {d.mall && <Row label="셀러 판매 수익(기본 적립률)" value={`${d.mall.sellerRate}%`} hint={`셀러 쿠폰·코드로 들어온 크루 구매 금액의 몇 %를 셀러에게 주는지예요. 회원 할인 ${d.mall.discountRate}%. 셀러마다 바꿀 수 있어요.`} href="/admin/mall?tab=rates" linkLabel="몰 비율 설정" />}
           <Row label={`${AGENCY_LABEL} 수수료(기본)`} value={`${d.agency.mallRate}%`} hint={`소속 셀러의 ${MALL_NAME} 매출 × 수수료.`} href="/admin/accounts?tab=agency" linkLabel={`${AGENCY_LABEL} 관리`} />
         </div>
-        {d.izbeau && (
+        {d.hq && (
           <div className="mt-3 rounded-xl bg-gray-50 p-3">
             <p className="text-sm font-semibold text-gray-900">본사 → {SELLER_SERVICE_NAME} 수수료 ({MALL_NAME} 매출 기준)</p>
             <p className="mt-0.5 text-[11px] text-gray-500">{MALL_NAME}에서 팔린 금액(할인 뒤, 배송비 제외)에서 카드 결제 수수료를 뺀 금액의 몇 %를 본사가 {SELLER_SERVICE_NAME}에 주는지예요. 비워 두면 기본 3%예요. 소속 {AGENCY_LABEL}·파트너 수수료도 본사가 내요.</p>
@@ -206,7 +206,7 @@ export default function FeeConsole() {
             </div>
           </div>
         )}
-        {d.izbeau && (
+        {d.hq && (
           <>
             <div className="mt-3 rounded-xl bg-gray-50 p-3" data-testid="fee-partner-mall">
               <p className="text-sm font-semibold text-gray-900">파트너 수수료 (기본, 본사가 지급)</p>
@@ -223,13 +223,13 @@ export default function FeeConsole() {
               <p className="text-sm font-semibold text-gray-900">셀러 적립금은 누가 내나요?</p>
               <p className="mt-0.5 text-[11px] text-gray-500">{MALL_NAME}에서 셀러에게 쌓이는 적립금(카드 결제 수수료를 뺀 금액 기준)을 내는 쪽이에요. 기본은 본사예요. 바꾸면 앞으로 들어오는 주문부터 적용돼요.</p>
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                {(["IZBEAU", "SELLERDA"] as const).map((v) => (
+                {(["HQ", "KLIVEBOX"] as const).map((v) => (
                   <label key={v} className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${payer === v ? "border-[#0050c8] bg-[#e8f1ff] text-[#0050c8]" : "border-gray-200 bg-white text-gray-700"}`}>
                     <input type="radio" className="sr-only" name="reward-payer" checked={payer === v} onChange={() => setPayer(v)} data-testid={`fee-payer-${v}`} />
-                    {v === "IZBEAU" ? "본사" : SELLER_SERVICE_NAME}
+                    {v === "HQ" ? "본사" : SELLER_SERVICE_NAME}
                   </label>
                 ))}
-                <button className={`${btn} ${SOFT}`} disabled={busy || payer === (d.config.mallRewardPayer ?? "IZBEAU")} onClick={() => save({ mallRewardPayer: payer }, "저장했어요.")} data-testid="fee-save-payer">저장</button>
+                <button className={`${btn} ${SOFT}`} disabled={busy || payer === (d.config.mallRewardPayer ?? "HQ")} onClick={() => save({ mallRewardPayer: payer }, "저장했어요.")} data-testid="fee-save-payer">저장</button>
               </div>
             </div>
             <div className="mt-3 rounded-xl border border-dashed border-gray-200 p-3 text-[11px] leading-relaxed text-gray-600" data-testid="fee-mall-flow">
@@ -258,8 +258,8 @@ export default function FeeConsole() {
           <div className="rounded-xl border border-gray-100 p-4">
             <p className="text-xs text-gray-500">{MALL_NAME} 매출</p>
             <p className="mt-1 text-lg font-bold text-gray-900">{won(rep.mall.sales)}</p>
-            {d.izbeau && rep.mall.netBase != null && <p className="mt-1 text-[11px] text-gray-500">카드 결제 수수료 − {won(rep.mall.cardFee ?? 0)} → 나누는 기준 {won(rep.mall.netBase)}</p>}
-            {d.izbeau && <p className="mt-1 text-sm">본사 → {SELLER_SERVICE_NAME} {rep.mall.fee == null ? <span className="text-amber-700">수수료 미정</span> : <b style={{ color: ACCENT }}>{won(rep.mall.fee)} ({rep.mall.rate}%)</b>}</p>}
+            {d.hq && rep.mall.netBase != null && <p className="mt-1 text-[11px] text-gray-500">카드 결제 수수료 − {won(rep.mall.cardFee ?? 0)} → 나누는 기준 {won(rep.mall.netBase)}</p>}
+            {d.hq && <p className="mt-1 text-sm">본사 → {SELLER_SERVICE_NAME} {rep.mall.fee == null ? <span className="text-amber-700">수수료 미정</span> : <b style={{ color: ACCENT }}>{won(rep.mall.fee)} ({rep.mall.rate}%)</b>}</p>}
           </div>
         </div>
         {rep.main && rep.main.byCategory.length > 0 && (

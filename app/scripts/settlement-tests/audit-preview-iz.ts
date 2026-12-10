@@ -1,6 +1,7 @@
-// @ts-nocheck — 셀러다 전용: 파트너 배분 주문의 취소 전 안내 금액 = 실제 차감액 확인 (2026-12-03, 로컬 DB 전용)
+// @ts-nocheck — K 라이브 박스 전용: 파트너 배분 주문의 취소 전 안내 금액 = 실제 차감액 확인 (2026-12-03, 로컬 DB 전용)
+import "../klivebox-sim-guard.cjs";
 import { randomUUID } from "node:crypto";
-if (!["127.0.0.1", "localhost"].includes(new URL(process.env.DATABASE_URL || "mysql://x/x").hostname)) throw new Error("로컬 DB 전용");
+if (!["127.0.0.1", "localhost"].includes(new URL(process.env.KLIVEBOX_DATABASE_URL || "mysql://x/x").hostname)) throw new Error("로컬 DB 전용");
 let SESSION: any = null;
 {
   const Module = require("node:module"); const orig = Module._load;
@@ -25,12 +26,12 @@ const ok = (c: boolean, l: string, d?: any) => { c ? pass++ : fail++; console.lo
   const partner = await db.middleAdminProfile.create({ data: { userId: uP.id, name: `${T} 파트너` } });
   const seller = await db.sellerProfile.create({ data: { userId: uS.id, slug: `${T}-s`.toLowerCase(), shopName: T, isApproved: true, middleAdminId: partner.id } });
   await db.buyerProfile.create({ data: { userId: uB.id } });
-  const p = await db.product.create({ data: { name: `${T} 이즈뷰`, slug: `${T}-iz`.toLowerCase(), basePrice: 10000, supplyPrice: 4000, priceModel: "SUPPLY", isActive: true, isApproved: true, totalStock: 10, freeShipping: false, shippingFee: 3000 } });
+  const p = await db.product.create({ data: { name: `${T} 본사`, slug: `${T}-iz`.toLowerCase(), basePrice: 10000, supplyPrice: 4000, priceModel: "SUPPLY", isActive: true, isApproved: true, totalStock: 10, freeShipping: false, shippingFee: 3000 } });
   await db.sellerShopProduct.create({ data: { sellerId: seller.id, productId: p.id, isApproved: true, isActive: true } });
   SESSION = { user: { id: uB.id, role: "BUYER" } };
   const r = await require("@/app/api/orders/route").POST(new Request("http://x", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sellerId: seller.id, items: [{ productId: p.id, quantity: 1 }], shippingName: "a", shippingPhone: "010", shippingAddress: "x" }) }));
   const o = (await r.json()).order;
-  ok(r.status === 201 && Number(o.finalAmount) === 13000, "이즈뷰 공급 상품 10,000 + 배송비 3,000 주문", o);
+  ok(r.status === 201 && Number(o.finalAmount) === 13000, "본사 공급 상품 10,000 + 배송비 3,000 주문", o);
   await db.order.update({ where: { id: o.id }, data: { status: "PAID", paymentStatus: "COMPLETED", pgTid: "T" + o.id, pgProvider: "seedpay", paidAt: new Date() } });
   const st = require("@/lib/settlement"); const fees = await st.getPlatformFees();
   const line = async (pv?: any) => (await st.getSellerSettlementSummary(seller.id, fees, pv)).orders.find((x: any) => x.orderId === o.id);

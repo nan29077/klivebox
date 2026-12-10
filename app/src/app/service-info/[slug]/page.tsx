@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation";
-import { brandText } from "@/lib/brandText";
 import { prisma } from "@/lib/prisma";
 import SupportContent from "@/app/(public)/support/[slug]/SupportContent";
 import "./popup-content.css";
@@ -21,16 +20,16 @@ export default async function InfoPage({
       })
       .catch(() => null);
     return (
-      <main className="iz-info-content">
-        <p className="iz-info-lead">K 라이브 박스의 새로운 소식을 확인하세요.</p>
+      <main className="hq-info-content">
+        <p className="hq-info-lead">K 라이브 박스의 새로운 소식을 확인하세요.</p>
         {notices?.length ? (
           notices.map((notice) => (
-            <details className="iz-info-notice" key={notice.id}>
+            <details className="hq-info-notice" key={notice.id}>
               <summary>
-                {brandText(notice.title)}
+                {notice.title}
                 <time>{notice.createdAt.toLocaleDateString("ko-KR")}</time>
               </summary>
-              <p>{brandText(notice.content)}</p>
+              <p>{notice.content}</p>
             </details>
           ))
         ) : (
@@ -51,7 +50,7 @@ export default async function InfoPage({
     })
     .catch(() => null);
   return (
-    <main className="iz-info-content">
+    <main className="hq-info-content">
       <SupportContent slug={slug} dbContent={content} embedded />
     </main>
   );

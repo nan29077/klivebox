@@ -10,7 +10,7 @@ import { getPlatformFees } from "@/lib/settlement";
 import { parseQuickProductOptions, type QuickProductOption } from "@/lib/quickProduct";
 import { shortformPreviewEnv } from "./config";
 import { discountedPrice, maxShortformDiscount, type ShortformPriceBasis } from "./pricing";
-import { isInfluencerOnly } from "@/lib/sellerdaGuard";
+import { isInfluencerOnly } from "@/lib/kliveboxGuard";
 
 export class ShortformError extends Error {
   constructor(message: string, public status = 400) {

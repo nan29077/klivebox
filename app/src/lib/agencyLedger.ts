@@ -10,7 +10,7 @@
 //  - 표가 없으면(SQL 실행 전) 출금은 막고 금액만 보여 준다. K 라이브 박스 코드는 이 파일을 쓰지 않는다.
 // 서버 전용.
 import { prisma } from "@/lib/prisma";
-import { isReadonlyPreview } from "@/lib/izbeau/readonly";
+import { isReadonlyPreview } from "@/lib/hq/readonly";
 import { isSettlementReleased, toYmd } from "@/lib/businessDays";
 import { AgencyError, MALL_SALES, agencyMonthlyFees, kstMonth, testOrderIds } from "@/lib/agency";
 import { agencyLinks } from "@/lib/partnerAgency";
@@ -31,7 +31,7 @@ export const AGENCY_PAYOUT_MIN = 1000;
 export type AgencyLedgerLine = {
   key: string; // 주문번호 또는 YYYY-MM
   label: string;
-  channel: "SELLERDA" | "MALL" | "MONTH";
+  channel: "KLIVEBOX" | "MALL" | "MONTH";
   saleAt: string | null;
   settleYmd: string;
   amount: number;
@@ -40,14 +40,14 @@ export type AgencyLedgerLine = {
   /** 판 셀러(SellerProfile.id) — 파트너 소속 에이전시 주문 줄만 */
   sellerId?: string | null;
   confirmed: boolean;
-  /** 2026-12-08 어느 몫인지: IZBEAU(독립 활동 — 본사 수수료) | PARTNER(파트너 몫에서) | CHANNEL(에이전시 채널 방송 매출) */
-  source?: "IZBEAU" | "PARTNER" | "CHANNEL";
+  /** 2026-12-08 어느 몫인지: HQ(독립 활동 — 본사 수수료) | PARTNER(파트너 몫에서) | CHANNEL(에이전시 채널 방송 매출) */
+  source?: "HQ" | "PARTNER" | "CHANNEL";
   partnerId?: string | null;
   partnerName?: string | null;
 };
 export type AgencyLedgerGroup = {
-  key: string; // IZBEAU | CHANNEL | 파트너 id
-  source: "IZBEAU" | "PARTNER" | "CHANNEL";
+  key: string; // HQ | CHANNEL | 파트너 id
+  source: "HQ" | "PARTNER" | "CHANNEL";
   label: string;
   rate: number | null; // 파트너 몫: 연결 수수료 %, 독립 활동: null(달별 요율은 줄마다)
   status: string | null; // 파트너 연결 상태
@@ -57,7 +57,7 @@ export type AgencyLedgerGroup = {
 };
 export type AgencyPayoutRow = { id: string; amount: number; status: "REQUESTED" | "PAID" | "REJECTED"; requestedAt: string; processedAt: string | null; rejectReason: string | null; bankName: string | null; accountMasked: string | null };
 export type AgencyLedger = {
-  kind: "IZBEAU" | "PARTNER" | "MIXED";
+  kind: "HQ" | "PARTNER" | "MIXED";
   /** 2026-12-08 파트너별·독립 활동별·채널 방송 합계 */
   groups: AgencyLedgerGroup[];
   partnerName: string | null;
@@ -93,7 +93,7 @@ const monthsBetween = (from: string, to: string) => {
 };
 
 async function payoutTotals(agencyId: string, db: Db) {
-  const totals = await db.sellerdaAgencyPayoutRequest.groupBy({
+  const totals = await db.kliveboxAgencyPayoutRequest.groupBy({
     by: ["status"], where: { agencyId, status: { in: ["PAID", "REQUESTED"] } }, _sum: { amount: true },
   });
   const total = (status: string) => n(totals.find((row: { status: string }) => row.status === status)?._sum.amount);
@@ -101,10 +101,10 @@ async function payoutTotals(agencyId: string, db: Db) {
 }
 
 async function payoutRows(agencyId: string, db: Db): Promise<{ rows: AgencyPayoutRow[]; ready: boolean; paid: number; requested: number }> {
-  if (!db.sellerdaAgencyPayoutRequest) return { rows: [], ready: false, paid: 0, requested: 0 };
+  if (!db.kliveboxAgencyPayoutRequest) return { rows: [], ready: false, paid: 0, requested: 0 };
   try {
     const [rows, totals] = await Promise.all([
-      db.sellerdaAgencyPayoutRequest.findMany({ where: { agencyId }, orderBy: { requestedAt: "desc" }, take: 200 }),
+      db.kliveboxAgencyPayoutRequest.findMany({ where: { agencyId }, orderBy: { requestedAt: "desc" }, take: 200 }),
       payoutTotals(agencyId, db),
     ]);
     return {
@@ -129,11 +129,11 @@ async function payoutRows(agencyId: string, db: Db): Promise<{ rows: AgencyPayou
 
 /** 파트너 소속 에이전시 — 파트너 1곳의 주문별 수수료 줄(주문 때 남긴 기록 기준) */
 async function partnerAgencyLines(agencyId: string, middleAdminId: string, rule: SettleRule, now: Date, db: Db): Promise<AgencyLedgerLine[]> {
-  const snaps = await db.sellerdaPartnerAgencyOrder.findMany({ where: { agencyId, middleAdminId } });
+  const snaps = await db.kliveboxPartnerAgencyOrder.findMany({ where: { agencyId, middleAdminId } });
   if (!snaps.length) return [];
   const lines: AgencyLedgerLine[] = [];
   // K 라이브 박스 주문: 파트너 정산 계산과 같은 숫자(파트너 몫까지만)를 쓴다
-  const mainSnaps = snaps.filter((x: any) => x.channel === "SELLERDA");
+  const mainSnaps = snaps.filter((x: any) => x.channel === "KLIVEBOX");
   if (mainSnaps.length) {
     const { partnerOrderShares, getPlatformFees } = await import("@/lib/settlement");
     const shares = await partnerOrderShares(middleAdminId, await getPlatformFees());
@@ -141,7 +141,7 @@ async function partnerAgencyLines(agencyId: string, middleAdminId: string, rule:
       if (sh.agencyId !== agencyId || sh.agencyFee <= 0) continue;
       const at = sh.order.paidAt ?? sh.order.createdAt;
       const d = settleDateOf(at, rule);
-      lines.push({ key: sh.order.orderNumber, label: sh.names.slice(0, 2).join(", ") || "상품 주문", channel: "SELLERDA", saleAt: at.toISOString(), settleYmd: toYmd(d), amount: sh.agencyFee, base: sh.agencyBase, sellerId: sh.sellerId, confirmed: isSettlementReleased(d, now), source: "PARTNER", partnerId: middleAdminId });
+      lines.push({ key: sh.order.orderNumber, label: sh.names.slice(0, 2).join(", ") || "상품 주문", channel: "KLIVEBOX", saleAt: at.toISOString(), settleYmd: toYmd(d), amount: sh.agencyFee, base: sh.agencyBase, sellerId: sh.sellerId, confirmed: isSettlementReleased(d, now), source: "PARTNER", partnerId: middleAdminId });
     }
   }
   // K 브랜드몰 주문: 주문 때 파트너 수수료에서 뗀 금액(취소·반품 주문 제외, 테스트 주문 제외)
@@ -165,7 +165,7 @@ async function partnerAgencyLines(agencyId: string, middleAdminId: string, rule:
 async function agencyPartnerIds(agencyId: string, db: Db): Promise<string[]> {
   const [links, snapRows] = await Promise.all([
     agencyLinks(agencyId, db, ["APPROVED", "PAUSED"]),
-    db.sellerdaPartnerAgencyOrder ? db.sellerdaPartnerAgencyOrder.findMany({ where: { agencyId }, select: { middleAdminId: true }, distinct: ["middleAdminId"] }) : [],
+    db.kliveboxPartnerAgencyOrder ? db.kliveboxPartnerAgencyOrder.findMany({ where: { agencyId }, select: { middleAdminId: true }, distinct: ["middleAdminId"] }) : [],
   ]);
   return [...new Set<string>([...links.map((l) => l.middleAdminId), ...snapRows.map((r: any) => r.middleAdminId as string)])];
 }
@@ -176,12 +176,12 @@ async function agencyChannelLines(agencyId: string, rule: SettleRule, now: Date)
   const rows = await channelOrderEarnings("AGENCY", agencyId);
   return rows.map((r) => {
     const d = settleDateOf(r.saleAt, rule);
-    return { key: r.orderNumber, label: `채널 방송 · ${r.names.slice(0, 2).join(", ") || "상품 주문"}`, channel: "SELLERDA" as const, saleAt: r.saleAt.toISOString(), settleYmd: toYmd(d), amount: r.amount, base: r.base, sellerId: r.appearSellerId, confirmed: isSettlementReleased(d, now), source: "CHANNEL" as const, partnerId: null };
+    return { key: r.orderNumber, label: `채널 방송 · ${r.names.slice(0, 2).join(", ") || "상품 주문"}`, channel: "KLIVEBOX" as const, saleAt: r.saleAt.toISOString(), settleYmd: toYmd(d), amount: r.amount, base: r.base, sellerId: r.appearSellerId, confirmed: isSettlementReleased(d, now), source: "CHANNEL" as const, partnerId: null };
   });
 }
 
 /** 일반 에이전시 — 달별 수수료 줄 */
-async function izbeauAgencyLines(agencyId: string, rule: SettleRule, now: Date, db: Db): Promise<{ lines: AgencyLedgerLine[]; paidLegacy: number }> {
+async function hqAgencyLines(agencyId: string, rule: SettleRule, now: Date, db: Db): Promise<{ lines: AgencyLedgerLine[]; paidLegacy: number }> {
   const ag = await db.mallAgency.findUnique({ where: { id: agencyId }, select: { createdAt: true } });
   const legacy = await db.mallAgencyPayout.findMany({ where: { agencyId }, orderBy: { month: "asc" } });
   const paidLegacy = legacy.reduce((sum: number, p: any) => sum + n(p.amount), 0);
@@ -194,7 +194,7 @@ async function izbeauAgencyLines(agencyId: string, rule: SettleRule, now: Date, 
     const fee = r0(fees.get(m) ?? 0);
     if (fee === 0 && !paidMonths.has(m)) return;
     const d = monthSettleDate(m, rule);
-    lines.push({ key: m, label: `${Number(m.slice(5))}월 수수료`, channel: "MONTH", saleAt: null, settleYmd: toYmd(d), amount: fee, base: 0, confirmed: paidMonths.has(m) || (m < kstMonth(now) && isSettlementReleased(d, now)), source: "IZBEAU", partnerId: null });
+    lines.push({ key: m, label: `${Number(m.slice(5))}월 수수료`, channel: "MONTH", saleAt: null, settleYmd: toYmd(d), amount: fee, base: 0, confirmed: paidMonths.has(m) || (m < kstMonth(now) && isSettlementReleased(d, now)), source: "HQ", partnerId: null });
   });
   return { lines: lines.reverse(), paidLegacy };
 }
@@ -218,7 +218,7 @@ export async function agencyLedger(agencyId: string, db: Db = prisma, now: Date 
   const { rows: payouts, ready, paid, requested } = await payoutRows(agencyId, db);
   const [allLinks, mids] = await Promise.all([agencyLinks(agencyId, db, ["APPROVED", "PAUSED"]), agencyPartnerIds(agencyId, db)]);
   const [{ lines: izLines, paidLegacy }, partnerLineSets, channelLines] = await Promise.all([
-    izbeauAgencyLines(agencyId, rule, now, db),
+    hqAgencyLines(agencyId, rule, now, db),
     Promise.all(mids.map((mid) => partnerAgencyLines(agencyId, mid, rule, now, db))),
     agencyChannelLines(agencyId, rule, now),
   ]);
@@ -228,7 +228,7 @@ export async function agencyLedger(agencyId: string, db: Db = prisma, now: Date 
   const lines: AgencyLedgerLine[] = [...izLines, ...partnerLines, ...channelLines].sort((a, b) => (b.saleAt ?? `${b.key}-99`).localeCompare(a.saleAt ?? `${a.key}-99`));
   const sum = (ls: AgencyLedgerLine[], confirmed: boolean) => r0(ls.filter((l) => l.confirmed === confirmed).reduce((acc, l) => acc + (confirmed ? l.amount : Math.max(0, l.amount)), 0));
   const groups: AgencyLedgerGroup[] = [];
-  if (izLines.length || !mids.length) groups.push({ key: "IZBEAU", source: "IZBEAU", label: "독립 활동 (본사 에이전시 수수료)", rate: null, status: null, scheduled: sum(izLines, false), confirmed: sum(izLines, true), count: izLines.length });
+  if (izLines.length || !mids.length) groups.push({ key: "HQ", source: "HQ", label: "독립 활동 (본사 에이전시 수수료)", rate: null, status: null, scheduled: sum(izLines, false), confirmed: sum(izLines, true), count: izLines.length });
   for (const mid of mids) {
     const ls = partnerLines.filter((l) => l.partnerId === mid);
     const link = allLinks.find((l) => l.middleAdminId === mid);
@@ -241,7 +241,7 @@ export async function agencyLedger(agencyId: string, db: Db = prisma, now: Date 
   const firstLink = allLinks[0] ?? null;
   const hasPartner = mids.length > 0;
   return {
-    kind: hasPartner ? (izLines.length || channelLines.length ? "MIXED" : "PARTNER") : "IZBEAU",
+    kind: hasPartner ? (izLines.length || channelLines.length ? "MIXED" : "PARTNER") : "HQ",
     groups,
     partnerName: hasPartner ? mids.map((m) => pn.get(m) ?? "파트너").join(", ") : null,
     partnerRate: allLinks.length === 1 && firstLink ? firstLink.rate : null,
@@ -263,13 +263,13 @@ export async function agencyLedger(agencyId: string, db: Db = prisma, now: Date 
 /** 에이전시 출금 신청 — 출금 가능 금액 안에서, 신청 중인 건이 없을 때 1건 */
 export async function requestAgencyPayout(agencyId: string, userId: string, raw: { amount?: unknown }, db: Db = prisma) {
   if (isReadonlyPreview()) throw new AgencyError("지금은 '읽기 전용 미리보기'라 저장되지 않아요.", 409);
-  if (!db.sellerdaAgencyPayoutRequest) throw new AgencyError("출금 신청을 준비 중이에요(서버 새 DB 구조 반영 전).", 503);
+  if (!db.kliveboxAgencyPayoutRequest) throw new AgencyError("출금 신청을 준비 중이에요(서버 새 DB 구조 반영 전).", 503);
   const ledger = await agencyLedger(agencyId, db);
   if (!ledger.ready) throw new AgencyError("DB 에 출금 표가 아직 없어요. 배포 안내의 추가 SQL 을 먼저 실행해 주세요.", 503);
   try {
     return await db.$transaction(async (tx: Db) => {
       await tx.$queryRaw`SELECT id FROM mall_agencies WHERE id = ${agencyId} FOR UPDATE`;
-      const pending = await tx.sellerdaAgencyPayoutRequest.findFirst({ where: { agencyId, status: "REQUESTED" }, select: { id: true } });
+      const pending = await tx.kliveboxAgencyPayoutRequest.findFirst({ where: { agencyId, status: "REQUESTED" }, select: { id: true } });
       if (pending) throw new AgencyError("처리 중인 출금 신청이 있어요. 지급된 뒤 다시 신청해 주세요.", 409);
       // 월 입금 처리와 출금 신청은 같은 에이전시 행을 잠근다.
       const [totals, legacy] = await Promise.all([
@@ -286,7 +286,7 @@ export async function requestAgencyPayout(agencyId: string, userId: string, raw:
       if (!Number.isFinite(want) || want <= 0) throw new AgencyError("출금할 금액을 확인해 주세요.");
       if (want < AGENCY_PAYOUT_MIN) throw new AgencyError(`${AGENCY_PAYOUT_MIN.toLocaleString("ko-KR")}원 이상부터 출금할 수 있어요.`);
       if (want > withdrawable) throw new AgencyError(`출금 가능 금액(${withdrawable.toLocaleString("ko-KR")}원)을 넘었어요.`);
-      const row = await tx.sellerdaAgencyPayoutRequest.create({
+      const row = await tx.kliveboxAgencyPayoutRequest.create({
         data: { agencyId, amount: want, status: "REQUESTED", bankName: ag.bankName, accountNumber: ag.accountNumber, accountHolder: ag.accountHolder, requestedBy: userId },
       });
       await writeAdminNotifications(tx, payoutRequestNotice("agency", row.id, ag.name, want));
@@ -301,9 +301,9 @@ export async function requestAgencyPayout(agencyId: string, userId: string, raw:
 
 /** 최고관리자: 에이전시 출금 신청 목록 */
 export async function listAgencyPayoutRequests(status: "REQUESTED" | "ALL" = "ALL", db: Db = prisma) {
-  if (!db.sellerdaAgencyPayoutRequest) return { ready: false, rows: [] as any[] };
+  if (!db.kliveboxAgencyPayoutRequest) return { ready: false, rows: [] as any[] };
   try {
-    const rows = await db.sellerdaAgencyPayoutRequest.findMany({ where: status === "ALL" ? {} : { status }, orderBy: { requestedAt: "desc" }, take: 300 });
+    const rows = await db.kliveboxAgencyPayoutRequest.findMany({ where: status === "ALL" ? {} : { status }, orderBy: { requestedAt: "desc" }, take: 300 });
     const ags = rows.length ? await db.mallAgency.findMany({ where: { id: { in: [...new Set(rows.map((r: any) => r.agencyId))] } }, select: { id: true, name: true, code: true } }) : [];
     const am = new Map<string, any>(ags.map((a: any) => [a.id, a]));
     // 2026-12-08 여러 파트너 소속이면 이름을 이어서 보여 준다
@@ -342,14 +342,14 @@ export async function decideAgencyPayout(adminId: string, raw: { id?: unknown; a
   const reason = typeof raw.reason === "string" ? raw.reason.trim().slice(0, 500) : "";
   if (action === "REJECTED" && !reason) throw new AgencyError("반려 사유를 입력해 주세요.");
   return db.$transaction(async (tx: Db) => {
-    const r = await tx.sellerdaAgencyPayoutRequest.updateMany({
+    const r = await tx.kliveboxAgencyPayoutRequest.updateMany({
       where: { id, status: "REQUESTED" },
       data: { status: action, processedAt: new Date(), processedBy: adminId, ...(action === "REJECTED" ? { rejectReason: reason } : {}) },
     });
     if (r.count !== 1) throw new AgencyError("이미 처리된 신청이에요.", 409);
-    const row = await tx.sellerdaAgencyPayoutRequest.findUnique({ where: { id } });
+    const row = await tx.kliveboxAgencyPayoutRequest.findUnique({ where: { id } });
     const legacyOwner = row && !row.requestedBy
-      ? await tx.sellerdaAgencyAccount.findUnique({ where: { agencyId: row.agencyId }, select: { userId: true } })
+      ? await tx.kliveboxAgencyAccount.findUnique({ where: { agencyId: row.agencyId }, select: { userId: true } })
       : null;
     const userId = row?.requestedBy ?? legacyOwner?.userId;
     if (userId && await tx.user.findUnique({ where: { id: userId }, select: { id: true } })) {

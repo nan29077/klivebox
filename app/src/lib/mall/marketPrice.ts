@@ -91,7 +91,7 @@ export async function marketMap(productIds: string[], opts: { withPending?: bool
  * 운영(NODE_ENV=production)에서는 절대 켜지지 않는다. 화면에 '예시'로 표시된다.
  */
 export function sampleMarketEnabled() {
-  return process.env.NODE_ENV !== "production" && process.env.IZBEAU_LOCAL_PREVIEW === "1" && process.env.MARKET_SAMPLE !== "0";
+  return process.env.NODE_ENV !== "production" && process.env.KLIVEBOX_LOCAL_PREVIEW === "1" && process.env.MARKET_SAMPLE !== "0";
 }
 export function sampleMarket(price: number): MarketView | null {
   if (!(price > 0)) return null;

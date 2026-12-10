@@ -1,6 +1,6 @@
 // 셀러 추천인(attribution) 캡처 미들웨어
 //
-// 다음 경로 진입 시 셀러 slug 을 쿠키(sb_ref)에 저장한다. (last-click, 7일)
+// 다음 경로 진입 시 셀러 slug 을 쿠키(klb_ref)에 저장한다. (last-click, 7일)
 //   - /shop/[slug]                   — 셀러 페이지 직접 진입
 //   - /products/[id]?ref=<slug>      — 셀러 추천 링크로 제품 페이지 진입
 //   - /auth/register?ref=<slug>      — 추천 링크가 회원가입으로 바로 보낸 경우
@@ -16,7 +16,7 @@ import {
   SELLER_REF_COOKIE_OPTIONS,
   isValidSellerSlug,
 } from "@/lib/referral";
-import { SB_SHOP_COOKIE } from "@/lib/shopContext";
+import { KLB_SHOP_COOKIE } from "@/lib/shopContext";
 
 const SHOP_PATH = /^\/shop\/([^\/?#]+)$/;
 const PRODUCT_PATH = /^\/products\/[^\/?#]+/;
@@ -26,7 +26,7 @@ const REGISTER_PATH = /^\/auth\/register/;
 // 방송실(채널 방송 전용 숨은 셀러 계정)에 들어온 세션은 메뉴에 있는 화면만 연다. 주소를 직접 쳐도 다른 셀러 화면은 열리지 않는다.
 //   - 모든 방송실: 라이브 커머스·주문 관리·게임 관리(방송 중 게임 진행)
 //   - 방송실 1(채널 스튜디오): + 샵 관리·숏폼 스튜디오·알림톡 관리
-// 화면은 (dashboard)/layout 이 한 번 더 확인한다(x-sd-pathname). 저장하는 API 는 아래 목록을 막는다.
+// 화면은 (dashboard)/layout 이 한 번 더 확인한다(x-klb-pathname). 저장하는 API 는 아래 목록을 막는다.
 const CH_PAGES_ALL = ["/seller/live", "/seller/orders", "/seller/games"];
 const CH_PAGES_STUDIO = ["/seller/shop", "/seller/shortform", "/seller/alimtalk"];
 const CH_API_DENY_ALL = [
@@ -60,7 +60,7 @@ export async function middleware(req: NextRequest) {
   const { pathname, searchParams } = req.nextUrl;
   if (pathname === "/group-studio" || pathname === "/group-seller" || pathname.startsWith("/group-seller/")) {
     const headers = new Headers(req.headers);
-    headers.set("x-sd-pathname", pathname);
+    headers.set("x-klb-pathname", pathname);
     return NextResponse.next({ request: { headers } });
   }
 
@@ -80,7 +80,7 @@ export async function middleware(req: NextRequest) {
     }
     if (isSellerPage) {
       const headers = new Headers(req.headers);
-      headers.set("x-sd-pathname", pathname);
+      headers.set("x-klb-pathname", pathname);
       return NextResponse.next({ request: { headers } });
     }
     return NextResponse.next();
@@ -119,7 +119,7 @@ export async function middleware(req: NextRequest) {
   // 홈·내픽·라이브·콘텐츠 진입 시 셀러샵 컨텍스트 쿠키를 서버측에서 즉시 삭제
   // → initialShop 이 null 로 전달되어 ShopSubpageBottomNav flash 원천 차단
   if (pathname === "/" || pathname === "/my" || pathname === "/my/seller" || pathname === "/live" || pathname.startsWith("/content")) {
-    res.cookies.set({ name: SB_SHOP_COOKIE, value: "", path: "/", maxAge: 0, sameSite: "lax" });
+    res.cookies.set({ name: KLB_SHOP_COOKIE, value: "", path: "/", maxAge: 0, sameSite: "lax" });
   }
 
   return res;

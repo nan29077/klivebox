@@ -29,7 +29,7 @@ const GROUP_TONE: Record<Card["group"], string> = {
 function cards(k: KpiResult): Card[] {
   const a = k.activeSellers, ns = k.newSellers, rev = k.revenue, per = k.revenuePerSeller, aov = k.aov, cv = k.conversion, rp = k.repeat, pr = k.products, mg = k.margin;
   const noActive = !!a && a.value === 0;
-  const noIzbeauSales = !!mg && mg.total.sales === 0;
+  const noHqSales = !!mg && mg.total.sales === 0;
   const diff = ns ? ns.thisWeek - ns.lastWeek : 0;
   return [
     { no: "01", group: "셀러", title: "활동 셀러 수", value: a ? cnt(a.value, "명") : "-", sub: a ? `승인 셀러 ${cnt(a.approved, "명")}` : undefined, formula: "최근 30일 동안 4회 이상 방송한 셀러", href: "/admin/kpi#active" },
@@ -51,7 +51,7 @@ function cards(k: KpiResult): Card[] {
     },
     { no: "06", group: "고객", title: "재구매율", value: rp ? rate(rp.rate) : "-", sub: rp ? `${cnt(rp.repeaters, "명")} / ${cnt(rp.customers, "명")}` : undefined, formula: "90일 안에 2회 이상 산 고객 ÷ 전체 구매 고객 (크루 포함)", href: "/admin/kpi#repeat" },
     { no: "07", group: "상품·수익", title: "판매 상품 수", value: pr ? cnt(pr.total, "개") : "-", sub: pr ? `상품관리 ${cnt(pr.catalog)} · 몰 전용 ${cnt(pr.mallOnly)} · 셀러 상품 ${cnt(pr.direct + pr.quick)}` : undefined, formula: "K 라이브 박스에서 판매 중인 상품 수 (상품 단위)", href: "/admin/kpi#products" },
-    noIzbeauSales
+    noHqSales
       ? { no: "08", group: "상품·수익", title: "본사 마진율", value: "판매 없음", small: true, sub: "최근 30일 본사 공급 상품 판매 없음", formula: "(매출 − 원가 − 파트너·셀러 마진 − 물류비) ÷ 매출", href: "/admin/kpi/margin", accent: true }
       : {
           no: "08", group: "상품·수익", title: "본사 마진율", value: mg ? rate(mg.rate) : "-", accent: true,

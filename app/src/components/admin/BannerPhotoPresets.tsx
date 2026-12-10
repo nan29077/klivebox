@@ -1,6 +1,6 @@
 "use client";
-import { BANNER_IMAGE_PRESETS } from "@/lib/izbeau/banner-presets";
-import type { SiteConfig } from "@/lib/izbeau/config";
+import { BANNER_IMAGE_PRESETS } from "@/lib/hq/banner-presets";
+import type { SiteConfig } from "@/lib/hq/config";
 
 export default function BannerPhotoPresets({
   banner,

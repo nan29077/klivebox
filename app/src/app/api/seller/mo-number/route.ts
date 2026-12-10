@@ -27,7 +27,7 @@ function toJsonError(e: unknown) {
     return NextResponse.json(
       {
         error:
-          "DB 에 셀러 고유번호(moCode) 칸이 아직 없습니다. scripts/sql/2026-08-28_mo_code.sql 을 먼저 실행해 주세요.",
+          "DB 에 셀러 고유번호(moCode) 칸이 아직 없습니다. npm run db:local 로 DB 스키마를 맞춰 주세요.",
       },
       { status: 500 },
     );

@@ -7,7 +7,7 @@
 
 import { type ReactNode, forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Radio } from "lucide-react";
-import SellerdaLoader from "@/components/shared/SellerdaLoader";
+import KliveboxLoader from "@/components/shared/KliveboxLoader";
 
 const IVS_PLAYER_VERSION = process.env.NEXT_PUBLIC_IVS_PLAYER_VERSION || "1.40.0";
 const IVS_PLAYER_SRC = `https://player.live-video.net/${IVS_PLAYER_VERSION}/amazon-ivs-player.min.js`;
@@ -167,7 +167,7 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
       />
       {(buffering && !offline) && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-          {bufferingIndicator ?? (<div className="rounded-2xl bg-white/95 px-5 py-4"><SellerdaLoader size={48} /></div>)}
+          {bufferingIndicator ?? (<div className="rounded-2xl bg-white/95 px-5 py-4"><KliveboxLoader size={48} /></div>)}
         </div>
       )}
       {mode === "unsupported" && (

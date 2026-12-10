@@ -5,6 +5,7 @@
  * 운영 DB를 읽기만 해서, 새 내정보 화면이 계산하는 숫자와 주문서 조회가
  * 실제 데이터에서도 맞는지 확인한다. 쓰기는 하지 않는다.
  */
+require("../../app/scripts/klivebox-sim-guard.cjs");
 const { PrismaClient } = require("../../app/src/generated/prisma");
 
 const prisma: any = new PrismaClient();

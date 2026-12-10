@@ -126,7 +126,7 @@ const mocks = {
       };
     },
   },
-  "@/lib/izbeau/readonly": { isReadonlyPreview: () => state.readonly },
+  "@/lib/hq/readonly": { isReadonlyPreview: () => state.readonly },
   "./core": {
     MallError,
     sellerEffectiveRates: async () => ({ discountRate: 15 }),
@@ -228,7 +228,7 @@ async function rejects(job, status, label) {
   ok((await invite.inviteTemplateStatus()).ready, "승인 연결 템플릿");
   const preview = load("src/lib/mall/invite.ts", mocks, {
     NODE_ENV: "development",
-    IZBEAU_LOCAL_PREVIEW: "1",
+    KLIVEBOX_LOCAL_PREVIEW: "1",
   });
   await rejects(
     () => preview.sendMallInvite(opts),

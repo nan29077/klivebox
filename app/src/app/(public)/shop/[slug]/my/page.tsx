@@ -9,7 +9,7 @@ import { getShopSalesMode } from "@/lib/shopSalesModeServer";
 import ShopLogoutButton from "@/components/shared/ShopLogoutButton";
 import { auth } from "@/lib/auth";
 import { pickBuyerAvatar } from "@/lib/defaults";
-import { isInfluencerShop } from "@/lib/sellerdaGuard";
+import { isInfluencerShop } from "@/lib/kliveboxGuard";
 
 export const dynamic = "force-dynamic";
 

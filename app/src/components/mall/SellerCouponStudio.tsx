@@ -183,8 +183,7 @@ export default function SellerCouponStudio({
   return (
     <section
       className={
-        "coupon-studio " +
-        (MALL_NAME.includes("바이브릭스") ? "coupon-warm" : "")
+        "coupon-studio"
       }
       aria-labelledby="coupon-studio-title"
     >

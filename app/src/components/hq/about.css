@@ -1,0 +1,25 @@
+/* 모바일은 원본 비율, PC는 오른쪽 소개문 높이에 맞춰 인물을 중심에 둔다. */
+.hq-site .sub-main[data-page="about"] .detail {
+  align-items: start;
+}
+.hq-site .sub-main[data-page="about"] .detail > img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: auto;
+  max-height: none;
+  object-fit: contain;
+  object-position: center;
+  border-radius: min(var(--radius, 16px), 20px);
+}
+@media (min-width: 761px) {
+  .hq-site .sub-main[data-page="about"] .detail {
+    align-items: stretch;
+  }
+  .hq-site .sub-main[data-page="about"] .detail > img {
+    height: 100%;
+    min-height: 0;
+    background: var(--tile);
+    object-fit: cover;
+    object-position: 85% center;
+  }
+}

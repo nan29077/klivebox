@@ -88,7 +88,7 @@ function load(name, mocks = {}) {
     "주문번호 형식 검증",
   );
   const box = load("src/lib/inquiryInbox.ts", {
-    "@/lib/izbeau/readonly": { isReadonlyPreview: () => true },
+    "@/lib/hq/readonly": { isReadonlyPreview: () => true },
   });
   const folder = path.join(app, "tmp/mall-ui/regression-" + Date.now());
   await fsp.mkdir(folder, { recursive: true });
@@ -128,7 +128,7 @@ function load(name, mocks = {}) {
         typeof v === "string" && v.startsWith("/") ? v.split(/[?#]/)[0] : null,
     },
     "@/lib/mall/server": { getSessionUser: async () => actor },
-    "@/lib/izbeau/readonly": { isReadonlyPreview: () => true },
+    "@/lib/hq/readonly": { isReadonlyPreview: () => true },
   });
   const request = (url, method = "GET", body, headers = {}) =>
     new NextRequest("http://localhost" + url, {
@@ -207,7 +207,7 @@ function load(name, mocks = {}) {
   check((await r.json()).inquiries.length === 0, "다른 계정 문의 노출 차단");
   const admin = load("src/app/api/public/inquiry/route.ts", {
     "@/lib/notifications": { createNotification: async () => {}, notifyAdmins: async () => {} },
-    "@/lib/izbeau/readonly": { isReadonlyPreview: () => true },
+    "@/lib/hq/readonly": { isReadonlyPreview: () => true },
     "@/lib/auth": { auth: async () => (actor ? { user: actor } : null) },
     "@/lib/prisma": {
       prisma: { sellerProfile: { findUnique: async () => null } },
@@ -344,7 +344,7 @@ function load(name, mocks = {}) {
     "@/lib/live/price": load("src/lib/live/price.ts", { "@/lib/shortform/pricing": load("src/lib/shortform/pricing.ts") }),
     "@/lib/hotCache": { hotCached: async (_key, _ttl, fn) => fn() },
     "@/lib/sellerLive": { sellerProfileImage: () => null },
-    "@/lib/izbeau/readonly": { isReadonlyPreview: () => true },
+    "@/lib/hq/readonly": { isReadonlyPreview: () => true },
     "@/lib/ivsRatesShared": { IVS_PLATFORM: "IVS" },
     // 미리보기 예시 라이브(Claude 추가)는 이 검사에서 끈다
     "./live-demo": { demoLives: () => [], isLiveDemoEnabled: () => false },
@@ -378,7 +378,7 @@ function load(name, mocks = {}) {
       __esModule: true,
       default: () => React.createElement("video"),
     },
-    "./MallLogo": () => React.createElement("img", { alt: "브랜드다" }),
+    "./MallLogo": () => React.createElement("img", { alt: "K 브랜드몰" }),
     "./ProductCard": () => React.createElement("article"),
     "./MallDemoVideo": {
       __esModule: true,

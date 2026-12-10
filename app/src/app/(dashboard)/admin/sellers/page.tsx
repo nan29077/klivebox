@@ -33,15 +33,15 @@ export default async function AdminSellersPage({ searchParams }: { searchParams:
   ]);
   const om = await sellerOriginMap(prisma, all.map((s: any) => s.userId));
   // 2026-11-28 에이전시가 직접 등록한 셀러 표시(승인 대기 줄에 "에이전시 ○○ 등록")
-  const regs: { userId: string }[] = await (prisma as any).sellerdaAgencySellerReg?.findMany({ where: { userId: { in: all.map((s: any) => s.userId) } }, select: { userId: true } }).catch(() => []) ?? [];
+  const regs: { userId: string }[] = await (prisma as any).kliveboxAgencySellerReg?.findMany({ where: { userId: { in: all.map((s: any) => s.userId) } }, select: { userId: true } }).catch(() => []) ?? [];
   const regSet = new Set(regs.map((r) => r.userId));
   const sellers: any[] = all.map((s: any) => {
     const o = om.get(s.userId);
-    return { ...s, middleAdminName: displayAccountName(s.middleAdminName), origin: o?.origin ?? "SELLERDA", sellerdaEnabled: o?.sellerdaEnabled ?? true, agencyName: o?.agencyName ?? null, registeredByAgency: regSet.has(s.userId) };
+    return { ...s, middleAdminName: displayAccountName(s.middleAdminName), origin: o?.origin ?? "KLIVEBOX", kliveboxEnabled: o?.kliveboxEnabled ?? true, agencyName: o?.agencyName ?? null, registeredByAgency: regSet.has(s.userId) };
   });
-  const live = sellers.filter((s) => !s.groupSeller && s.origin === "SELLERDA");
+  const live = sellers.filter((s) => !s.groupSeller && s.origin === "KLIVEBOX");
   const group = sellers.filter(s=>s.groupSeller);
-  const inf = sellers.filter((s) => !s.groupSeller && s.origin === "BRANDDA");
+  const inf = sellers.filter((s) => !s.groupSeller && s.origin === "BRANDMALL");
   const list = {influencer:inf,group,live}[tab];
   const count = { group:group.length, live: live.length, influencer: inf.length };
   const stat = {
@@ -49,7 +49,7 @@ export default async function AdminSellersPage({ searchParams }: { searchParams:
     pending: list.filter((s) => !s.isApproved).length,
     partner: list.filter((s) => s.middleAdminId).length,
     agency: list.filter((s) => s.agencyName).length,
-    sellerdaOn: list.filter((s) => s.sellerdaEnabled).length,
+    kliveboxOn: list.filter((s) => s.kliveboxEnabled).length,
   };
 
   return (
@@ -83,7 +83,7 @@ export default async function AdminSellersPage({ searchParams }: { searchParams:
         <Stat label="전체" value={`${stat.total}명`} />
         <Stat label="승인 대기" value={`${stat.pending}명`} tone={stat.pending ? "text-amber-700" : undefined} />
         <Stat label={`${PARTNER_LABEL} 소속`} value={`${stat.partner}명`} />
-        {tab === "influencer" ? <Stat label={`${SELLER_SERVICE_NAME} 이용 승인`} value={`${stat.sellerdaOn}명`} /> : <Stat label={`${AGENCY_LABEL} 소속`} value={`${stat.agency}명`} />}
+        {tab === "influencer" ? <Stat label={`${SELLER_SERVICE_NAME} 이용 승인`} value={`${stat.kliveboxOn}명`} /> : <Stat label={`${AGENCY_LABEL} 소속`} value={`${stat.agency}명`} />}
       </div>
 
       {tab === "influencer" && (

@@ -11,7 +11,7 @@ import { DEFAULT_SHOP_BANNER } from "@/lib/defaults";
 import { getShopSalesMode } from "@/lib/shopSalesModeServer";
 import { parseMoLinkSegment } from "@/lib/moLink";
 import { SHOP_NOTICE_NO_ORDER_FORM, showsOrderForm } from "@/lib/shopSalesMode";
-import { isInfluencerShop } from "@/lib/sellerdaGuard";
+import { isInfluencerShop } from "@/lib/kliveboxGuard";
 
 export const dynamic = "force-dynamic";
 

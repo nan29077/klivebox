@@ -27,19 +27,19 @@ async function run() {
   const agency = load("lib/agency.ts", {
     "@/lib/prisma": { prisma: db }, "@/lib/accountLabels": labels,
     "@/lib/settings": { getSettingsMap: async () => ({}) }, "@/lib/partnerSplit": split,
-    "@/lib/cardFee": load("lib/cardFee.ts"), // 2026-11-30 브랜드다 카드 결제 수수료
+    "@/lib/cardFee": load("lib/cardFee.ts"), // 2026-11-30 K 브랜드몰 카드 결제 수수료
   });
   const date = day => new Date(day + "T12:00:00+09:00");
   let currentAgency = "A";
   db.sellerProfile = { findUnique: async () => ({ userId: "seller" }) };
   db.mallSellerTag = { findUnique: async () => ({ agencyId: currentAgency }) };
-  db.mallAgency = { findUniqueOrThrow: async () => ({ id: currentAgency, mallRate: 2, sellerdaRate: 4 }) };
+  db.mallAgency = { findUniqueOrThrow: async () => ({ id: currentAgency, mallRate: 2, kliveboxRate: 4 }) };
   db.testAccount = { findUnique: async () => null, findMany: async () => [] };
   db.setting = { findMany: async () => [] };
   const snap = await agency.orderAgencySnapshot(db, "s", "MALL");
   currentAgency = "B";
   assert.equal(snap.agencyIdSnap, "A");
-  assert.equal((await agency.orderAgencySnapshot(db, "s", "SELLERDA")).agencyIdSnap, "B");
+  assert.equal((await agency.orderAgencySnapshot(db, "s", "KLIVEBOX")).agencyIdSnap, "B");
   currentAgency = null;
   assert.equal((await agency.orderAgencySnapshot(db, "s", "MALL")).agencyRateSnap, 0);
 
@@ -70,7 +70,7 @@ async function run() {
   db.mallAgency.findMany = async () => [{ id: "A" }, { id: "B" }];
   db.mallSellerTag.findMany = async () => [{ userId: "seller", agencyId: "B" }];
   db.user = { findMany: async () => [{ id: "seller", name: "테스트", sellerProfile: { id: "s" } }] };
-  db.mallAgencyPayout = { findMany: async () => [closed, { ...closed, channel: "SELLERDA" }] };
+  db.mallAgencyPayout = { findMany: async () => [closed, { ...closed, channel: "KLIVEBOX" }] };
   db.mallOrder = { findMany: async () => [{ id: "o", agencyIdSnap: "A", agencyRateSnap: 2, captainSellerId: "s", paidAt: sale.paidAt, cancelledAt: sale.refundAt, itemAmount: 100000 }] };
   let pgHistory = {};
   db.order = { findMany: async q => {
@@ -83,7 +83,7 @@ async function run() {
   db.product = { findMany: async () => [] };
   db.sellerProfile.findMany = async () => [];
   const ready = { findFirst: async () => null, findMany: async () => [] };
-  db.sellerdaPartnerSplit = db.sellerdaPartnerSellerSplit = db.sellerdaOrderItemSplit = ready;
+  db.kliveboxPartnerSplit = db.kliveboxPartnerSellerSplit = db.kliveboxOrderItemSplit = ready;
   const report = await agency.agencyReport(db, "2026-09", { withSellers: true });
   assert(queries[0].where.OR[1].paymentStatus.in.includes("REFUNDED"));
   assert.deepEqual(report.rows.map(r => [r.id, r.mallRemaining, r.mainRemaining, r.sellerCount]), [["A", 2000, 2400, 0], ["B", 0, 0, 1]]);
@@ -127,8 +127,8 @@ async function run() {
   db.$transaction = async fn => {
     const draft = [];
     const tx = { sellerProfile: { findMany: async () => [{ id: "one" }, { id: "two" }] },
-      sellerdaPartnerSplit: { upsert: async q => draft.push(q.update.partnerRate) },
-      sellerdaPartnerSellerSplit: { upsert: async q => draft.push(q.update.partnerRate) } };
+      kliveboxPartnerSplit: { upsert: async q => draft.push(q.update.partnerRate) },
+      kliveboxPartnerSellerSplit: { upsert: async q => draft.push(q.update.partnerRate) } };
     const result = await fn(tx);
     applied = draft;
     return result;

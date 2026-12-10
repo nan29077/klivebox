@@ -13,7 +13,7 @@ export type AgencyRow = {
   managerName: string | null;
   phone: string | null;
   email: string | null;
-  sellerdaRate: number | null;
+  kliveboxRate: number | null;
   mallRate: number | null;
   isActive: boolean;
   sellerCount: number;
@@ -70,7 +70,7 @@ export default function AdminAgencyList({ agencies }: { agencies: AgencyRow[] })
               </div>
               <p className="mt-1 text-xs text-gray-500">{[a.managerName, a.phone, a.email].filter(Boolean).join(" · ") || "담당자 정보 없음"}</p>
               <p className="mt-1 text-xs text-gray-600">
-                {a.partnerName ? "수수료 파트너가 정함(소속 파트너 정산 몫에서 지급)" : <>수수료 {SELLER_SERVICE_NAME} {a.sellerdaRate ?? "기본"}{a.sellerdaRate != null ? "%" : ""} · {MALL_NAME} {a.mallRate ?? "기본"}{a.mallRate != null ? "%" : ""}</>} · {SETTLE[a.settleMethod] ?? a.settleMethod} ·{" "}
+                {a.partnerName ? "수수료 파트너가 정함(소속 파트너 정산 몫에서 지급)" : <>수수료 {SELLER_SERVICE_NAME} {a.kliveboxRate ?? "기본"}{a.kliveboxRate != null ? "%" : ""} · {MALL_NAME} {a.mallRate ?? "기본"}{a.mallRate != null ? "%" : ""}</>} · {SETTLE[a.settleMethod] ?? a.settleMethod} ·{" "}
                 {a.accountMasked ? `${a.bankName ?? ""} ${a.accountMasked}` : <span className="text-amber-700">계좌 없음</span>}
               </p>
             </li>

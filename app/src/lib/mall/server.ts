@@ -7,7 +7,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { isMissingDbColumnError } from "@/lib/prismaErrors";
-import { isReadonlyPreview } from "@/lib/izbeau/readonly";
+import { isReadonlyPreview } from "@/lib/hq/readonly";
 import { loadMallRates, loadSellerOverride, MallError } from "./core";
 import { effectiveDiscountRate, type MallEntry } from "./pricing";
 import { MALL_RATE_DEFAULTS, resolveSellerRates, type MallRates } from "./rates";
@@ -53,7 +53,7 @@ export const mallPreview = () => isReadonlyPreview();
  * K 브랜드몰 화면(홈·상품·카테고리·기획전·브랜드)에 예시 상품을 보여줄지.
  * K 라이브 박스(K 브랜드몰) 전용: 폐쇄몰 테이블이 없거나, 있어도 진열 중인 상품이 하나도 없으면
  * 예시 상품·배너로 화면 구성을 그대로 보여준다. 실제 상품을 1개라도 등록하면 바로 실제 데이터로 바뀐다.
- * (K 라이브 박스 바이브릭스에는 이 동작이 없다 — 예시 데이터 없음)
+ * (K 라이브 박스 K 브랜드몰에는 이 동작이 없다 — 예시 데이터 없음)
  */
 export async function mallCatalogDemo(): Promise<boolean> {
   return false;
@@ -64,7 +64,7 @@ export async function mallCatalogDemo(): Promise<boolean> {
  * 운영(production)에서는 절대 켜지지 않는다.
  */
 export async function mallDemo(): Promise<boolean> {
-  if (process.env.NODE_ENV === "production" || process.env.IZBEAU_LOCAL_PREVIEW !== "1") return false;
+  if (process.env.NODE_ENV === "production" || process.env.KLIVEBOX_LOCAL_PREVIEW !== "1") return false;
   return !(await mallReady());
 }
 
@@ -74,7 +74,7 @@ export type MallRatesView = MallRates & { sellerDiscountMax: number };
 export async function getMallRates(): Promise<MallRatesView> {
   if (
     process.env.NODE_ENV !== "production" &&
-    process.env.IZBEAU_LOCAL_PREVIEW === "1" &&
+    process.env.KLIVEBOX_LOCAL_PREVIEW === "1" &&
     !(await mallReady())
   )
     return { ...MALL_RATE_DEFAULTS, sellerDiscountMax: MALL_RATE_DEFAULTS.captainDiscountRate };

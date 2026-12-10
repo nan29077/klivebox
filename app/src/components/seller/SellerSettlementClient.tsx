@@ -1,6 +1,7 @@
 "use client";
 
 import { Icon } from '@/components/shared/Icon';
+import { PLATFORM_INFO } from "@/lib/platformInfo";
 import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { X, Building2, Layers, XCircle } from 'lucide-react';
@@ -433,7 +434,7 @@ export default function SellerSettlementClient({
         )}
         {/* 이미 출금(지급·진행 중)한 주문이 나중에 취소되면 출금 가능 금액은 0 아래로 내려갈 수 없으므로
             그 차액(carryOverDeficit)은 다음에 정산이 확정되는 금액에서 먼저 빠진다.
-            이걸 보여주지 않으면 "취소 승인됐는데 정산 예정 금액이 그대로"라는 문의가 온다(2026-10-29 천송이쇼핑). */}
+            이걸 보여주지 않으면 "취소 승인됐는데 정산 예정 금액이 그대로"라는 문의가 온다(2026-10-29 테스트샵). */}
         {summary.carryOverDeficit > 0 && (
           <div className={`bg-white rounded-xl border border-rose-200 p-3.5 ${readOnly ? "" : "col-span-2"}`}>
             <div className="flex items-center gap-1.5 mb-1">
@@ -1356,7 +1357,7 @@ export default function SellerSettlementClient({
                   <Building2 size={14} className="text-brand-600 flex-shrink-0 mt-0.5" />
                   <p className="text-[11px] text-brand-800">
                     사업자 라이브 셀러에게는 원천징수 없이 정산액 전액이 지급되며,
-                    <b> K 라이브 박스(주식회사 이십세기소년들)가 매입 세금계산서를 발행</b>합니다.
+                    <b> K 라이브 박스{PLATFORM_INFO.companyName ? `(${PLATFORM_INFO.companyName})` : ""}가 매입 세금계산서를 발행</b>합니다.
                     입력하신 상호명·사업자등록번호 기준으로 발행됩니다.
                   </p>
                 </div>

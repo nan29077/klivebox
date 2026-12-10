@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 
 export type MallCartEntry = { productId: string; optionLabel: string | null; quantity: number };
-const KEY = "sellerda-mall-cart-v1";
-const EVENT = "sellerda-mall-cart";
+const KEY = "klivebox-mall-cart-v1";
+const EVENT = "klivebox-mall-cart";
 
 function read(): MallCartEntry[] {
   try {

@@ -65,16 +65,16 @@ function main() {
   eq("문의 내용: 문자열 아님", cleanIntroMessage(123), null);
 
   console.log("\n── 1:1 문의 접수 경로 표시 ─────────────────────");
-  eq("셀러샵 통해", inquiryViaInfo({ via: "SHOP", shopName: "천송이쇼핑" }), { kind: "SHOP", label: "천송이쇼핑 통해 문의" });
-  eq("본사이트", inquiryViaInfo({ via: "MAIN", shopName: null }), { kind: "MAIN", label: "SELLER:DA 본사이트" });
+  eq("셀러샵 통해", inquiryViaInfo({ via: "SHOP", shopName: "테스트샵" }), { kind: "SHOP", label: "테스트샵 통해 문의" });
+  eq("본사이트", inquiryViaInfo({ via: "MAIN", shopName: null }), { kind: "MAIN", label: "K LIVE BOX 본사이트" });
   eq("SHOP 인데 이름 없음 → 본사이트로", inquiryViaInfo({ via: "SHOP", shopName: null }).kind, "MAIN");
   eq("기능 이전 문의", inquiryViaInfo({}), { kind: "UNKNOWN", label: "경로 기록 없음" });
 
   console.log("\n── 도입문의 접수 위치 표시 ─────────────────────");
   eq("하단", introSourceInfo({ source: "FOOTER" }), { kind: "MAIN", label: INTRO_SOURCE_LABEL.FOOTER });
   eq("메인 배너", introSourceInfo({ source: "HERO_BANNER" }).label, "메인 배너");
-  eq("셀러샵 하단", introSourceInfo({ source: "SHOP_FOOTER", shopName: "천송이쇼핑" }), { kind: "SHOP", label: "천송이쇼핑 셀러샵 하단" });
-  eq("셀러샵 서브화면 하단", introSourceInfo({ source: "FOOTER", shopName: "천송이쇼핑" }).label, "천송이쇼핑 통해 · SELLER:DA 하단");
+  eq("셀러샵 하단", introSourceInfo({ source: "SHOP_FOOTER", shopName: "테스트샵" }), { kind: "SHOP", label: "테스트샵 셀러샵 하단" });
+  eq("셀러샵 서브화면 하단", introSourceInfo({ source: "FOOTER", shopName: "테스트샵" }).label, "테스트샵 통해 · K LIVE BOX 하단");
   eq("기능 이전 문의", introSourceInfo({ source: null }), { kind: "UNKNOWN", label: "경로 기록 없음" });
 
   console.log("\n── 연결 상태 (코드) ───────────────────────────");
@@ -98,7 +98,7 @@ function main() {
   ok("문의 내용은 필수 검사에 넣지 않았다", !/errs\.message/.test(modal));
   ok("도입문의 양식이 버튼 위치·셀러샵·화면을 보낸다", modal.includes("source: source ?? null") && modal.includes("const slug = shopSlug || shop?.slug || null") && modal.includes("shopSlug: slug") && modal.includes("pagePath: pathname || null"));
 
-  ok("SELLER:DA 하단 버튼 → FOOTER", read("src/components/layout/Footer.tsx").includes(`<InquiryModal source="FOOTER"`));
+  ok("K LIVE BOX 하단 버튼 → FOOTER", read("src/components/layout/Footer.tsx").includes(`<InquiryModal source="FOOTER"`));
   ok("메인 배너 버튼 → HERO_BANNER", read("src/components/shared/HeroBannerSlider.tsx").includes(`<InquiryModal source="HERO_BANNER"`));
   ok("셀러샵 하단 버튼 → SHOP_FOOTER + 셀러샵 주소", /<InquiryModal\s+source="SHOP_FOOTER"\s+shopSlug={sellerInfo.slug}/.test(read("src/components/shared/SellerShopFooter.tsx")));
   ok("셀러샵 화면이 셀러 주소를 하단에 넘긴다", read("src/app/(public)/shop/[slug]/page.tsx").includes("slug: seller.slug,"));

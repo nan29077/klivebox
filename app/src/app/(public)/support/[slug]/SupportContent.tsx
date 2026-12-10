@@ -1,7 +1,6 @@
 "use client";
 
 import { Icon } from '@/components/shared/Icon';
-import { brandText } from "@/lib/brandText";
 import { useRouter } from "next/navigation";
 import { Droplet as Hexagon} from 'lucide-react';
 import { useState } from "react";
@@ -20,12 +19,12 @@ function HoneycombBg() {
   return (
     <svg className="absolute inset-0 w-full h-full opacity-10" xmlns="http://www.w3.org/2000/svg">
       <defs>
-        <pattern id="sellerda-dots" x="0" y="0" width="56" height="48" patternUnits="userSpaceOnUse">
+        <pattern id="klivebox-dots" x="0" y="0" width="56" height="48" patternUnits="userSpaceOnUse">
           <circle cx="14" cy="12" r="2" fill="#3a6fc4" />
           <circle cx="42" cy="36" r="2" fill="#3a6fc4" />
         </pattern>
       </defs>
-      <rect width="100%" height="100%" fill="url(#sellerda-dots)" />
+      <rect width="100%" height="100%" fill="url(#klivebox-dots)" />
     </svg>
   );
 }
@@ -265,11 +264,11 @@ function DocText({ content }: { content: string }) {
     else blocks[blocks.length - 1].body.push(line);
   });
   return (
-    <div className="iz-doc">
-      {title && <h3 className="iz-doc-title">{title}</h3>}
+    <div className="hq-doc">
+      {title && <h3 className="hq-doc-title">{title}</h3>}
       {blocks.map((b, i) =>
         !b.head && !b.body.length ? null : (
-          <section key={i} className="iz-doc-section">
+          <section key={i} className="hq-doc-section">
             {b.head && <h4>{b.head}</h4>}
             {b.body.map((t, j) => (
               <p key={j}>{t}</p>
@@ -327,7 +326,7 @@ export default function SupportContent({
   const meta = PAGE_META[slug];
 
   // DB에 저장된 콘텐츠가 있으면 우선 사용 (관리자 편집/추가 내용 반영)
-  dbContent = dbContent ? { ...dbContent, title: brandText(dbContent.title), content: brandText(dbContent.content) } : dbContent;
+  dbContent = dbContent ? { ...dbContent, title: dbContent.title, content: dbContent.content } : dbContent;
   const hasDb = !!(dbContent && dbContent.content && dbContent.content.trim().length > 0);
 
   if (!hardcoded && !hasDb) {

@@ -56,7 +56,7 @@ export async function testLoginStatus(): Promise<{ show: boolean; ready: boolean
     return { show: dev, ready: false, reason: "DB 에 연결되지 않아 테스트 계정을 만들 수 없어요. (K 라이브 박스 전용 로컬 DB 연결 확인)" };
   }
   if (!(await accountTablesReady()))
-    return { show: dev, ready: false, reason: "DB 에 가입 승인·테스트 계정 표가 아직 없어요. accounts SQL(scripts/sql/*_accounts_20261122.sql)을 먼저 실행해 주세요." };
+    return { show: dev, ready: false, reason: "DB 에 가입 승인·테스트 계정 표가 아직 없어요. npm run db:local 로 DB 스키마를 맞춰 주세요." };
   if (!(await testLoginSettingOn()))
     return { show: dev, ready: false, reason: "최고관리자 '가입 승인·계정 > 테스트 계정'의 테스트 로그인 스위치가 꺼져 있어요." };
   if (readonlyDb()) {
@@ -118,14 +118,14 @@ export async function listTestAccounts(): Promise<TestAccountView[]> {
     const map = new Map(users.filter((u) => testRoleAllowedHere(u.role)).map((u) => [u.id, u]));
     // 셀러 역할이라도 '셀러 승인' 전이면 인플루언서, 구매자 역할이라도 신청 대기면 승인 대기로 보여 준다
     const ids = users.map((u) => u.id);
-    const profiles = await (prisma as any).mallAccountProfile.findMany({ where: { userId: { in: ids } }, select: { userId: true, type: true, sellerdaEnabled: true } });
+    const profiles = await (prisma as any).mallAccountProfile.findMany({ where: { userId: { in: ids } }, select: { userId: true, type: true, kliveboxEnabled: true } });
     const apps = await (prisma as any).accountApplication.findMany({ where: { userId: { in: ids }, status: "PENDING" }, select: { userId: true } });
     const pmap = new Map<string, any>(profiles.map((p: any) => [p.userId, p]));
     const pending = new Set<string>(apps.map((a: any) => a.userId));
     const label = (u: { id: string; role: string }) => {
       const p = pmap.get(u.id);
       // 몰에서 가입한 셀러(본 사이트 셀러 승인 전) = "인플루언서" → 몰 로그인의 '테스트 셀러' 버튼. 승인된 셀러는 본 사이트 셀러
-      if (u.role === "SELLER") return p?.type === "INFLUENCER" && !p.sellerdaEnabled ? "인플루언서" : "셀러";
+      if (u.role === "SELLER") return p?.type === "INFLUENCER" && !p.kliveboxEnabled ? "인플루언서" : "셀러";
       if (u.role === "BUYER" && pending.has(u.id)) return "승인 대기";
       return testRoleLabel(u.role);
     };

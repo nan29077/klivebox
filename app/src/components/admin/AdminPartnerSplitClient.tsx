@@ -124,7 +124,7 @@ export default function AdminPartnerSplitClient() {
 
       {!d.ready && (
         <p className="rounded-xl bg-amber-50 px-4 py-3 text-[13px] text-amber-800" data-testid="split-not-ready">
-          DB 에 배분 설정 표가 아직 없어요. 추가 SQL(izbeau_partner_split_20261128.sql)을 실행하면 저장할 수 있어요. 그 전에는 기본값(파트너 몫 0%, 추가 수수료 3% 판매가 기준)으로 계산돼요.
+          DB 에 배분 설정 표가 아직 없어요. 추가 SQL(hq_partner_split_20261128.sql)을 실행하면 저장할 수 있어요. 그 전에는 기본값(파트너 몫 0%, 추가 수수료 3% 판매가 기준)으로 계산돼요.
         </p>
       )}
 

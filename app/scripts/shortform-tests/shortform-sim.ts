@@ -2,8 +2,9 @@
 // 숏폼 커머스 시뮬레이션: 편집 검증 → 실제 ffmpeg 렌더(로컬 작업자) → 상품 연결·할인 상한 → 주문 단가 → 성과 집계
 //   → 셀러샵 탭 스위치 → 몰 노출 신청·승인·재심사 → YouTube 쿼터 단계 → AI 추천 구간
 // 별도 로컬 DB(mariadb)에서만 실행한다. 실행:
-//   DATABASE_URL=mysql://…@localhost/… SHORTFORM_WORKER=local SHORTFORM_TRANSCRIBE=fake \
+//   KLIVEBOX_DATABASE_URL=mysql://…@localhost/… SHORTFORM_WORKER=local SHORTFORM_TRANSCRIBE=fake \
 //   npx tsx --conditions=react-server --tsconfig tsconfig.json scripts/shortform-tests/shortform-sim.ts
+import "../klivebox-sim-guard.cjs";
 import { execFileSync } from "child_process";
 import { existsSync } from "fs";
 import { join } from "path";
@@ -18,7 +19,7 @@ import { shortformUnitPrice, recordShortformOrders } from "@/lib/shortform/order
 import { loadShopShortForms } from "@/lib/shortform/shop";
 import { recordYoutubeQuota, chatPollIntervalMs, youtubeQuotaUsedToday, pacificDate, quotaSnapshot } from "@/lib/youtube/quota";
 
-const url = process.env.DATABASE_URL || "";
+const url = process.env.KLIVEBOX_DATABASE_URL || "";
 if (!/localhost|127\.0\.0\.1/.test(url)) throw new Error("시뮬레이션은 로컬 DB에서만 실행합니다.");
 
 let pass = 0, fail = 0;

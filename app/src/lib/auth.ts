@@ -24,7 +24,7 @@ import {
   resolveTotpSecret,
 } from "@/lib/totp";
 
-import { isReadonlyPreview } from "@/lib/izbeau/readonly";
+import { isReadonlyPreview } from "@/lib/hq/readonly";
 import { recordSocialPhone } from "@/lib/socialPhone";
 
 class AccountScopeError extends CredentialsSignin {
@@ -35,7 +35,7 @@ async function accountMatchesScope(user: { id: string; role: string }, scope: Au
   let isBuyer = user.role === "BUYER";
   // 에이전시 계정은 BUYER 역할로 저장되며, 가입 신청·반려 상태도 연결 정보로 구분한다.
   if (isBuyer && AGENCY_MODE) {
-    const agency = await prisma.sellerdaAgencyAccount.findUnique({
+    const agency = await prisma.kliveboxAgencyAccount.findUnique({
       where: { userId: user.id },
       select: { userId: true },
     }).catch((error: unknown) => {
@@ -678,7 +678,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
      * OAuth 신규 가입 시 호출. Credentials 가입은 호출 안 됨 — register API 에서 직접 처리.
      * 처리:
      *  1) 소셜 프로필 사진이 없는 구매자에게 랜덤 구매자 캐릭터 배정
-     *  2) 쿠키 sb_ref 에서 셀러 slug 추출
+     *  2) 쿠키 klb_ref 에서 셀러 slug 추출
      *  3) linkReferralForNewBuyer 로 BuyerProfile 생성 + 추천인 매핑 + totalFans 재집계
      *  4) OAuth 가입자는 BUYER 역할 (schema default 유지)
      */

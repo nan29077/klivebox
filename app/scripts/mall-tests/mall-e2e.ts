@@ -43,8 +43,8 @@ async function main() {
   ok((await call(ADMIN, "PUT", "/api/admin/mall/rates", rates.json.rates)).status === 200, "비율 저장");
   const cat = await call(ADMIN, "POST", "/api/admin/mall/categories", { name: "스킨케어", sourceKeys: [] });
   const sub = await call(ADMIN, "POST", "/api/admin/mall/categories", { name: "세럼·앰플", parentId: cat.json.id, sourceKeys: ["스킨케어>앰플"] });
-  ok(!!sub.json?.id, "카테고리·하위·이즈뷰 분류 연결 생성");
-  const p1 = await call(ADMIN, "POST", "/api/admin/mall/products", { name: "리페어 앰플", brandName: "IZ:BEAU", categoryId: sub.json.id, listPrice: 30000, supplyPrice: 15000, stock: 5, thumbnail: "/x.jpg", images: [], options: [] });
+  ok(!!sub.json?.id, "카테고리·하위·본사 분류 연결 생성");
+  const p1 = await call(ADMIN, "POST", "/api/admin/mall/products", { name: "리페어 앰플", brandName: "본사", categoryId: sub.json.id, listPrice: 30000, supplyPrice: 15000, stock: 5, thumbnail: "/x.jpg", images: [], options: [] });
   const p2 = await call(ADMIN, "POST", "/api/admin/mall/products", { name: "립 틴트", categoryId: cat.json.id, listPrice: 12000, supplyPrice: 5000, options: [{ label: "로즈", extraPrice: 0 }, { label: "레드", extraPrice: 1000 }] });
   ok(!!p1.json?.id && !!p2.json?.id, "상품 직접 등록 2개");
   ok((await call(ADMIN, "POST", "/api/admin/mall/products", { name: "x", listPrice: 0, supplyPrice: 0 })).status === 400, "정상가 0 등록 거부");
@@ -56,7 +56,7 @@ async function main() {
   ok((await call(ADMIN, "POST", "/api/admin/mall/exhibitions", { title: "크루 픽", productIds: [p1.json.id, p2.json.id] })).status === 200, "기획전 등록");
 
   console.log("\n[엑셀 대량 등록]");
-  const ws = XLSX.utils.aoa_to_sheet([["상품코드", "상품명", "브랜드", "이즈뷰분류", "카테고리", "정상가", "공급가", "배송비", "재고", "대표이미지URL", "추가이미지URL", "옵션", "상세설명"], ["IZ-1", "엑셀 세럼", "IZ:BEAU", "스킨케어>앰플", "", "25,000", 12000, "", 10, "", "", "", ""], ["IZ-2", "엑셀 크림", "IZ:BEAU", "모름", "", 20000, 9000, "", "", "", "", "기본:0|대용량:5000", ""]]);
+  const ws = XLSX.utils.aoa_to_sheet([["상품코드", "상품명", "브랜드", "본사분류", "카테고리", "정상가", "공급가", "배송비", "재고", "대표이미지URL", "추가이미지URL", "옵션", "상세설명"], ["IZ-1", "엑셀 세럼", "본사", "스킨케어>앰플", "", "25,000", 12000, "", 10, "", "", "", ""], ["IZ-2", "엑셀 크림", "본사", "모름", "", 20000, 9000, "", "", "", "", "기본:0|대용량:5000", ""]]);
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "상품");
   const buf = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
   const fd = () => { const f = new FormData(); f.append("file", new Blob([buf]), "a.xlsx"); return f; };
@@ -68,7 +68,7 @@ async function main() {
   const r3 = await call(ADMIN, "POST", "/api/admin/mall/upload", fd());
   ok(r3.json?.update === 2 && r3.json.create === 0, "같은 파일 다시 올리면 수정 2건(중복 생성 없음)", r3.json);
   const ex = await call(ADMIN, "GET", "/api/admin/mall/products?q=" + encodeURIComponent("엑셀 세럼"));
-  ok(ex.json?.products?.[0]?.categoryId === sub.json.id, "이즈뷰 분류 연결표로 카테고리 자동 연결");
+  ok(ex.json?.products?.[0]?.categoryId === sub.json.id, "본사 분류 연결표로 카테고리 자동 연결");
   ok((await call(ADMIN, "GET", "/api/admin/mall/upload")).status === 200, "엑셀 양식 내려받기");
 
   console.log("\n[셀러 코드]");
@@ -151,12 +151,12 @@ async function main() {
   console.log("\n[재고]");
   ok((await call(B, "POST", "/api/mall/orders", { items: [{ productId: p1.json.id, quantity: 4 }], address: addr })).status === 400, "재고 3개 남은 상품 4개 주문 거부");
 
-  console.log("\n[CS 접수 → 이즈뷰 요청 → 처리]");
+  console.log("\n[CS 접수 → 본사 요청 → 처리]");
   const cs = await call(A, "POST", `/api/mall/orders/${o1.json.orderId}/cs`, { type: "RETURN", content: "상품 파손으로 반품 원해요" });
   ok(!!cs.json?.id, "고객 반품 요청 접수");
   const csl = await call(ADMIN, "GET", "/api/admin/mall/cs?status=RECEIVED");
-  ok(csl.json?.requests?.[0]?.order?.externalOrderNo === "IZ-9001", "관리자 CS 목록(이즈뷰 주문번호 포함)");
-  await call(ADMIN, "PATCH", "/api/admin/mall/cs", { id: cs.json.id, status: "REQUESTED", izbeauRef: "R-77" });
+  ok(csl.json?.requests?.[0]?.order?.externalOrderNo === "IZ-9001", "관리자 CS 목록(본사 주문번호 포함)");
+  await call(ADMIN, "PATCH", "/api/admin/mall/cs", { id: cs.json.id, status: "REQUESTED", hqRef: "R-77" });
   await call(ADMIN, "PATCH", "/api/admin/mall/cs", { id: cs.json.id, status: "DONE", adminMemo: "반품 회수 완료, 환불 처리했어요" });
   ok((await call(A, "GET", "/api/mall/me")).json?.cs?.[0]?.adminMemo?.includes("반품 회수"), "고객 마이페이지에 답변 표시");
 

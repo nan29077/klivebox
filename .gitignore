@@ -115,7 +115,7 @@ _trash_temp/
 app/tmp/
 tmp/
 output/
-.izbeau-preview/
+.hq-preview/
 !/start_dev.ps1
 
 # 브랜드 시안과 제작 스크립트는 로컬에만 보관
@@ -138,14 +138,14 @@ node_modules-copy-backup-*/
 /방문통계_배포_안내_20261109.txt
 /운영DB_반영_안내_20261008.txt
 /판매방식_배포_안내_20261107.txt
-/app/셀러브릭스_소개서_2026_v3.pdf
-/app/izbeau-env.example
-/app/scripts/izbeau-db-setup.cjs
+/app/K 라이브 박스_소개서_2026_v3.pdf
+/app/hq-env.example
+/app/scripts/hq-db-setup.cjs
 /app/scripts/mall-db-apply.cjs
-/app/scripts/sellerda-cleanup-20261208.cjs
-/docs/셀러브릭스_운영프로세스_v2.*
+/app/scripts/klivebox-cleanup-20261208.cjs
+/docs/K 라이브 박스_운영프로세스_v2.*
 /docs/CODEX_GIT_HANDOFF_20261122.md
-/docs/CODEX_IZBEAU_HANDOFF.md
-/docs/IZBEAU_SERVER_SPLIT.md
-/docs/SELLERDA_전환준비.md
+/docs/CODEX_HQ_HANDOFF.md
+/docs/HQ_SERVER_SPLIT.md
+/docs/KLIVEBOX_전환준비.md
 /docs/YOUTUBE_SETUP.md

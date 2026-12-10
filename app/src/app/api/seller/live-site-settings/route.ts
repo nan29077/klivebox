@@ -2,8 +2,8 @@ import { syncChannelOf } from "@/lib/liveChannel";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { readPreviewSellerDesign, writePreviewSellerDesign } from "@/lib/izbeau/seller-preview-design";
-import { isReadonlyPreview } from "@/lib/izbeau/readonly";
+import { readPreviewSellerDesign, writePreviewSellerDesign } from "@/lib/hq/seller-preview-design";
+import { isReadonlyPreview } from "@/lib/hq/readonly";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 
 import { getLiveMarginDesign, parseLiveSiteSettings, serializeLiveSiteSettings, type LiveSiteSettings } from "@/lib/liveSiteSettings";

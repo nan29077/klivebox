@@ -2,7 +2,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Radio, Search, ShoppingBag, Users, X } from "lucide-react";
-import { DirectoryImage as SafeImage } from "@/components/izbeau/DirectoryUI";
+import { DirectoryImage as SafeImage } from "@/components/hq/DirectoryUI";
 import { pickSellerAvatar } from "@/lib/defaults";
 import { sellerShopUrl } from "@/lib/utils";
 import {
@@ -10,20 +10,20 @@ import {
   filterDirectorySellers,
   liveStudioHref,
   type DirectorySeller,
-} from "@/lib/izbeau/discovery";
+} from "@/lib/hq/discovery";
 import {
   DirectoryIntro,
   DirectoryViewToggle,
   DirectoryEmpty,
   OnAir,
   useDirectoryView,
-} from "@/components/izbeau/DirectoryUI";
+} from "@/components/hq/DirectoryUI";
 export default function SellerSearchClient({
   sellers,
 }: {
   sellers: DirectorySeller[];
 }) {
-  const [view, setView] = useDirectoryView("sellerda-directory-sellers-view"),
+  const [view, setView] = useDirectoryView("klivebox-directory-sellers-view"),
     [search, setSearch] = useState(""),
     [category, setCategory] = useState(""),
     [liveOnly, setLiveOnly] = useState(false),
@@ -58,7 +58,7 @@ export default function SellerSearchClient({
     setLiveOnly(false);
   };
   return (
-    <section className="iz-directory" data-directory="sellers">
+    <section className="hq-directory" data-directory="sellers">
       <DirectoryIntro
         kind="sellers"
         total={sellers.length}

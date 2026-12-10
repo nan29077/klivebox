@@ -23,7 +23,7 @@ import {
 } from "@/lib/shopOrderSettlement";
 import { calcOrderItems, loadSplitRateBook, PARTNER_SPLIT_ENABLED } from "@/lib/partnerSplit";
 import { cardFeeOf, DEFAULT_CARD_RATE } from "@/lib/cardFee";
-import { izbeauRateResolver } from "@/lib/feeSettings";
+import { hqRateResolver } from "@/lib/feeSettings";
 import { brandMallSplit } from "@/lib/mall/brandSplit";
 import { agencyBaseOfItem, getAgencyDefaults, MALL_SALES, testOrderIds } from "@/lib/agency";
 
@@ -46,16 +46,16 @@ export interface RevenueRow {
   middleCommission?: number; // 중간관리자 영업 마진(플랫폼 부담)
   partnerCommission?: number; // 총판 커미션(플랫폼 부담)
   // K 라이브 박스: 본사(공급 사업자) 몫 — 2026-11-28
-  izbeauFee?: number; // 본사 → K 라이브 박스 수수료(K 라이브 박스 수익)
-  izbeauSupply?: number; // 본사 공급가 합계
-  izbeauBonus?: number; // 본사가 파트너에게 주는 추가 수수료
+  hqFee?: number; // 본사 → K 라이브 박스 수수료(K 라이브 박스 수익)
+  hqSupply?: number; // 본사 공급가 합계
+  hqBonus?: number; // 본사가 파트너에게 주는 추가 수수료
   agencyFee?: number; // 본사가 에이전시에게 주는 수수료
-  izbeauSettle?: number; // 본사 정산액 = 공급가 − K 라이브 박스 수수료 − 추가 수수료 − 에이전시 수수료
+  hqSettle?: number; // 본사 정산액 = 공급가 − K 라이브 박스 수수료 − 추가 수수료 − 에이전시 수수료
   createdAt: string;
 }
 
 /** K 라이브 박스: 본사 몫 요약(K 라이브 박스·본사는 다른 사업자) */
-export interface IzbeauSummary {
+export interface HqSummary {
   rate: number; // 본사 → K 라이브 박스 수수료율 %(기본값 — 카테고리별로 다를 수 있음)
   mallRate: number; // K 브랜드몰 판매분 율 %
   supply: number; // 본사 공급가 합계(부분취소 반영)
@@ -73,13 +73,13 @@ export interface IzbeauSummary {
     shipping?: number;
     cardFee?: number; // 카드 결제 수수료(상품 + 배송비)
     netBase?: number; // 배분 기준(판매금액 − 카드 결제 수수료)
-    izbeauFee?: number; // 본사 → K 라이브 박스 수수료
+    hqFee?: number; // 본사 → K 라이브 박스 수수료
     reward?: number; // 셀러 적립금(크루 포인트 포함)
-    rewardBySellerda?: number; // 그중 K 라이브 박스가 낸 몫
+    rewardByKlivebox?: number; // 그중 K 라이브 박스가 낸 몫
     partnerFee?: number; // 파트너 K 브랜드몰 수수료
-    izbeauSettle?: number; // 본사 정산
+    hqSettle?: number; // 본사 정산
     cardRate?: number;
-    rewardPayer?: "IZBEAU" | "SELLERDA";
+    rewardPayer?: "HQ" | "KLIVEBOX";
   };
 }
 
@@ -97,7 +97,7 @@ export interface PlatformRevenue {
   totalMiddleCommission: number; // 중간관리자 영업 마진(플랫폼 부담, 취소·부분취소 반영)
   totalPartnerCommission: number; // 총판 커미션(플랫폼 부담, 취소·부분취소 반영)
   netRevenue: number; // 순수익 = 수수료 + 마진 − PG − 중간관리자 마진 − 총판 커미션
-  izbeau?: IzbeauSummary; // K 라이브 박스에서만
+  hq?: HqSummary; // K 라이브 박스에서만
 }
 
 const MAX_ROWS = 1000; // 표시용 상한. 합계는 전체 주문으로 계산한다.
@@ -173,7 +173,7 @@ export async function getPlatformRevenue(opts: {
     : null;
   const bonusByOrder = new Map<string, number>(); // 파트너 추가 수수료 — K 라이브 박스에서는 본사 부담(플랫폼 순수익에서 빼지 않음)
   // K 라이브 박스: 본사 수수료율·셀러별 소속 에이전시
-  const izRes = PARTNER_SPLIT_ENABLED ? await izbeauRateResolver() : null;
+  const izRes = PARTNER_SPLIT_ENABLED ? await hqRateResolver() : null;
   const izRateOf = (pid: string) => (izRes ? izRes.rateOfCategory(pmap.get(pid)?.categoryId) : 0);
   const izRate = izRes?.mallRate ?? 0; // 몰(K 브랜드몰) 판매분 율
   const agBook = PARTNER_SPLIT_ENABLED ? await getAgencyDefaults() : null;
@@ -275,13 +275,13 @@ export async function getPlatformRevenue(opts: {
         sellerFee += calc.fee - (calc.shortfall - calc.shortfallFromPartner);
         // 파트너 직접 소싱 상품은 공급자 수수료 없음(원가 그대로 지급).
         // 본사 공급 상품은 '공급자 수수료' 대신 본사가 결제한 상품 금액의 N%를 K 라이브 박스에 낸다(2026-11-28)
-        if (calc.izbeau) {
-          oIzFee += calc.izbeauFee;
+        if (calc.hq) {
+          oIzFee += calc.hqFee;
           oIzSupply += calc.supply;
           oIzBonus += calc.bonus;
           if (o.agencyIdSnap) oAgBase += agencyBaseOfItem(calc, o.agencyBaseSnap === "SUPPLY" ? "SUPPLY" : "SALE");
         } else if (calc.kind !== "SOURCED") supplierFee += supBase * vatFee(supplierRate);
-        if (calc.bonus > 0 && !calc.izbeau) bonusByOrder.set(o.id, (bonusByOrder.get(o.id) ?? 0) + calc.bonus);
+        if (calc.bonus > 0 && !calc.hq) bonusByOrder.set(o.id, (bonusByOrder.get(o.id) ?? 0) + calc.bonus);
         marginRevenue += Number(live?.adminMargin ?? 0) * it.quantity;
         continue;
       }
@@ -324,7 +324,7 @@ export async function getPlatformRevenue(opts: {
         platformFee: sFee + supFee + oIzFee,
         marginRevenue,
         ...(PARTNER_SPLIT_ENABLED
-          ? { izbeauFee: oIzFee, izbeauSupply: oIzSupply, izbeauBonus: oIzBonus, agencyFee: oAgFee, izbeauSettle: oIzSupply - oIzFee - oIzBonus - oAgFee }
+          ? { hqFee: oIzFee, hqSupply: oIzSupply, hqBonus: oIzBonus, agencyFee: oAgFee, hqSettle: oIzSupply - oIzFee - oIzBonus - oAgFee }
           : {}),
         createdAt: o.createdAt.toISOString(),
       });
@@ -414,24 +414,24 @@ export async function getPlatformRevenue(opts: {
   // K 라이브 박스: K 브랜드몰(몰) 판매분 — 카드 결제 수수료를 뺀 금액에서 본사가 나눈다(2026-11-30)
   //   K 라이브 박스 수익 = 배분 기준 × 본사 수수료율 (셀러 적립금을 K 라이브 박스가 내도록 바꾼 주문은 그만큼 뺀다)
   //   에이전시·파트너 수수료, 셀러 적립금(기본)은 본사 부담 → 본사 정산에서 빠진다
-  const mall: IzbeauSummary["mall"] = { sales: 0, fee: 0, agencyFee: 0, orderCount: 0 };
+  const mall: HqSummary["mall"] = { sales: 0, fee: 0, agencyFee: 0, orderCount: 0 };
   if (PARTNER_SPLIT_ENABLED) {
     try {
       const range = (opts.dateFilter as { createdAt?: object } | undefined)?.createdAt;
-      const sp = await brandMallSplit(prisma, range, { fallbackIzbeauRate: izRate });
+      const sp = await brandMallSplit(prisma, range, { fallbackHqRate: izRate });
       Object.assign(mall, {
         sales: sp.sales,
-        fee: sp.sellerdaRevenue,
+        fee: sp.kliveboxRevenue,
         agencyFee: sp.agencyFee,
         orderCount: sp.orderCount,
         shipping: sp.shipping,
         cardFee: sp.cardFee,
         netBase: sp.netBase,
-        izbeauFee: sp.izbeauFee,
+        hqFee: sp.hqFee,
         reward: sp.reward,
-        rewardBySellerda: sp.rewardBySellerda,
+        rewardByKlivebox: sp.rewardByKlivebox,
         partnerFee: sp.partnerFee,
-        izbeauSettle: sp.izbeauSettle,
+        hqSettle: sp.hqSettle,
         cardRate: sp.rateNow.card,
         rewardPayer: sp.rateNow.rewardPayer,
       });
@@ -479,14 +479,14 @@ export async function getPlatformRevenue(opts: {
     netRevenue: totalPlatformFee + totalMarginRevenue - totalPgFee - totalMiddleCommission - totalPartnerCommission,
     ...(PARTNER_SPLIT_ENABLED
       ? {
-          izbeau: {
+          hq: {
             rate: izRes ? izRes.rateOfCategory(null) : 0,
             mallRate: izRate,
             supply: iz.supply,
             fee: iz.fee,
             bonus: iz.bonus,
             agencyFee: iz.agencyFee,
-            agencyBase: agBook?.sellerdaBase ?? "SALE",
+            agencyBase: agBook?.kliveboxBase ?? "SALE",
             settle: iz.supply - iz.fee - iz.bonus - iz.agencyFee,
             mall,
           },

@@ -10,7 +10,7 @@ import SellerShopHeader from "@/components/shared/SellerShopHeader";
 import { Icon } from "@/components/shared/Icon";
 import { getShopSalesMode } from "@/lib/shopSalesModeServer";
 import { SHOP_SALES_MODE } from "@/lib/shopSalesMode";
-import { isInfluencerShop } from "@/lib/sellerdaGuard";
+import { isInfluencerShop } from "@/lib/kliveboxGuard";
 
 export const dynamic = "force-dynamic";
 

@@ -33,7 +33,7 @@ export async function GET() {
       getOwnRules("PARTNER", partners.map((x: any) => x.id)),
       getOwnRules("AGENCY", agencies.map((x: any) => x.id)),
     ]);
-    const tableReady = !!db.sellerdaSettleRule && (await db.sellerdaSettleRule.findFirst({ select: { targetId: true } }).then(() => true).catch(() => false));
+    const tableReady = !!db.kliveboxSettleRule && (await db.kliveboxSettleRule.findFirst({ select: { targetId: true } }).then(() => true).catch(() => false));
     return NextResponse.json({
       tableReady,
       defaults,

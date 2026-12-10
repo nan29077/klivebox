@@ -1,5 +1,5 @@
-const DIRECTORY = "/izbeau/purchase-overlay";
-const KEY_PREFIX = "purchaseOverlay.sticker.sellerda.";
+const DIRECTORY = "/hq/purchase-overlay";
+const KEY_PREFIX = "purchaseOverlay.sticker.klivebox.";
 
 export const PURCHASE_STICKERS = [
   { id: "happy-shopping-bag", label: "방긋 쇼핑백" },
@@ -14,7 +14,7 @@ export const PURCHASE_STICKERS = [
   { id: "pastel-seal", label: "포근한 아기 물개" },
 ].map((sticker) => ({ ...sticker, src: `${DIRECTORY}/${sticker.id}.webp` }));
 
-const DEFAULT_STICKER = { id: "", label: "기본 연출", src: "/izbeau/purchase-overlay/happy-shopping-bag.webp" };
+const DEFAULT_STICKER = { id: "", label: "기본 연출", src: "/hq/purchase-overlay/happy-shopping-bag.webp" };
 
 export function findPurchaseSticker(id: unknown) {
   return PURCHASE_STICKERS.find((sticker) => sticker.id === id);

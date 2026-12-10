@@ -76,7 +76,7 @@ export default function PartnerSignupForm() {
       >
         <div>
           <label className={label}>회사명 <span className="text-red-500">*</span></label>
-          <input className={input} value={f.companyName} onChange={(e) => setF({ ...f, companyName: e.target.value })} placeholder="예) 이십세기MCN" required data-testid="partner-apply-company" />
+          <input className={input} value={f.companyName} onChange={(e) => setF({ ...f, companyName: e.target.value })} placeholder="예) OO MCN" required data-testid="partner-apply-company" />
         </div>
         <OrgOccupationField value={occ} onChange={setOcc} testid="partner-apply" inputClass={input} labelClass={label} />
         <div className="grid grid-cols-2 gap-2">

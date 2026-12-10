@@ -14,6 +14,7 @@
  *   4) 되돌린 뒤 재고가 하나도 변하지 않았다
  */
 
+import "../../app/scripts/klivebox-sim-guard.cjs";
 const react = require("react");
 if (typeof react.cache !== "function") react.cache = (fn: any) => fn;
 const { PrismaClient } = require("../../app/src/generated/prisma");

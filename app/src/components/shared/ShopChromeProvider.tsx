@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
-  SB_SHOP_COOKIE,
+  KLB_SHOP_COOKIE,
   parseShopCookie,
   isShopMainPath,
   isShopSubpagePath,
@@ -20,13 +20,13 @@ const ShopChromeContext = createContext<ShopChromeValue>({ shop: null, subpageAc
 
 function readShopCookie(): ShopMini | null {
   if (typeof document === "undefined") return null;
-  const match = document.cookie.split("; ").find((c) => c.startsWith(`${SB_SHOP_COOKIE}=`));
-  return parseShopCookie(match?.slice(SB_SHOP_COOKIE.length + 1));
+  const match = document.cookie.split("; ").find((c) => c.startsWith(`${KLB_SHOP_COOKIE}=`));
+  return parseShopCookie(match?.slice(KLB_SHOP_COOKIE.length + 1));
 }
 
 function clearShopCookie() {
   if (typeof document === "undefined") return;
-  document.cookie = `${SB_SHOP_COOKIE}=; path=/; max-age=0; samesite=lax`;
+  document.cookie = `${KLB_SHOP_COOKIE}=; path=/; max-age=0; samesite=lax`;
 }
 
 // (public) 레이아웃을 감싸 셀러 컨텍스트를 자식에게 제공한다.

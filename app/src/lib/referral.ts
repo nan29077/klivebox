@@ -10,7 +10,7 @@
 import type { PrismaClient } from "@/generated/prisma";
 import { syncSellerFanCount } from "@/lib/sellerFans";
 
-export const SELLER_REF_COOKIE = "sb_ref";
+export const SELLER_REF_COOKIE = "klb_ref";
 export const SELLER_REF_COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // 7일
 
 export const SELLER_REF_COOKIE_OPTIONS = {
@@ -46,7 +46,7 @@ export function isValidSellerSlug(value: unknown): value is string {
 export interface ReferralLinkInput {
   /** Order.id (Order 가 아님, User.id) */
   userId: string;
-  /** 셀러 slug (회원가입 URL ?ref= 또는 쿠키 sb_ref) */
+  /** 셀러 slug (회원가입 URL ?ref= 또는 쿠키 klb_ref) */
   sellerRef?: string | null;
   /** 추천인 코드 (회원가입 폼 입력 또는 URL ?code=) */
   referralCode?: string | null;

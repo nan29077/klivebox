@@ -478,7 +478,7 @@ export async function getSellerSettlementSummary(
     // 정산일이 도래했어도 출금 가능 금액에 포함하지 않는다. (docs/SETTLEMENT_ISSUES.md #5)
     // 취소 요청이 철회되면 cancelStatus 가 초기화되어 자동으로 다시 포함된다.
     // 예전에는 이 금액을 '정산 예정'에 섞어 넣어 셀러가 "판매도 없는데 정산 예정이 생겼다"고
-    // 오해했다(2026-09-10 천송이쇼핑 문의). 그래서 '취소 진행중'(cancelPendingTotal)으로 따로 센다.
+    // 오해했다(2026-09-10 테스트샵 문의). 그래서 '취소 진행중'(cancelPendingTotal)으로 따로 센다.
     const cancelPending = ["REQUESTED", "DEPOSIT_CONFIRMED", "APPROVED"].includes(
       o.cancelStatus ?? "",
     );
@@ -740,7 +740,7 @@ export async function partnerOrderShares(middleAdminId: string, fees: PlatformFe
   const [mySellers, myProducts, snapOrders] = await Promise.all([
     prisma.sellerProfile.findMany({ where: { middleAdminId }, select: { id: true } }),
     prisma.product.findMany({ where: { middleAdminId }, select: { id: true } }),
-    db.sellerdaOrderItemSplit ? db.sellerdaOrderItemSplit.findMany({ where: { middleAdminId }, select: { orderId: true } }) : [],
+    db.kliveboxOrderItemSplit ? db.kliveboxOrderItemSplit.findMany({ where: { middleAdminId }, select: { orderId: true } }) : [],
   ]);
   const or: any[] = [{ items: { some: { recipientRole: "MIDDLE_ADMIN", recipientId: middleAdminId } } }];
   if (mySellers.length) or.push({ sellerId: { in: mySellers.map((s) => s.id) } });
@@ -791,7 +791,7 @@ export async function partnerOrderShares(middleAdminId: string, fees: PlatformFe
   });
   // 2026-12-04 파트너 소속 에이전시 기록 · 파트너 배송비 시작 시각
   const [agencyRows, shipStart, appearRows] = await Promise.all([
-    partnerAgencyOrdersFor(middleAdminId, "SELLERDA", orders.map((o) => o.id)),
+    partnerAgencyOrdersFor(middleAdminId, "KLIVEBOX", orders.map((o) => o.id)),
     partnerShipStartAt(),
     // 2026-12-08 파트너 채널 방송 진행 셀러 출연 수수료
     import("@/lib/liveChannel").then((m) => m.appearanceFees({ hostType: "PARTNER", hostId: middleAdminId })),

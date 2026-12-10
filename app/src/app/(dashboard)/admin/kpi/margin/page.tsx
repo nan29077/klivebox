@@ -4,7 +4,7 @@ import { requireSuperAdminPage } from "@/lib/adminPageGuard";
 import { getAdminKpi } from "@/lib/adminKpi/compute";
 import { marginOf, pct, realMarginOf, type MarginPart } from "@/lib/adminKpi/shared";
 import KpiRefreshButton from "@/components/admin/kpi/KpiRefreshButton";
-import IzbeauCostEditor from "@/components/admin/kpi/IzbeauCostEditor";
+import HqCostEditor from "@/components/admin/kpi/HqCostEditor";
 import { cnt, kstDateTime, rate, won } from "@/components/admin/kpi/format";
 
 export const dynamic = "force-dynamic";
@@ -19,7 +19,7 @@ function Waterfall({ p }: { p: MarginPart }) {
     { label: "파트너·셀러 몫", v: p.sellerPartner, tone: "bg-orange-400", minus: true },
     { label: "물류비", v: p.shipping, tone: "bg-amber-400", minus: true },
     { label: "마진", v: marginOf(p), tone: "bg-pink-600" },
-    { label: "본사→K 라이브 박스 수수료", v: p.izbeauFee, tone: "bg-sky-400", minus: true },
+    { label: "본사→K 라이브 박스 수수료", v: p.hqFee, tone: "bg-sky-400", minus: true },
     { label: "파트너 추가·K 브랜드몰 수수료", v: p.bonus + p.partnerFee, tone: "bg-sky-400", minus: true },
     { label: "에이전시 수수료", v: p.agencyFee, tone: "bg-sky-400", minus: true },
     { label: "카드 결제 수수료(몰)", v: p.cardFee, tone: "bg-sky-400", minus: true },
@@ -104,7 +104,7 @@ export default async function AdminKpiMarginPage() {
               <table className="w-full min-w-[720px]">
                 <thead><tr>{["구분", "매출", "원가", "파트너·셀러 몫", "물류비", "마진", "마진율", "본사 부담 수수료", "실질 마진율"].map((h, i) => <th key={h} className={`${th} ${i ? "text-right" : ""}`}>{h}</th>)}</tr></thead>
                 <tbody>{parts.map(([l, p]) => {
-                  const fee = p.izbeauFee + p.bonus + p.agencyFee + p.partnerFee + p.cardFee;
+                  const fee = p.hqFee + p.bonus + p.agencyFee + p.partnerFee + p.cardFee;
                   return (
                     <tr key={l} className={`border-t border-gray-50 ${l === "전체" ? "font-bold" : ""}`}>
                       <td className={td}>{l} <span className="text-[10px] font-normal text-gray-400">{cnt(p.orderCount, "건")}</span></td>
@@ -144,7 +144,7 @@ export default async function AdminKpiMarginPage() {
       <section className="rounded-xl border border-gray-100 bg-white p-4 sm:p-5" id="costs">
         <h2 className="text-sm font-bold text-gray-900">본사 원가 입력</h2>
         <p className="mt-0.5 text-[11px] text-gray-400">1개당 원가(매입가). 최고관리자만 보여요. 원가를 넣은 뒤 처음 계산할 때 그 주문의 원가가 고정돼, 나중에 원가를 바꿔도 지난 주문 마진은 그대로예요.</p>
-        <div className="mt-3"><IzbeauCostEditor /></div>
+        <div className="mt-3"><HqCostEditor /></div>
       </section>
     </div>
   );

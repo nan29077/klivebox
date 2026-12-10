@@ -1,10 +1,11 @@
 // @ts-nocheck — 2026-12-03 라이브·상품·송장·폐쇄몰 수정(A~F) 확인용 시뮬레이션. 로컬 시험 DB 전용.
-// 실행(app): DATABASE_URL=…127.0.0.1/<시험DB> SIM_BASE=http://localhost:3100 AUTH_SECRET=… SVC=sb npx tsx --tsconfig tsconfig.json scripts/fix-tests/fix-sim.ts
+// 실행(app): KLIVEBOX_DATABASE_URL=…127.0.0.1/<시험DB> SIM_BASE=http://localhost:3100 AUTH_SECRET=… SVC=sb npx tsx --tsconfig tsconfig.json scripts/fix-tests/fix-sim.ts
+import "../klivebox-sim-guard.cjs";
 import { encode } from "next-auth/jwt";
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@/generated/prisma";
 
-const dbUrl = new URL(process.env.DATABASE_URL || "mysql://x/x");
+const dbUrl = new URL(process.env.KLIVEBOX_DATABASE_URL || "mysql://x/x");
 if (!["127.0.0.1", "localhost"].includes(dbUrl.hostname)) throw new Error("로컬 DB 전용");
 const BASE = process.env.SIM_BASE!;
 const SECRET = process.env.AUTH_SECRET!;
@@ -184,7 +185,7 @@ async function main() {
   let placeOrder: any = null, cancelOrder: any = null;
   try { ({ placeOrder, cancelOrder } = await import("@/lib/mall/core")); } catch {}
   if (!placeOrder) {
-    // 셀러다는 몰 주문 모듈을 스크립트에서 바로 못 부르므로 같은 재고 함수로 확인
+    // K 라이브 박스는 몰 주문 모듈을 스크립트에서 바로 못 부르므로 같은 재고 함수로 확인
     const ls = await import("@/lib/mall/linkedStock");
     placeOrder = async (_db: any, inp: any) => {
       const prob = await db.$transaction((tx) => ls.reserveLinkedStockInTx(tx, { name: mall.name, linkedProductId: mp0.id }, inp.items.map((i: any) => ({ optionLabel: i.optionLabel, quantity: i.quantity }))));
@@ -217,7 +218,7 @@ async function main() {
     }
   } else {
     r = await call(BRAND, "POST", "/api/products/register", { name: `${TAG} 브랜드몰`, basePrice: 20000, supplyPrice: 20000, stock: 5, mall: { enabled: true, listPrice: 30000, supplyPrice: 15000 } });
-    ok(!r.json?.product || !(await db.mallProduct.findUnique({ where: { linkedProductId: r.json.product.id } })), "셀러다: 관리자 외에는 폐쇄몰 연결 안 됨", r.status);
+    ok(!r.json?.product || !(await db.mallProduct.findUnique({ where: { linkedProductId: r.json.product.id } })), "K 라이브 박스: 관리자 외에는 폐쇄몰 연결 안 됨", r.status);
   }
 
   console.log(`\n결과: 통과 ${pass} · 실패 ${fail}`);

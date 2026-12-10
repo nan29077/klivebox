@@ -3,7 +3,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { signImpersonationToken } from "@/lib/impersonation";
 import { roleHome } from "@/lib/roleHome";
-import { isInfluencerOnly } from "@/lib/sellerdaGuard";
+import { isInfluencerOnly } from "@/lib/kliveboxGuard";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
   let destination = roleHome(target.role).href;
   if (target.role === "BUYER") {
     const [agency, mallMember] = await Promise.all([
-      prisma.sellerdaAgencyAccount.findUnique({ where: { userId }, select: { userId: true } }).catch(() => null),
+      prisma.kliveboxAgencyAccount.findUnique({ where: { userId }, select: { userId: true } }).catch(() => null),
       prisma.mallMember.findUnique({ where: { userId }, select: { userId: true } }).catch(() => null),
     ]);
     destination = agency ? "/agency" : mallMember ? "/mall/my" : destination;

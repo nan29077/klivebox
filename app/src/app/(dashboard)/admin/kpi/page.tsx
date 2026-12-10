@@ -126,7 +126,7 @@ export default async function AdminKpiPage() {
         {k.products ? (
           <table className="w-full max-w-md"><tbody>
             {[
-              ["상품관리 — 본사·브랜드 상품", k.products.catalogIzbeau],
+              ["상품관리 — 본사·브랜드 상품", k.products.catalogHq],
               ["상품관리 — 파트너 상품", k.products.catalogPartner],
               ["상품관리 — 셀러 등록 상품", k.products.catalogSeller],
               ["셀러 일반상품", k.products.direct],

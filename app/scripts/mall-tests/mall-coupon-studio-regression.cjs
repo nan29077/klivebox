@@ -57,7 +57,7 @@ const core = load("src/lib/mall/core.ts", {
   "@/lib/mall/linkedStock": {},
   "@/lib/agency": { orderAgencySnapshot: async () => ({ agencyRateSnap: 0 }) },
   "@/lib/accountLabels": accountLabels,
-  "@/lib/cardFee": load("src/lib/cardFee.ts"), // 2026-11-30 브랜드다 카드 결제 수수료
+  "@/lib/cardFee": load("src/lib/cardFee.ts"), // 2026-11-30 K 브랜드몰 카드 결제 수수료
   "./brandSplit": { brandSplitSnapshot: async () => ({}) },
   "@/lib/subscription": { syncSubscriptionOnJoin: async () => undefined },
   "./rates": rates,
@@ -279,7 +279,7 @@ const reject = async (fn, label) => {
     new Set(design.COUPON_TEMPLATES.map((t) => t.id)).size === 10,
     "고유 디자인",
   );
-  for (const brand of ["브랜드다", "바이브릭스"]) {
+  for (const brand of ["K 브랜드몰", "K 브랜드몰"]) {
     const images = [];
     for (const t of design.COUPON_TEMPLATES) {
       const svg = design.couponSvg({
@@ -307,7 +307,7 @@ const reject = async (fn, label) => {
     title: "<script>alert(1)</script>",
     message: '"><image href="https://bad"/>',
     footer: "&<",
-    brand: "브랜드다",
+    brand: "K 브랜드몰",
     issuer: '<img onerror="a">',
     discountRate: 10,
     qrDataUrl: "javascript:alert(1)",
@@ -526,7 +526,7 @@ const reject = async (fn, label) => {
     "없는 발급 주문 조회 차단",
   );
   const csvModule = load("src/components/admin/mall/CouponAnalyticsTab.tsx", {
-    "@/lib/accountLabels": { MALL_NAME: "브랜드다" },
+    "@/lib/accountLabels": { MALL_NAME: "K 브랜드몰" },
     "@/lib/mall/coupon-design": design,
     "./CouponOrderDialog": () => null,
   });
@@ -665,7 +665,7 @@ const reject = async (fn, label) => {
     "@/lib/prisma": { prisma: db },
     "@/lib/mall/server": serverMock,
     "@/lib/mall/core": core,
-    "@/lib/izbeau/readonly": { isReadonlyPreview: () => false },
+    "@/lib/hq/readonly": { isReadonlyPreview: () => false },
     "@/lib/mall/preview": { isReadonlyPreview: () => false },
     "@/lib/mall/coupon-studio": {
       ...service,

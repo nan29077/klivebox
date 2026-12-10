@@ -109,7 +109,7 @@ async function ensureSellerIvsChannelLocked(tx: Tx, sellerId: string): Promise<S
   }
 
   const created = await client.send(new CreateChannelCommand({
-    name: `sb-seller-${sellerId}`.slice(0, 128),
+    name: `klb-seller-${sellerId}`.slice(0, 128),
     type: IVS_CHANNEL_TYPE,
     latencyMode: "LOW",
     recordingConfigurationArn: IVS_RECORDING_CONFIG_ARN,

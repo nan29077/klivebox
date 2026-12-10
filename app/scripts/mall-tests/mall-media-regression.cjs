@@ -49,9 +49,9 @@ for (const b of banners) {
  check(fs.existsSync(path.join(root,'public',b.mobileImageUrl)),b.id+' 모바일 배너');
 }
 if (banners[0].imageUrl.includes('/banners/buybricks-')) {
- check(new Set(banners.map(b=>b.imageUrl)).size===3,'바이브릭스 세 배너 구분');
+ check(new Set(banners.map(b=>b.imageUrl)).size===3,'K 브랜드몰 세 배너 구분');
 } else {
- check(banners.every(b=>b.imageUrl==='/mall/hero-members.webp'),'브랜드다 기존 배너 유지');
+ check(banners.every(b=>b.imageUrl==='/mall/hero-members.webp'),'K 브랜드몰 기존 배너 유지');
 }
 console.log('영상·배너 회귀 검증 '+checks+'개 통과');
 

@@ -36,7 +36,7 @@ npx prisma studio               # DB GUI
 
 ## ⚠️ DB 안전 수칙 (절대 위반 금지)
 
-K 라이브 박스의 전용 연결 변수는 `KLIVEBOX_DATABASE_URL`이다. 현재 개발 DB는 `127.0.0.1:43861/klivebox_dev`이며 이즈뷰셀러다의 환경 파일·DB·배포 경로를 사용하지 않는다. 원본 프로젝트에서 복사한 운영 스크립트와 SQL은 실행하지 않는다.
+K 라이브 박스의 전용 연결 변수는 `KLIVEBOX_DATABASE_URL`이다. 현재 개발 DB는 `127.0.0.1:43861/klivebox_dev`이며 K 라이브 박스의 환경 파일·DB·배포 경로를 사용하지 않는다. 원본 프로젝트에서 복사한 운영 스크립트와 SQL은 실행하지 않는다.
 
 - **절대 실행 금지**: `prisma migrate reset`, `prisma db push --force-reset`, `prisma db push --accept-data-loss`, `DROP DATABASE` 류의 명령. 사용자가 요청해도 운영 DB임을 경고하고 재확인받을 것.
 - `npm run db:seed`(seed.ts)도 기존 데이터를 덮어쓰거나 삭제할 수 있으므로 운영 DB에 함부로 실행하지 말 것.

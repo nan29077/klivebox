@@ -33,7 +33,7 @@ import {
   type MallLiveView,
 } from "@/lib/mall/live-types";
 import type { MallProductView } from "@/lib/mall/types";
-const GUIDE = "brandda-live-swipe-guide";
+const GUIDE = "brandmall-live-swipe-guide";
 function clock(iso: string | null) {
   return iso
     ? new Date(iso).toLocaleTimeString("ko-KR", {
@@ -195,8 +195,8 @@ export default function MallLiveHub({
     let key = "";
     try {
       key =
-        sessionStorage.getItem("brandda-live-viewer") || crypto.randomUUID();
-      sessionStorage.setItem("brandda-live-viewer", key);
+        sessionStorage.getItem("brandmall-live-viewer") || crypto.randomUUID();
+      sessionStorage.setItem("brandmall-live-viewer", key);
     } catch {
       return;
     }

@@ -88,7 +88,7 @@ for (const [name, offset, count] of [
     );
     assert.equal(
       common.normalizeProfileAvatar(
-        "https://sellerbricks.co.kr" + encodeURI(url) + "?v=old",
+        "https://klivebox.co.kr" + encodeURI(url) + "?v=old",
       ),
       common.ACCOUNT_AVATARS[offset + i - 1],
     );

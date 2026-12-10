@@ -18,9 +18,9 @@ function load(file, dependencies = {}) {
   )((name) => dependencies[name] ?? require(name), m, m.exports);
   return m.exports;
 }
-const media = load("src/lib/izbeau/home-video.ts");
-const presets = load("src/lib/izbeau/banner-presets.ts");
-const config = load("src/lib/izbeau/config.ts", {
+const media = load("src/lib/hq/home-video.ts");
+const presets = load("src/lib/hq/banner-presets.ts");
+const config = load("src/lib/hq/config.ts", {
   "./home-video": media,
   "./banner-presets": presets,
 });
@@ -79,7 +79,7 @@ for (const field of [
   unsafe.banners[0][field] = "javascript:alert(1)";
   assert.equal(schemas.landing.safeParse(unsafe).success, false, field);
 }
-const banner = load("src/lib/izbeau/banner.ts", {
+const banner = load("src/lib/hq/banner.ts", {
   "./config": config,
   "./banner-presets": presets,
   "./media": { mobileSceneImage: (d, i) => "/mock-" + d + "-" + i + ".jpg" },
@@ -115,8 +115,8 @@ const five = structuredClone(DEFAULTS.landing);
 five.banners = five.banners.slice(0, 5);
 five.banners[1].title = "관리자가 입력한 제목";
 five.banners[1].desktopVideo = "https://example.com/custom.mp4";
-five.banners[0].desktopVideo = "/izbeau/home-video/v1/studio-desktop.mp4";
-five.banners[0].mobileVideo = "/izbeau/home-video/v1/studio-mobile.mp4";
+five.banners[0].desktopVideo = "/hq/home-video/v1/studio-desktop.mp4";
+five.banners[0].mobileVideo = "/hq/home-video/v1/studio-mobile.mp4";
 const expanded = schemas.landing.parse(five);
 assert.equal(expanded.banners.length, 18);
 assert.equal(expanded.banners[1].title, "관리자가 입력한 제목");
@@ -152,7 +152,7 @@ for (const length of [1, 2, 18]) {
   }
 }
 const catalog = JSON.parse(
-  fs.readFileSync("public/izbeau/home-video/v2/catalog.json", "utf8"),
+  fs.readFileSync("public/hq/home-video/v2/catalog.json", "utf8"),
 );
 assert.equal(catalog.length, 18);
 assert.equal(new Set(catalog.map((x) => x.sha256)).size, 18);

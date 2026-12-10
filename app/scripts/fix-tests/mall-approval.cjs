@@ -1,8 +1,9 @@
 // 일회용 로컬 MySQL에서 실제 결제 결과 처리기를 실행한다. 결제사 통신만 대체한다.
+require("../klivebox-sim-guard.cjs");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const Module = require("node:module");
-const url = new URL(process.env.DATABASE_URL);
+const url = new URL(process.env.KLIVEBOX_DATABASE_URL);
 if (!["localhost", "127.0.0.1"].includes(url.hostname) || !url.pathname.startsWith("/audit_")) throw Error("로컬 audit DB 전용");
 process.env.SEEDPAY_MID = "fixture";
 process.env.SEEDPAY_MERCHANT_KEY = "local-test-only";

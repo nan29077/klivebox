@@ -12,7 +12,7 @@ import { Icon } from "@/components/shared/Icon";
 import { NO_IMAGE } from "@/lib/defaults";
 import { getShopSalesMode } from "@/lib/shopSalesModeServer";
 import { SHOP_SALES_MODE } from "@/lib/shopSalesMode";
-import { isInfluencerShop } from "@/lib/sellerdaGuard";
+import { isInfluencerShop } from "@/lib/kliveboxGuard";
 
 export const dynamic = "force-dynamic";
 

@@ -2,10 +2,11 @@
 // 방송 특가 시뮬레이션: 규칙 계산 → 서버 함수 → 실제 Next 서버(HTTP)로
 //   셀러 특가 저장·상품 교체 → 시청 화면 데이터 → 상품 상세 → 결제 화면 → 주문 → 결제 준비 금액 → 정산 기준
 // 별도 로컬 DB에서만 실행한다(운영 DB 주소면 바로 멈춤). 실행:
-//   1) 로컬 DB 를 가리키는 Next 서버를 띄운다:  DATABASE_URL=mysql://…@127.0.0.1/… npx next dev -p 3200
-//   2) DATABASE_URL=mysql://…@127.0.0.1/… SIM_BASE=http://localhost:3200 AUTH_SECRET=<서버와 같은 값> \
+//   1) 로컬 DB 를 가리키는 Next 서버를 띄운다:  KLIVEBOX_DATABASE_URL=mysql://…@127.0.0.1/… npx next dev -p 3200
+//   2) KLIVEBOX_DATABASE_URL=mysql://…@127.0.0.1/… SIM_BASE=http://localhost:3200 AUTH_SECRET=<서버와 같은 값> \
 //      npx tsx --tsconfig tsconfig.json scripts/live-tests/live-price-sim.ts
 //   SIM_NO_TABLE=1 을 주면 live_price_orders 표가 없는 DB 에서 "표가 없어도 주문·결제는 된다"만 확인한다.
+import "../klivebox-sim-guard.cjs";
 import { encode } from "next-auth/jwt";
 import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@/generated/prisma";
@@ -32,7 +33,7 @@ async function loadApp() {
   ({ getSellerSettlementSummary, getPlatformFees } = await import("@/lib/settlement"));
 }
 
-const dbUrl = new URL(process.env.DATABASE_URL || "mysql://x/x");
+const dbUrl = new URL(process.env.KLIVEBOX_DATABASE_URL || "mysql://x/x");
 if (!["127.0.0.1", "localhost"].includes(dbUrl.hostname)) throw new Error("시뮬레이션은 로컬 DB에서만 실행합니다.");
 const BASE = process.env.SIM_BASE || "http://localhost:3200";
 const SECRET = process.env.AUTH_SECRET || "";

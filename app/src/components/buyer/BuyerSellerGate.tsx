@@ -8,8 +8,8 @@ import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 
-const SKIP = ["/main-preview", "/business-info", "/find-sellers", "/group", "/welcome", "/auth", "/mall", "/agency", "/api", "/pay", "/payment", "/payment-test", "/checkout", "/o/", "/s/", "/guest", "/overlay", "/impersonate", "/izbeau-preview", "/site-preview", "/live-code", "/admin", "/seller", "/middle", "/node", "/brand", "/support", "/content", "/docs"];
-const KEY = "sd-onb-ok";
+const SKIP = ["/main-preview", "/business-info", "/find-sellers", "/group", "/welcome", "/auth", "/mall", "/agency", "/api", "/pay", "/payment", "/payment-test", "/checkout", "/o/", "/s/", "/guest", "/overlay", "/impersonate", "/hq-preview", "/site-preview", "/live-code", "/admin", "/seller", "/middle", "/node", "/brand", "/support", "/content", "/docs"];
+const KEY = "klb-onb-ok";
 
 export default function BuyerSellerGate() {
   const { data, status } = useSession();
@@ -24,7 +24,7 @@ export default function BuyerSellerGate() {
     try {
       if (sessionStorage.getItem(KEY) === uid) return;
       // 최고관리자 임시 로그인 탭이면 강제하지 않는다
-      if (sessionStorage.getItem("sd-impersonating") === "1") return;
+      if (sessionStorage.getItem("klb-impersonating") === "1") return;
     } catch {
       /* ignore */
     }

@@ -19,7 +19,7 @@ type Slot = {
 type SellerRow = { sellerId: string; shopName: string; slug: string; shopLogo: string | null; personalLive: boolean; personalLiveOwn: boolean | null; appearRate: number; appearRateOwn: number | null; liveNow: boolean };
 type Settings = { maxConcurrent: number; personalLiveDefault: boolean; appearRateDefault: number };
 type Overview = { ready: boolean; host: { hostType: HostType; hostId: string; name: string }; settings?: Settings; slots?: Slot[]; sellers?: SellerRow[] };
-type Product = { id: string; name: string; image: string | null; basePrice: number; source: "IZBEAU" | "PARTNER"; partnerName: string | null; added: boolean; pending: boolean };
+type Product = { id: string; name: string; image: string | null; basePrice: number; source: "HQ" | "PARTNER"; partnerName: string | null; added: boolean; pending: boolean };
 
 const card = "rounded-2xl border border-gray-200 bg-white p-4 sm:p-5";
 const btn = "inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold disabled:opacity-50";
@@ -225,7 +225,7 @@ export default function HostLiveChannel({ hostType }: { hostType: HostType }) {
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-gray-900">{p.name}</p>
                   <p className="text-[12px] text-gray-500">
-                    {won(p.basePrice)} · {p.source === "IZBEAU" ? "본사 공급" : `${p.partnerName} 상품`}
+                    {won(p.basePrice)} · {p.source === "HQ" ? "본사 공급" : `${p.partnerName} 상품`}
                     {p.pending && <span className="ml-1 text-amber-700">(상품 주인 승인 대기)</span>}
                   </p>
                 </div>

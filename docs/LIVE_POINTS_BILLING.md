@@ -1,4 +1,4 @@
-# 자체 송출(셀러브릭스 송출) 포인트 과금 메뉴얼
+# 자체 송출(K 라이브 박스 송출) 포인트 과금 메뉴얼
 
 > 대상: 운영·영업·CS 담당자 (비개발자) + 마지막에 개발 참고
 > 기준일: 2026-11-12 (커밋 492f419 배포 기준)
@@ -11,7 +11,7 @@
 **1포인트 = 1원**이고, 차감액은 **AWS 원가 + 우리 마진**입니다.
 
 - 무료 셀러: 기존처럼 유튜브 임베드 사용 → 과금 없음
-- 유료 셀러: 관리자가 "자체 송출" 플랜을 켜 준 셀러만 셀러브릭스 송출(Amazon IVS) 사용 → 포인트 차감
+- 유료 셀러: 관리자가 "자체 송출" 플랜을 켜 준 셀러만 K 라이브 박스 송출(Amazon IVS) 사용 → 포인트 차감
 
 ---
 
@@ -85,7 +85,7 @@
 
 - 셀러 화면(라이브 → 송출 설정)에는 **잔액**과 **"1시간에 약 몇 포인트"** 안내, 최근 차감 내역만 보입니다. **원가·마진은 보이지 않습니다.**
 - **OBS 송출을 켜 둔 시간은 모두 차감됩니다.** 라이브 "시작" 버튼을 누르기 전이나 "종료" 후에도 마찬가지이므로, 방송이 끝나면 **OBS 송출도 반드시 끄도록** 안내해 주세요.
-- 잔액 부족 시 "충전은 셀러브릭스 고객센터로 문의해 주세요" 안내가 표시됩니다.
+- 잔액 부족 시 "충전은 K 라이브 박스 고객센터로 문의해 주세요" 안내가 표시됩니다.
 - 잔액이 바닥나 키가 회수된 뒤 충전하면 **송출 키가 바뀝니다.** OBS에 새 키를 다시 붙여 넣어야 합니다.
 
 ---
@@ -165,7 +165,7 @@
 - **자격증명**: 운영 EC2는 IAM 역할(`AWS_USE_INSTANCE_ROLE=true`), 로컬은 `app/.env.local` 키.
 - **크론 등록**(운영 서버 crontab, `CRON_TZ=Asia/Seoul`):
   ```
-  */5 * * * * CLEANUP_URL=http://127.0.0.1:3000/api/cron/live-points bash /home/ubuntu/sellerbricks/scripts/cleanup-pending.sh >> /home/ubuntu/sellerbricks/logs/live-points.log 2>&1
-  0 6 * * *   CLEANUP_URL=http://127.0.0.1:3000/api/cron/aws-cost-sync bash /home/ubuntu/sellerbricks/scripts/cleanup-pending.sh >> /home/ubuntu/sellerbricks/logs/aws-cost-sync.log 2>&1
+  */5 * * * * CLEANUP_URL=http://127.0.0.1:3000/api/cron/live-points bash /home/ubuntu/klivebox/scripts/cleanup-pending.sh >> /home/ubuntu/klivebox/logs/live-points.log 2>&1
+  0 6 * * *   CLEANUP_URL=http://127.0.0.1:3000/api/cron/aws-cost-sync bash /home/ubuntu/klivebox/scripts/cleanup-pending.sh >> /home/ubuntu/klivebox/logs/aws-cost-sync.log 2>&1
   ```
 - ⚠️ 스키마 드리프트 때문에 `prisma db push` 금지. 컬럼 추가는 additive SQL을 `prisma db execute`로 수동 적용.

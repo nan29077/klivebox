@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { MALL_CTX_COOKIE } from "@/lib/mallContext";
-import { isInfluencerOnly } from "@/lib/sellerdaGuard";
+import { isInfluencerOnly } from "@/lib/kliveboxGuard";
 import { auth } from "@/lib/auth";
 import SellerMallCodes from "@/components/mall/SellerMallCodes";
 import SellerMallGuide from "@/components/mall/SellerMallGuide";
@@ -45,7 +45,7 @@ export default async function SellerMallScreen({ section = "summary" }: { sectio
       const par = acc.parentUserId ? await prisma.user.findUnique({ where: { id: acc.parentUserId }, select: { name: true, role: true } }) : null;
       const pay = (await payoutMap(prisma, [uid])).get(uid) ?? null;
       info = {
-        kindLabel: !SELLER_NO_APPROVAL && acc.type === "INFLUENCER" && !acc.sellerdaEnabled ? "셀러(K 브랜드몰 전용 · K 라이브 박스 승인 전)" : "셀러",
+        kindLabel: !SELLER_NO_APPROVAL && acc.type === "INFLUENCER" && !acc.kliveboxEnabled ? "셀러(K 브랜드몰 전용 · K 라이브 박스 승인 전)" : "셀러",
         parent: par && (par.role === "NODE" || par.role === "MIDDLE_ADMIN") ? { name: par.name ?? "", type: par.role === "NODE" ? "DISTRIBUTOR" : "PARTNER" } : null,
         commissionRate: rates?.commissionRate ?? null,
         discountRate: rates?.discountRate ?? null,

@@ -124,7 +124,7 @@ function RegisterForm() {
   } | null>(null);
 
   // 셀러 초대는 URL의 ?ref=<slug> 로 들어온 경우에만 적용한다.
-  // (이전엔 sb_ref 쿠키 fallback 으로 자동 탐지했으나, 셀러 샵 방문 후 남은
+  // (이전엔 klb_ref 쿠키 fallback 으로 자동 탐지했으나, 셀러 샵 방문 후 남은
   //  쿠키 때문에 일반 가입도 셀러 초대로 표시되는 문제가 있어 제거함)
   // URL slug 가 있을 때만 샵명을 조회해 배너에 표시.
   useEffect(() => {
@@ -391,7 +391,7 @@ function RegisterForm() {
           <Link href="/" className="inline-block mb-4">
             <BrandLogo className="h-10 w-auto object-contain mx-auto" />
           </Link>
-          <h1 className="iz-auth-title text-[19px] font-semibold tracking-[-0.02em] text-gray-900">
+          <h1 className="hq-auth-title text-[19px] font-semibold tracking-[-0.02em] text-gray-900">
             {scope === "buyer" ? `${BUYER_LABEL} 회원가입` : scope === "business" ? "셀러로 시작하기" : "회원가입"}
           </h1>
           {hasReferral && (

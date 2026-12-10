@@ -1,3 +1,4 @@
+import "../klivebox-sim-guard.cjs";
 import "./react-cache-for-sim.cjs";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -5,7 +6,7 @@ import { PrismaClient } from "@/generated/prisma";
 import { settleCaptain, settlePartnerMall, captainSettlementSummary, partnerMallSettlementSummary } from "@/lib/mall/core";
 import { brandMallSplit } from "@/lib/mall/brandSplit";
 import { getPlatformRevenue } from "@/lib/revenue";
-const url = new URL(process.env.DATABASE_URL || "");
+const url = new URL(process.env.KLIVEBOX_DATABASE_URL || "");
 if (!["127.0.0.1", "localhost"].includes(url.hostname) || !/^\/audit_/.test(url.pathname)) throw Error("임시 로컬 audit DB가 필요합니다.");
 const db = new PrismaClient();
 const key = randomUUID();

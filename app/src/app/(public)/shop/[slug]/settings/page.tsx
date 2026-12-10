@@ -11,7 +11,7 @@ import ShopLogoutButton from "@/components/shared/ShopLogoutButton";
 import BuyerProfileEditForm from "@/components/shared/BuyerProfileEditForm";
 import BuyerNotificationSettings from "@/components/shared/BuyerNotificationSettings";
 import AvatarPicker from "@/components/shared/AvatarPicker";
-import { isInfluencerShop } from "@/lib/sellerdaGuard";
+import { isInfluencerShop } from "@/lib/kliveboxGuard";
 
 export const dynamic = "force-dynamic";
 

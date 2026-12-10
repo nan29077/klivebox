@@ -11,7 +11,6 @@ import {
   TrendingUp,
   Users,
 } from "lucide-react";
-import { MALL_NAME } from "@/lib/accountLabels";
 import { COUPON_TEMPLATES } from "@/lib/mall/coupon-design";
 import CouponOrderDialog from "./CouponOrderDialog";
 import "../../mall/coupon-studio.css";
@@ -201,8 +200,7 @@ export default function CouponAnalyticsTab() {
   return (
     <section
       className={
-        "coupon-studio coupon-analytics " +
-        (MALL_NAME.includes("바이브릭스") ? "coupon-warm" : "")
+        "coupon-studio coupon-analytics"
       }
     >
       <div className="coupon-section-head">

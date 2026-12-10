@@ -1,6 +1,6 @@
 # 인프라 (서버별로 각각 설정)
 
-이 폴더의 코드는 Next 앱에 포함되지 않습니다. 셀러브릭스·이즈뷰셀러다 서버마다 따로 배포합니다.
+이 폴더의 코드는 Next 앱에 포함되지 않습니다. K 라이브 박스·K 라이브 박스 서버마다 따로 배포합니다.
 
 ## 1. 숏폼 영상 작업 공간 — `shortform-worker/` (AWS Lambda)
 - 런타임 Node.js 20, 메모리 3008MB 이상, 제한 시간 900초, 임시 저장 공간 4GB 이상
@@ -26,5 +26,5 @@
 - 사용량은 `youtube_quota_usage` 테이블에 날짜(태평양 시간)별로 쌓이고, 최고관리자 '숏폼 관리 > 현황 · YouTube 쿼터' 에서 본다
 
 ## 4. 테이블
-- 이즈뷰셀러다: `scripts/izbeau-db-setup.cjs` 가 새 테이블을 자동으로 만든다(`scripts/sql/izbeau_shortform_tables_20261121.sql` 과 동일)
+- K 라이브 박스: `scripts/hq-db-setup.cjs` 가 새 테이블을 자동으로 만든다(`scripts/sql/hq_shortform_tables_20261121.sql` 과 동일)
 - 기존 테이블은 바꾸지 않는다(새 테이블만 추가)

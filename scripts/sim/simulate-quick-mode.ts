@@ -11,6 +11,7 @@
  * 그래서 여기서는 '설정값과 응답이 같은가' 를 셀러 전원에 대해 확인한다.
  */
 
+import "../../app/scripts/klivebox-sim-guard.cjs";
 const react = require("react");
 if (typeof react.cache !== "function") react.cache = (fn: any) => fn;
 const { PrismaClient } = require("../../app/src/generated/prisma");

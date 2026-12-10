@@ -99,7 +99,7 @@ export default function AdminProductsClient({ products, pendingShopProducts, sol
   const [featuredIds, setFeaturedIds] = useState<Set<string> | null>(null);
   const [featuredBusy, setFeaturedBusy] = useState<string | null>(null);
   useEffect(() => {
-    fetch("/api/admin/izbeau/featured")
+    fetch("/api/admin/hq/featured")
       .then((r) => (r.ok ? r.json() : null))
       .then((body) => body && Array.isArray(body.ids) && setFeaturedIds(new Set(body.ids)))
       .catch(() => undefined);
@@ -109,7 +109,7 @@ export default function AdminProductsClient({ products, pendingShopProducts, sol
     const on = !featuredIds.has(productId);
     setFeaturedBusy(productId);
     try {
-      const res = await fetch("/api/admin/izbeau/featured", {
+      const res = await fetch("/api/admin/hq/featured", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ productId, on }),

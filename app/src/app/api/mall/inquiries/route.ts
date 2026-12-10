@@ -14,7 +14,7 @@ import {
 import { validateMallInquiry } from "@/lib/mall/inquiries";
 import { cleanPagePath } from "@/lib/inquirySource";
 import { getSessionUser } from "@/lib/mall/server";
-import { isReadonlyPreview } from "@/lib/izbeau/readonly";
+import { isReadonlyPreview } from "@/lib/hq/readonly";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const hits = new Map<string, number[]>();

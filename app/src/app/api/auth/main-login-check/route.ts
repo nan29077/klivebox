@@ -2,7 +2,7 @@
 // K 브랜드몰에서 가입한 셀러는 '셀러 승인 신청 → 최고관리자 승인' 전에는 K 라이브 박스에 로그인할 수 없다(K 브랜드몰에서 로그인).
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { isInfluencerOnly } from "@/lib/sellerdaGuard";
+import { isInfluencerOnly } from "@/lib/kliveboxGuard";
 import { HIDE_MAIN_DISTRIBUTOR, PARTNER_ENABLED } from "@/lib/accountLabels";
 
 export const dynamic = "force-dynamic";

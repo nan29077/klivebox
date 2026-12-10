@@ -72,12 +72,9 @@ export default function MallAdmin({
       </div>
       {!ready && (
         <p className="rounded-xl bg-[#fff0f2] px-4 py-3 text-sm text-gray-800">
-          <b className="text-[#c2185b]">폐쇄몰 DB 테이블이 아직 없어요.</b> 개발
-          DB에{" "}
-          <code className="rounded bg-white px-1">
-            scripts/sql/izbeau_mall_tables_20261120.sql
-          </code>
-          을 실행하면 이 화면의 모든 기능이 동작해요.
+          <b className="text-[#c2185b]">폐쇄몰 DB 테이블이 아직 없어요.</b> {" "}
+          <code className="rounded bg-white px-1">npm run db:local</code>
+          로 DB 스키마를 맞추면 이 화면의 모든 기능이 동작해요.
           {preview &&
             " (지금은 운영 DB 읽기 전용 미리보기라 저장이 막혀 있어요.)"}
         </p>

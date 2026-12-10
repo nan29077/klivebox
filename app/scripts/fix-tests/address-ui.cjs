@@ -1,12 +1,13 @@
-// SIM_BASE와 DATABASE_URL이 같은 일회용 로컬 앱을 가리킬 때 실행한다.
+// SIM_BASE와 KLIVEBOX_DATABASE_URL이 같은 일회용 로컬 앱을 가리킬 때 실행한다.
+require("../klivebox-sim-guard.cjs");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const puppeteer = require("puppeteer-core");
 const { PrismaClient } = require("../../src/generated/prisma");
 const base = process.env.SIM_BASE;
-const dbUrl = new URL(process.env.DATABASE_URL);
+const dbUrl = new URL(process.env.KLIVEBOX_DATABASE_URL);
 if (![dbUrl, new URL(base)].every(u => ["localhost", "127.0.0.1"].includes(u.hostname)) || !/^\/(repair_da|audit_\w+)$/.test(dbUrl.pathname))
-  throw Error("로컬 셀러다 시험 서버와 DB가 필요합니다.");
+  throw Error("로컬 K 라이브 박스 시험 서버와 DB가 필요합니다.");
 const db = new PrismaClient();
 async function main() {
   const { encode } = await import("next-auth/jwt");

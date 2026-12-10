@@ -42,8 +42,7 @@ export default function CouponLanding({ token }: { token: string }) {
   return (
     <section
       className={
-        "coupon-studio coupon-landing " +
-        (MALL_NAME.includes("바이브릭스") ? "coupon-warm" : "")
+        "coupon-studio coupon-landing"
       }
     >
       <div className="coupon-eyebrow">A PRIVATE INVITATION</div>

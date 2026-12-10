@@ -2,7 +2,7 @@ import type { Prisma } from "@/generated/prisma";
 // 카드 결제 수수료·K 브랜드몰 배분 기준 계산 (DB 없이 쓰는 순수 함수) — 2026-11-30
 export const DEFAULT_CARD_RATE = 2.86; // 부가세 포함 실효율(2.6% + 0.26%)
 export const DEFAULT_PARTNER_MALL_RATE = 2; // 파트너 K 브랜드몰 수수료 기본값 %
-export type RewardPayer = "IZBEAU" | "SELLERDA";
+export type RewardPayer = "HQ" | "KLIVEBOX";
 
 const num = (v: unknown) => {
   const x = Number(v);
@@ -30,11 +30,11 @@ export async function orderCardRate(db: Pick<Prisma.TransactionClient, "setting"
 // 설정 키(feeSettings.FEE_KEYS 와 같은 값)
 export const SPLIT_KEYS = {
   cardRate: "fee.cardRate",
-  izbeauMallRate: "fee.mall.platformRate",
+  hqMallRate: "fee.mall.platformRate",
   rewardPayer: "fee.mall.rewardPayer",
   partnerMallRate: "fee.partner.mallRate",
 } as const;
-export const IZBEAU_MALL_DEFAULT_RATE = 3;
+export const HQ_MALL_DEFAULT_RATE = 3;
 /** 설정 값 → % (0~50, 비었거나 이상하면 null) */
 export const pct = (v: unknown): number | null => {
   if (v === "" || v == null) return null;

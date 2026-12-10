@@ -1,5 +1,5 @@
-import "@/components/admin/izbeau-admin-theme.css";
-import "@/components/izbeau/official-brand.css";
+import "@/components/admin/hq-admin-theme.css";
+import "@/components/hq/official-brand.css";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -44,7 +44,7 @@ export default async function DashboardLayout({
 
   // Buyer는 대시보드 접근 불가
   const isGroupSeller = role === "GROUP_SELLER";
-  const dashPath = headers().get("x-sd-pathname") || "";
+  const dashPath = headers().get("x-klb-pathname") || "";
   if (isGroupSeller && !Object.values(groupRoutes).includes(dashPath)) redirect(groupRoutes.home);
   if (role === "BUYER") redirect("/");
   // K 라이브 박스·K 브랜드몰은 브랜드사(바이어) 계정을 쓰지 않는다(2026-11-23)
@@ -227,7 +227,7 @@ export default async function DashboardLayout({
   // 인플루언서(K 라이브 박스 사용 OFF)는 폐쇄몰 메뉴만 보인다 — 데이터는 그대로
   const mallAccount = role === "SELLER" || role === "BRAND_ADMIN" ? await getMallAccount(prisma, session.user.id) : null;
   // 2026-11-24 셀러 통합: 인플루언서도 셀러 메뉴를 모두 쓴다
-  const influencerOnly = !SELLER_NO_APPROVAL && mallAccount?.type === "INFLUENCER" && !mallAccount.sellerdaEnabled;
+  const influencerOnly = !SELLER_NO_APPROVAL && mallAccount?.type === "INFLUENCER" && !mallAccount.kliveboxEnabled;
   const INFLUENCER_MENUS = ["/seller/mall", "/seller/settings"];
   // 폐쇄몰로 가입한 계정(인플루언서·바이어)은 "메인으로" 대신 폐쇄몰로, 로그아웃해도 폐쇄몰에 머문다 (2026-11-23)
   // 폐쇄몰 화면에서 로그인한 계정(mall_ctx 표시)도 폐쇄몰을 벗어나지 않는다 — 로고·메인으로·로그아웃 모두 폐쇄몰로
@@ -306,7 +306,7 @@ export default async function DashboardLayout({
   let channelLabel = "";
   let channelDisplayName = "";
   // middleware 가 넣어 준 지금 주소(셀러 화면만) — 방송실 세션·개인 방송이 막힌 셀러의 화면 잠그기
-  const sdPath = headers().get("x-sd-pathname") || "";
+  const sdPath = headers().get("x-klb-pathname") || "";
   const underPath = (p: string, list: string[]) => list.some((x) => p === x || p.startsWith(x + "/"));
   if (channelBack) {
     try {
@@ -396,7 +396,7 @@ export default async function DashboardLayout({
   const sidebarEmail = channelBack || String(session.user.email ?? "").endsWith("@channel.klivebox.local") ? "" : session.user.email;
 
   // 역할 기반 랜덤 캐릭터 아바타 (기존 프로필 이미지 우선, 없으면 역할별 캐릭터)
-  // 제외 목록(예: 천송이 쇼핑/김혜선)은 아바타를 적용하지 않음
+  // 제외 목록(lib/defaults.ts AVATAR_EXCLUSIONS)에 있는 이름은 아바타를 적용하지 않음
   const roleAvatarFallback = shouldUseAvatar(session.user.name, sellerShopName)
     ? (userAvatar || pickRoleAvatar(session.user.id, role, userGender))
     : (userAvatar || null);
@@ -418,7 +418,7 @@ export default async function DashboardLayout({
     : roleConfig[role] || roleConfig.BUYER;
 
   return (
-    <div className="iz-admin-theme min-h-screen">
+    <div className="hq-admin-theme min-h-screen">
       <DashboardShell
         items={items}
         role={rc}

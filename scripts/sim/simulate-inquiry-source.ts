@@ -24,8 +24,8 @@ const req = (url: string, body: unknown) =>
   new Request(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
 async function main() {
-  const seller = await prisma.sellerProfile.findFirst({ where: { shopName: { contains: "천송이" } }, select: { slug: true, shopName: true } });
-  if (!seller) throw new Error("천송이 셀러를 찾지 못함");
+  const seller = await prisma.sellerProfile.findFirst({ where: { shopName: { contains: "테스트샵" } }, select: { slug: true, shopName: true } });
+  if (!seller) throw new Error("테스트샵 셀러를 찾지 못함");
   console.log(`\n  기준 셀러: ${seller.shopName} (/shop/${seller.slug})`);
 
   // ── 도입문의 ──────────────────────────────────────
@@ -113,7 +113,7 @@ async function main() {
   const file = path.join(tmp, "data", "inquiries.json");
   const list = JSON.parse(fs.readFileSync(file, "utf-8"));
   ok("정상 접수 3건 / 필수값 빠진 1건 거절", [r1, r2, r3].every((r) => r.status === 200) && r4.status === 400 && list.length === 3);
-  ok("셀러샵 화면 문의 → 천송이쇼핑 통해", list[0].via === "SHOP" && list[0].shopName === seller.shopName && list[0].pagePath === "/products/abc");
+  ok("셀러샵 화면 문의 → 테스트샵 통해", list[0].via === "SHOP" && list[0].shopName === seller.shopName && list[0].pagePath === "/products/abc");
   ok("본사이트 문의 → 본사이트", list[1].via === "MAIN" && list[1].shopName === null);
   ok("가짜 셀러 이름은 남지 않음", list[2].via === "MAIN" && list[2].shopName === null);
   ok("기존 항목(이름·이메일·내용·상태)은 그대로", list.every((i: any) => i.name === "김구매" && i.status === "pending" && i.reply === null));

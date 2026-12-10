@@ -10,6 +10,7 @@
  * 예전에는 단계 한 칸으로 취급해 그 건들이 통째로 빠졌었다.
  */
 
+import "../../app/scripts/klivebox-sim-guard.cjs";
 const react = require("react");
 if (typeof react.cache !== "function") react.cache = (fn: any) => fn;
 const { PrismaClient } = require("../../app/src/generated/prisma");

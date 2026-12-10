@@ -7,7 +7,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getMySubscription, subscriptionReady } from "@/lib/subscription";
 import { isAgencyAccount } from "@/lib/agencyAccount";
-import { isReadonlyPreview } from "@/lib/izbeau/readonly";
+import { isReadonlyPreview } from "@/lib/hq/readonly";
 
 export const dynamic = "force-dynamic";
 

@@ -4,13 +4,13 @@ import { withSellerSlug } from "@/lib/sellerSlug";
 //  - 에이전시는 K 라이브 박스 회원가입에서 직접 가입 신청 → 최고관리자 승인 후 활동한다(코드는 신청 때 미리 만들어 두고, 승인 전에는 '쉬는 중'이라 쓸 수 없음).
 //  - 최고관리자가 대리 등록한 에이전시(기존 방식)는 로그인 없이 그대로 쓰고, 필요하면 '로그인 계정 연결'로 로그인을 켠다.
 //  - 로그인 계정의 역할(role)은 바꾸지 않는다(BUYER). 운영 DB 를 K 라이브 박스와 같이 쓰는 동안 역할 값을 늘리면
-//    K 라이브 박스 코드가 모르는 값을 만나 깨질 수 있어서, 연결 표(sellerda_agency_accounts)로 에이전시 계정을 구분한다.
+//    K 라이브 박스 코드가 모르는 값을 만나 깨질 수 있어서, 연결 표(klivebox_agency_accounts)로 에이전시 계정을 구분한다.
 //  - 에이전시가 직접 등록한 셀러는 셀러 승인 대기(isApproved=false)로 만들고, 최고관리자가 승인하면 활동한다.
 //  - 새 표가 없으면(SQL 실행 전) 화면이 깨지지 않도록 '준비 중'으로 동작한다.
 // 서버 전용.
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
-import { isReadonlyPreview } from "@/lib/izbeau/readonly";
+import { isReadonlyPreview } from "@/lib/hq/readonly";
 import { normalizeOrgOccupation } from "@/lib/orgOccupation";
 import { checkBizNumber } from "@/lib/bizNumber";
 import { AgencyError, agencyReport, agencyTablesReady, kstMonth, newAgencyCode, normalizeAgencyCode, setSellerTag, toAgency, isOccupation, type Agency } from "@/lib/agency";
@@ -45,16 +45,16 @@ export function explainDbError(e: unknown): { message: string; status: number } 
   return null;
 }
 
-/** 에이전시 로그인 표(sellerda_agency_accounts·sellerda_agency_seller_regs)가 있는지 — 1분 캐시 */
+/** 에이전시 로그인 표(klivebox_agency_accounts·klivebox_agency_seller_regs)가 있는지 — 1분 캐시 */
 let readyCache: { at: number; ok: boolean } | null = null;
 export async function agencyLoginReady(): Promise<boolean> {
   const now = Date.now();
   if (readyCache && now - readyCache.at < 60_000) return readyCache.ok;
   let ok = false;
   const db = prisma as Db;
-  if (db.sellerdaAgencyAccount && db.sellerdaAgencySellerReg && (await agencyTablesReady())) {
+  if (db.kliveboxAgencyAccount && db.kliveboxAgencySellerReg && (await agencyTablesReady())) {
     try {
-      await Promise.all([db.sellerdaAgencyAccount.findFirst({ select: { agencyId: true } }), db.sellerdaAgencySellerReg.findFirst({ select: { userId: true } })]);
+      await Promise.all([db.kliveboxAgencyAccount.findFirst({ select: { agencyId: true } }), db.kliveboxAgencySellerReg.findFirst({ select: { userId: true } })]);
       ok = true;
     } catch {
       ok = false;
@@ -87,7 +87,7 @@ const toStatus = (v: unknown): AgencyAccountStatus => (v === "APPROVED" || v ===
 export async function getAgencyLinkForUser(userId: string, db: Db = prisma): Promise<AgencyLink | null> {
   if (!userId || !(await agencyLoginReady())) return null;
   try {
-    const row = await db.sellerdaAgencyAccount.findUnique({ where: { userId } });
+    const row = await db.kliveboxAgencyAccount.findUnique({ where: { userId } });
     if (!row) return null;
     const ag = await db.mallAgency.findUnique({ where: { id: row.agencyId } });
     if (!ag) return null;
@@ -163,7 +163,7 @@ export async function applyAgency(raw: AgencyApplyInput, db: Db = prisma) {
       const ag = await tx.mallAgency.create({
         data: { name: agencyName, code, managerName, phone, email, settleMethod: settle, isActive: false, memo },
       });
-      await tx.sellerdaAgencyAccount.create({ data: { agencyId: ag.id, userId: user.id, status: "PENDING", occupation, bizNumber } });
+      await tx.kliveboxAgencyAccount.create({ data: { agencyId: ag.id, userId: user.id, status: "PENDING", occupation, bizNumber } });
       if (partner) await createSignupPartnerLink(tx, ag.id, partner.middleAdminId, user.id);
       await writeAdminNotifications(tx, {
         title: "에이전시 가입 신청", message: `${agencyName} 가입 신청이 접수됐어요.`, type: "system", linkUrl: "/admin/accounts",
@@ -188,11 +188,11 @@ export async function reapplyAgency(userId: string, raw: AgencyApplyInput, db: D
   const intro = s(raw.intro, 500);
   await db.$transaction([
     db.mallAgency.update({ where: { id: link.agencyId }, data: { name: agencyName, managerName: managerName || null, phone: phone || null, ...(intro ? { memo: `직접 가입 재신청 · 소개: ${intro}` } : {}) } }),
-    db.sellerdaAgencyAccount.update({ where: { agencyId: link.agencyId }, data: { status: "PENDING", rejectReason: null, appliedAt: new Date(), decidedAt: null, decidedBy: null, ...(normalizeOrgOccupation(raw.occupation) ? { occupation: normalizeOrgOccupation(raw.occupation) } : {}) } }),
+    db.kliveboxAgencyAccount.update({ where: { agencyId: link.agencyId }, data: { status: "PENDING", rejectReason: null, appliedAt: new Date(), decidedAt: null, decidedBy: null, ...(normalizeOrgOccupation(raw.occupation) ? { occupation: normalizeOrgOccupation(raw.occupation) } : {}) } }),
   ]);
   // 2026-12-08 가입 때 파트너 코드를 넣었다가 파트너가 반려한 경우: 다시 그 파트너 승인 대기로
-  if ((prisma as Db).sellerdaAgencyPartner)
-    await db.sellerdaAgencyPartner.updateMany({ where: { agencyId: link.agencyId, origin: "SIGNUP", status: "REJECTED" }, data: { status: "PENDING", rejectReason: null, decidedAt: null, decidedBy: null } }).catch(() => null);
+  if ((prisma as Db).kliveboxAgencyPartner)
+    await db.kliveboxAgencyPartner.updateMany({ where: { agencyId: link.agencyId, origin: "SIGNUP", status: "REJECTED" }, data: { status: "PENDING", rejectReason: null, decidedAt: null, decidedBy: null } }).catch(() => null);
   return { ok: true };
 }
 
@@ -216,9 +216,9 @@ export type AgencyApplication = {
 /** 가입 때 넣은 파트너 코드로 파트너 승인을 기다리는 에이전시 id → 파트너 이름 */
 async function signupPartnerWaits(db: Db, agencyIds: string[]): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  if (!agencyIds.length || !(prisma as Db).sellerdaAgencyPartner) return out;
+  if (!agencyIds.length || !(prisma as Db).kliveboxAgencyPartner) return out;
   try {
-    const links = await db.sellerdaAgencyPartner.findMany({ where: { agencyId: { in: agencyIds }, origin: "SIGNUP", status: "PENDING" }, select: { agencyId: true, middleAdminId: true } });
+    const links = await db.kliveboxAgencyPartner.findMany({ where: { agencyId: { in: agencyIds }, origin: "SIGNUP", status: "PENDING" }, select: { agencyId: true, middleAdminId: true } });
     if (!links.length) return out;
     const mps = await db.middleAdminProfile.findMany({ where: { id: { in: links.map((l: any) => l.middleAdminId) } }, select: { id: true, name: true } });
     const nm = new Map<string, string>(mps.map((m: any) => [m.id, m.name]));
@@ -232,7 +232,7 @@ async function signupPartnerWaits(db: Db, agencyIds: string[]): Promise<Map<stri
 /** 로그인 계정이 연결된 에이전시 전체(승인 대기·활동·반려) */
 export async function listAgencyAccounts(db: Db = prisma): Promise<AgencyApplication[]> {
   if (!(await agencyLoginReady())) return [];
-  const rows = await db.sellerdaAgencyAccount.findMany({ orderBy: { appliedAt: "desc" } });
+  const rows = await db.kliveboxAgencyAccount.findMany({ orderBy: { appliedAt: "desc" } });
   if (!rows.length) return [];
   const [ags, users] = await Promise.all([
     db.mallAgency.findMany({ where: { id: { in: rows.map((r: any) => r.agencyId) } } }),
@@ -263,7 +263,7 @@ export async function pendingAgencyApplicationCount(db: Db = prisma): Promise<nu
   if (!(await agencyLoginReady())) return 0;
   try {
     // 2026-12-08 파트너 코드로 가입해 그 파트너 승인을 기다리는 신청은 최고관리자 승인 대기 숫자에서 뺀다
-    const pend = await db.sellerdaAgencyAccount.findMany({ where: { status: "PENDING" }, select: { agencyId: true } });
+    const pend = await db.kliveboxAgencyAccount.findMany({ where: { status: "PENDING" }, select: { agencyId: true } });
     const waits = await signupPartnerWaits(db, pend.map((r: any) => r.agencyId));
     return pend.length - waits.size;
   } catch {
@@ -272,10 +272,10 @@ export async function pendingAgencyApplicationCount(db: Db = prisma): Promise<nu
 }
 
 export async function approveAgency(db: Db, adminId: string, agencyId: string) {
-  const row = await db.sellerdaAgencyAccount.findUnique({ where: { agencyId } });
+  const row = await db.kliveboxAgencyAccount.findUnique({ where: { agencyId } });
   if (!row) throw new AgencyError("가입 신청을 찾을 수 없어요.", 404);
   await db.$transaction(async (tx: Db) => {
-    const changed = await tx.sellerdaAgencyAccount.updateMany({
+    const changed = await tx.kliveboxAgencyAccount.updateMany({
       where: { agencyId, status: { not: "APPROVED" } },
       data: { status: "APPROVED", rejectReason: null, decidedAt: new Date(), decidedBy: adminId },
     });
@@ -293,10 +293,10 @@ export async function approveAgency(db: Db, adminId: string, agencyId: string) {
 export async function rejectAgency(db: Db, adminId: string, agencyId: string, reason: unknown) {
   const why = s(reason, 500);
   if (!why) throw new AgencyError("반려 사유를 입력해 주세요. 신청한 분이 사유를 보고 고쳐서 다시 신청해요.");
-  const row = await db.sellerdaAgencyAccount.findUnique({ where: { agencyId } });
+  const row = await db.kliveboxAgencyAccount.findUnique({ where: { agencyId } });
   if (!row) throw new AgencyError("가입 신청을 찾을 수 없어요.", 404);
   await db.$transaction(async (tx: Db) => {
-    const changed = await tx.sellerdaAgencyAccount.updateMany({
+    const changed = await tx.kliveboxAgencyAccount.updateMany({
       where: { agencyId, OR: [{ status: { not: "REJECTED" } }, { rejectReason: null }, { rejectReason: { not: why } }] },
       data: { status: "REJECTED", rejectReason: why, decidedAt: new Date(), decidedBy: adminId },
     });
@@ -320,13 +320,13 @@ export async function linkAgencyLogin(db: Db, adminId: string, agencyId: string,
   if (!EMAIL_RE.test(email)) throw new AgencyError("이메일 형식을 확인해 주세요.");
   const ag = await db.mallAgency.findUnique({ where: { id: agencyId } });
   if (!ag) throw new AgencyError("에이전시를 찾을 수 없어요.", 404);
-  if (await db.sellerdaAgencyAccount.findUnique({ where: { agencyId } })) throw new AgencyError("이미 로그인 계정이 연결된 에이전시예요.");
+  if (await db.kliveboxAgencyAccount.findUnique({ where: { agencyId } })) throw new AgencyError("이미 로그인 계정이 연결된 에이전시예요.");
   const existing = await db.user.findUnique({ where: { email }, select: { id: true, role: true } });
   let tempPassword: string | null = null;
   let userId: string;
   if (existing) {
     if (existing.role !== "BUYER") throw new AgencyError("셀러·관리자 계정은 에이전시 로그인으로 쓸 수 없어요. 다른 이메일을 넣어 주세요.");
-    if (await db.sellerdaAgencyAccount.findUnique({ where: { userId: existing.id } })) throw new AgencyError("이 이메일은 이미 다른 에이전시에 연결돼 있어요.");
+    if (await db.kliveboxAgencyAccount.findUnique({ where: { userId: existing.id } })) throw new AgencyError("이 이메일은 이미 다른 에이전시에 연결돼 있어요.");
     userId = existing.id;
   } else {
     tempPassword = tempPw();
@@ -336,7 +336,7 @@ export async function linkAgencyLogin(db: Db, adminId: string, agencyId: string,
     });
     userId = u.id;
   }
-  await db.sellerdaAgencyAccount.create({ data: { agencyId, userId, status: ag.isActive ? "APPROVED" : "PENDING", decidedAt: ag.isActive ? new Date() : null, decidedBy: ag.isActive ? adminId : null } });
+  await db.kliveboxAgencyAccount.create({ data: { agencyId, userId, status: ag.isActive ? "APPROVED" : "PENDING", decidedAt: ag.isActive ? new Date() : null, decidedBy: ag.isActive ? adminId : null } });
   return { ok: true, email, tempPassword };
 }
 
@@ -399,7 +399,7 @@ export async function agencyDashboard(link: AgencyLink, db: Db = prisma, month =
   const payouts = await db.mallAgencyPayout
     .findMany({ where: { agencyId: link.agencyId }, orderBy: [{ month: "desc" }, { channel: "asc" }], take: 48 })
     .catch(() => []);
-  const regs = await db.sellerdaAgencySellerReg.count({ where: { agencyId: link.agencyId } }).catch(() => 0);
+  const regs = await db.kliveboxAgencySellerReg.count({ where: { agencyId: link.agencyId } }).catch(() => 0);
   // 2026-12-04 파트너 소속 에이전시: 수수료는 파트너 몫에서(판매가 × 파트너가 정한 %) — 주문별 기록으로 보여 준다
   // 2026-12-08 여러 파트너 소속 + 독립 활동 + 에이전시 채널 방송: 본사 월 수수료(독립 활동)에 파트너별·채널 주문별 금액을 더한다
   const links = await agencyLinks(link.agencyId, db, ["APPROVED", "PAUSED"]);
@@ -431,7 +431,7 @@ export async function agencyDashboard(link: AgencyLink, db: Db = prisma, month =
     agency: link.agency,
     partnerAgency,
     partners,
-    rates: { main: cur?.mainRateApplied ?? reports[5].defaults.sellerdaRate, mall: cur?.mallRateApplied ?? reports[5].defaults.mallRate },
+    rates: { main: cur?.mainRateApplied ?? reports[5].defaults.kliveboxRate, mall: cur?.mallRateApplied ?? reports[5].defaults.mallRate },
     current,
     previous,
     trend: trendOut,
@@ -460,7 +460,7 @@ export async function agencySellers(link: AgencyLink, db: Db = prisma, salesRows
         },
       },
     }),
-    db.sellerdaAgencySellerReg.findMany({ where: { agencyId: link.agencyId }, select: { userId: true } }).catch(() => []),
+    db.kliveboxAgencySellerReg.findMany({ where: { agencyId: link.agencyId }, select: { userId: true } }).catch(() => []),
   ]);
   const regSet = new Set<string>(regs.map((r: any) => r.userId));
   const sm = new Map(salesRows.map((r) => [r.userId, r]));
@@ -631,7 +631,7 @@ export async function registerSellerByAgency(link: AgencyLink, raw: AgencySeller
       },
       select: { id: true, sellerProfile: { select: { id: true, slug: true, shopName: true } } },
     });
-    await tx.sellerdaAgencySellerReg.create({ data: { userId: u.id, agencyId: link.agencyId, createdBy: link.userId } });
+    await tx.kliveboxAgencySellerReg.create({ data: { userId: u.id, agencyId: link.agencyId, createdBy: link.userId } });
     await setSellerTag(tx, u.id, { occupation, agencyId: link.agencyId, middleAdminId: partnerId });
     return u;
   }));
@@ -644,7 +644,7 @@ export async function countAgencyLinkVisit(code: unknown, db: Db = prisma) {
   if (!c || isReadonlyPreview() || !(await agencyLoginReady())) return false;
   const match = await resolveAgencyJoinCode(db, c);
   if (!match) return false;
-  const updated = await db.sellerdaAgencyAccount.updateMany({ where: { agencyId: match.agency.id }, data: { linkVisits: { increment: 1 } } });
+  const updated = await db.kliveboxAgencyAccount.updateMany({ where: { agencyId: match.agency.id }, data: { linkVisits: { increment: 1 } } });
   return updated.count === 1;
 }
 
@@ -674,7 +674,7 @@ export async function saveAgencySettings(link: AgencyLink, raw: any, db: Db = pr
   if (raw.occupation !== undefined) {
     const occ = normalizeOrgOccupation(raw.occupation);
     if (!occ) throw new AgencyError("하는 일을 골라 주세요. 기타를 골랐으면 직접 적어 주세요.");
-    if (occ !== link.occupation) await db.sellerdaAgencyAccount.update({ where: { agencyId: link.agencyId }, data: { occupation: occ } });
+    if (occ !== link.occupation) await db.kliveboxAgencyAccount.update({ where: { agencyId: link.agencyId }, data: { occupation: occ } });
   }
   if (!Object.keys(data).length) return toAgency(await db.mallAgency.findUnique({ where: { id: link.agencyId } }));
   return toAgency(await db.mallAgency.update({ where: { id: link.agencyId }, data }));

@@ -18,7 +18,7 @@ import ShopSalesModePicker from "@/components/seller/ShopSalesModePicker";
 import { isShopSalesModeChosen, normalizeShopSalesMode } from "@/lib/shopSalesMode";
 import { productInputModeLabel } from "@/lib/quickProduct";
 import { parseJsonArray } from "@/lib/utils";
-import { isReadonlyPreview } from "@/lib/izbeau/readonly";
+import { isReadonlyPreview } from "@/lib/hq/readonly";
 import { getSellerShopMargin } from "@/lib/shopAppearanceSettings";
 
 export const dynamic = "force-dynamic";

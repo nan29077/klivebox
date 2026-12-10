@@ -74,7 +74,7 @@ export default async function AdminUsersPage() {
     : [];
   const subMap = new Map(subRows.map((r) => [r.userId, r.sellerId]));
   const agencyAccRows: { userId: string; agencyId: string; status: string }[] = buyerIds.length
-    ? await (prisma as any).sellerdaAgencyAccount?.findMany({ where: { userId: { in: buyerIds } }, select: { userId: true, agencyId: true, status: true } }).catch(() => []) ?? []
+    ? await (prisma as any).kliveboxAgencyAccount?.findMany({ where: { userId: { in: buyerIds } }, select: { userId: true, agencyId: true, status: true } }).catch(() => []) ?? []
     : [];
   const agencyNames = new Map<string, string>(
     agencyAccRows.length ? (await (prisma as any).mallAgency.findMany({ where: { id: { in: agencyAccRows.map((r) => r.agencyId) } }, select: { id: true, name: true } }).catch(() => [])).map((a: any) => [a.id, a.name]) : [],
@@ -85,7 +85,7 @@ export default async function AdminUsersPage() {
   const sellerByUser = new Map<string, any>(sellers.map((s: any) => [s.userId, s]));
   const roleById = new Map(usersRaw.map((u) => [u.id, u.role as string]));
   const kindOf = (u: { id: string; role: string }) =>
-    u.role === "SELLER" ? (origin.get(u.id)?.origin === "BRANDDA" ? "INFLUENCER" : "SELLER") : u.role === "BUYER" && agencyAcc.has(u.id) ? "AGENCY_ACCOUNT" : u.role === "BUYER" && crewMap.has(u.id) ? "CREW" : u.role;
+    u.role === "SELLER" ? (origin.get(u.id)?.origin === "BRANDMALL" ? "INFLUENCER" : "SELLER") : u.role === "BUYER" && agencyAcc.has(u.id) ? "AGENCY_ACCOUNT" : u.role === "BUYER" && crewMap.has(u.id) ? "CREW" : u.role;
   const affilOf = (u: { id: string; role: string }) => {
     if (u.role === "SELLER") {
       const s = sellerByUser.get(u.id);
@@ -138,18 +138,18 @@ export default async function AdminUsersPage() {
     .filter((x: { userId: string }) => roleById.get(x.userId) === "SELLER")
     .map((x: any) => {
       const o = origin.get(x.userId);
-      return { ...x, middleAdminName: displayAccountName(x.middleAdminName), origin: o?.origin ?? "SELLERDA", sellerdaEnabled: o?.sellerdaEnabled ?? true, agencyName: o?.agencyName ?? null };
+      return { ...x, middleAdminName: displayAccountName(x.middleAdminName), origin: o?.origin ?? "KLIVEBOX", kliveboxEnabled: o?.kliveboxEnabled ?? true, agencyName: o?.agencyName ?? null };
     });
   const agencyList = await listAgencies(prisma).catch(() => []);
   // 2026-12-09 직접 가입 신청한 에이전시는 승인 전에도 꺼짐(isActive=false)이라, 신청 상태를 함께 넘겨 '승인 대기'·'반려'로 구분한다
   const agencySignup = new Map<string, string>(
     agencyList.length
-      ? ((await (prisma as any).sellerdaAgencyAccount?.findMany({ where: { agencyId: { in: agencyList.map((a: any) => a.id) } }, select: { agencyId: true, status: true } }).catch(() => [])) ?? []).map((r: any) => [r.agencyId, r.status])
+      ? ((await (prisma as any).kliveboxAgencyAccount?.findMany({ where: { agencyId: { in: agencyList.map((a: any) => a.id) } }, select: { agencyId: true, status: true } }).catch(() => [])) ?? []).map((r: any) => [r.agencyId, r.status])
       : [],
   );
   const agencies = agencyList.map((a: any) => ({
     id: a.id, name: a.name, code: a.code, managerName: a.managerName, phone: a.phone, email: a.email,
-    sellerdaRate: a.sellerdaRate, mallRate: a.mallRate, isActive: a.isActive, sellerCount: a.sellerCount,
+    kliveboxRate: a.kliveboxRate, mallRate: a.mallRate, isActive: a.isActive, sellerCount: a.sellerCount,
     bankName: a.bankName, accountMasked: a.accountMasked, settleMethod: a.settleMethod,
     signupStatus: agencySignup.get(a.id) ?? null,
   }));
@@ -168,8 +168,8 @@ export default async function AdminUsersPage() {
       <AdminUsersTabsClient
         users={users}
         sellersGroup={sellerRows.filter((x: any) => x.groupSeller)}
-        sellersLive={sellerRows.filter((x: any) => !x.groupSeller && x.origin === "SELLERDA")}
-        sellersInfluencer={sellerRows.filter((x: any) => !x.groupSeller && x.origin === "BRANDDA")}
+        sellersLive={sellerRows.filter((x: any) => !x.groupSeller && x.origin === "KLIVEBOX")}
+        sellersInfluencer={sellerRows.filter((x: any) => !x.groupSeller && x.origin === "BRANDMALL")}
         middleAdmins={serializedMiddleAdmins}
         agencies={agencies}
       />

@@ -96,7 +96,7 @@ export default function AdminMallPayouts({ rows, ready }: { rows: AdminMallPayou
         </div>
       </div>
       {!ready ? (
-        <p className="px-4 py-8 text-center text-xs text-gray-500">출금 표가 아직 없어요. scripts/sql 의 mall_payout SQL 을 실행하면 이 목록이 동작해요.</p>
+        <p className="px-4 py-8 text-center text-xs text-gray-500">출금 표가 아직 없어요. npm run db:local 로 DB 스키마를 맞추면 이 목록이 동작해요.</p>
       ) : list.length === 0 ? (
         <p className="px-4 py-10 text-center text-xs text-gray-400">{MALL_NAME} 셀러 출금 신청이 없어요.</p>
       ) : (

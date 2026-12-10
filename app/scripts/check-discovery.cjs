@@ -3,7 +3,7 @@ const assert = require("node:assert/strict"),
   vm = require("node:vm"),
   ts = require("typescript");
 const output = ts.transpileModule(
-  fs.readFileSync("src/lib/izbeau/discovery.ts", "utf8"),
+  fs.readFileSync("src/lib/hq/discovery.ts", "utf8"),
   {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
@@ -30,7 +30,7 @@ for (const p of [
 const data = [
   {
     slug: "a",
-    shopName: "천송이SHOP",
+    shopName: "테스트SHOP",
     shopDescription: "직접 소개하는 뷰티",
     category: "뷰티",
     mood: "자연스러운 일상",

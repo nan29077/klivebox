@@ -7,15 +7,15 @@ import crypto from "crypto";
 import QRCode from "qrcode";
 import { prisma } from "@/lib/prisma";
 
-import { isReadonlyPreview } from "@/lib/izbeau/readonly";
+import { isReadonlyPreview } from "@/lib/hq/readonly";
 const local = globalThis as typeof globalThis & {
-  izbeauTotp?: {
+  hqTotp?: {
     records: Map<string, { token: string; expires: Date }>;
     secrets: Map<string, string>;
   };
 };
 const localState = () =>
-  (local.izbeauTotp ??= { records: new Map(), secrets: new Map() });
+  (local.hqTotp ??= { records: new Map(), secrets: new Map() });
 export const resolveTotpSecret = (id: string, stored: string | null) =>
   isReadonlyPreview() ? (localState().secrets.get(id) ?? stored) : stored;
 export const TOTP_ISSUER = "K LIVE BOX";
@@ -133,9 +133,7 @@ export function formatManualKey(secretB32: string): string {
 
 // ── 시크릿 암호화 (AES-256-GCM, 키 = sha256(AUTH_SECRET)) ───────────────────
 function encKey(): Buffer {
-  const secret = isReadonlyPreview()
-    ? process.env.IZBEAU_READONLY_TOTP_KEY
-    : process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
+  const secret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
   if (!secret)
     throw new Error(
       "AUTH_SECRET 이 설정되지 않아 OTP 시크릿을 보호할 수 없습니다.",

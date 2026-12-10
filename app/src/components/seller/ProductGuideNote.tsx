@@ -20,7 +20,7 @@ export interface ProductGuideRow {
   text: React.ReactNode;
 }
 
-const STORAGE_PREFIX = "sb_product_guide_closed:";
+const STORAGE_PREFIX = "klb_product_guide_closed:";
 
 export default function ProductGuideNote({
   id,

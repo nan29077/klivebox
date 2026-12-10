@@ -17,14 +17,14 @@ import {
 export const dynamic = "force-dynamic";
 
 // 방문 통계 수집 (공개). 공개 페이지가 열릴 때마다 AnalyticsBeacon 이 1번 보낸다.
-//  - 방문자: 익명 쿠키 sb_vid (2년). 이름·전화번호·IP 는 저장하지 않는다.
-//  - 방문(세션): 쿠키 sb_sid. 마지막 페이지 후 30분 안에 이어지면 같은 방문.
+//  - 방문자: 익명 쿠키 klb_vid (2년). 이름·전화번호·IP 는 저장하지 않는다.
+//  - 방문(세션): 쿠키 klb_sid. 마지막 페이지 후 30분 안에 이어지면 같은 방문.
 //    외부 사이트에서 새로 넘어오면 30분 안이라도 새 방문으로 끊는다.
 //  - 검색 로봇, 관리 화면, 로그인한 운영자(최고관리자·셀러·브랜드 등)는 기록하지 않는다.
 //  - 실패해도 화면에는 영향이 없도록 항상 204 로 응답한다. (테이블이 아직 없을 때 포함)
 
-const VISITOR_COOKIE = "sb_vid";
-const SESSION_COOKIE = "sb_sid";
+const VISITOR_COOKIE = "klb_vid";
+const SESSION_COOKIE = "klb_sid";
 const SESSION_IDLE_MS = 30 * 60 * 1000;
 const VISITOR_MAX_AGE = 60 * 60 * 24 * 365 * 2;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

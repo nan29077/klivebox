@@ -15,7 +15,7 @@ export const isProduction = () => process.env.NODE_ENV === "production";
 
 /** 로컬 미리보기(예시 데이터) 모드 — 운영에서는 절대 켜지지 않는다. */
 export const shortformPreviewEnv = () =>
-  !isProduction() && (env("SHORTFORM_PREVIEW") === "1" || env("IZBEAU_LOCAL_PREVIEW") === "1");
+  !isProduction() && (env("SHORTFORM_PREVIEW") === "1" || env("KLIVEBOX_LOCAL_PREVIEW") === "1");
 
 export const SF_BUCKET = () => env("SHORTFORM_BUCKET") || env("AWS_S3_BUCKET");
 export const SF_PREFIX = () => (env("SHORTFORM_PREFIX") || "shortforms").replace(/^\/+|\/+$/g, "");

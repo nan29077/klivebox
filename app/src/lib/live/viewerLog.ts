@@ -3,10 +3,10 @@
 // - 같은 방송·같은 브라우저(viewerKey)는 1줄. 처음 본 시각·마지막 본 시각만 남긴다.
 // - DB 쓰기는 같은 시청자당 30초에 한 번만(서버 메모리로 거른다).
 // - live_viewer_logs 표가 아직 없으면(SQL 실행 전) 10분 동안 쓰기를 멈춘다 — 시청 화면은 그대로 동작한다.
-// - 시청 신호 응답에 쿠키(sd_vk)로 시청자 키를 심어, 이 브라우저에서 만든 주문에 같은 키를 남긴다(주문↔시청 연결).
+// - 시청 신호 응답에 쿠키(klb_vk)로 시청자 키를 심어, 이 브라우저에서 만든 주문에 같은 키를 남긴다(주문↔시청 연결).
 import { prisma } from "@/lib/prisma";
 
-export const VIEWER_COOKIE = "sd_vk";
+export const VIEWER_COOKIE = "klb_vk";
 export const VIEWER_COOKIE_MAX_AGE = 60 * 60 * 24 * 30; // 30일
 const WRITE_GAP_MS = 30_000; // 같은 시청자는 30초에 한 번만 저장(시청 30초 이상 판정용)
 const DISABLE_MS = 10 * 60_000;

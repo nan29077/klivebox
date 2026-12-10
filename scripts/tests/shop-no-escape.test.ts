@@ -193,7 +193,7 @@ function main() {
 
   console.log("\n── 셀러샵 내정보에 상담 흔적이 없다 ──────────");
 
-  // 예전 '상담 내역 / AI 상담 요약본'은 이즈뷰셀러다와 무관한 잔재였다. 다시 들어오면 안 된다.
+  // 예전 '상담 내역 / AI 상담 요약본'은 K 라이브 박스와 무관한 잔재였다. 다시 들어오면 안 된다.
   const mySrc = fs.readFileSync(
     path.join(APP, "src/app/(public)/shop/[slug]/my/page.tsx"), "utf-8",
   );

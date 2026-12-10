@@ -415,7 +415,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
           const updated = await tx.mallCsRequest.update({ where: { id }, data: {
             ...(status ? { status } : {}),
             ...(note !== undefined ? { adminMemo: note } : {}),
-            ...(b.izbeauRef !== undefined ? { izbeauRef: optStr(b.izbeauRef, 60) } : {}),
+            ...(b.hqRef !== undefined ? { hqRef: optStr(b.hqRef, 60) } : {}),
             ...(terminal && changed ? { answeredAt: new Date() } : {}),
           } });
           if (terminal && changed) await writeNotifications(tx, [{

@@ -24,7 +24,7 @@ type Node = {
   canApprove: boolean;
   brandBasis: "SALES" | "SUPPLY" | null;
   brandRate: number | null;
-  sellerdaEnabled: boolean;
+  kliveboxEnabled: boolean;
   sellerRequested: boolean;
   isTest: boolean;
   ownSales: number;
@@ -235,7 +235,7 @@ export default function NetworkConsole({ mode }: { mode: Mode }) {
           <span className="font-semibold text-gray-900">{x.name || x.email}</span>
           {x.isTest && <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">테스트</span>}
           {!x.isActive && <span className="rounded-full bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500">비활성</span>}
-          {x.type === "INFLUENCER" && x.sellerdaEnabled && <span className="rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">셀러 승인</span>}
+          {x.type === "INFLUENCER" && x.kliveboxEnabled && <span className="rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">셀러 승인</span>}
           <span className="text-xs text-gray-500">
             {x.type === "BUYER" ? `정산: ${x.brandBasis === "SALES" ? `매출 기준 · 수수료 ${x.brandRate ?? 0}%` : "공급가 기준"}` : `수수료 ${x.rate ?? 0}%`}
           </span>
@@ -265,8 +265,8 @@ export default function NetworkConsole({ mode }: { mode: Mode }) {
                       <p className="font-semibold text-gray-900">
                         {x.name}
                         {x.isTest && <span className="ml-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">테스트</span>}
-                        {x.type === "INFLUENCER" && !x.sellerdaEnabled && <span className="ml-1 rounded-full bg-pink-50 px-1.5 py-0.5 text-[10px] font-bold text-pink-700" title="몰에서 가입한 셀러 — 본 사이트 셀러 승인 전">{MALL_NAME} 전용</span>}
-                        {x.type === "INFLUENCER" && x.sellerRequested && !x.sellerdaEnabled && <span className="ml-1 rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">셀러 승인 신청함</span>}
+                        {x.type === "INFLUENCER" && !x.kliveboxEnabled && <span className="ml-1 rounded-full bg-pink-50 px-1.5 py-0.5 text-[10px] font-bold text-pink-700" title="몰에서 가입한 셀러 — 본 사이트 셀러 승인 전">{MALL_NAME} 전용</span>}
+                        {x.type === "INFLUENCER" && x.sellerRequested && !x.kliveboxEnabled && <span className="ml-1 rounded-full bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700">셀러 승인 신청함</span>}
                       </p>
                       <p className="text-xs text-gray-500">{x.email}</p>
                       {x.partnerCode && <p className="text-xs text-gray-500">소속 코드 <b className="font-mono">{x.partnerCode}</b></p>}
@@ -355,15 +355,15 @@ export default function NetworkConsole({ mode }: { mode: Mode }) {
                         )}
                         {x.type === "INFLUENCER" && !SELLER_NO_APPROVAL && (
                           <button
-                            className={`${btn} ${x.sellerdaEnabled ? "bg-blue-600 text-white tone-on" : "border border-gray-300 text-gray-700"}`}
+                            className={`${btn} ${x.kliveboxEnabled ? "bg-blue-600 text-white tone-on" : "border border-gray-300 text-gray-700"}`}
                             disabled={busy}
                             data-testid="toggle-seller"
                             onClick={async () =>
-                              (await appConfirm(x.sellerdaEnabled ? `${x.name}님의 셀러 승인을 취소할까요? 몰 전용으로 돌아가요(데이터 유지).` : `${x.name}님을 셀러로 승인할까요? 같은 아이디로 셀러 기능을 써요.`)) &&
-                              call({ action: "sellerda", userId: x.userId, enabled: !x.sellerdaEnabled })
+                              (await appConfirm(x.kliveboxEnabled ? `${x.name}님의 셀러 승인을 취소할까요? 몰 전용으로 돌아가요(데이터 유지).` : `${x.name}님을 셀러로 승인할까요? 같은 아이디로 셀러 기능을 써요.`)) &&
+                              call({ action: "klivebox", userId: x.userId, enabled: !x.kliveboxEnabled })
                             }
                           >
-                            셀러 승인 {x.sellerdaEnabled ? "켜짐" : "꺼짐"}
+                            셀러 승인 {x.kliveboxEnabled ? "켜짐" : "꺼짐"}
                           </button>
                         )}
                         {x.type === "BUYER" && x.products && <span className="text-xs text-gray-500">공급 상품 {x.products.length}개</span>}

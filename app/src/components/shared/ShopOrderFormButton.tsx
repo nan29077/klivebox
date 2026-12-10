@@ -30,14 +30,14 @@ export default function ShopOrderFormButton({
         onClick={() => setOpen(true)}
         className={
           isLive
-            ? "sb-order-cta mt-2 relative overflow-hidden flex items-center justify-center gap-2 w-full py-3.5 rounded-xl font-extrabold text-[15px] text-white border border-[#0050c8] transition-transform active:scale-[0.99]"
+            ? "klb-order-cta mt-2 relative overflow-hidden flex items-center justify-center gap-2 w-full py-3.5 rounded-xl font-extrabold text-[15px] text-white border border-[#0050c8] transition-transform active:scale-[0.99]"
             : "mt-2 flex items-center justify-center gap-2 w-full py-3 rounded-xl font-semibold text-sm bg-[#1f66d6] text-white border border-[#0050c8] transition-transform active:scale-[0.99]"
         }
       >
-        {isLive && <span className="sb-order-sheen" aria-hidden="true" />}
+        {isLive && <span className="klb-order-sheen" aria-hidden="true" />}
         {isLive ? (
           <>
-            <span className="sb-order-live relative z-10">
+            <span className="klb-order-live relative z-10">
               <i aria-hidden="true" />
               LIVE
             </span>
@@ -58,7 +58,7 @@ export default function ShopOrderFormButton({
       />
 
       <style jsx>{`
-        .sb-order-cta {
+        .klb-order-cta {
           background: linear-gradient(135deg, #0050c8, #4c86df);
           animation: sb-order-glow 2.1s ease-out infinite;
         }
@@ -71,7 +71,7 @@ export default function ShopOrderFormButton({
             box-shadow: 0 0 0 12px rgba(0,80,200, 0);
           }
         }
-        .sb-order-sheen {
+        .klb-order-sheen {
           position: absolute;
           top: 0;
           bottom: 0;
@@ -82,9 +82,9 @@ export default function ShopOrderFormButton({
             rgba(255, 255, 255, 0.55),
             transparent
           );
-          animation: sb-order-sheen 2.8s ease-in-out infinite;
+          animation: klb-order-sheen 2.8s ease-in-out infinite;
         }
-        @keyframes sb-order-sheen {
+        @keyframes klb-order-sheen {
           0% {
             transform: translateX(-130%);
           }
@@ -93,7 +93,7 @@ export default function ShopOrderFormButton({
             transform: translateX(230%);
           }
         }
-        .sb-order-live {
+        .klb-order-live {
           display: inline-flex;
           align-items: center;
           gap: 4px;
@@ -104,7 +104,7 @@ export default function ShopOrderFormButton({
           padding: 2px 7px;
           border-radius: 999px;
         }
-        .sb-order-live i {
+        .klb-order-live i {
           width: 5px;
           height: 5px;
           border-radius: 50%;
@@ -123,13 +123,13 @@ export default function ShopOrderFormButton({
         }
         /* 동작 줄이기를 켠 사용자에게는 움직임을 끄고 색만 유지한다 */
         @media (prefers-reduced-motion: reduce) {
-          .sb-order-cta {
+          .klb-order-cta {
             animation: none;
           }
-          .sb-order-sheen {
+          .klb-order-sheen {
             display: none;
           }
-          .sb-order-live i {
+          .klb-order-live i {
             animation: none;
           }
         }

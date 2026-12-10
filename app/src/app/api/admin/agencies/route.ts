@@ -21,7 +21,7 @@ import {
 } from "@/lib/agency";
 import { AGENCY_MAIN_CHANNEL, AGENCY_MAIN_TAG } from "@/lib/accountLabels";
 import { agencyLoginReady, approveAgency, explainDbError, linkAgencyLogin, listAgencyAccounts, rejectAgency } from "@/lib/agencyAccount";
-import { isReadonlyPreview } from "@/lib/izbeau/readonly";
+import { isReadonlyPreview } from "@/lib/hq/readonly";
 
 export const dynamic = "force-dynamic";
 const db = prisma as any;

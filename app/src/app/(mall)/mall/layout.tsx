@@ -114,7 +114,7 @@ export default async function MallLayout({
                 {biz.address} · 고객센터 {biz.phone}
               </p>
               <p>
-                상품 배송과 반품은 본사(IZ:BEAU)가 담당하며, K 라이브 박스가 문의를
+                상품 배송과 반품은 K 브랜드몰 본사가 담당하며, K 라이브 박스가 문의를
                 접수해 안내해 드립니다.
               </p>
               <p>{biz.copyright}</p>

@@ -63,7 +63,7 @@ export function maskPhone(raw: unknown): string {
 /**
  * 수신 webhook 인증.
  * 업체가 헤더/쿼리 중 무엇으로 주는지에 맞춰 확인한다.
- * MO_INBOUND_SECRET 을 설정하지 않으면 검사를 건너뛴다(연동 전 테스트용).
+ * MO_INBOUND_SECRET 이 없으면 운영(production)에서는 거부하고, 개발 환경에서만 검사를 건너뛴다.
  */
 export function verifyInboundSecret(request: Request, body: Record<string, unknown>): boolean {
   const expected = process.env.MO_INBOUND_SECRET;

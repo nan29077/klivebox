@@ -55,12 +55,12 @@ export async function agencyTablesReady(): Promise<boolean> {
 }
 
 // ── 기본 수수료율(설정) ─────────────────────────
-export const AGENCY_RATE_KEYS = { sellerda: "fee.agency.sellerdaRate", mall: "fee.agency.mallRate", sellerdaBase: "fee.agency.sellerdaBase" } as const;
+export const AGENCY_RATE_KEYS = { klivebox: "fee.agency.kliveboxRate", mall: "fee.agency.mallRate", kliveboxBase: "fee.agency.kliveboxBase" } as const;
 export const AGENCY_DEFAULT_RATE = 2;
 // 2026-11-28 K 라이브 박스 판매분 에이전시 수수료 기준(최고관리자 선택): SALE = 결제한 상품 금액(판매가), SUPPLY = 공급가
 export type AgencyBase = "SALE" | "SUPPLY";
 export const AGENCY_BASE_LABEL: Record<AgencyBase, string> = { SALE: "판매가 기준", SUPPLY: "공급가 기준" };
-export type AgencyDefaults = { sellerdaRate: number; mallRate: number; sellerdaBase: AgencyBase };
+export type AgencyDefaults = { kliveboxRate: number; mallRate: number; kliveboxBase: AgencyBase };
 const baseOf = (v: unknown): AgencyBase => (v === "SUPPLY" ? "SUPPLY" : "SALE");
 const rateOf = (v: string | undefined) => {
   const x = v == null || v === "" ? NaN : Number(v);
@@ -69,9 +69,9 @@ const rateOf = (v: string | undefined) => {
 export async function getAgencyDefaults(): Promise<AgencyDefaults> {
   try {
     const m = await getSettingsMap();
-    return { sellerdaRate: rateOf(m[AGENCY_RATE_KEYS.sellerda]), mallRate: rateOf(m[AGENCY_RATE_KEYS.mall]), sellerdaBase: baseOf(m[AGENCY_RATE_KEYS.sellerdaBase]) };
+    return { kliveboxRate: rateOf(m[AGENCY_RATE_KEYS.klivebox]), mallRate: rateOf(m[AGENCY_RATE_KEYS.mall]), kliveboxBase: baseOf(m[AGENCY_RATE_KEYS.kliveboxBase]) };
   } catch {
-    return { sellerdaRate: AGENCY_DEFAULT_RATE, mallRate: AGENCY_DEFAULT_RATE, sellerdaBase: "SALE" };
+    return { kliveboxRate: AGENCY_DEFAULT_RATE, mallRate: AGENCY_DEFAULT_RATE, kliveboxBase: "SALE" };
   }
 }
 /** 수수료율 입력값 확인: 빈 값이면 null(기본값 사용) */
@@ -81,13 +81,13 @@ export function parseRate(v: unknown, label = "수수료"): number | null {
   if (!Number.isFinite(x) || x < 0 || x > 50) throw new AgencyError(`${label}는 0~50% 사이로 입력해 주세요.`);
   return Math.round(x * 100) / 100;
 }
-export async function saveAgencyDefaults(raw: { sellerdaRate?: unknown; mallRate?: unknown; sellerdaBase?: unknown }) {
+export async function saveAgencyDefaults(raw: { kliveboxRate?: unknown; mallRate?: unknown; kliveboxBase?: unknown }) {
   const out: Record<string, string> = {};
-  if (raw.sellerdaRate !== undefined) out[AGENCY_RATE_KEYS.sellerda] = String(parseRate(raw.sellerdaRate, "본 사이트 기본 수수료") ?? AGENCY_DEFAULT_RATE);
+  if (raw.kliveboxRate !== undefined) out[AGENCY_RATE_KEYS.klivebox] = String(parseRate(raw.kliveboxRate, "본 사이트 기본 수수료") ?? AGENCY_DEFAULT_RATE);
   if (raw.mallRate !== undefined) out[AGENCY_RATE_KEYS.mall] = String(parseRate(raw.mallRate, "몰 기본 수수료") ?? AGENCY_DEFAULT_RATE);
-  if (raw.sellerdaBase !== undefined) {
-    if (raw.sellerdaBase !== "SALE" && raw.sellerdaBase !== "SUPPLY") throw new AgencyError("기준(판매가 / 공급가)을 골라 주세요.");
-    out[AGENCY_RATE_KEYS.sellerdaBase] = raw.sellerdaBase;
+  if (raw.kliveboxBase !== undefined) {
+    if (raw.kliveboxBase !== "SALE" && raw.kliveboxBase !== "SUPPLY") throw new AgencyError("기준(판매가 / 공급가)을 골라 주세요.");
+    out[AGENCY_RATE_KEYS.kliveboxBase] = raw.kliveboxBase;
   }
   if (Object.keys(out).length) await setSettings(out);
   return getAgencyDefaults();
@@ -105,7 +105,7 @@ export type Agency = {
   bankName: string | null;
   accountMasked: string | null;
   accountHolder: string | null;
-  sellerdaRate: number | null;
+  kliveboxRate: number | null;
   mallRate: number | null;
   isActive: boolean;
   memo: string | null;
@@ -124,7 +124,7 @@ export function toAgency(r: any): Agency {
     bankName: r.bankName ?? null,
     accountMasked: maskAcct(r.accountNumber),
     accountHolder: r.accountHolder ?? null,
-    sellerdaRate: r.sellerdaRate == null ? null : n(r.sellerdaRate),
+    kliveboxRate: r.kliveboxRate == null ? null : n(r.kliveboxRate),
     mallRate: r.mallRate == null ? null : n(r.mallRate),
     isActive: Boolean(r.isActive),
     memo: r.memo ?? null,
@@ -142,7 +142,7 @@ export async function newAgencyCode(db: Db): Promise<string> {
     for (let k = 0; k < 6; k++) c += chars[Math.floor(Math.random() * chars.length)];
     if (await db.mallAgency.findUnique({ where: { code: c }, select: { id: true } })) continue;
     // 2026-12-08 파트너 연결 코드와도 겹치지 않게(표가 없으면 건너뜀)
-    if (db.sellerdaAgencyPartner && (await db.sellerdaAgencyPartner.findUnique({ where: { code: c }, select: { id: true } }).catch(() => null))) continue;
+    if (db.kliveboxAgencyPartner && (await db.kliveboxAgencyPartner.findUnique({ where: { code: c }, select: { id: true } }).catch(() => null))) continue;
     return c;
   }
   throw new AgencyError("에이전시 코드를 만들지 못했어요. 다시 시도해 주세요.", 500);
@@ -164,7 +164,7 @@ export async function partnerAgencyNames(db: Db, agencyIds: string[]): Promise<M
   const out = new Map<string, string>();
   if (!agencyIds.length || !(await partnerAgencyTableReady())) return out;
   try {
-    const links = await db.sellerdaAgencyPartner.findMany({ where: { agencyId: { in: agencyIds }, status: "APPROVED" }, select: { agencyId: true, middleAdminId: true }, orderBy: { createdAt: "asc" } });
+    const links = await db.kliveboxAgencyPartner.findMany({ where: { agencyId: { in: agencyIds }, status: "APPROVED" }, select: { agencyId: true, middleAdminId: true }, orderBy: { createdAt: "asc" } });
     if (!links.length) return out;
     const mps = await db.middleAdminProfile.findMany({ where: { id: { in: [...new Set(links.map((l: any) => l.middleAdminId))] } }, select: { id: true, name: true } });
     const nm = new Map<string, string>(mps.map((m: any) => [m.id, m.name]));
@@ -202,7 +202,7 @@ export async function saveAgency(db: Db, raw: any, id?: string | null) {
     phone,
     email,
     settleMethod: SETTLE.includes(raw.settleMethod) ? raw.settleMethod : "INVOICE",
-    sellerdaRate: parseRate(raw.sellerdaRate, "본 사이트 수수료"),
+    kliveboxRate: parseRate(raw.kliveboxRate, "본 사이트 수수료"),
     mallRate: parseRate(raw.mallRate, "몰 수수료"),
     memo: s(raw.memo, 1000) || null,
   };
@@ -272,10 +272,10 @@ export async function setSellerTag(db: Db, userId: string, patch: { occupation?:
   if (data.agencyId && (await partnerAgencyTableReady())) {
     let mid: string | null = null;
     if (patch.middleAdminId) {
-      const l = await db.sellerdaAgencyPartner.findUnique({ where: { agencyId_middleAdminId: { agencyId: data.agencyId, middleAdminId: patch.middleAdminId } }, select: { status: true } });
+      const l = await db.kliveboxAgencyPartner.findUnique({ where: { agencyId_middleAdminId: { agencyId: data.agencyId, middleAdminId: patch.middleAdminId } }, select: { status: true } });
       if (l?.status === "APPROVED") mid = patch.middleAdminId;
     } else if (patch.middleAdminId === undefined) {
-      const home = await db.sellerdaAgencyPartner.findFirst({ where: { agencyId: data.agencyId, isHome: true, status: "APPROVED" }, select: { middleAdminId: true } });
+      const home = await db.kliveboxAgencyPartner.findFirst({ where: { agencyId: data.agencyId, isHome: true, status: "APPROVED" }, select: { middleAdminId: true } });
       mid = home?.middleAdminId ?? null;
     }
     if (mid) {
@@ -297,7 +297,7 @@ export async function testOrderIds(db: Db, orderIds: string[]): Promise<Set<stri
 export const MALL_SALES = ["PAID", "PREPARING", "SHIPPING", "DELIVERED", "CONFIRMED"];
 
 // ── K 라이브 박스: 본사 공급 상품 기준 금액 (2026-11-28) ─────────────
-export const IZBEAU_ORDER_SELECT = {
+export const HQ_ORDER_SELECT = {
   id: true,
   sellerId: true,
   totalAmount: true,
@@ -310,12 +310,12 @@ export const IZBEAU_ORDER_SELECT = {
 
 /** 이 상품의 에이전시 수수료 기준 금액(본사 공급 상품만) */
 export function agencyBaseOfItem(c: ItemCalc | null | undefined, base: AgencyBase): number {
-  if (!c || !c.izbeau) return 0;
+  if (!c || !c.hq) return 0;
   return base === "SUPPLY" ? c.supply : c.payBase;
 }
 
 /** 주문별 에이전시 수수료 기준 금액 합(본사 공급 상품만, 최고관리자 기준 선택 반영) */
-export async function izbeauAgencyBases(db: Db, orders: any[], base?: AgencyBase): Promise<Map<string, number>> {
+export async function hqAgencyBases(db: Db, orders: any[], base?: AgencyBase): Promise<Map<string, number>> {
   const out = new Map<string, number>();
   if (!orders.length) return out;
 
@@ -330,7 +330,7 @@ export async function izbeauAgencyBases(db: Db, orders: any[], base?: AgencyBase
   return out;
 }
 
-// 2026-12-04 파트너 소속 에이전시 표가 DB 에 있는지 — 1분 캐시. (2026-12-08 여러 파트너 연결 표 sellerda_agency_partners 로 바뀜)
+// 2026-12-04 파트너 소속 에이전시 표가 DB 에 있는지 — 1분 캐시. (2026-12-08 여러 파트너 연결 표 klivebox_agency_partners 로 바뀜)
 //  주문 트랜잭션 안에서 '없는 표'를 매번 조회하다 실패하는 일이 없도록, 트랜잭션 밖 연결로 미리 확인해 둔다.
 let partnerAgencyTableCache: { at: number; ok: boolean } | null = null;
 export async function partnerAgencyTableReady(): Promise<boolean> {
@@ -338,9 +338,9 @@ export async function partnerAgencyTableReady(): Promise<boolean> {
   if (partnerAgencyTableCache && now - partnerAgencyTableCache.at < 60_000) return partnerAgencyTableCache.ok;
   let ok = false;
   const db = prisma as Db;
-  if (db.sellerdaAgencyPartner) {
+  if (db.kliveboxAgencyPartner) {
     try {
-      await db.sellerdaAgencyPartner.findFirst({ select: { id: true } });
+      await db.kliveboxAgencyPartner.findFirst({ select: { id: true } });
       ok = true;
     } catch {
       ok = false;
@@ -351,7 +351,7 @@ export async function partnerAgencyTableReady(): Promise<boolean> {
 }
 
 /** 주문 트랜잭션 안에서 소속과 요율을 고정한다. 이후 소속 변경은 새 주문에만 적용된다. */
-export async function orderAgencySnapshot(db: Db, sellerId: string, channel: "MALL" | "SELLERDA") {
+export async function orderAgencySnapshot(db: Db, sellerId: string, channel: "MALL" | "KLIVEBOX") {
   const seller = await db.sellerProfile.findUnique({ where: { id: sellerId }, select: { userId: true, middleAdminId: true } });
   const tag = seller && await db.mallSellerTag.findUnique({ where: { userId: seller.userId }, select: { agencyId: true } });
   if (!tag?.agencyId) return { agencyRateSnap: 0 };
@@ -360,18 +360,18 @@ export async function orderAgencySnapshot(db: Db, sellerId: string, channel: "MA
   // 2026-12-08 여러 파트너 소속: 이 셀러의 소속 파트너와 에이전시 사이에 승인된 연결이 있을 때만 본사 수수료를 주지 않는다.
   //  (연결이 없는 셀러 판매 = 에이전시의 독립 활동 → 본사 에이전시 수수료 그대로)
   if (seller.middleAdminId && (await partnerAgencyTableReady())) {
-    const pa = await db.sellerdaAgencyPartner.findUnique({ where: { agencyId_middleAdminId: { agencyId: tag.agencyId, middleAdminId: seller.middleAdminId } }, select: { status: true } });
+    const pa = await db.kliveboxAgencyPartner.findUnique({ where: { agencyId_middleAdminId: { agencyId: tag.agencyId, middleAdminId: seller.middleAdminId } }, select: { status: true } });
     if (pa?.status === "APPROVED") return { agencyRateSnap: 0 };
   }
-  const agency = await db.mallAgency.findUniqueOrThrow({ where: { id: tag.agencyId }, select: { id: true, sellerdaRate: true, mallRate: true } });
-  const key = channel === "MALL" ? AGENCY_RATE_KEYS.mall : AGENCY_RATE_KEYS.sellerda;
-  const settings = await db.setting.findMany({ where: { key: { in: [key, AGENCY_RATE_KEYS.sellerdaBase] } } });
+  const agency = await db.mallAgency.findUniqueOrThrow({ where: { id: tag.agencyId }, select: { id: true, kliveboxRate: true, mallRate: true } });
+  const key = channel === "MALL" ? AGENCY_RATE_KEYS.mall : AGENCY_RATE_KEYS.klivebox;
+  const settings = await db.setting.findMany({ where: { key: { in: [key, AGENCY_RATE_KEYS.kliveboxBase] } } });
   const values = Object.fromEntries(settings.map((r: { key: string; value: string }) => [r.key, r.value]));
-  const rate = channel === "MALL" ? agency.mallRate : agency.sellerdaRate;
+  const rate = channel === "MALL" ? agency.mallRate : agency.kliveboxRate;
   return {
     agencyIdSnap: agency.id as string,
     agencyRateSnap: rate == null ? rateOf(values[key]) : Number(rate),
-    ...(channel === "SELLERDA" ? { agencyBaseSnap: baseOf(values[AGENCY_RATE_KEYS.sellerdaBase]) } : {}),
+    ...(channel === "KLIVEBOX" ? { agencyBaseSnap: baseOf(values[AGENCY_RATE_KEYS.kliveboxBase]) } : {}),
   };
 }
 export function monthRange(month: string) {
@@ -404,7 +404,7 @@ export type AgencyRow = Agency & {
   partnerName?: string | null;
 };
 
-type AgencyChannel = "MALL" | "SELLERDA";
+type AgencyChannel = "MALL" | "KLIVEBOX";
 type AgencySale = {
   agencyId: string; sellerId: string; channel: AgencyChannel; paidAt: Date;
   refundAt: Date | null; amount: number; rate: number; fee?: number; legacyRefundCounted: boolean;
@@ -412,9 +412,9 @@ type AgencySale = {
 type Payment = { agencyId: string; channel: string; month: string; rate: unknown; amount: unknown; sales: unknown; paidAt: Date; memo?: string | null; recoveredFee: unknown };
 
 /** 부분환불이 여러 달에 걸치면 각 환불분과 잔여 매출을 나누어 실제 지급일과 비교한다. */
-function sellerdaSaleParts(order: any, base: number): AgencySale[] {
+function kliveboxSaleParts(order: any, base: number): AgencySale[] {
   const terminal = order.paymentStatus === "REFUNDED" || ["CANCELLED", "REFUNDED"].includes(order.status);
-  const rated = { channel: "SELLERDA" as const, agencyId: order.agencyIdSnap, sellerId: order.sellerId,
+  const rated = { channel: "KLIVEBOX" as const, agencyId: order.agencyIdSnap, sellerId: order.sellerId,
     paidAt: order.paidAt, rate: n(order.agencyRateSnap), legacyRefundCounted: terminal && order.paymentStatus === "COMPLETED" };
   const productPaid = Math.max(0, n(order.finalAmount) - n(order.shippingFee));
   const events: { at: Date; amount: number }[] = [];
@@ -473,18 +473,18 @@ async function agencySalesForReport(db: Db, agencyIds: string[], from: Date, to:
         { paidAt: period, paymentStatus: { in: ["COMPLETED", "REFUNDED"] }, status: { in: ["CANCELLED", "REFUNDED"] },
           OR: [{ refundedAt: { not: null } }, { cancelledAt: { not: null } }] },
       ] },
-      select: { ...IZBEAU_ORDER_SELECT, agencyIdSnap: true, agencyRateSnap: true, agencyBaseSnap: true, paidAt: true, cancelledAt: true, refundedAt: true, partialCancelledAt: true, pgAuthData: true, status: true, paymentStatus: true },
+      select: { ...HQ_ORDER_SELECT, agencyIdSnap: true, agencyRateSnap: true, agencyBaseSnap: true, paidAt: true, cancelledAt: true, refundedAt: true, partialCancelledAt: true, pgAuthData: true, status: true, paymentStatus: true },
     }),
   ]);
   const tests = await testOrderIds(db, mall.map((o: any) => o.id));
-  const bases = await izbeauAgencyBases(db, main.map((o: any) => ({ ...o, partialCancelAmount: 0 })));
+  const bases = await hqAgencyBases(db, main.map((o: any) => ({ ...o, partialCancelAmount: 0 })));
   const sales: AgencySale[] = [];
   for (const o of mall) if (!tests.has(o.id)) sales.push({
     channel: "MALL", agencyId: o.agencyIdSnap, sellerId: o.captainSellerId, paidAt: o.paidAt, refundAt: o.cancelledAt,
     // K 브랜드몰: 카드 결제 수수료를 뺀 금액 기준(2026-11-30, 옛 주문은 판매금액 그대로)
     rate: n(o.agencyRateSnap), amount: mallCardAmounts(o).base, legacyRefundCounted: true,
   });
-  for (const o of main) sales.push(...sellerdaSaleParts(o, bases.get(o.id) ?? 0));
+  for (const o of main) sales.push(...kliveboxSaleParts(o, bases.get(o.id) ?? 0));
   return sales;
 }
 
@@ -533,7 +533,7 @@ export async function agencyMonthlyFees(db: Db, agencyId: string, months: string
   const fees = new Map<string, number>();
   if (!months.length) return fees;
   const sales = await agencySalesForReport(db, [agencyId], monthRange(months[0]).from, monthRange(months[months.length - 1]).to);
-  for (const channel of ["MALL", "SELLERDA"] as const) {
+  for (const channel of ["MALL", "KLIVEBOX"] as const) {
     const earned = sales.filter(sale => sale.channel === channel);
     const closed = payments.filter(payment => payment.channel === channel);
     const fixed = new Map(closed.map(payment => [payment.month, n(payment.amount)]));
@@ -566,7 +566,7 @@ export async function agencyReport(db: Db, month: string, opts: { withSellers?: 
   const rows: AgencyRow[] = agencies.map(a => {
     const mine = payments.filter(p => p.agencyId === a.id);
     const balance = (ch: AgencyChannel) => agencyChannelBalance(sales.filter(o => o.agencyId === a.id && o.channel === ch), mine.filter(p => p.channel === ch), month);
-    const mall = balance("MALL"), main = balance("SELLERDA");
+    const mall = balance("MALL"), main = balance("KLIVEBOX");
     const sellers: AgencySeller[] = [];
     let sellerCount = 0;
     for (const u of users) {
@@ -579,10 +579,10 @@ export async function agencyReport(db: Db, month: string, opts: { withSellers?: 
     }
     const payouts = mine.filter(p => p.month === month).map(p => ({ channel: p.channel, amount: n(p.amount), sales: n(p.sales), rate: n(p.rate), paidAt: p.paidAt, memo: p.memo ?? null }));
     const fixed = (ch: AgencyChannel, value: number) => payouts.find(p => p.channel === ch)?.amount ?? value;
-    const mainFee = fixed("SELLERDA", main.fee), mallFee = fixed("MALL", mall.fee);
+    const mainFee = fixed("KLIVEBOX", main.fee), mallFee = fixed("MALL", mall.fee);
     return { ...a, sellerCount, mallSales: mall.gross, mainSales: main.gross, mallClawback: mall.refunds, mainClawback: main.refunds,
       mallRecovered: mall.recovered, mainRecovered: main.recovered, mallRemaining: mall.remaining, mainRemaining: main.remaining,
-      mallRateApplied: a.mallRate ?? defaults.mallRate, mainRateApplied: a.sellerdaRate ?? defaults.sellerdaRate,
+      mallRateApplied: a.mallRate ?? defaults.mallRate, mainRateApplied: a.kliveboxRate ?? defaults.kliveboxRate,
       mallFee, mainFee, totalFee: mainFee + mallFee, payouts, partnerName: partnerNames.get(a.id) ?? null,
       ...(opts.withSellers ? { sellers: sellers.sort((x, y) => y.mallSales + y.mainSales - x.mallSales - x.mainSales) } : {}) };
   });
@@ -602,17 +602,17 @@ export async function agencyReport(db: Db, month: string, opts: { withSellers?: 
 export async function markAgencyPaid(db: Db, adminId: string, raw: { agencyId?: unknown; month?: unknown; channel?: unknown; memo?: unknown }) {
   const agencyId = s(raw.agencyId, 40);
   const month = s(raw.month, 7);
-  const channel = raw.channel === "SELLERDA" ? "SELLERDA" : raw.channel === "MALL" ? "MALL" : null;
+  const channel = raw.channel === "KLIVEBOX" ? "KLIVEBOX" : raw.channel === "MALL" ? "MALL" : null;
   if (!agencyId || !channel) throw new AgencyError("요청이 올바르지 않아요.");
-  if (channel === "SELLERDA" && !AGENCY_MAIN_CHANNEL) throw new AgencyError("이 서비스는 몰 매출만 에이전시 수수료를 계산해요.");
+  if (channel === "KLIVEBOX" && !AGENCY_MAIN_CHANNEL) throw new AgencyError("이 서비스는 몰 매출만 에이전시 수수료를 계산해요.");
   if (month >= kstMonth()) throw new AgencyError("지난달까지만 입금 완료로 표시할 수 있어요(이번 달은 아직 매출이 바뀌어요).");
   // 2026-12-04 출금 신청 방식과 겹쳐 두 번 지급되지 않게: 파트너 소속 에이전시 · 출금 신청을 쓴 에이전시는 월 입금 완료 표시를 막는다
   //  (2026-12-08 파트너 연결이 하나라도 있으면 파트너 몫 수수료와 함께 출금 신청으로 정산)
-  if ((await partnerAgencyTableReady()) && (await db.sellerdaAgencyPartner.findFirst({ where: { agencyId, status: { in: ["APPROVED", "PAUSED"] } }, select: { id: true } })))
+  if ((await partnerAgencyTableReady()) && (await db.kliveboxAgencyPartner.findFirst({ where: { agencyId, status: { in: ["APPROVED", "PAUSED"] } }, select: { id: true } })))
     throw new AgencyError("파트너 소속 에이전시는 출금 신청으로 정산해요(정산관리 › 에이전시 출금 요청).", 409);
   return db.$transaction(async (tx: Db) => {
     await tx.$queryRaw`SELECT id FROM mall_agencies WHERE id = ${agencyId} FOR UPDATE`;
-    if (tx.sellerdaAgencyPayoutRequest && await tx.sellerdaAgencyPayoutRequest.findFirst({ where: { agencyId, status: { in: ["REQUESTED", "PAID"] } }, select: { id: true } }))
+    if (tx.kliveboxAgencyPayoutRequest && await tx.kliveboxAgencyPayoutRequest.findFirst({ where: { agencyId, status: { in: ["REQUESTED", "PAID"] } }, select: { id: true } }))
       throw new AgencyError("이 에이전시는 출금 신청으로 정산하고 있어요. 정산관리 › 에이전시 출금 요청에서 처리해 주세요.", 409);
     const exact = await tx.mallAgencyPayout.findUnique({ where: { agencyId_month_channel: { agencyId, month, channel } } });
     if (exact) return { ok: true, amount: n(exact.amount) };
@@ -637,7 +637,7 @@ async function ensureLatestAgencyMonth(db: Db, agencyId: string, channel: string
 export async function unmarkAgencyPaid(db: Db, raw: { agencyId?: unknown; month?: unknown; channel?: unknown }) {
   const agencyId = s(raw.agencyId, 40);
   const month = s(raw.month, 7);
-  const channel = raw.channel === "SELLERDA" ? "SELLERDA" : "MALL";
+  const channel = raw.channel === "KLIVEBOX" ? "KLIVEBOX" : "MALL";
   await db.$transaction(async (tx: Db) => {
     await tx.$queryRaw`SELECT id FROM mall_agencies WHERE id = ${agencyId} FOR UPDATE`;
     await ensureLatestAgencyMonth(tx, agencyId, channel, month);

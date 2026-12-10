@@ -13,7 +13,7 @@ import { loadMallRates } from "@/lib/mall/core";
 import { DISTRIBUTOR_MAX_RATE, descendants, ensureProfile, isAncestor, loadNetwork, payoutMap, setBrandBasis, setParent, setPayout, setRate } from "@/lib/mall/network";
 import { TEST_LOGIN_SETTING, testLoginAllowed, testLoginSettingOn } from "@/lib/testLogin";
 import { AGENCY_MODE, HIDE_MAIN_DISTRIBUTOR, PARTNER_ENABLED, SELLER_NO_APPROVAL } from "@/lib/accountLabels";
-import { markSellerdaEnabled } from "@/lib/sellerApproval";
+import { markKliveboxEnabled } from "@/lib/sellerApproval";
 import { AgencyError, agencyTablesReady, isOccupation, listAgencies, normalizeAgencyCode, sellerTagMap, setSellerTag } from "@/lib/agency";
 
 export const dynamic = "force-dynamic";
@@ -92,7 +92,7 @@ export async function GET(req: NextRequest) {
     // 셀러 신청(인플루언서)
     // 2026-11-24 셀러 통합: 인플루언서도 셀러라 '셀러 신청' 단계가 없다
     const sellerRequests = nodes
-      .filter((x) => !SELLER_NO_APPROVAL && x.type === "INFLUENCER" && x.sellerRequested && !x.sellerdaEnabled)
+      .filter((x) => !SELLER_NO_APPROVAL && x.type === "INFLUENCER" && x.sellerRequested && !x.kliveboxEnabled)
       .map((x) => ({
         userId: x.userId,
         name: x.name,
@@ -189,12 +189,12 @@ export async function POST(req: NextRequest) {
       await db.mallAccountProfile.update({ where: { userId }, data: { canApprove: Boolean(b.enabled) } });
       return NextResponse.json({ ok: true });
     }
-    if (action === "sellerda") {
+    if (action === "klivebox") {
       const p = await db.mallAccountProfile.findUnique({ where: { userId } });
       if (p?.type !== "INFLUENCER") throw new ApplyError("인플루언서만 셀러 승인을 바꿀 수 있어요.");
-      await db.mallAccountProfile.update({ where: { userId }, data: { sellerdaEnabled: Boolean(b.enabled), sellerRequestedAt: null } });
+      await db.mallAccountProfile.update({ where: { userId }, data: { kliveboxEnabled: Boolean(b.enabled), sellerRequestedAt: null } });
       // 2026-12-06 셀러 기능을 연 시각 = K 라이브 박스 셀러 승인 시각(핵심 지표 — 신규 셀러 유입). 실패해도 승인은 그대로
-      if (b.enabled && !p.sellerdaEnabled) await markSellerdaEnabled(userId);
+      if (b.enabled && !p.kliveboxEnabled) await markKliveboxEnabled(userId);
       return NextResponse.json({ ok: true });
     }
     if (action === "newCode") {

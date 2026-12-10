@@ -3,7 +3,7 @@
  *
  *   cd app && npx tsx ../scripts/tests/cancel-settlement-impact.test.ts
  *
- * 2026-11-16 천송이쇼핑: 전액 출금 신청(10,881,542원) 후 취소가 들어와 확정 정산액이
+ * 2026-11-16 테스트샵: 전액 출금 신청(10,881,542원) 후 취소가 들어와 확정 정산액이
  * 218,615원 모자라 지급이 막혔다. 부족분은 정산 예정 금액에서 먼저 차감하고 지급한다.
  */
 
@@ -30,7 +30,7 @@ function eq(label: string, a: unknown, b: unknown) {
   ok(label, JSON.stringify(a) === JSON.stringify(b), `받은 값 ${JSON.stringify(a)} / 기대 ${JSON.stringify(b)}`);
 }
 
-// 천송이쇼핑 2026-11-16 운영 DB 값
+// 테스트샵 2026-11-16 운영 DB 값
 const CSY = {
   availableTotal: 124_437_747,
   scheduledTotal: 11_499_167,
@@ -115,8 +115,8 @@ function main() {
   const m1 = cancelImpactMessage(r1, "seller");
   ok("정산 예정 차감 문구", m1.includes("정산 예정 금액에서 3,000원이 차감됩니다"), m1);
   ok("진행중 출금 금액 표시", m1.includes("진행 중인 출금 신청 10,000원"), m1);
-  const m2 = cancelImpactMessage(r3, "admin", "천송이쇼핑");
-  ok("관리자 문구에 셀러명", m2.includes("천송이쇼핑 셀러의"), m2);
+  const m2 = cancelImpactMessage(r3, "admin", "테스트샵");
+  ok("관리자 문구에 셀러명", m2.includes("테스트샵 셀러의"), m2);
   ok("미충당 문구", m2.includes("3,000원이 부족합니다"), m2);
 
   console.log("── 코드 연결 확인 ──");

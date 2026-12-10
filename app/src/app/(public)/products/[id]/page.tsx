@@ -13,9 +13,9 @@ import { liveUnitPrice } from "@/lib/live/priceServer";
 import ProductImageGallery from "@/components/shared/ProductImageGallery";
 import ProductDetailTabs from "@/components/shared/ProductDetailTabs";
 import { auth } from "@/lib/auth";
-import { getIzbeauSettings } from "@/lib/izbeau/settings";
-import { catalogPrice, viewerOf } from "@/lib/izbeau/pricing";
-import CatalogActionBar from "@/components/izbeau/CatalogActionBar";
+import { getHqSettings } from "@/lib/hq/settings";
+import { catalogPrice, viewerOf } from "@/lib/hq/pricing";
+import CatalogActionBar from "@/components/hq/CatalogActionBar";
 import MarketPriceLine from "@/components/mall/MarketPriceLine";
 import { productMarketMap } from "@/lib/mall/marketPrice";
 
@@ -165,7 +165,7 @@ export default async function ProductDetailPage({
 
   // 브랜드 상품 화면: 보는 사람에 따라 가격과 버튼을 다르게 (공급가는 셀러·최고관리자에게만 계산해 넘긴다)
   const viewer = viewerOf(session?.user?.role);
-  const catalogConfig = catalogView ? (await getIzbeauSettings()).config.catalog : null;
+  const catalogConfig = catalogView ? (await getHqSettings()).config.catalog : null;
   const catalog = catalogConfig ? catalogPrice(product, viewer, catalogConfig.priceMode) : null;
   // 쿠팡·네이버 최저가 (2026-11-24) — 상품가 기준. 브랜드 계정(공급가 화면)에는 보여 주지 않는다
   const myPrice = catalog ? (catalog.kind === "public" ? catalog.listPrice ?? 0 : catalog.salePrice) : displayPrice;

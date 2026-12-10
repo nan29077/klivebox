@@ -1,5 +1,5 @@
 const MARGIN_DIRECTORY = "/live-margin-designs";
-const MARGIN_SETTING_KEY = "sellerdaMarginDesign";
+const MARGIN_SETTING_KEY = "kliveboxMarginDesign";
 
 export const LIVE_MARGIN_PATTERN = {
   backgroundColor: "#F8FAFF",

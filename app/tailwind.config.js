@@ -12,7 +12,7 @@ module.exports = {
   theme: {
     extend: {
       colors: {
-        // SELLER:DA(이즈뷰) 컨셉: 이즈뷰 블루 + 연분홍 보조 + 잉크
+        // K LIVE BOX(본사) 컨셉: 본사 블루 + 연분홍 보조 + 잉크
         volt: {
           DEFAULT: "#0050C8",
           50: "#EFF5FF",
@@ -38,7 +38,7 @@ module.exports = {
         },
       },
       fontFamily: {
-        // SELLER:DA: 이즈뷰 공개 사이트와 같은 깔끔한 고딕 계열
+        // K LIVE BOX: 본사 공개 사이트와 같은 깔끔한 고딕 계열
         sans: [
           "Pretendard",
           "Noto Sans KR",

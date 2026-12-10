@@ -4,19 +4,19 @@
 //        → ④ 파트너 입고 완료(파트너) → ⑤ 배송중(파트너가 소비자 송장 등록 — 주문 배송 상태) → ⑥ 배송완료
 //  구매자에게는 ①~④ 모두 '상품 준비 중'으로만 보인다(주문 배송 상태를 바꾸지 않음).
 //  본사닷컴 API 를 받으면 ②③을 자동으로 바꾸는 연동을 따로 붙인다. 지금은 사람이 누른다.
-//  표(sellerda_bulk_ships)가 없으면 목록은 '발주 대기'로만 보이고 저장은 막는다. K 라이브 박스 코드는 이 파일을 쓰지 않는다.
+//  표(klivebox_bulk_ships)가 없으면 목록은 '발주 대기'로만 보이고 저장은 막는다. K 라이브 박스 코드는 이 파일을 쓰지 않는다.
 // 서버 전용.
 import { prisma } from "@/lib/prisma";
-import { isReadonlyPreview } from "@/lib/izbeau/readonly";
+import { isReadonlyPreview } from "@/lib/hq/readonly";
 import { isHqItem, partnerShipStartAt, PARTNER_SHIP_ENABLED } from "@/lib/partnerShip";
 
 type Db = any;
-export type BulkStage = "WAIT_ORDER" | "ORDERED" | "IZBEAU_SHIPPED" | "RECEIVED";
-export const BULK_STAGES: BulkStage[] = ["WAIT_ORDER", "ORDERED", "IZBEAU_SHIPPED", "RECEIVED"];
+export type BulkStage = "WAIT_ORDER" | "ORDERED" | "HQ_SHIPPED" | "RECEIVED";
+export const BULK_STAGES: BulkStage[] = ["WAIT_ORDER", "ORDERED", "HQ_SHIPPED", "RECEIVED"];
 export const BULK_STAGE_LABEL: Record<BulkStage | "SHIPPING" | "DELIVERED", string> = {
   WAIT_ORDER: "① 본사 발주 대기",
   ORDERED: "② 본사 발주 완료",
-  IZBEAU_SHIPPED: "③ 본사 출고(입고 대기)",
+  HQ_SHIPPED: "③ 본사 출고(입고 대기)",
   RECEIVED: "④ 파트너 입고 완료",
   SHIPPING: "⑤ 배송중",
   DELIVERED: "⑥ 배송완료",
@@ -86,11 +86,11 @@ export async function listBulkItems(opts: { middleAdminId?: string | null; days?
     for (const it of o.items) if (isHqItem(it, it.productId ? pm.get(it.productId) : null)) lines.push({ o, it });
   }
   const stages = new Map<string, any>();
-  if (lines.length && db.sellerdaBulkShip) {
+  if (lines.length && db.kliveboxBulkShip) {
     try {
       const ids = lines.map((l) => l.it.id);
       for (let i = 0; i < ids.length; i += 1000) {
-        const rows = await db.sellerdaBulkShip.findMany({ where: { orderItemId: { in: ids.slice(i, i + 1000) } } });
+        const rows = await db.kliveboxBulkShip.findMany({ where: { orderItemId: { in: ids.slice(i, i + 1000) } } });
         for (const r of rows) stages.set(r.orderItemId, r);
       }
     } catch {
@@ -139,7 +139,7 @@ export function bulkOrderSheet(items: BulkItem[]) {
 
 /** 단계별 건수 */
 export function bulkCounts(items: BulkItem[]) {
-  const out: Record<string, number> = { WAIT_ORDER: 0, ORDERED: 0, IZBEAU_SHIPPED: 0, RECEIVED: 0, SHIPPING: 0, DELIVERED: 0 };
+  const out: Record<string, number> = { WAIT_ORDER: 0, ORDERED: 0, HQ_SHIPPED: 0, RECEIVED: 0, SHIPPING: 0, DELIVERED: 0 };
   for (const it of items) out[it.view] = (out[it.view] ?? 0) + 1;
   return out;
 }
@@ -155,12 +155,12 @@ export async function setBulkStage(
   db: Db = prisma,
 ) {
   if (isReadonlyPreview()) throw new BulkShipError("지금은 '읽기 전용 미리보기'라 저장되지 않아요.", 409);
-  if (!db.sellerdaBulkShip) throw new BulkShipError("서버가 새 DB 구조를 아직 몰라요. 'npx prisma generate' 후 서버를 다시 켜 주세요.", 503);
+  if (!db.kliveboxBulkShip) throw new BulkShipError("서버가 새 DB 구조를 아직 몰라요. 'npx prisma generate' 후 서버를 다시 켜 주세요.", 503);
   const ids = Array.isArray(raw.orderItemIds) ? [...new Set(raw.orderItemIds.filter((x): x is string => typeof x === "string" && x.length < 80))].slice(0, 500) : [];
   if (!ids.length) throw new BulkShipError("바꿀 상품을 골라 주세요.");
   const stage = toStage(raw.stage);
   if (raw.stage !== stage) throw new BulkShipError("단계를 확인해 주세요.");
-  if (actor.kind === "PARTNER" && stage === "IZBEAU_SHIPPED") throw new BulkShipError("본사 출고는 본사(최고관리자)가 표시해요.", 403);
+  if (actor.kind === "PARTNER" && stage === "HQ_SHIPPED") throw new BulkShipError("본사 출고는 본사(최고관리자)가 표시해요.", 403);
   const scope = await listBulkItems({ middleAdminId: actor.kind === "PARTNER" ? actor.middleAdminId : null, days: 365 }, db);
   const byId = new Map(scope.map((x) => [x.orderItemId, x]));
   const targets = ids.map((id) => byId.get(id)).filter(Boolean) as BulkItem[];
@@ -173,7 +173,7 @@ export async function setBulkStage(
   try {
     await db.$transaction(
       targets.map((t) =>
-        db.sellerdaBulkShip.upsert({
+        db.kliveboxBulkShip.upsert({
           where: { orderItemId: t.orderItemId },
           create: { orderItemId: t.orderItemId, orderId: t.orderId, middleAdminId: t.middleAdminId, stage, poNumber, b2bCourier, b2bTracking, updatedBy: actor.userId },
           update: {

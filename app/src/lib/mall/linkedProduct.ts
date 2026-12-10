@@ -2,7 +2,7 @@ import "server-only";
 /**
  * 폐쇄몰에도 올리기 (2026-12-03)
  *
- * 상품 관리에서 등록한 상품을 폐쇄몰(K 라이브 박스: 바이브릭스 / K 라이브 박스: K 브랜드몰) 상품으로도 올린다.
+ * 상품 관리에서 등록한 상품을 폐쇄몰(K 라이브 박스: K 브랜드몰 / K 라이브 박스: K 브랜드몰) 상품으로도 올린다.
  *  - 폐쇄몰 상품 1개가 상품 관리 상품 1개에 연결된다(mall_products.linkedProductId).
  *  - 가격(정상가·공급가·배송비·옵션 추가금)·카테고리·진열은 폐쇄몰 쪽 값을 따로 쓴다 — 라이브 가격과 폐쇄몰 가격은 다르다.
  *  - 이름·사진·상세 설명·옵션 구성은 상품 관리 상품을 따라간다(수정하면 같이 바뀐다).
@@ -204,7 +204,7 @@ export async function syncLinkedMall(productId: string, input: MallLinkInput | u
     mallId = created.id;
   }
   if (input.livePrice !== undefined) await saveLivePrice(prisma, mallId, input.livePrice, actorUserId);
-  // 브랜드 상품이면 폐쇄몰 상품도 그 브랜드에 연결 — 바이브릭스 주문·송장·정산을 브랜드가 그대로 본다
+  // 브랜드 상품이면 폐쇄몰 상품도 그 브랜드에 연결 — K 브랜드몰 주문·송장·정산을 브랜드가 그대로 본다
   if (BRAND_ACCOUNTS_ENABLED && src.brand?.userId) {
     try {
       await (prisma as any).mallProductBrand.upsert({

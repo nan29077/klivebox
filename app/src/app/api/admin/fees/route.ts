@@ -6,7 +6,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { FeeError, categoryFees, feeReport, getFeeConfig, saveFeeConfig } from "@/lib/feeSettings";
 import { AgencyError, getAgencyDefaults, kstMonth } from "@/lib/agency";
-import { IZBEAU_SUPPLY_FEE } from "@/lib/accountLabels";
+import { HQ_SUPPLY_FEE } from "@/lib/accountLabels";
 import { loadMallRates } from "@/lib/mall/core";
 
 export const dynamic = "force-dynamic";
@@ -28,13 +28,13 @@ export async function GET(req: NextRequest) {
     const month = req.nextUrl.searchParams.get("month") || kstMonth();
     const cfg = await getFeeConfig();
     const [cats, report, agency, mallRates] = await Promise.all([
-      IZBEAU_SUPPLY_FEE ? categoryFees(db, cfg) : Promise.resolve([]),
-      feeReport(db, month, { withMain: IZBEAU_SUPPLY_FEE }),
+      HQ_SUPPLY_FEE ? categoryFees(db, cfg) : Promise.resolve([]),
+      feeReport(db, month, { withMain: HQ_SUPPLY_FEE }),
       getAgencyDefaults(),
       loadMallRates(db).catch(() => null),
     ]);
     return NextResponse.json({
-      izbeau: IZBEAU_SUPPLY_FEE,
+      hq: HQ_SUPPLY_FEE,
       thisMonth: kstMonth(),
       config: cfg,
       categories: cats,
@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
   try {
     await admin();
     const b = await req.json().catch(() => ({}));
-    if (!IZBEAU_SUPPLY_FEE && (b.categoryRates || b.otherRate !== undefined || b.mallPlatformRate !== undefined || b.cardRate !== undefined || b.mallRewardPayer !== undefined || b.partnerMallRate !== undefined)) throw new FeeError("이 서비스에서는 쓰지 않는 설정이에요.");
+    if (!HQ_SUPPLY_FEE && (b.categoryRates || b.otherRate !== undefined || b.mallPlatformRate !== undefined || b.cardRate !== undefined || b.mallRewardPayer !== undefined || b.partnerMallRate !== undefined)) throw new FeeError("이 서비스에서는 쓰지 않는 설정이에요.");
     return NextResponse.json({ ok: true, config: await saveFeeConfig(b) });
   } catch (e) {
     return fail(e);

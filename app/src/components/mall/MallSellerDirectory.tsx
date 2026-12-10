@@ -25,7 +25,7 @@ import {
 import { mallSellerPortrait } from "@/lib/mall/seller-portrait";
 import MallLiveAlertButton from "@/components/mall/MallLiveAlertButton";
 import { useMallViewer } from "@/components/mall/MallViewerContext";
-const VIEW_KEY = "brandda-seller-directory-view";
+const VIEW_KEY = "brandmall-seller-directory-view";
 function Portrait({ seller }: { seller: MallSellerView }) {
   const [failed, setFailed] = useState(0);
   const image = useRef<HTMLImageElement>(null);

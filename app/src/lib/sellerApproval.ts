@@ -13,7 +13,7 @@ export async function markSellerApproved(where: { id: string } | { userId: strin
 }
 
 /** 몰에서 가입한 인플루언서의 셀러 기능을 열었을 때(셀러 승인) — 이때가 K 라이브 박스 셀러로 승인된 시각이므로 덮어쓴다 */
-export async function markSellerdaEnabled(userId: string, at: Date = new Date()): Promise<void> {
+export async function markKliveboxEnabled(userId: string, at: Date = new Date()): Promise<void> {
   try {
     await (prisma as any).sellerProfile.updateMany({ where: { userId, isApproved: true }, data: { approvedAt: at } });
   } catch (e) {

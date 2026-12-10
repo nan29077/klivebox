@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import SellerdaLoader from "./SellerdaLoader";
+import KliveboxLoader from "./KliveboxLoader";
 export default function NavigationProgress() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -91,8 +91,8 @@ export default function NavigationProgress() {
         />
       </div>
       {overlay && (
-        <div className="sellerda-navigation-overlay" aria-busy="true">
-          <SellerdaLoader size={84} />
+        <div className="klivebox-navigation-overlay" aria-busy="true">
+          <KliveboxLoader size={84} />
         </div>
       )}
     </>

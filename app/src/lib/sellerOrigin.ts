@@ -8,14 +8,14 @@ import { accountTablesReady } from "@/lib/mall/accounts";
 import { listAgencies, sellerTagMap } from "@/lib/agency";
 
 type Db = any;
-export type SellerOrigin = "SELLERDA" | "BRANDDA";
-export type SellerOriginInfo = { origin: SellerOrigin; sellerdaEnabled: boolean; agencyId: string | null; agencyName: string | null };
+export type SellerOrigin = "KLIVEBOX" | "BRANDMALL";
+export type SellerOriginInfo = { origin: SellerOrigin; kliveboxEnabled: boolean; agencyId: string | null; agencyName: string | null };
 
 export async function sellerOriginMap(db: Db = prisma, userIds: string[]): Promise<Map<string, SellerOriginInfo>> {
   const out = new Map<string, SellerOriginInfo>();
   if (!userIds.length) return out;
   const profs = (await accountTablesReady())
-    ? await db.mallAccountProfile.findMany({ where: { userId: { in: userIds }, type: "INFLUENCER" }, select: { userId: true, sellerdaEnabled: true } }).catch(() => [])
+    ? await db.mallAccountProfile.findMany({ where: { userId: { in: userIds }, type: "INFLUENCER" }, select: { userId: true, kliveboxEnabled: true } }).catch(() => [])
     : [];
   const pm = new Map<string, any>(profs.map((p: any) => [p.userId, p]));
   const [tags, agencies] = await Promise.all([sellerTagMap(db, userIds).catch(() => new Map()), listAgencies(db).catch(() => [])]);
@@ -24,8 +24,8 @@ export async function sellerOriginMap(db: Db = prisma, userIds: string[]): Promi
     const p = pm.get(id);
     const t: any = tags.get(id);
     out.set(id, {
-      origin: p ? "BRANDDA" : "SELLERDA",
-      sellerdaEnabled: p ? !!p.sellerdaEnabled : true,
+      origin: p ? "BRANDMALL" : "KLIVEBOX",
+      kliveboxEnabled: p ? !!p.kliveboxEnabled : true,
       agencyId: t?.agencyId ?? null,
       agencyName: t?.agencyId ? an.get(t.agencyId) ?? null : null,
     });

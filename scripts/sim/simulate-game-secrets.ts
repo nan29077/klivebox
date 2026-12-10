@@ -9,6 +9,7 @@
  * 두 경우를 모두 확인한다.
  */
 
+import "../../app/scripts/klivebox-sim-guard.cjs";
 const react = require("react");
 if (typeof react.cache !== "function") react.cache = (fn: any) => fn;
 const { PrismaClient } = require("../../app/src/generated/prisma");

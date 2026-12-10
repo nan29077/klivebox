@@ -5,7 +5,7 @@ import SellerShopBottomNav from "@/components/shared/SellerShopBottomNav";
 import SellerShopHeader from "@/components/shared/SellerShopHeader";
 import { getShopSalesMode } from "@/lib/shopSalesModeServer";
 import AddressesClient from "@/app/(public)/my/addresses/AddressesClient";
-import { isInfluencerShop } from "@/lib/sellerdaGuard";
+import { isInfluencerShop } from "@/lib/kliveboxGuard";
 
 export const dynamic = "force-dynamic";
 

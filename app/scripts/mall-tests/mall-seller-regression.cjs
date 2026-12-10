@@ -501,7 +501,7 @@ const Link = ({ href, children, ...props }) =>
   ok(
     labels.join("|") ===
       "홈|전체 상품|에디터 추천|브랜드 셀렉션|숏폼|크루 혜택",
-    "브랜드다 상단 탐색 메뉴 순서",
+    "K 브랜드몰 상단 탐색 메뉴 순서",
   );
   ok(
     !menu.includes("<button") && !menu.includes("전체 카테고리"),
@@ -656,7 +656,7 @@ const Link = ({ href, children, ...props }) =>
   );
   const demoMock = { "./demo": { DEMO_PRODUCTS: [] }, "./demo-media.json": JSON.parse(fs.readFileSync(path.join(root, "src/lib/mall/demo-media.json"), "utf8")) };
   const prodDemo = load("src/lib/mall/live-demo.ts", demoMock, {
-    process: { env: { NODE_ENV: "production", IZBEAU_LOCAL_PREVIEW: "1" } },
+    process: { env: { NODE_ENV: "production", KLIVEBOX_LOCAL_PREVIEW: "1" } },
   });
   ok(
     prodDemo.isLiveDemoEnabled() === false,
@@ -670,7 +670,7 @@ const Link = ({ href, children, ...props }) =>
     "개발 모드만으로 예시 방송 노출하지 않음",
   );
   const localDemo = load("src/lib/mall/live-demo.ts", demoMock, {
-    process: { env: { NODE_ENV: "development", IZBEAU_LOCAL_PREVIEW: "1" } },
+    process: { env: { NODE_ENV: "development", KLIVEBOX_LOCAL_PREVIEW: "1" } },
   });
   ok(
     localDemo.isLiveDemoEnabled() === true,

@@ -40,7 +40,7 @@ export type NetNode = {
   canApprove: boolean;
   brandBasis: "SALES" | "SUPPLY" | null;
   brandRate: number | null;
-  sellerdaEnabled: boolean;
+  kliveboxEnabled: boolean;
   sellerRequested: boolean;
   isTest: boolean;
   sellerId: string | null;
@@ -117,7 +117,7 @@ export async function loadNetwork(db: Db = prisma, opts: { from?: Date | null; t
       canApprove: type === "DISTRIBUTOR" ? p?.canApprove ?? true : Boolean(p?.canApprove),
       brandBasis: p?.brandBasis ?? (type === "BUYER" ? "SUPPLY" : null),
       brandRate: p?.brandRate ?? null,
-      sellerdaEnabled: Boolean(p?.sellerdaEnabled),
+      kliveboxEnabled: Boolean(p?.kliveboxEnabled),
       sellerRequested: Boolean(p?.sellerRequestedAt),
       isTest: tests.has(u.id),
       sellerId,

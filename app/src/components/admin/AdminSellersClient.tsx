@@ -47,8 +47,8 @@ export interface Seller {
   /** 고정 앞번호 "1588-1234" (서버 설정값) */
   moRepDisplay?: string;
   /** 2026-11-26 K 라이브 박스: 가입처(K 라이브 박스=라이브 셀러, K 브랜드몰=인플루언서 셀러) · K 라이브 박스 이용 승인 · 에이전시 — 관리자 화면에서만 */
-  origin?: "SELLERDA" | "BRANDDA";
-  sellerdaEnabled?: boolean;
+  origin?: "KLIVEBOX" | "BRANDMALL";
+  kliveboxEnabled?: boolean;
   agencyName?: string | null;
   registeredByAgency?: boolean;
 }
@@ -293,13 +293,13 @@ export default function AdminSellersClient({
                   </span>
                   {/* 2026-11-26 K 라이브 박스: 가입처·K 라이브 박스 이용 승인·소속 파트너·에이전시 (관리자 화면에서만) */}
                   {seller.origin && (
-                    <span className={`text-[9px] sm:text-[10px] font-semibold px-1.5 py-0.5 rounded-full flex-shrink-0 ${seller.origin === "BRANDDA" ? "bg-pink-50 text-pink-700" : "bg-sky-50 text-sky-700"}`} data-testid="seller-origin">
-                      {seller.origin === "BRANDDA" ? "K 브랜드몰 가입" : "K 라이브 박스 가입"}
+                    <span className={`text-[9px] sm:text-[10px] font-semibold px-1.5 py-0.5 rounded-full flex-shrink-0 ${seller.origin === "BRANDMALL" ? "bg-pink-50 text-pink-700" : "bg-sky-50 text-sky-700"}`} data-testid="seller-origin">
+                      {seller.origin === "BRANDMALL" ? "K 브랜드몰 가입" : "K 라이브 박스 가입"}
                     </span>
                   )}
-                  {seller.origin === "BRANDDA" && (
-                    <span className={`text-[9px] sm:text-[10px] font-medium px-1.5 py-0.5 rounded-full flex-shrink-0 ${seller.sellerdaEnabled ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-gray-500"}`}>
-                      {seller.sellerdaEnabled ? "K 라이브 박스 이용 승인" : "K 라이브 박스 승인 전"}
+                  {seller.origin === "BRANDMALL" && (
+                    <span className={`text-[9px] sm:text-[10px] font-medium px-1.5 py-0.5 rounded-full flex-shrink-0 ${seller.kliveboxEnabled ? "bg-emerald-50 text-emerald-700" : "bg-gray-100 text-gray-500"}`}>
+                      {seller.kliveboxEnabled ? "K 라이브 박스 이용 승인" : "K 라이브 박스 승인 전"}
                     </span>
                   )}
                   {seller.middleAdminName && (

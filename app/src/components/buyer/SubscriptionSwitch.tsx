@@ -48,7 +48,7 @@ export default function SubscriptionSwitch({ sellerId, returnTo, fallback, login
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || "바꾸지 못했어요. 잠시 후 다시 시도해 주세요.");
       try {
-        sessionStorage.removeItem("sd-onb-ok");
+        sessionStorage.removeItem("klb-onb-ok");
       } catch {
         /* ignore */
       }

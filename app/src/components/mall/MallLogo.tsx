@@ -1,4 +1,4 @@
-/** 폐쇄몰 전용 IZ:BEAU / K BRAND MALL 로고. */
+/** 폐쇄몰(K 브랜드몰) 전용 로고. */
 export default function MallLogo({
   className = "h-8 w-auto",
   tone = "light",

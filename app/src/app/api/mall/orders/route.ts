@@ -4,6 +4,7 @@ import { placeOrder } from "@/lib/mall/core";
 import { getSessionUser, mallDemo, mallErrorResponse } from "@/lib/mall/server";
 import { DEMO_ORDERS } from "@/lib/mall/demo-my";
 import { serializeOrder } from "@/lib/mall/orderView";
+import { isSafeTestDatabase } from "@/lib/testLogin";
 
 export const dynamic = "force-dynamic";
 
@@ -58,7 +59,7 @@ export async function POST(req: NextRequest) {
       status: order.status,
       finalAmount: Number(order.finalAmount),
       payUrl: pending ? `/api/mall/pay/launch?orderId=${order.id}&full=1` : null,
-      testPay: pending && process.env.NODE_ENV !== "production",
+      testPay: pending && isSafeTestDatabase(),
     });
   } catch (e) {
     return mallErrorResponse(e);

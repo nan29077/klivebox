@@ -7,7 +7,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAppDialog } from "@/components/shared/AppDialog";
 
-type View = "WAIT_ORDER" | "ORDERED" | "IZBEAU_SHIPPED" | "RECEIVED" | "SHIPPING" | "DELIVERED";
+type View = "WAIT_ORDER" | "ORDERED" | "HQ_SHIPPED" | "RECEIVED" | "SHIPPING" | "DELIVERED";
 type Item = {
   orderItemId: string;
   orderNumber: string;
@@ -32,7 +32,7 @@ type Data = {
   groups?: { middleAdminId: string; partnerName: string; counts: Record<View, number>; sheet: Sheet[] }[];
   items: Item[];
 };
-const VIEWS: View[] = ["WAIT_ORDER", "ORDERED", "IZBEAU_SHIPPED", "RECEIVED", "SHIPPING", "DELIVERED"];
+const VIEWS: View[] = ["WAIT_ORDER", "ORDERED", "HQ_SHIPPED", "RECEIVED", "SHIPPING", "DELIVERED"];
 const SOFT = "rounded-lg bg-[#e8f1ff] px-3 py-1.5 text-[13px] font-semibold text-[#0050c8] ring-1 ring-inset ring-[#c9dcfb] hover:bg-[#d9e8ff] disabled:opacity-50";
 
 export default function BulkShipBoard({ mode }: { mode: "PARTNER" | "ADMIN" }) {
@@ -80,7 +80,7 @@ export default function BulkShipBoard({ mode }: { mode: "PARTNER" | "ADMIN" }) {
   });
 
   // revert=true: 되돌리기 — 발주번호·송장을 다시 묻지 않고 확인만 받는다 (2026-12-05)
-  const move = async (stage: "WAIT_ORDER" | "ORDERED" | "IZBEAU_SHIPPED" | "RECEIVED", revert = false) => {
+  const move = async (stage: "WAIT_ORDER" | "ORDERED" | "HQ_SHIPPED" | "RECEIVED", revert = false) => {
     const ids = rows.filter((r) => sel.has(r.orderItemId)).map((r) => r.orderItemId);
     if (!ids.length) return appAlert("상품을 먼저 골라 주세요.");
     const extra: Record<string, string> = {};
@@ -88,7 +88,7 @@ export default function BulkShipBoard({ mode }: { mode: "PARTNER" | "ADMIN" }) {
       const po = await appPrompt({ title: "본사 발주 완료", message: `${ids.length}개 상품을 본사닷컴에 발주했나요? 발주번호가 있으면 적어 주세요(없으면 비워도 돼요).`, placeholder: "발주번호(선택)", confirmText: "발주 완료" });
       if (po === null) return;
       if (po.trim()) extra.poNumber = po.trim();
-    } else if (stage === "IZBEAU_SHIPPED" && !revert) {
+    } else if (stage === "HQ_SHIPPED" && !revert) {
       const courier = await appPrompt({ title: "본사 출고", message: "파트너에게 보낸 택배사를 적어 주세요.", placeholder: "예: CJ대한통운", confirmText: "다음", required: true });
       if (courier === null) return;
       const tracking = await appPrompt({ title: "본사 출고", message: "파트너에게 보낸 택배의 송장번호를 적어 주세요.", placeholder: "송장번호", confirmText: "본사 출고로 표시", required: true });
@@ -137,7 +137,7 @@ export default function BulkShipBoard({ mode }: { mode: "PARTNER" | "ADMIN" }) {
             <button className={`${SOFT} ${partner === "" ? "ring-2" : ""}`} onClick={() => { setPartner(""); setSel(new Set()); }}>전체</button>
             {d.groups!.map((g) => (
               <button key={g.middleAdminId} className={`${SOFT} ${partner === g.middleAdminId ? "ring-2" : ""}`} onClick={() => { setPartner(g.middleAdminId); setSel(new Set()); }}>
-                {g.partnerName} · 발주 대기 {g.counts.WAIT_ORDER} · 입고 대기 {g.counts.IZBEAU_SHIPPED}
+                {g.partnerName} · 발주 대기 {g.counts.WAIT_ORDER} · 입고 대기 {g.counts.HQ_SHIPPED}
               </button>
             ))}
           </div>
@@ -200,11 +200,11 @@ export default function BulkShipBoard({ mode }: { mode: "PARTNER" | "ADMIN" }) {
         <div className="mb-2 flex flex-wrap items-center gap-1.5">
           {tab === "WAIT_ORDER" && mode === "PARTNER" && <button className={SOFT} disabled={busy} onClick={() => move("ORDERED")}>② 발주 완료로</button>}
           {tab === "WAIT_ORDER" && mode === "ADMIN" && <button className={SOFT} disabled={busy} onClick={() => move("ORDERED")}>② 발주 완료로</button>}
-          {tab === "ORDERED" && mode === "ADMIN" && <button className={SOFT} disabled={busy} onClick={() => move("IZBEAU_SHIPPED")}>③ 본사 출고로(송장 입력)</button>}
+          {tab === "ORDERED" && mode === "ADMIN" && <button className={SOFT} disabled={busy} onClick={() => move("HQ_SHIPPED")}>③ 본사 출고로(송장 입력)</button>}
           {tab === "ORDERED" && <button className={SOFT} disabled={busy} onClick={() => move("WAIT_ORDER")}>① 발주 대기로 되돌리기</button>}
-          {(tab === "IZBEAU_SHIPPED" || (tab === "ORDERED" && mode === "PARTNER")) && <button className={SOFT} disabled={busy} onClick={() => move("RECEIVED")}>④ 입고 완료로</button>}
-          {tab === "IZBEAU_SHIPPED" && mode === "ADMIN" && <button className={SOFT} disabled={busy} onClick={() => move("ORDERED", true)}>② 발주 완료로 되돌리기(송장 다시 입력)</button>}
-          {tab === "RECEIVED" && <button className={SOFT} disabled={busy} onClick={() => move(mode === "ADMIN" ? "IZBEAU_SHIPPED" : "ORDERED", true)}>입고 전으로 되돌리기</button>}
+          {(tab === "HQ_SHIPPED" || (tab === "ORDERED" && mode === "PARTNER")) && <button className={SOFT} disabled={busy} onClick={() => move("RECEIVED")}>④ 입고 완료로</button>}
+          {tab === "HQ_SHIPPED" && mode === "ADMIN" && <button className={SOFT} disabled={busy} onClick={() => move("ORDERED", true)}>② 발주 완료로 되돌리기(송장 다시 입력)</button>}
+          {tab === "RECEIVED" && <button className={SOFT} disabled={busy} onClick={() => move(mode === "ADMIN" ? "HQ_SHIPPED" : "ORDERED", true)}>입고 전으로 되돌리기</button>}
           {tab === "RECEIVED" && mode === "PARTNER" && <Link href="/middle/shipping" className={SOFT}>송장관리에서 소비자 송장 등록</Link>}
           {rows.length > 0 && tab !== "SHIPPING" && tab !== "DELIVERED" && (
             <button className="ml-auto text-[12px] text-gray-500 underline" onClick={() => setSel(sel.size === rows.length ? new Set() : new Set(rows.map((r) => r.orderItemId)))}>

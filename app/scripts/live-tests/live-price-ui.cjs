@@ -1,13 +1,14 @@
 // 방송 특가 화면 점검(실제 브라우저) — 방송 화면 → 상품 상세 → 결제 화면까지 같은 값이 보이는지,
 // 방송 화면에서 장바구니 담기와, PC 구매창의 수량·바로 구매가 이어지는지 확인한다.
 // 별도 로컬 DB + 로컬 Next 서버에서만 실행한다(운영 DB 주소면 바로 멈춤). 실행:
-//   DATABASE_URL=mysql://…@127.0.0.1/… SIM_BASE=http://localhost:3200 AUTH_SECRET=<서버와 같은 값> \
+//   KLIVEBOX_DATABASE_URL=mysql://…@127.0.0.1/… SIM_BASE=http://localhost:3200 AUTH_SECRET=<서버와 같은 값> \
 //   CHROME_PATH=/usr/bin/google-chrome node scripts/live-tests/live-price-ui.cjs
+require("../klivebox-sim-guard.cjs");
 const { randomUUID } = require("node:crypto");
 const puppeteer = require("puppeteer-core");
 const { PrismaClient } = require("../../src/generated/prisma");
 
-const dbUrl = new URL(process.env.DATABASE_URL || "mysql://x/x");
+const dbUrl = new URL(process.env.KLIVEBOX_DATABASE_URL || "mysql://x/x");
 if (!["127.0.0.1", "localhost"].includes(dbUrl.hostname)) throw new Error("화면 점검은 로컬 DB에서만 실행합니다.");
 const BASE = process.env.SIM_BASE || "http://localhost:3200";
 const SECRET = process.env.AUTH_SECRET || "";

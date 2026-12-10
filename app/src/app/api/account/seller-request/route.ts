@@ -22,7 +22,7 @@ export async function GET() {
   if (!(await accountTablesReady())) return NextResponse.json({ influencer: false, status: "NONE" });
   const p = await (prisma as any).mallAccountProfile.findUnique({ where: { userId: m.userId } });
   if (!p || p.type !== "INFLUENCER") return NextResponse.json({ influencer: false, status: "NONE" });
-  const status = p.sellerdaEnabled ? "APPROVED" : p.sellerRequestedAt ? "PENDING" : "NONE";
+  const status = p.kliveboxEnabled ? "APPROVED" : p.sellerRequestedAt ? "PENDING" : "NONE";
   return NextResponse.json({ influencer: true, status, requestedAt: p.sellerRequestedAt });
 }
 

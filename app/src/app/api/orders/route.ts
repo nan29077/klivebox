@@ -714,7 +714,7 @@ export async function POST(request: Request) {
     const created = await tx.order.create({
       data: {
         cardRateSnap: await orderCardRate(tx),
-        ...(await orderAgencySnapshot(tx, sellerId, "SELLERDA")),
+        ...(await orderAgencySnapshot(tx, sellerId, "KLIVEBOX")),
         orderNumber,
         userId: sessionUserId,
         guestToken,
@@ -741,7 +741,7 @@ export async function POST(request: Request) {
     });
 
     // 2026-12-04 K 라이브 박스: 파트너 소속 에이전시 기록(주문 당시 에이전시·%). 소속이 아니거나 표가 없으면 아무것도 안 함, 실패해도 주문은 진행
-    await recordPartnerAgencyOrder(tx, "SELLERDA", created.id, sellerId);
+    await recordPartnerAgencyOrder(tx, "KLIVEBOX", created.id, sellerId);
 
     if (commission) {
       await tx.referralCommission.create({

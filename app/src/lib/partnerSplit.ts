@@ -27,13 +27,13 @@ export const DEFAULT_BONUS_RATE = 3;
 export type BonusBase = "SALE" | "SUPPLY";
 export const DEFAULT_BONUS_BASE: BonusBase = "SALE";
 export const BONUS_BASE_LABEL: Record<BonusBase, string> = { SALE: "판매가 기준", SUPPLY: "공급가 기준" };
-export const PARTNER_SPLIT_LOCK_KEY = "sellerda.partnerSplitLockedAt";
-export const BONUS_RATE_KEY = "sellerda.partnerBonusRate";
-export const BONUS_BASE_KEY = "sellerda.partnerBonusBase";
+export const PARTNER_SPLIT_LOCK_KEY = "klivebox.partnerSplitLockedAt";
+export const BONUS_RATE_KEY = "klivebox.partnerBonusRate";
+export const BONUS_BASE_KEY = "klivebox.partnerBonusBase";
 // 2026-11-28 K 라이브 박스·본사는 다른 사업자. 본사가 공급한 상품이 팔리면 본사가 K 라이브 박스에 판매금액(결제한 상품 금액)의 N%를 낸다.
 //  율은 최고관리자 › 수수료 설정(lib/feeSettings.ts, 카테고리별·기본 3%)에서 정한다.
 //  파트너 추가 수수료·에이전시 수수료도 본사가 낸다(K 라이브 박스가 대신 지급하고 본사 정산에서 뺀다). 파트너 직접 소싱 상품·셀러 직접 상품에는 붙지 않는다.
-export const DEFAULT_IZBEAU_FEE_RATE = 3;
+export const DEFAULT_HQ_FEE_RATE = 3;
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 const toBase = (v: unknown): BonusBase | null => (v === "SALE" || v === "SUPPLY" ? v : null);
@@ -72,9 +72,9 @@ export type ItemCalc = {
   bonus: number; // 본사가 파트너에게 주는 추가 수수료(SUPPLIED 만, K 라이브 박스가 대신 지급 → 본사 정산에서 뺌)
   partnerTotal: number; // 파트너가 받는 돈 = (SOURCED: 원가 +) 파트너 몫 + 추가 수수료
   // 본사(공급 사업자) — 2026-11-28
-  izbeau: boolean; // 본사가 공급한 상품인지(셀러 직접 상품·파트너 직접 소싱 상품은 아님)
-  izbeauRate: number; // 본사 → K 라이브 박스 수수료율 %
-  izbeauFee: number; // 본사가 K 라이브 박스에 내는 수수료 = 결제한 상품 금액 × 율
+  hq: boolean; // 본사가 공급한 상품인지(셀러 직접 상품·파트너 직접 소싱 상품은 아님)
+  hqRate: number; // 본사 → K 라이브 박스 수수료율 %
+  hqFee: number; // 본사가 K 라이브 박스에 내는 수수료 = 결제한 상품 금액 × 율
 };
 
 export type SplitRates = { partnerRate: number; bonusRate: number; bonusBase: BonusBase; source: "ORDER" | "SELLER" | "PARTNER" | "DEFAULT" };
@@ -90,8 +90,8 @@ export function calcItem(opts: {
   partnerId?: string | null;
   kind?: PartnerKind | null;
   rates?: SplitRates | null;
-  izbeau?: boolean;
-  izbeauRate?: number;
+  hq?: boolean;
+  hqRate?: number;
 }): ItemCalc {
   const sale = Math.round(opts.sale);
   const payBase = Math.max(0, Math.round(opts.payBase));
@@ -118,9 +118,9 @@ export function calcItem(opts: {
   }
   const bonus = kind === "SUPPLIED" ? Math.round(((bonusBase === "SUPPLY" ? supply : payBase) * bonusRate) / 100) : 0;
   const partnerTotal = kind ? (kind === "SOURCED" ? supply : 0) + partnerShare + bonus : 0;
-  const izbeau = !!opts.izbeau && opts.type !== "direct" && kind !== "SOURCED";
-  const izbeauRate = izbeau ? Number(opts.izbeauRate) || 0 : 0;
-  const izbeauFee = izbeau ? Math.round((payBase * izbeauRate) / 100) : 0;
+  const hq = !!opts.hq && opts.type !== "direct" && kind !== "SOURCED";
+  const hqRate = hq ? Number(opts.hqRate) || 0 : 0;
+  const hqFee = hq ? Math.round((payBase * hqRate) / 100) : 0;
   return {
     type: opts.type,
     sale,
@@ -141,9 +141,9 @@ export function calcItem(opts: {
     bonusBase,
     bonus,
     partnerTotal,
-    izbeau,
-    izbeauRate,
-    izbeauFee,
+    hq,
+    hqRate,
+    hqFee,
   };
 }
 
@@ -214,12 +214,12 @@ export async function partnerSplitReady(): Promise<boolean> {
   if (readyCache && now - readyCache.at < 60_000) return readyCache.ok;
   const db = prisma as Db;
   let ok = false;
-  if (db.sellerdaPartnerSplit && db.sellerdaPartnerSellerSplit && db.sellerdaOrderItemSplit) {
+  if (db.kliveboxPartnerSplit && db.kliveboxPartnerSellerSplit && db.kliveboxOrderItemSplit) {
     try {
       await Promise.all([
-        db.sellerdaPartnerSplit.findFirst({ select: { middleAdminId: true } }),
-        db.sellerdaPartnerSellerSplit.findFirst({ select: { sellerId: true } }),
-        db.sellerdaOrderItemSplit.findFirst({ select: { orderItemId: true } }),
+        db.kliveboxPartnerSplit.findFirst({ select: { middleAdminId: true } }),
+        db.kliveboxPartnerSellerSplit.findFirst({ select: { sellerId: true } }),
+        db.kliveboxOrderItemSplit.findFirst({ select: { orderItemId: true } }),
       ]);
       ok = true;
     } catch {
@@ -264,7 +264,7 @@ export class SplitRateBook {
     private snaps: Map<string, Snap>,
     private bonusDefault: { bonusRate: number; bonusBase: BonusBase },
     readonly locked: boolean,
-    readonly izbeauRate: number = DEFAULT_IZBEAU_FEE_RATE,
+    readonly hqRate: number = DEFAULT_HQ_FEE_RATE,
   ) {}
 
   /** 지금 설정 기준 비율(주문 기록 무시) */
@@ -329,9 +329,9 @@ export async function loadSplitRateBook(
   if (ready) {
     const mids = clean([...(opts.middleAdminIds ?? []), ...[...sellerPartner.values()].filter((x): x is string => !!x)]);
     const [pRows, sRows, oRows] = await Promise.all([
-      mids.length ? db.sellerdaPartnerSplit.findMany({ where: { middleAdminId: { in: mids } } }) : [],
-      sids.length ? db.sellerdaPartnerSellerSplit.findMany({ where: { sellerId: { in: sids } } }) : [],
-      lockedAt && oids.length ? db.sellerdaOrderItemSplit.findMany({ where: { orderItemId: { in: oids } } }) : [],
+      mids.length ? db.kliveboxPartnerSplit.findMany({ where: { middleAdminId: { in: mids } } }) : [],
+      sids.length ? db.kliveboxPartnerSellerSplit.findMany({ where: { sellerId: { in: sids } } }) : [],
+      lockedAt && oids.length ? db.kliveboxOrderItemSplit.findMany({ where: { orderItemId: { in: oids } } }) : [],
     ]);
     for (const r of pRows as any[]) partners.set(r.middleAdminId, { partnerRate: Number(r.partnerRate), bonusRate: r.bonusRate == null ? null : Number(r.bonusRate), bonusBase: toBase(r.bonusBase) });
     for (const r of sRows as any[]) sellerRates.set(r.sellerId, { middleAdminId: r.middleAdminId, partnerRate: Number(r.partnerRate) });
@@ -381,7 +381,7 @@ export function calcOrderItems(
   productOf: (productId: string) => CalcProduct,
   fallbackFeeRate: number,
   book: SplitRateBook | null,
-  izbeauRateOf?: (productId: string) => number, // 본사 → K 라이브 박스 수수료율(카테고리별). 없으면 기본 3%
+  hqRateOf?: (productId: string) => number, // 본사 → K 라이브 박스 수수료율(카테고리별). 없으면 기본 3%
 ): (ItemCalc | null)[] {
   const ratio = paidRatio(o);
   // 부분취소는 K 라이브 박스 계산(장부가 있을 때)에서만 비율로 반영한다. K 라이브 박스는 기존 방식(정산에서 환불액 차감) 그대로
@@ -395,7 +395,7 @@ export function calcOrderItems(
     const payBase = FEE_ON_PAID ? b.sale * ratio : b.pool;
     const sourced = sourcedPartnerOf(it, live);
     const r = book ? book.resolve({ orderItemId: it.id, sellerId: o.sellerId, sourcedPartnerId: sourced, type: b.type }) : null;
-    return calcItem({ type: b.type, sale: b.sale, payBase, supply: b.supply, pool: b.pool, feeRate: b.feeRate, partnerId: r?.partnerId, kind: r?.kind, rates: r?.rates, izbeau: !!book && !sourced, izbeauRate: book ? (izbeauRateOf ? izbeauRateOf(it.productId) : book.izbeauRate) : 0 });
+    return calcItem({ type: b.type, sale: b.sale, payBase, supply: b.supply, pool: b.pool, feeRate: b.feeRate, partnerId: r?.partnerId, kind: r?.kind, rates: r?.rates, hq: !!book && !sourced, hqRate: book ? (hqRateOf ? hqRateOf(it.productId) : book.hqRate) : 0 });
   });
 }
 
@@ -445,7 +445,7 @@ export async function recordOrderSplits(orderId: string, db: Db = prisma): Promi
   const pm = new Map(products.map((p: any) => [p.id, p]));
   const book = await loadSplitRateBook({ sellerIds: [order.sellerId] }, db);
   for (const row of await snapRowsForOrder(order, book, (id) => pm.get(id) as any)) {
-    await db.sellerdaOrderItemSplit.upsert({ where: { orderItemId: row.orderItemId }, create: row, update: {} });
+    await db.kliveboxOrderItemSplit.upsert({ where: { orderItemId: row.orderItemId }, create: row, update: {} });
   }
 }
 
@@ -456,7 +456,7 @@ export class PartnerSplitError extends Error {
   }
 }
 async function requireReady() {
-  if (!(await partnerSplitReady())) throw new PartnerSplitError("DB 에 배분 설정 표가 아직 없어요. 배포 안내의 추가 SQL(izbeau_partner_split_20261128.sql)을 먼저 실행해 주세요.", 503);
+  if (!(await partnerSplitReady())) throw new PartnerSplitError("DB 에 배분 설정 표가 아직 없어요. 배포 안내의 추가 SQL(hq_partner_split_20261128.sql)을 먼저 실행해 주세요.", 503);
 }
 
 export type PartnerSplitSettings = {
@@ -503,7 +503,7 @@ export async function savePartnerRates(middleAdminId: string, raw: { partnerRate
     if (raw.partnerRate !== undefined) {
       const v = parseRate(raw.partnerRate);
       if (v === null) throw new PartnerSplitError("파트너 몫은 0~100 사이 숫자로 넣어 주세요.");
-      await tx.sellerdaPartnerSplit.upsert({ where: { middleAdminId }, create: { middleAdminId, partnerRate: v, updatedBy }, update: { partnerRate: v, updatedBy } });
+      await tx.kliveboxPartnerSplit.upsert({ where: { middleAdminId }, create: { middleAdminId, partnerRate: v, updatedBy }, update: { partnerRate: v, updatedBy } });
     }
     if (Array.isArray(raw.sellers)) {
       const ids = raw.sellers.map((s) => (typeof s?.sellerId === "string" ? s.sellerId : "")).filter(Boolean);
@@ -515,12 +515,12 @@ export async function savePartnerRates(middleAdminId: string, raw: { partnerRate
         if (!sellerId) continue;
         if (!mine.has(sellerId)) throw new PartnerSplitError("우리 소속이 아닌 셀러가 들어 있어요. 새로 고친 뒤 다시 저장해 주세요.");
         if (s.partnerRate === null || s.partnerRate === undefined || s.partnerRate === "") {
-          await tx.sellerdaPartnerSellerSplit.deleteMany({ where: { sellerId } });
+          await tx.kliveboxPartnerSellerSplit.deleteMany({ where: { sellerId } });
           continue;
         }
         const v = parseRate(s.partnerRate);
         if (v === null) throw new PartnerSplitError("셀러별 파트너 몫은 0~100 사이 숫자로 넣어 주세요.");
-        await tx.sellerdaPartnerSellerSplit.upsert({ where: { sellerId }, create: { sellerId, middleAdminId, partnerRate: v }, update: { middleAdminId, partnerRate: v } });
+        await tx.kliveboxPartnerSellerSplit.upsert({ where: { sellerId }, create: { sellerId, middleAdminId, partnerRate: v }, update: { middleAdminId, partnerRate: v } });
       }
     }
   });
@@ -549,7 +549,7 @@ export async function savePartnerBonus(middleAdminId: string, raw: { bonusRate?:
   if (!useCommon && rate === null) throw new PartnerSplitError("추가 수수료는 0~100 사이 숫자로 넣어 주세요. (공통값을 쓰려면 비워 두세요)");
   const base = raw.bonusBase === null || raw.bonusBase === undefined || raw.bonusBase === "" ? null : toBase(raw.bonusBase);
   if (raw.bonusBase && !base) throw new PartnerSplitError("기준(판매가 / 공급가)을 골라 주세요.");
-  await db.sellerdaPartnerSplit.upsert({
+  await db.kliveboxPartnerSplit.upsert({
     where: { middleAdminId },
     create: { middleAdminId, partnerRate: DEFAULT_PARTNER_RATE, bonusRate: rate, bonusBase: base, updatedBy },
     update: { bonusRate: rate, bonusBase: base, updatedBy },
@@ -570,8 +570,8 @@ export async function listPartnerSplits(db: Db = prisma) {
   if (ready) {
     try {
       const [rows, g] = await Promise.all([
-        db.sellerdaPartnerSplit.findMany({ where: { middleAdminId: { in: ids } } }),
-        db.sellerdaPartnerSellerSplit.groupBy({ by: ["middleAdminId"], _count: { _all: true }, where: { middleAdminId: { in: ids } } }),
+        db.kliveboxPartnerSplit.findMany({ where: { middleAdminId: { in: ids } } }),
+        db.kliveboxPartnerSellerSplit.groupBy({ by: ["middleAdminId"], _count: { _all: true }, where: { middleAdminId: { in: ids } } }),
       ]);
       own = new Map(rows.map((r: any) => [r.middleAdminId, r]));
       custom = new Map(g.map((r: any) => [r.middleAdminId, r._count._all]));
@@ -627,7 +627,7 @@ export async function lockPartnerSplit(updatedBy: string | null, db: Db = prisma
     let recorded = 0;
     for (const o of orders) {
       for (const row of await snapRowsForOrder(o, book, (id) => pm.get(id) as any)) {
-        await tx.sellerdaOrderItemSplit.upsert({ where: { orderItemId: row.orderItemId }, create: row, update: row });
+        await tx.kliveboxOrderItemSplit.upsert({ where: { orderItemId: row.orderItemId }, create: row, update: row });
         recorded++;
       }
     }

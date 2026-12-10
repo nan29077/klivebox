@@ -13,7 +13,7 @@ import { getPlatformFees, PlatformFees } from "@/lib/settlement";
 import { withVatRate } from "@/lib/utils";
 import { BONUS_BASE_LABEL, calcOrderItems, loadSplitRateBook, PARTNER_SPLIT_ENABLED, type ItemCalc } from "@/lib/partnerSplit";
 import { AGENCY_BASE_LABEL, agencyBaseOfItem, type AgencyBase } from "@/lib/agency";
-import { izbeauRateResolver } from "@/lib/feeSettings";
+import { hqRateResolver } from "@/lib/feeSettings";
 
 /** 이 주문 셀러의 소속 에이전시(본사가 수수료를 냄) */
 type OrderAgency = { rate: number; base: AgencyBase } | null;
@@ -182,7 +182,7 @@ function computeEcon(
 
 // K 라이브 박스 계산 결과 → 화면용 숫자 (lib/partnerSplit.ts)
 function econFromCalc(c: ItemCalc, info: ProdInfo, fees: PlatformFees, agency: OrderAgency, agencyFee: number): ItemEcon {
-  if (c.izbeau) {
+  if (c.hq) {
     // K 라이브 박스·본사는 다른 사업자(2026-11-28): 본사가 K 라이브 박스에 결제한 상품 금액의 N%를 내고,
     // 파트너 추가 수수료·에이전시 수수료도 본사가 낸다(K 라이브 박스가 대신 지급 → 본사 정산에서 뺌)
     const sellerFeeAmount = c.fee - (c.shortfall - c.shortfallFromPartner);
@@ -197,10 +197,10 @@ function econFromCalc(c: ItemCalc, info: ProdInfo, fees: PlatformFees, agency: O
       sellerFeeAmount,
       sellerFeeRate: c.feeRate,
       supplierBase: c.supply,
-      supplierSettle: c.supply - c.izbeauFee - c.bonus - agencyFee,
-      supplierFeeAmount: c.izbeauFee,
-      supplierFeeRate: c.izbeauRate,
-      platformRevenue: sellerFeeAmount + c.izbeauFee,
+      supplierSettle: c.supply - c.hqFee - c.bonus - agencyFee,
+      supplierFeeAmount: c.hqFee,
+      supplierFeeRate: c.hqRate,
+      platformRevenue: sellerFeeAmount + c.hqFee,
       calc: c,
       agencyFee,
       agencyRate: agency?.rate ?? 0,
@@ -279,7 +279,7 @@ function buildOne(
     } else if (!supplierIncludes(pi, opts)) continue;
     // 주문 합계를 원 단위로 반올림하고 그 차액을 각 상품에 배분한다.
     let agencyFee = 0;
-    if (calc?.izbeau && agency) {
+    if (calc?.hq && agency) {
       const before = Math.round(agencyBaseTotal * agency.rate / 100);
       agencyBaseTotal += agencyBaseOfItem(calc, agency.base);
       agencyFee = Math.round(agencyBaseTotal * agency.rate / 100) - before;
@@ -334,12 +334,12 @@ function buildOne(
       // ADMIN
       if (e.calc?.kind) lines.push({ label: `배분 (파트너 ${pct(e.calc.partnerRate)} · 셀러 ${pct(100 - e.calc.partnerRate)})`, value: won(e.calc.pool) });
       lines.push({ label: "셀러 정산액", value: won(e.sellerSettle) });
-      if (e.calc?.izbeau) {
+      if (e.calc?.hq) {
         // K 라이브 박스·본사는 다른 사업자 — 본사 몫을 따로 보여 준다
         const c = e.calc;
         if (c.kind === "SUPPLIED") lines.push({ label: "파트너 정산액 (몫 + 본사 추가 수수료)", value: won(c.partnerTotal) });
         lines.push({ label: "본사 공급가", value: won(c.supply), tone: "muted" });
-        lines.push({ label: `본사 → K 라이브 박스 수수료 (${pct(c.izbeauRate)}, 결제 금액 기준)`, value: `-${won(c.izbeauFee)}`, tone: "fee" });
+        lines.push({ label: `본사 → K 라이브 박스 수수료 (${pct(c.hqRate)}, 결제 금액 기준)`, value: `-${won(c.hqFee)}`, tone: "fee" });
         if (c.bonus > 0) lines.push({ label: `본사 → 파트너 추가 수수료 (${pct(c.bonusRate)})`, value: `-${won(c.bonus)}`, tone: "fee" });
         if (e.agencyFee) lines.push({ label: `본사 → 에이전시 수수료 (${pct(e.agencyRate ?? 0)}, ${AGENCY_BASE_LABEL[e.agencyBase ?? "SALE"]})`, value: `-${won(e.agencyFee)}`, tone: "fee" });
         lines.push({ label: "본사 정산액", value: won(e.supplierSettle) });
@@ -503,7 +503,7 @@ export async function buildOrderFeeInfoMap(
       // 본사 → K 라이브 박스 수수료율(카테고리별) — 상품 카테고리를 한 번에 읽는다
       const catRows = allPids.length ? await prisma.product.findMany({ where: { id: { in: allPids } }, select: { id: true, categoryId: true } }) : [];
       const catOf = new Map(catRows.map((p) => [p.id, p.categoryId]));
-      const izRes = await izbeauRateResolver();
+      const izRes = await hqRateResolver();
       const izRateOf = (pid: string) => izRes.rateOfCategory(catOf.get(pid));
       const prodOf = (id: string) => pmap.get(id) ?? (extra.find((p) => p.id === id) as any) ?? null;
       const book = await loadSplitRateBook({ sellerIds: rows.map((r) => r.sellerId), orderItemIds: rows.flatMap((r) => r.items.map((i) => i.id)) });

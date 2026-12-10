@@ -8,7 +8,7 @@ import { mallBuyGate, useMallViewer } from "./MallViewerContext";
 import { memberPrice } from "@/lib/mall/format";
 import type { MallProductView } from "@/lib/mall/types";
 import MarketPriceLine from "./MarketPriceLine";
-const KEY = "sellerda-mall-saved",
+const KEY = "klivebox-mall-saved",
   EVENT = "mall-saved-change";
 function readSaved(): string[] {
   try {

@@ -102,7 +102,7 @@ export default async function MallProductDetail({
           <dl>
             <div>
               <dt>배송 안내</dt>
-              <dd>본사(IZ:BEAU) 배송</dd>
+              <dd>K 브랜드몰 본사 배송</dd>
             </div>
             <div>
               <dt>배송비</dt>
@@ -181,7 +181,7 @@ export default async function MallProductDetail({
             배송 안내
           </summary>
           <p className="mt-3">
-            배송과 출고는 본사(IZ:BEAU)가 담당합니다. 상품별 배송 일정과
+            배송과 출고는 K 브랜드몰 본사가 담당합니다. 상품별 배송 일정과
             배송비를 주문 전에 확인해 주세요. 주문 후 마이페이지에서 배송 상태를
             확인할 수 있습니다.
           </p>

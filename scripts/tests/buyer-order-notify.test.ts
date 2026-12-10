@@ -31,10 +31,10 @@ async function main() {
   console.log("\n── 금액 확정 알림 ────────────────────────────");
 
   const cardAmt = buildBuyerNotice({
-    kind: BUYER_NOTICE.AMOUNT_SET, isCard: true, shopName: "천송이쇼핑", amount: 187000,
+    kind: BUYER_NOTICE.AMOUNT_SET, isCard: true, shopName: "테스트샵", amount: 187000,
   });
   ok("카드는 '결제 금액'", cardAmt.title.includes("결제 금액"));
-  ok("샵 이름이 들어간다", cardAmt.message.includes("천송이쇼핑"));
+  ok("샵 이름이 들어간다", cardAmt.message.includes("테스트샵"));
   ok("금액이 쉼표로 들어간다", cardAmt.message.includes("187,000원"));
   ok("무엇을 해야 하는지 알려준다", cardAmt.message.includes("결제"));
 
@@ -54,7 +54,7 @@ async function main() {
   ok("배송 준비 안내", dep.message.includes("배송"));
 
   const paid = buildBuyerNotice({
-    kind: BUYER_NOTICE.PAID, isCard: true, shopName: "천송이쇼핑", amount: 310000,
+    kind: BUYER_NOTICE.PAID, isCard: true, shopName: "테스트샵", amount: 310000,
   });
   ok("결제 완료 제목", paid.title.includes("결제가 완료"));
   ok("금액 표시", paid.message.includes("310,000원"));
@@ -62,7 +62,7 @@ async function main() {
   console.log("\n── 배송 상태 변경 ────────────────────────────");
 
   const ship = buildBuyerNotice({
-    kind: BUYER_NOTICE.SHIPPING_CHANGED, isCard: true, shopName: "천송이쇼핑", stageLabel: "배송중",
+    kind: BUYER_NOTICE.SHIPPING_CHANGED, isCard: true, shopName: "테스트샵", stageLabel: "배송중",
   });
   ok("바뀐 상태가 제목에 들어간다", ship.title.includes("배송중"));
 
@@ -99,7 +99,7 @@ async function main() {
   const okPrisma = { notification: { create: async (a: any) => { created.push(a); return a; } } };
   const sent = await sendBuyerOrderNotice(okPrisma, {
     kind: BUYER_NOTICE.PAID, isCard: true, orderId: "o1", buyerUserId: "u1",
-    shopName: "천송이쇼핑", amount: 310000,
+    shopName: "테스트샵", amount: 310000,
   });
   ok("정상일 때 보낸다", sent === true);
   eq("받는 사람", created[0]?.data?.userId, "u1");

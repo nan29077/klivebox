@@ -2,10 +2,10 @@
 // React·Prisma 를 import 하지 않는다.
 
 export const KPI_SETTING_KEYS = {
-  convWindowMin: "sellerda.kpi.convWindowMin", // 방송 종료 후 몇 분까지 결제를 전환으로 셀지(기본 60)
-  defaultCostRate: "sellerda.kpi.defaultCostRate", // 원가를 안 넣은 상품의 원가 = 공급가 × N%(기본 0 = 미설정)
-  shipCostMain: "sellerda.kpi.shipCostMain", // 일반 주문(셀러샵) 1건당 물류비(원, 기본 0)
-  shipCostMall: "sellerda.kpi.shipCostMall", // K 브랜드몰 주문 1건당 물류비(원, 기본 0)
+  convWindowMin: "klivebox.kpi.convWindowMin", // 방송 종료 후 몇 분까지 결제를 전환으로 셀지(기본 60)
+  defaultCostRate: "klivebox.kpi.defaultCostRate", // 원가를 안 넣은 상품의 원가 = 공급가 × N%(기본 0 = 미설정)
+  shipCostMain: "klivebox.kpi.shipCostMain", // 일반 주문(셀러샵) 1건당 물류비(원, 기본 0)
+  shipCostMall: "klivebox.kpi.shipCostMall", // K 브랜드몰 주문 1건당 물류비(원, 기본 0)
 } as const;
 
 export type KpiSettings = { convWindowMin: number; defaultCostRate: number; shipCostMain: number; shipCostMall: number };
@@ -31,7 +31,7 @@ export type MarginPart = {
   shipping: number; // 물류비(주문 1건당 설정값 × 주문 수)
   orderCount: number;
   // 실질 마진에서 더 빼는 비용(본사 부담)
-  izbeauFee: number; // 본사 → K 라이브 박스 수수료
+  hqFee: number; // 본사 → K 라이브 박스 수수료
   bonus: number; // 파트너 추가 수수료(일반 주문)
   agencyFee: number; // 에이전시 수수료
   partnerFee: number; // 파트너 K 브랜드몰 수수료 + 파트너 소속 에이전시 몫(몰)
@@ -67,7 +67,7 @@ export type KpiResult = {
     list: { liveId: string; title: string; seller: string; startedAt: string; viewers: number; buyers: number; rate: number | null; estimated: boolean; self: boolean }[];
   } | null;
   repeat: { rate: number | null; repeaters: number; customers: number; mallCustomers: number } | null;
-  products: { total: number; catalog: number; catalogIzbeau: number; catalogPartner: number; catalogSeller: number; direct: number; quick: number; mallOnly: number } | null;
+  products: { total: number; catalog: number; catalogHq: number; catalogPartner: number; catalogSeller: number; direct: number; quick: number; mallOnly: number } | null;
   margin: {
     main: MarginPart;
     mall: MarginPart;
@@ -84,7 +84,7 @@ export type KpiResult = {
   } | null;
 };
 
-export const emptyMarginPart = (): MarginPart => ({ sales: 0, cost: 0, sellerPartner: 0, shipping: 0, orderCount: 0, izbeauFee: 0, bonus: 0, agencyFee: 0, partnerFee: 0, cardFee: 0 });
+export const emptyMarginPart = (): MarginPart => ({ sales: 0, cost: 0, sellerPartner: 0, shipping: 0, orderCount: 0, hqFee: 0, bonus: 0, agencyFee: 0, partnerFee: 0, cardFee: 0 });
 
 export function addMarginPart(a: MarginPart, b: MarginPart): MarginPart {
   const o = emptyMarginPart();
@@ -93,7 +93,7 @@ export function addMarginPart(a: MarginPart, b: MarginPart): MarginPart {
 }
 
 export const marginOf = (p: MarginPart) => p.sales - p.cost - p.sellerPartner - p.shipping;
-export const realMarginOf = (p: MarginPart) => marginOf(p) - p.izbeauFee - p.bonus - p.agencyFee - p.partnerFee - p.cardFee;
+export const realMarginOf = (p: MarginPart) => marginOf(p) - p.hqFee - p.bonus - p.agencyFee - p.partnerFee - p.cardFee;
 export const pct = (a: number, b: number): number | null => (b > 0 ? Math.round((a / b) * 1000) / 10 : null);
 
 export function parseKpiNumber(v: unknown): number | null {

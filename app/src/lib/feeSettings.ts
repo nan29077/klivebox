@@ -15,15 +15,15 @@ import { DEFAULT_CARD_RATE, DEFAULT_PARTNER_MALL_RATE, type RewardPayer } from "
 import { brandMallSplit, type BrandMallSplit } from "@/lib/mall/brandSplit";
 
 /** 본사 → K 라이브 박스 수수료율 찾기(카테고리별 값 → 기본 3%). 몰은 몰 값 → 기본 3% (2026-11-28) */
-export async function izbeauRateResolver(db: Db = prisma): Promise<{ rateOfCategory: (categoryId: string | null | undefined) => number; mallRate: number }> {
+export async function hqRateResolver(db: Db = prisma): Promise<{ rateOfCategory: (categoryId: string | null | undefined) => number; mallRate: number }> {
   try {
     const cfg = await getFeeConfig();
     const cats = await categoryFees(db, cfg);
-    const m = new Map(cats.map((c) => [c.id, c.rate ?? IZBEAU_DEFAULT_RATE]));
-    const other = cfg.otherRate ?? IZBEAU_DEFAULT_RATE;
-    return { rateOfCategory: (id) => (id && m.has(id) ? m.get(id)! : other), mallRate: cfg.mallPlatformRate ?? IZBEAU_DEFAULT_RATE };
+    const m = new Map(cats.map((c) => [c.id, c.rate ?? HQ_DEFAULT_RATE]));
+    const other = cfg.otherRate ?? HQ_DEFAULT_RATE;
+    return { rateOfCategory: (id) => (id && m.has(id) ? m.get(id)! : other), mallRate: cfg.mallPlatformRate ?? HQ_DEFAULT_RATE };
   } catch {
-    return { rateOfCategory: () => IZBEAU_DEFAULT_RATE, mallRate: IZBEAU_DEFAULT_RATE };
+    return { rateOfCategory: () => HQ_DEFAULT_RATE, mallRate: HQ_DEFAULT_RATE };
   }
 }
 
@@ -39,19 +39,19 @@ export class FeeError extends Error {
 }
 
 export const FEE_KEYS = {
-  izbeauCategoryRates: "fee.izbeau.categoryRates", // JSON { [categoryId]: % }
-  izbeauOtherRate: "fee.izbeau.otherRate", // 카테고리 값이 없을 때 쓸 값(비우면 미설정)
+  hqCategoryRates: "fee.hq.categoryRates", // JSON { [categoryId]: % }
+  hqOtherRate: "fee.hq.otherRate", // 카테고리 값이 없을 때 쓸 값(비우면 미설정)
   mallPlatformRate: "fee.mall.platformRate", // 몰 매출 × % (비우면 미정)
   // 2026-11-30 카드 결제 수수료율(K 라이브 박스·K 브랜드몰 공통), K 브랜드몰 셀러 적립금 부담, 파트너 K 브랜드몰 수수료 기본값
   cardRate: "fee.cardRate",
-  mallRewardPayer: "fee.mall.rewardPayer", // IZBEAU | SELLERDA
+  mallRewardPayer: "fee.mall.rewardPayer", // HQ | KLIVEBOX
   partnerMallRate: "fee.partner.mallRate",
 } as const;
 export { DEFAULT_CARD_RATE, DEFAULT_PARTNER_MALL_RATE, cardFeeOf, mallNetBase } from "@/lib/cardFee";
 export type { RewardPayer } from "@/lib/cardFee";
 export const BEAUTY_RATE = 3;
 // 2026-11-28 본사는 K 라이브 박스를 통해 팔린 모든 판매금액의 3%를 K 라이브 박스에 낸다(기본값). 카테고리·몰 값을 따로 넣으면 그 값이 우선
-export const IZBEAU_DEFAULT_RATE = 3;
+export const HQ_DEFAULT_RATE = 3;
 /** 이름으로 뷰티(코스메틱) 카테고리를 알아본다 — 값을 따로 정하지 않았으면 3% */
 export const isBeautyName = (name: string) => /뷰티|화장|코스메틱|스킨|메이크업|색조|기초|클렌징|선케어|헤어|바디|향수|네일|beauty|cosmetic|skin|makeup/i.test(name);
 
@@ -77,7 +77,7 @@ export async function getFeeConfig(): Promise<FeeConfig> {
   const [m, fees] = await Promise.all([getSettingsMap().catch(() => ({}) as Record<string, string>), getPlatformFees()]);
   let categoryRates: Record<string, number> = {};
   try {
-    const raw = JSON.parse(m[FEE_KEYS.izbeauCategoryRates] || "{}");
+    const raw = JSON.parse(m[FEE_KEYS.hqCategoryRates] || "{}");
     for (const [k, v] of Object.entries(raw)) {
       const r = rate(v);
       if (r != null) categoryRates[k] = r;
@@ -89,11 +89,11 @@ export async function getFeeConfig(): Promise<FeeConfig> {
     sellerFeeRate: fees.sellerFeeRate,
     sellerFeeRateVat: Math.round(fees.sellerFeeRate * 1.1 * 100) / 100,
     categoryRates,
-    otherRate: rate(m[FEE_KEYS.izbeauOtherRate]),
+    otherRate: rate(m[FEE_KEYS.hqOtherRate]),
     mallPlatformRate: rate(m[FEE_KEYS.mallPlatformRate]),
     cardRate: rate(m[FEE_KEYS.cardRate]) ?? DEFAULT_CARD_RATE,
     cardRateSet: rate(m[FEE_KEYS.cardRate]) != null,
-    mallRewardPayer: m[FEE_KEYS.mallRewardPayer] === "SELLERDA" ? "SELLERDA" : "IZBEAU",
+    mallRewardPayer: m[FEE_KEYS.mallRewardPayer] === "KLIVEBOX" ? "KLIVEBOX" : "HQ",
     partnerMallRate: rate(m[FEE_KEYS.partnerMallRate]) ?? DEFAULT_PARTNER_MALL_RATE,
   };
 }
@@ -121,11 +121,11 @@ export async function saveFeeConfig(raw: { categoryRates?: Record<string, unknow
       if (r == null) bad("카테고리 수수료");
       clean[String(k).slice(0, 40)] = r!;
     }
-    out[FEE_KEYS.izbeauCategoryRates] = JSON.stringify(clean);
+    out[FEE_KEYS.hqCategoryRates] = JSON.stringify(clean);
   }
   if (raw.otherRate !== undefined) {
     if (raw.otherRate !== "" && raw.otherRate != null && rate(raw.otherRate) == null) bad("기타 카테고리 수수료");
-    out[FEE_KEYS.izbeauOtherRate] = raw.otherRate === "" || raw.otherRate == null ? "" : String(rate(raw.otherRate));
+    out[FEE_KEYS.hqOtherRate] = raw.otherRate === "" || raw.otherRate == null ? "" : String(rate(raw.otherRate));
   }
   if (raw.mallPlatformRate !== undefined) {
     if (raw.mallPlatformRate !== "" && raw.mallPlatformRate != null && rate(raw.mallPlatformRate) == null) bad("몰 플랫폼 수수료");
@@ -141,7 +141,7 @@ export async function saveFeeConfig(raw: { categoryRates?: Record<string, unknow
     }
   }
   if (raw.mallRewardPayer !== undefined) {
-    if (raw.mallRewardPayer !== "IZBEAU" && raw.mallRewardPayer !== "SELLERDA") throw new FeeError("셀러 적립금 부담은 본사 또는 K 라이브 박스 중에서 골라 주세요.");
+    if (raw.mallRewardPayer !== "HQ" && raw.mallRewardPayer !== "KLIVEBOX") throw new FeeError("셀러 적립금 부담은 본사 또는 K 라이브 박스 중에서 골라 주세요.");
     out[FEE_KEYS.mallRewardPayer] = String(raw.mallRewardPayer);
   }
   if (raw.partnerMallRate !== undefined) {
@@ -165,14 +165,14 @@ export async function categoryFees(db: Db = prisma, cfg?: FeeConfig): Promise<Ca
   const byId = new Map(cats.map((x) => [x.id, x]));
   const resolve = (id: string, depth = 0): { rate: number | null; source: CategoryFee["source"] } => {
     const cat = byId.get(id);
-    if (!cat) return c.otherRate != null ? { rate: c.otherRate, source: "OTHER" } : { rate: IZBEAU_DEFAULT_RATE, source: "DEFAULT" };
+    if (!cat) return c.otherRate != null ? { rate: c.otherRate, source: "OTHER" } : { rate: HQ_DEFAULT_RATE, source: "DEFAULT" };
     if (c.categoryRates[id] != null) return { rate: c.categoryRates[id], source: depth ? "PARENT" : "SET" };
     if (cat.parentId && depth < 5) {
       const up = resolve(cat.parentId, depth + 1);
       if (up.source === "SET" || up.source === "PARENT" || up.source === "BEAUTY") return { rate: up.rate, source: up.source === "BEAUTY" ? "BEAUTY" : "PARENT" };
     }
     if (isBeautyName(cat.name)) return { rate: BEAUTY_RATE, source: "BEAUTY" };
-    return c.otherRate != null ? { rate: c.otherRate, source: "OTHER" } : { rate: IZBEAU_DEFAULT_RATE, source: "DEFAULT" };
+    return c.otherRate != null ? { rate: c.otherRate, source: "OTHER" } : { rate: HQ_DEFAULT_RATE, source: "DEFAULT" };
   };
   return cats.map((x) => ({ ...x, ...resolve(x.id) }));
 }
@@ -212,7 +212,7 @@ export async function feeReport(db: Db, month: string, opts: { withMain: boolean
         const amt = n(it.totalPrice) * ratio;
         const cat = p.categoryId ? catMap.get(p.categoryId) : null;
         const key = cat?.id ?? "_none";
-        const r = cat ? cat.rate : cfg.otherRate ?? IZBEAU_DEFAULT_RATE;
+        const r = cat ? cat.rate : cfg.otherRate ?? HQ_DEFAULT_RATE;
         const row = byCat.get(key) ?? { categoryId: cat?.id ?? null, name: cat?.name ?? "카테고리 없음", rate: r, source: cat?.source ?? (cfg.otherRate != null ? "OTHER" : "DEFAULT"), sales: 0, fee: 0 };
         row.sales += amt;
         if (r != null) row.fee += (amt * r) / 100;
@@ -228,15 +228,15 @@ export async function feeReport(db: Db, month: string, opts: { withMain: boolean
     }
   }
   // K 브랜드몰: 카드 결제 수수료를 뺀 금액 기준으로 나눈다(2026-11-30). 주문 당시 남긴 율 우선, 옛 주문은 판매금액 × 현재 율
-  const mallRateApplied = cfg.mallPlatformRate ?? IZBEAU_DEFAULT_RATE;
+  const mallRateApplied = cfg.mallPlatformRate ?? HQ_DEFAULT_RATE;
   let split: BrandMallSplit | null = null;
   try {
-    split = await brandMallSplit(db, { gte: from, lt: to }, { fallbackIzbeauRate: mallRateApplied });
+    split = await brandMallSplit(db, { gte: from, lt: to }, { fallbackHqRate: mallRateApplied });
   } catch {
     split = null;
   }
   const mallSales = split?.sales ?? 0;
-  const mallFee = split?.izbeauFee ?? 0;
+  const mallFee = split?.hqFee ?? 0;
   return {
     month,
     config: cfg,

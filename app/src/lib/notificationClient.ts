@@ -14,7 +14,7 @@ export type NotificationPage = {
   nextCursor: string | null;
 };
 
-export const NOTIFICATIONS_CHANGED = "sellerda:notifications-changed";
+export const NOTIFICATIONS_CHANGED = "klivebox:notifications-changed";
 
 export async function loadNotifications(cursor?: string | null): Promise<NotificationPage> {
   const response = await fetch(`/api/notifications${cursor ? `?before=${encodeURIComponent(cursor)}` : ""}`, { cache: "no-store" });

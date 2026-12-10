@@ -221,7 +221,7 @@ export default function LiveChannelPage() {
       setFollowing(data.channel.isFollowing);
       // 미읽음 공지 수 계산
       try {
-        const seen = Number(localStorage.getItem(`sb_notice_seen_${data.channel.seller.id}`) || "0");
+        const seen = Number(localStorage.getItem(`klb_notice_seen_${data.channel.seller.id}`) || "0");
         setUnreadNotices(Math.max(0, data.channel.noticeCount - seen));
       } catch { setUnreadNotices(data.channel.noticeCount); }
     } catch {
@@ -247,7 +247,7 @@ export default function LiveChannelPage() {
     try {
       const map: Record<string, boolean> = {};
       const all = [...channel.scheduledLives.map(l => l.id), channel.id];
-      all.forEach(id => { map[id] = localStorage.getItem(`sb_live_alarm_${id}`) === "1"; });
+      all.forEach(id => { map[id] = localStorage.getItem(`klb_live_alarm_${id}`) === "1"; });
       setAlarmSet(map);
     } catch {}
   }, [channel]);
@@ -288,7 +288,7 @@ export default function LiveChannelPage() {
   const openNotices = async () => {
     setShowNotices(true);
     if (channel) {
-      try { localStorage.setItem(`sb_notice_seen_${channel.seller.id}`, String(channel.noticeCount)); } catch {}
+      try { localStorage.setItem(`klb_notice_seen_${channel.seller.id}`, String(channel.noticeCount)); } catch {}
       setUnreadNotices(0);
     }
     if (notices) return;
@@ -331,7 +331,7 @@ export default function LiveChannelPage() {
   const toggleAlarm = (liveId: string, title: string) => {
     const next = !alarmSet[liveId];
     setAlarmSet(prev => ({ ...prev, [liveId]: next }));
-    try { localStorage.setItem(`sb_live_alarm_${liveId}`, next ? "1" : "0"); } catch {}
+    try { localStorage.setItem(`klb_live_alarm_${liveId}`, next ? "1" : "0"); } catch {}
     showToast(next ? `'${title}' 방송 알림을 신청했어요!` : "방송 알림을 해제했어요");
   };
 

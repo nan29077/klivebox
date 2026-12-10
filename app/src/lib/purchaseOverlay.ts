@@ -11,7 +11,7 @@
  * 한 번도 비운 적이 없으면 최근 6시간을 보여준다.
  */
 import { prisma } from "@/lib/prisma";
-import { readPreviewSellerDesign } from "@/lib/izbeau/seller-preview-design";
+import { readPreviewSellerDesign } from "@/lib/hq/seller-preview-design";
 import { getPurchaseSticker, purchaseStickerKey } from "@/lib/purchaseOverlayDesign";
 import { parseQuickProductItems } from "@/lib/quickProduct";
 

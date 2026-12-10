@@ -29,8 +29,8 @@ export async function GET(req: Request) {
   const size = all ? 5000 : Math.min(200, Math.max(10, Number(sp.get("size")) || 50));
   const page = all ? 1 : Math.max(1, Number(sp.get("page")) || 1);
   try {
-    const pWhere: any = { middleAdminId: null, sellerId: null, ...(q ? { name: { contains: q } } : {}), ...(missing ? { izbeauCostPrice: null } : {}) };
-    const mWhere: any = { linkedProductId: null, ...(q ? { name: { contains: q } } : {}), ...(missing ? { izbeauCostPrice: null } : {}) };
+    const pWhere: any = { middleAdminId: null, sellerId: null, ...(q ? { name: { contains: q } } : {}), ...(missing ? { hqCostPrice: null } : {}) };
+    const mWhere: any = { linkedProductId: null, ...(q ? { name: { contains: q } } : {}), ...(missing ? { hqCostPrice: null } : {}) };
     const [pCount, mCount] = await Promise.all([db.product.count({ where: pWhere }), db.mallProduct.count({ where: mWhere })]);
     // 상품관리 → 몰 전용 순서로 이어 붙여 페이지를 나눈다
     const skip = (page - 1) * size;
@@ -39,18 +39,18 @@ export async function GET(req: Request) {
     const mSkip = Math.max(0, skip - pCount);
     const mTake = size - pTake;
     const [ps, ms] = await Promise.all([
-      pTake > 0 ? db.product.findMany({ where: pWhere, select: { id: true, name: true, basePrice: true, supplyPrice: true, izbeauCostPrice: true, isActive: true }, orderBy: [{ isActive: "desc" }, { createdAt: "desc" }], skip: pSkip, take: pTake }) : [],
-      mTake > 0 ? db.mallProduct.findMany({ where: mWhere, select: { id: true, name: true, listPrice: true, supplyPrice: true, izbeauCostPrice: true, isActive: true }, orderBy: [{ isActive: "desc" }, { createdAt: "desc" }], skip: mSkip, take: mTake }) : [],
+      pTake > 0 ? db.product.findMany({ where: pWhere, select: { id: true, name: true, basePrice: true, supplyPrice: true, hqCostPrice: true, isActive: true }, orderBy: [{ isActive: "desc" }, { createdAt: "desc" }], skip: pSkip, take: pTake }) : [],
+      mTake > 0 ? db.mallProduct.findMany({ where: mWhere, select: { id: true, name: true, listPrice: true, supplyPrice: true, hqCostPrice: true, isActive: true }, orderBy: [{ isActive: "desc" }, { createdAt: "desc" }], skip: mSkip, take: mTake }) : [],
     ]);
     const num = (v: unknown) => (v == null ? null : Number(v));
     const rows = [
-      ...ps.map((p: any) => ({ kind: "product", id: p.id, name: p.name, price: num(p.basePrice), supply: num(p.supplyPrice), cost: num(p.izbeauCostPrice), isActive: !!p.isActive })),
-      ...ms.map((p: any) => ({ kind: "mall", id: p.id, name: p.name, price: num(p.listPrice), supply: num(p.supplyPrice), cost: num(p.izbeauCostPrice), isActive: !!p.isActive })),
+      ...ps.map((p: any) => ({ kind: "product", id: p.id, name: p.name, price: num(p.basePrice), supply: num(p.supplyPrice), cost: num(p.hqCostPrice), isActive: !!p.isActive })),
+      ...ms.map((p: any) => ({ kind: "mall", id: p.id, name: p.name, price: num(p.listPrice), supply: num(p.supplyPrice), cost: num(p.hqCostPrice), isActive: !!p.isActive })),
     ];
     return NextResponse.json({ rows, total: pCount + mCount, page, size });
   } catch (e) {
     const msg = String((e as Error)?.message ?? "");
-    if (msg.includes("izbeauCostPrice")) return NextResponse.json({ error: COLUMN_MISSING }, { status: 503 });
+    if (msg.includes("hqCostPrice")) return NextResponse.json({ error: COLUMN_MISSING }, { status: 503 });
     console.error("[admin/kpi/costs GET]", e);
     return NextResponse.json({ error: "상품 목록을 불러오지 못했어요." }, { status: 500 });
   }
@@ -88,15 +88,15 @@ export async function PUT(req: Request) {
     await prisma.$transaction(
       valid.map((c) =>
         c.kind === "product"
-          ? db.product.update({ where: { id: c.id }, data: { izbeauCostPrice: c.cost } })
-          : db.mallProduct.update({ where: { id: c.id }, data: { izbeauCostPrice: c.cost } }),
+          ? db.product.update({ where: { id: c.id }, data: { hqCostPrice: c.cost } })
+          : db.mallProduct.update({ where: { id: c.id }, data: { hqCostPrice: c.cost } }),
       ),
     );
     invalidateAdminKpi();
     return NextResponse.json({ ok: true, saved: valid.length, skipped: clean.length - valid.length });
   } catch (e) {
     const msg = String((e as Error)?.message ?? "");
-    if (msg.includes("izbeauCostPrice")) return NextResponse.json({ error: COLUMN_MISSING }, { status: 503 });
+    if (msg.includes("hqCostPrice")) return NextResponse.json({ error: COLUMN_MISSING }, { status: 503 });
     console.error("[admin/kpi/costs PUT]", e);
     return NextResponse.json({ error: "원가를 저장하지 못했어요." }, { status: 500 });
   }

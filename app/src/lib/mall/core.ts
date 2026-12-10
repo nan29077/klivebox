@@ -682,7 +682,7 @@ export async function placeOrder(db: Db, input: PlaceOrderInput) {
       if (link) {
         const base = mallCardAmounts(created).base;
         const fee = Math.min(partnerAgencyFee(base, n(created.partnerRateSnap)), partnerAgencyFee(base, link.rate));
-        await tx.sellerdaPartnerAgencyOrder.create({
+        await tx.kliveboxPartnerAgencyOrder.create({
           data: { channel: "MALL", orderId: created.id, agencyId: link.agencyId, middleAdminId: link.middleAdminId, rate: link.rate, fixedFee: fee },
         });
       }
@@ -755,7 +755,7 @@ export async function markOrderPaid(
     if (pUser && pRate > 0 && (await accountTablesReady())) {
       const base = mallCardAmounts(order).base;
       // 과거 결제 대기 주문에 기록이 없으면 당시 파트너에게 전액 귀속한다.
-      const snapshot = await tx.sellerdaPartnerAgencyOrder.findUnique({
+      const snapshot = await tx.kliveboxPartnerAgencyOrder.findUnique({
         where: { channel_orderId: { channel: "MALL", orderId } }, select: { fixedFee: true },
       }).catch((error) => { if (error.code === "P2021") return null; throw error; });
       const amount = Math.max(0, partnerAgencyFee(base, pRate) - n(snapshot?.fixedFee));

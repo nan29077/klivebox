@@ -2,7 +2,6 @@
 // - 기능 토글(FeatureFlags) 과 정산일 설정 등을 DB(Setting) 에서 읽고 씁니다.
 // - DB 값이 있으면 코드 기본값(featureFlags.ts) 보다 우선합니다.
 // 이 모듈은 prisma 를 import 하므로 서버 컴포넌트 / route handler 에서만 사용하세요.
-import { brandText } from "@/lib/brandText";
 
 import { cache } from "react";
 import { prisma } from "@/lib/prisma";
@@ -81,13 +80,13 @@ export const DEFAULT_BRAND_SETTLE_DAYS = 5;
 
 // 한 번의 요청 안에서 Setting 조회를 1회로 묶음(React cache).
 export const getSettingsMap = cache(async (): Promise<Record<string, string>> => {
-  if (process.env.NODE_ENV !== "production" && process.env.IZBEAU_LOCAL_PREVIEW === "1") return {};
+  if (process.env.NODE_ENV !== "production" && process.env.KLIVEBOX_LOCAL_PREVIEW === "1") return {};
   try {
     const rows = await prisma.setting.findMany({
       where: { key: { not: { startsWith: SELLER_SHOP_MARGIN_PREFIX } } },
       select: { key: true, value: true },
     });
-    return Object.fromEntries(rows.map((r) => [r.key, brandText(r.value)]));
+    return Object.fromEntries(rows.map((r) => [r.key, r.value]));
   } catch {
     // 테이블 미생성/DB 오류 시 빈 맵 → 코드 기본값으로 폴백
     return {};

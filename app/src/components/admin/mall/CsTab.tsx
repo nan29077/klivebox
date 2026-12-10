@@ -4,7 +4,7 @@ import { useState } from "react";
 import { api, Badge, Btn, Card, dt, ErrorNote, Field, inputCls, Modal, useResource } from "./shared";
 import { MALL_CS_STATUS_LABEL, MALL_CS_TYPE_LABEL, MALL_ORDER_STATUS_LABEL } from "@/lib/mall/orderView";
 
-type Req = { id: string; type: string; title: string; content: string; status: string; adminMemo: string | null; izbeauRef: string | null; createdAt: string; order: { orderNumber: string; status: string; externalOrderNo: string | null } | null; user: { name: string; phone: string | null } | null };
+type Req = { id: string; type: string; title: string; content: string; status: string; adminMemo: string | null; hqRef: string | null; createdAt: string; order: { orderNumber: string; status: string; externalOrderNo: string | null } | null; user: { name: string; phone: string | null } | null };
 
 export default function CsTab() {
   const [status, setStatus] = useState("RECEIVED");
@@ -39,17 +39,17 @@ export default function CsTab() {
 
 function CsModal({ r, onClose, onDone }: { r: Req; onClose: () => void; onDone: () => void }) {
   const [memo, setMemo] = useState(r.adminMemo ?? "");
-  const [ref, setRef] = useState(r.izbeauRef ?? "");
+  const [ref, setRef] = useState(r.hqRef ?? "");
   const [err, setErr] = useState("");
   const save = async (status?: string) => {
     try {
-      await api("cs", { method: "PATCH", body: { id: r.id, status, adminMemo: memo, izbeauRef: ref } });
+      await api("cs", { method: "PATCH", body: { id: r.id, status, adminMemo: memo, hqRef: ref } });
       onDone();
     } catch (e) {
       setErr((e as Error).message);
     }
   };
-  const copyForIzbeau = () => {
+  const copyForHq = () => {
     const text = `[K 라이브 박스 ${MALL_CS_TYPE_LABEL[r.type]} 요청]\n주문: ${r.order?.orderNumber ?? "-"} / 본사 주문번호: ${r.order?.externalOrderNo ?? "-"}\n고객: ${r.user?.name ?? ""} ${r.user?.phone ?? ""}\n내용: ${r.content}`;
     navigator.clipboard?.writeText(text);
   };
@@ -63,7 +63,7 @@ function CsModal({ r, onClose, onDone }: { r: Req; onClose: () => void; onDone: 
       </div>
       <ErrorNote error={err} />
       <div className="mt-5 flex flex-wrap justify-end gap-2">
-        <Btn variant="ghost" onClick={copyForIzbeau}>본사 전달문 복사</Btn>
+        <Btn variant="ghost" onClick={copyForHq}>본사 전달문 복사</Btn>
         <Btn variant="ghost" onClick={() => save("REQUESTED")}>본사 요청함</Btn>
         <Btn variant="danger" onClick={() => save("REJECTED")}>반려</Btn>
         <Btn onClick={() => save("DONE")}>처리 완료</Btn>

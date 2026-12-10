@@ -64,7 +64,7 @@ export async function applyPartner(raw: PartnerApplyInput, db: Db = prisma) {
         select: { id: true, middleAdminProfile: { select: { id: true } } },
       });
       const middleAdminId = user.middleAdminProfile?.id ?? null;
-      if (middleAdminId) await tx.sellerdaPartnerInfo.create({ data: { middleAdminId, occupation } });
+      if (middleAdminId) await tx.kliveboxPartnerInfo.create({ data: { middleAdminId, occupation } });
       return { ok: true, userId: user.id, middleAdminId };
     });
   } catch (e) {
@@ -105,13 +105,13 @@ export async function partnerPendingResponse(session: { user?: { role?: string |
   return null;
 }
 
-// ── 파트너 '하는 일' (2026-11-28, 표: sellerda_partner_info) ─────────
+// ── 파트너 '하는 일' (2026-11-28, 표: klivebox_partner_info) ─────────
 /** 파트너들의 하는 일(없거나 표가 없으면 빈 값) */
 export async function partnerOccupations(middleAdminIds: string[], db: Db = prisma): Promise<Map<string, string>> {
   const m = new Map<string, string>();
   if (!PARTNER_ENABLED || !middleAdminIds.length) return m;
   try {
-    const rows = await db.sellerdaPartnerInfo.findMany({ where: { middleAdminId: { in: middleAdminIds } }, select: { middleAdminId: true, occupation: true } });
+    const rows = await db.kliveboxPartnerInfo.findMany({ where: { middleAdminId: { in: middleAdminIds } }, select: { middleAdminId: true, occupation: true } });
     for (const r of rows) if (r.occupation) m.set(r.middleAdminId, r.occupation);
   } catch {
     /* 표가 아직 없으면 비워 둔다 */
@@ -124,6 +124,6 @@ export async function savePartnerOccupation(middleAdminId: string, raw: unknown,
   if (!PARTNER_ENABLED) return "";
   const occupation = normalizeOrgOccupation(raw);
   if (!occupation) throw new PartnerSignupError("하는 일을 골라 주세요. 기타를 골랐으면 직접 적어 주세요.");
-  await db.sellerdaPartnerInfo.upsert({ where: { middleAdminId }, create: { middleAdminId, occupation }, update: { occupation } });
+  await db.kliveboxPartnerInfo.upsert({ where: { middleAdminId }, create: { middleAdminId, occupation }, update: { occupation } });
   return occupation;
 }

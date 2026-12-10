@@ -1,5 +1,5 @@
-import PublicPageGate from "@/components/izbeau/PublicPageGate";
-import { getIzbeauSettings } from "@/lib/izbeau/settings";
+import PublicPageGate from "@/components/hq/PublicPageGate";
+import { getHqSettings } from "@/lib/hq/settings";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 import Header from "@/components/layout/Header";
@@ -19,7 +19,7 @@ import {
   getFooterSettings,
   getSideBackgroundId,
 } from "@/lib/settings";
-import { SB_SHOP_COOKIE, parseShopCookie } from "@/lib/shopContext";
+import { KLB_SHOP_COOKIE, parseShopCookie } from "@/lib/shopContext";
 import SideBackground from "@/components/shared/SideBackground";
 
 export default async function PublicLayout({
@@ -34,8 +34,8 @@ export default async function PublicLayout({
       getFooterSettings(),
       getSideBackgroundId(),
     ]);
-  const { config } = await getIzbeauSettings();
-  const initialShop = parseShopCookie(cookies().get(SB_SHOP_COOKIE)?.value);
+  const { config } = await getHqSettings();
+  const initialShop = parseShopCookie(cookies().get(KLB_SHOP_COOKIE)?.value);
 
   return (
     <ShopChromeProvider initialShop={initialShop}>

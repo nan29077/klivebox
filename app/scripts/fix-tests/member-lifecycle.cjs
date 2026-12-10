@@ -1,8 +1,9 @@
 // 일회용 로컬 audit_* DB에서 tsx로 실행한다. 로그인 세션과 외부 발송만 대체한다.
+require("../klivebox-sim-guard.cjs");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const Module = require("node:module");
-const url = new URL(process.env.DATABASE_URL);
+const url = new URL(process.env.KLIVEBOX_DATABASE_URL);
 if (!["localhost", "127.0.0.1"].includes(url.hostname) || !/^\/audit_/.test(url.pathname)) throw Error("로컬 시험 DB가 필요합니다.");
 let session;
 const load = Module._load;
@@ -88,12 +89,12 @@ async function main() {
 
   const agency = await db.mallAgency.create({ data: { code: "A" + run, name: "시험 에이전시" } });
   const agencyUser = await user("에이전시");
-  await db.sellerdaAgencyAccount.create({ data: { agencyId: agency.id, userId: agencyUser.id, status: "APPROVED" } });
+  await db.kliveboxAgencyAccount.create({ data: { agencyId: agency.id, userId: agencyUser.id, status: "APPROVED" } });
   const linkCode = "L" + run;
-  await db.sellerdaAgencyPartner.create({ data: { agencyId: agency.id, middleAdminId: partner.id, code: linkCode, status: "APPROVED" } });
+  await db.kliveboxAgencyPartner.create({ data: { agencyId: agency.id, middleAdminId: partner.id, code: linkCode, status: "APPROVED" } });
   await countAgencyLinkVisit(linkCode, db);
   await countAgencyLinkVisit(agency.code, db);
-  assert.equal((await db.sellerdaAgencyAccount.findUniqueOrThrow({ where: { agencyId: agency.id } })).linkVisits, 2);
+  assert.equal((await db.kliveboxAgencyAccount.findUniqueOrThrow({ where: { agencyId: agency.id } })).linkVisits, 2);
 
   const customer = await user("탈퇴");
   as(customer);

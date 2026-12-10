@@ -27,7 +27,7 @@ interface AiRecommendSectionProps {
   products: AiProduct[];
 }
 
-const RECENTLY_VIEWED_KEY = "sb_recently_viewed";
+const RECENTLY_VIEWED_KEY = "klb_recently_viewed";
 const MAX_RECENT = 10;
 
 function getRecentlyViewed(): string[] {

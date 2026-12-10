@@ -2,7 +2,7 @@
 
 import { roleHome, signedInHome } from "@/lib/roleHome";
 import { markMainContext } from "@/lib/mallContext";
-import { BrandMark } from "@/components/izbeau/IzbeauShell";
+import { BrandMark } from "@/components/hq/HqShell";
 import "./klivebox-login.css";
 
 import { Icon } from "@/components/shared/Icon";
@@ -16,7 +16,7 @@ import { ACCOUNT_SCOPE_ERROR } from "@/lib/authScope";
 import { useAppDialog } from "@/components/shared/AppDialog";
 import { useSupportEmail } from "@/components/shared/useSupportEmail";
 
-import { parseShopCookie, SB_SHOP_COOKIE } from "@/lib/shopContext";
+import { parseShopCookie, KLB_SHOP_COOKIE } from "@/lib/shopContext";
 import AlreadyLoggedInPanel, {
   useLoggedInOnArrival,
 } from "@/components/shared/AlreadyLoggedInPanel";
@@ -38,8 +38,8 @@ function readShopCallbackUrl(): string | null {
   if (typeof document === "undefined") return null;
   const match = document.cookie
     .split("; ")
-    .find((cookie) => cookie.startsWith(`${SB_SHOP_COOKIE}=`));
-  const shop = parseShopCookie(match?.slice(SB_SHOP_COOKIE.length + 1));
+    .find((cookie) => cookie.startsWith(`${KLB_SHOP_COOKIE}=`));
+  const shop = parseShopCookie(match?.slice(KLB_SHOP_COOKIE.length + 1));
   return shop ? `/shop/${encodeURIComponent(shop.slug)}` : null;
 }
 
@@ -85,8 +85,8 @@ function LoginForm() {
   const redirectAfterLogin = async () => {
     // 정상 로그인이면 이 탭의 '임시 로그인' 표시를 지운다(2026-11-28)
     try {
-      sessionStorage.removeItem("sd-impersonating");
-      sessionStorage.removeItem("sd-onb-ok");
+      sessionStorage.removeItem("klb-impersonating");
+      sessionStorage.removeItem("klb-onb-ok");
     } catch {
       /* ignore */
     }
@@ -293,12 +293,12 @@ function LoginForm() {
   }
 
   return (
-    <div className="iz-login-layout">
+    <div className="hq-login-layout">
       <aside className="klb-login-art"><p>K LIVE BOX</p><h1>나의 판매를<br/>시작하는 곳.</h1></aside>
-      <section className="iz-login-card">
-        <div className="iz-login-heading">
+      <section className="hq-login-card">
+        <div className="hq-login-heading">
           <BrandMark tone="light" />
-          <p className="iz-login-kicker">{scope === "buyer" ? `${BUYER_LABEL} 로그인` : scope === "business" ? "사업자·관리자 로그인" : "WELCOME BACK"}</p>
+          <p className="hq-login-kicker">{scope === "buyer" ? `${BUYER_LABEL} 로그인` : scope === "business" ? "사업자·관리자 로그인" : "WELCOME BACK"}</p>
           <h2>다시 만나서 반가워요.</h2>
           <p>
             {scope === "buyer"
@@ -312,7 +312,7 @@ function LoginForm() {
         <div className="flex-1 px-5 pb-8 max-w-md mx-auto w-full">
       {/* 2026-12-04 개발 서버 전용 테스트 로그인은 카드 밖 아래 칸으로 — 나중에 없어져도 왼쪽 사진 칸 높이가 회원가입 줄(카드 아래쪽)에 맞게 유지된다 */}
       {process.env.NODE_ENV !== "production" && (
-        <div className="iz-login-dev">
+        <div className="hq-login-dev">
           <DevTestLogin scope={fixedScope} />
         </div>
       )}

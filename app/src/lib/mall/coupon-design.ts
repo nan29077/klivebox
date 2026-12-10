@@ -148,21 +148,7 @@ export function couponSvg(v: CouponArtwork): string {
       COUPON_TEMPLATES.findIndex((t) => t.id === v.templateId),
     ),
     template = COUPON_TEMPLATES[index];
-  const warm = v.brand.includes("바이브릭스");
-  const accents = warm
-    ? [
-        "#765132",
-        "#82522e",
-        "#4b4035",
-        "#946854",
-        "#746245",
-        "#77523e",
-        "#6c6047",
-        "#573c2b",
-        "#8c6c30",
-        "#52644b",
-      ]
-    : [
+  const accents = [
         "#0050c8",
         "#746085",
         "#235473",
@@ -175,8 +161,8 @@ export function couponSvg(v: CouponArtwork): string {
         "#527768",
       ];
   const accent = accents[index],
-    paper = warm ? "#fff9ef" : "#f7faff",
-    ink = warm ? "#382b23" : "#17283d";
+    paper = "#f7faff",
+    ink = "#17283d";
   const tx = (
     text: string,
     x: number,

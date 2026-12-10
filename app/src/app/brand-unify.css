@@ -1,122 +1,122 @@
 /* ── K 라이브 박스 퍼스널 컬러 통일 (블루 #0050C8 · 핑크 #FFD2D7) ──
-   관리자(.iz-admin-theme)와 기존 앱 화면(.public-app-surface)에만 적용한다.
+   관리자(.hq-admin-theme)와 기존 앱 화면(.public-app-surface)에만 적용한다.
    셀러샵(/shop/…, data-shop)은 셀러가 고른 테마 색을 쓰므로 제외한다.
    빨강(취소·오류·삭제)과 초록(완료·성공)은 의미 구분을 위해 그대로 둔다. */
 
 /* 1-a) 검은색·짙은 회색 버튼 → 본사 블루 버튼 */
-:is(.iz-admin-theme, .public-app-surface:not([data-shop])) :is(button, a, [role="button"], input[type="submit"]):is(.bg-gray-800, .bg-gray-900, .bg-gray-950, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-neutral-900, .bg-zinc-900, .bg-black):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)) {
+:is(.hq-admin-theme, .public-app-surface:not([data-shop])) :is(button, a, [role="button"], input[type="submit"]):is(.bg-gray-800, .bg-gray-900, .bg-gray-950, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-neutral-900, .bg-zinc-900, .bg-black):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)) {
   background-color: #0050c8 !important;
   border-color: #0050c8 !important;
   color: #fff !important;
 }
-:is(.iz-admin-theme, .public-app-surface:not([data-shop])) :is(button, a, [role="button"], input[type="submit"]):is(.bg-gray-800, .bg-gray-900, .bg-gray-950, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-neutral-900, .bg-zinc-900, .bg-black):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)) :is(.text-white, .text-gray-100, .text-gray-200, .text-gray-300, .text-gray-400) {
+:is(.hq-admin-theme, .public-app-surface:not([data-shop])) :is(button, a, [role="button"], input[type="submit"]):is(.bg-gray-800, .bg-gray-900, .bg-gray-950, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-neutral-900, .bg-zinc-900, .bg-black):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)) :is(.text-white, .text-gray-100, .text-gray-200, .text-gray-300, .text-gray-400) {
   color: #fff !important;
 }
-:is(.iz-admin-theme, .public-app-surface:not([data-shop])) :is(button, a, [role="button"], input[type="submit"]):is(.hover\:bg-gray-800, .hover\:bg-gray-700, .hover\:bg-black):hover:not(.fixed) {
+:is(.hq-admin-theme, .public-app-surface:not([data-shop])) :is(button, a, [role="button"], input[type="submit"]):is(.hover\:bg-gray-800, .hover\:bg-gray-700, .hover\:bg-black):hover:not(.fixed) {
   background-color: #003e9e !important;
   color: #fff !important;
 }
-:is(.iz-admin-theme, .public-app-surface:not([data-shop])) :is(button, a, [role="button"], input[type="submit"]).border-gray-900 {
+:is(.hq-admin-theme, .public-app-surface:not([data-shop])) :is(button, a, [role="button"], input[type="submit"]).border-gray-900 {
   border-color: #0050c8 !important;
 }
 
 /* 1-b) 검은색·짙은 회색 카드/박스 → 핑크 바탕 + 남색 글자
    (영상·사진 영역, 사진 위에 겹쳐지는 요소, 화면 덮개는 제외) */
-:is(.iz-admin-theme, .public-app-surface:not([data-shop])) :is(.bg-gray-800, .bg-gray-900, .bg-gray-950, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-neutral-900, .bg-zinc-900, .bg-black):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)):not(:is(button, a, [role="button"], input[type="submit"])) {
+:is(.hq-admin-theme, .public-app-surface:not([data-shop])) :is(.bg-gray-800, .bg-gray-900, .bg-gray-950, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-neutral-900, .bg-zinc-900, .bg-black):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)):not(:is(button, a, [role="button"], input[type="submit"])) {
   background-color: #ffd2d7 !important;
   color: #0b2f6b !important;
 }
-:is(.iz-admin-theme, .public-app-surface:not([data-shop])) :is(.bg-gray-800, .bg-gray-900, .bg-gray-950, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-neutral-900, .bg-zinc-900, .bg-black):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)):not(:is(button, a, [role="button"], input[type="submit"]))
+:is(.hq-admin-theme, .public-app-surface:not([data-shop])) :is(.bg-gray-800, .bg-gray-900, .bg-gray-950, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-neutral-900, .bg-zinc-900, .bg-black):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)):not(:is(button, a, [role="button"], input[type="submit"]))
   :is(.text-white, .text-gray-100, .text-gray-200, .text-gray-300, .text-white\/90, .text-white\/80, .text-white\/70) {
   color: #0b2f6b !important;
 }
-:is(.iz-admin-theme, .public-app-surface:not([data-shop])) :is(.bg-gray-800, .bg-gray-900, .bg-gray-950, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-neutral-900, .bg-zinc-900, .bg-black):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)):not(:is(button, a, [role="button"], input[type="submit"]))
+:is(.hq-admin-theme, .public-app-surface:not([data-shop])) :is(.bg-gray-800, .bg-gray-900, .bg-gray-950, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-neutral-900, .bg-zinc-900, .bg-black):not(.fixed):not(.absolute):not(video):not(iframe):not([class*="aspect-"]):not(:has(video, iframe, canvas)):not(:is(button, a, [role="button"], input[type="submit"]))
   :is(.text-gray-400, .text-gray-500, .text-white\/60, .text-white\/50) {
   color: #45608f !important;
 }
-:is(.iz-admin-theme, .public-app-surface:not([data-shop])) :is(.from-gray-900, .via-gray-900, .to-gray-800):not(.absolute) {
+:is(.hq-admin-theme, .public-app-surface:not([data-shop])) :is(.from-gray-900, .via-gray-900, .to-gray-800):not(.absolute) {
   --tw-gradient-from: #ffd2d7 !important;
   --tw-gradient-via: #ffd2d7 !important;
   --tw-gradient-to: #ffe4e8 !important;
 }
 
 /* 2) 숫자·글자·아이콘 포인트(보라·남색·청록·하늘 등) → 본사 블루 */
-:is(.iz-admin-theme, .public-app-surface:not([data-shop])) :is(.text-purple-300, .text-purple-400, .text-purple-500, .text-purple-600, .text-purple-700, .text-purple-800, .text-purple-900, .text-violet-300, .text-violet-400, .text-violet-500, .text-violet-600, .text-violet-700, .text-violet-800, .text-violet-900, .text-indigo-300, .text-indigo-400, .text-indigo-500, .text-indigo-600, .text-indigo-700, .text-indigo-800, .text-indigo-900, .text-teal-300, .text-teal-400, .text-teal-500, .text-teal-600, .text-teal-700, .text-teal-800, .text-teal-900, .text-sky-300, .text-sky-400, .text-sky-500, .text-sky-600, .text-sky-700, .text-sky-800, .text-sky-900, .text-cyan-300, .text-cyan-400, .text-cyan-500, .text-cyan-600, .text-cyan-700, .text-cyan-800, .text-cyan-900, .text-fuchsia-300, .text-fuchsia-400, .text-fuchsia-500, .text-fuchsia-600, .text-fuchsia-700, .text-fuchsia-800, .text-fuchsia-900, .text-pink-300, .text-pink-400, .text-pink-500, .text-pink-600, .text-pink-700, .text-pink-800, .text-pink-900, .text-lime-300, .text-lime-400, .text-lime-500, .text-lime-600, .text-lime-700, .text-lime-800, .text-lime-900, .text-blue-300, .text-blue-400, .text-blue-500, .text-blue-600, .text-blue-700, .text-blue-800, .text-blue-900) {
+:is(.hq-admin-theme, .public-app-surface:not([data-shop])) :is(.text-purple-300, .text-purple-400, .text-purple-500, .text-purple-600, .text-purple-700, .text-purple-800, .text-purple-900, .text-violet-300, .text-violet-400, .text-violet-500, .text-violet-600, .text-violet-700, .text-violet-800, .text-violet-900, .text-indigo-300, .text-indigo-400, .text-indigo-500, .text-indigo-600, .text-indigo-700, .text-indigo-800, .text-indigo-900, .text-teal-300, .text-teal-400, .text-teal-500, .text-teal-600, .text-teal-700, .text-teal-800, .text-teal-900, .text-sky-300, .text-sky-400, .text-sky-500, .text-sky-600, .text-sky-700, .text-sky-800, .text-sky-900, .text-cyan-300, .text-cyan-400, .text-cyan-500, .text-cyan-600, .text-cyan-700, .text-cyan-800, .text-cyan-900, .text-fuchsia-300, .text-fuchsia-400, .text-fuchsia-500, .text-fuchsia-600, .text-fuchsia-700, .text-fuchsia-800, .text-fuchsia-900, .text-pink-300, .text-pink-400, .text-pink-500, .text-pink-600, .text-pink-700, .text-pink-800, .text-pink-900, .text-lime-300, .text-lime-400, .text-lime-500, .text-lime-600, .text-lime-700, .text-lime-800, .text-lime-900, .text-blue-300, .text-blue-400, .text-blue-500, .text-blue-600, .text-blue-700, .text-blue-800, .text-blue-900) {
   color: #0050c8 !important;
 }
-:is(.iz-admin-theme, .public-app-surface:not([data-shop])) :is(.fill-purple-300, .fill-purple-400, .fill-purple-500, .fill-purple-600, .fill-violet-300, .fill-violet-400, .fill-violet-500, .fill-violet-600, .fill-indigo-300, .fill-indigo-400, .fill-indigo-500, .fill-indigo-600, .fill-teal-300, .fill-teal-400, .fill-teal-500, .fill-teal-600, .fill-sky-300, .fill-sky-400, .fill-sky-500, .fill-sky-600, .fill-cyan-300, .fill-cyan-400, .fill-cyan-500, .fill-cyan-600, .fill-fuchsia-300, .fill-fuchsia-400, .fill-fuchsia-500, .fill-fuchsia-600, .fill-pink-300, .fill-pink-400, .fill-pink-500, .fill-pink-600, .fill-lime-300, .fill-lime-400, .fill-lime-500, .fill-lime-600, .fill-blue-300, .fill-blue-400, .fill-blue-500, .fill-blue-600) {
+:is(.hq-admin-theme, .public-app-surface:not([data-shop])) :is(.fill-purple-300, .fill-purple-400, .fill-purple-500, .fill-purple-600, .fill-violet-300, .fill-violet-400, .fill-violet-500, .fill-violet-600, .fill-indigo-300, .fill-indigo-400, .fill-indigo-500, .fill-indigo-600, .fill-teal-300, .fill-teal-400, .fill-teal-500, .fill-teal-600, .fill-sky-300, .fill-sky-400, .fill-sky-500, .fill-sky-600, .fill-cyan-300, .fill-cyan-400, .fill-cyan-500, .fill-cyan-600, .fill-fuchsia-300, .fill-fuchsia-400, .fill-fuchsia-500, .fill-fuchsia-600, .fill-pink-300, .fill-pink-400, .fill-pink-500, .fill-pink-600, .fill-lime-300, .fill-lime-400, .fill-lime-500, .fill-lime-600, .fill-blue-300, .fill-blue-400, .fill-blue-500, .fill-blue-600) {
   fill: #0050c8 !important;
 }
 
 /* 3) 대기·주의(주황·노랑) → 핑크 계열로 구분 */
-:is(.iz-admin-theme, .public-app-surface:not([data-shop])) :is(.text-amber-300, .text-amber-400, .text-amber-500, .text-amber-600, .text-amber-700, .text-amber-800, .text-amber-900, .text-yellow-300, .text-yellow-400, .text-yellow-500, .text-yellow-600, .text-yellow-700, .text-yellow-800, .text-yellow-900, .text-orange-300, .text-orange-400, .text-orange-500, .text-orange-600, .text-orange-700, .text-orange-800, .text-orange-900) {
+:is(.hq-admin-theme, .public-app-surface:not([data-shop])) :is(.text-amber-300, .text-amber-400, .text-amber-500, .text-amber-600, .text-amber-700, .text-amber-800, .text-amber-900, .text-yellow-300, .text-yellow-400, .text-yellow-500, .text-yellow-600, .text-yellow-700, .text-yellow-800, .text-yellow-900, .text-orange-300, .text-orange-400, .text-orange-500, .text-orange-600, .text-orange-700, .text-orange-800, .text-orange-900) {
   color: #c2185b !important;
 }
 /* 별점은 핑크 별 */
-:is(.iz-admin-theme, .public-app-surface:not([data-shop])) :is(.fill-amber-300, .fill-amber-400, .fill-amber-500, .fill-amber-600, .fill-yellow-300, .fill-yellow-400, .fill-yellow-500, .fill-yellow-600, .fill-orange-300, .fill-orange-400, .fill-orange-500, .fill-orange-600) {
+:is(.hq-admin-theme, .public-app-surface:not([data-shop])) :is(.fill-amber-300, .fill-amber-400, .fill-amber-500, .fill-amber-600, .fill-yellow-300, .fill-yellow-400, .fill-yellow-500, .fill-yellow-600, .fill-orange-300, .fill-orange-400, .fill-orange-500, .fill-orange-600) {
   fill: #ff8fa3 !important;
   color: #ff8fa3 !important;
 }
-:is(.iz-admin-theme, .public-app-surface:not([data-shop])) :is(.bg-amber-50, .bg-amber-100, .bg-yellow-50, .bg-yellow-100, .bg-orange-50, .bg-orange-100) {
+:is(.hq-admin-theme, .public-app-surface:not([data-shop])) :is(.bg-amber-50, .bg-amber-100, .bg-yellow-50, .bg-yellow-100, .bg-orange-50, .bg-orange-100) {
   background-color: #fff0f2 !important;
 }
-:is(.iz-admin-theme, .public-app-surface:not([data-shop])) :is(.bg-amber-400, .bg-amber-500, .bg-amber-600, .bg-amber-700, .bg-yellow-400, .bg-yellow-500, .bg-yellow-600, .bg-yellow-700, .bg-orange-400, .bg-orange-500, .bg-orange-600, .bg-orange-700) {
+:is(.hq-admin-theme, .public-app-surface:not([data-shop])) :is(.bg-amber-400, .bg-amber-500, .bg-amber-600, .bg-amber-700, .bg-yellow-400, .bg-yellow-500, .bg-yellow-600, .bg-yellow-700, .bg-orange-400, .bg-orange-500, .bg-orange-600, .bg-orange-700) {
   background-color: #ffd2d7 !important;
   color: #8a1f45 !important;
 }
-:is(.iz-admin-theme, .public-app-surface:not([data-shop])) :is(.border-amber-100, .border-amber-200, .border-amber-300, .border-amber-400, .border-amber-500, .border-yellow-100, .border-yellow-200, .border-yellow-300, .border-yellow-400, .border-yellow-500, .border-orange-100, .border-orange-200, .border-orange-300, .border-orange-400, .border-orange-500) {
+:is(.hq-admin-theme, .public-app-surface:not([data-shop])) :is(.border-amber-100, .border-amber-200, .border-amber-300, .border-amber-400, .border-amber-500, .border-yellow-100, .border-yellow-200, .border-yellow-300, .border-yellow-400, .border-yellow-500, .border-orange-100, .border-orange-200, .border-orange-300, .border-orange-400, .border-orange-500) {
   border-color: #ffd2d7 !important;
 }
 
 /* 4) 그 외 연한 색 배경(배지·아이콘 타일·안내 상자) → 연한 블루, 진한 색 배지 → 블루 */
-:is(.iz-admin-theme, .public-app-surface:not([data-shop])) :is(.bg-purple-50, .bg-purple-100, .bg-violet-50, .bg-violet-100, .bg-indigo-50, .bg-indigo-100, .bg-teal-50, .bg-teal-100, .bg-sky-50, .bg-sky-100, .bg-cyan-50, .bg-cyan-100, .bg-fuchsia-50, .bg-fuchsia-100, .bg-pink-50, .bg-pink-100, .bg-lime-50, .bg-lime-100, .bg-blue-50, .bg-blue-100) {
+:is(.hq-admin-theme, .public-app-surface:not([data-shop])) :is(.bg-purple-50, .bg-purple-100, .bg-violet-50, .bg-violet-100, .bg-indigo-50, .bg-indigo-100, .bg-teal-50, .bg-teal-100, .bg-sky-50, .bg-sky-100, .bg-cyan-50, .bg-cyan-100, .bg-fuchsia-50, .bg-fuchsia-100, .bg-pink-50, .bg-pink-100, .bg-lime-50, .bg-lime-100, .bg-blue-50, .bg-blue-100) {
   background-color: #eef4ff !important;
 }
-:is(.iz-admin-theme, .public-app-surface:not([data-shop])) :is(.bg-purple-400, .bg-purple-500, .bg-purple-600, .bg-purple-700, .bg-violet-400, .bg-violet-500, .bg-violet-600, .bg-violet-700, .bg-indigo-400, .bg-indigo-500, .bg-indigo-600, .bg-indigo-700, .bg-teal-400, .bg-teal-500, .bg-teal-600, .bg-teal-700, .bg-sky-400, .bg-sky-500, .bg-sky-600, .bg-sky-700, .bg-cyan-400, .bg-cyan-500, .bg-cyan-600, .bg-cyan-700, .bg-fuchsia-400, .bg-fuchsia-500, .bg-fuchsia-600, .bg-fuchsia-700, .bg-pink-400, .bg-pink-500, .bg-pink-600, .bg-pink-700, .bg-lime-400, .bg-lime-500, .bg-lime-600, .bg-lime-700, .bg-blue-400, .bg-blue-500, .bg-blue-600, .bg-blue-700) {
+:is(.hq-admin-theme, .public-app-surface:not([data-shop])) :is(.bg-purple-400, .bg-purple-500, .bg-purple-600, .bg-purple-700, .bg-violet-400, .bg-violet-500, .bg-violet-600, .bg-violet-700, .bg-indigo-400, .bg-indigo-500, .bg-indigo-600, .bg-indigo-700, .bg-teal-400, .bg-teal-500, .bg-teal-600, .bg-teal-700, .bg-sky-400, .bg-sky-500, .bg-sky-600, .bg-sky-700, .bg-cyan-400, .bg-cyan-500, .bg-cyan-600, .bg-cyan-700, .bg-fuchsia-400, .bg-fuchsia-500, .bg-fuchsia-600, .bg-fuchsia-700, .bg-pink-400, .bg-pink-500, .bg-pink-600, .bg-pink-700, .bg-lime-400, .bg-lime-500, .bg-lime-600, .bg-lime-700, .bg-blue-400, .bg-blue-500, .bg-blue-600, .bg-blue-700) {
   background-color: #0050c8 !important;
   color: #fff !important;
 }
-:is(.iz-admin-theme, .public-app-surface:not([data-shop])) :is(.border-purple-100, .border-purple-200, .border-purple-300, .border-purple-400, .border-purple-500, .border-violet-100, .border-violet-200, .border-violet-300, .border-violet-400, .border-violet-500, .border-indigo-100, .border-indigo-200, .border-indigo-300, .border-indigo-400, .border-indigo-500, .border-teal-100, .border-teal-200, .border-teal-300, .border-teal-400, .border-teal-500, .border-sky-100, .border-sky-200, .border-sky-300, .border-sky-400, .border-sky-500, .border-cyan-100, .border-cyan-200, .border-cyan-300, .border-cyan-400, .border-cyan-500, .border-fuchsia-100, .border-fuchsia-200, .border-fuchsia-300, .border-fuchsia-400, .border-fuchsia-500, .border-pink-100, .border-pink-200, .border-pink-300, .border-pink-400, .border-pink-500, .border-lime-100, .border-lime-200, .border-lime-300, .border-lime-400, .border-lime-500, .border-blue-100, .border-blue-200, .border-blue-300, .border-blue-400, .border-blue-500) {
+:is(.hq-admin-theme, .public-app-surface:not([data-shop])) :is(.border-purple-100, .border-purple-200, .border-purple-300, .border-purple-400, .border-purple-500, .border-violet-100, .border-violet-200, .border-violet-300, .border-violet-400, .border-violet-500, .border-indigo-100, .border-indigo-200, .border-indigo-300, .border-indigo-400, .border-indigo-500, .border-teal-100, .border-teal-200, .border-teal-300, .border-teal-400, .border-teal-500, .border-sky-100, .border-sky-200, .border-sky-300, .border-sky-400, .border-sky-500, .border-cyan-100, .border-cyan-200, .border-cyan-300, .border-cyan-400, .border-cyan-500, .border-fuchsia-100, .border-fuchsia-200, .border-fuchsia-300, .border-fuchsia-400, .border-fuchsia-500, .border-pink-100, .border-pink-200, .border-pink-300, .border-pink-400, .border-pink-500, .border-lime-100, .border-lime-200, .border-lime-300, .border-lime-400, .border-lime-500, .border-blue-100, .border-blue-200, .border-blue-300, .border-blue-400, .border-blue-500) {
   border-color: #d4e4ff !important;
 }
 
 /* ── 가독성 보정 (관리자·각 계정 대시보드) ── */
 /* 강조 카드(bg-brand-400 + 검은 글자): 진한 블루 바탕 + 흰 글자로 대비 확보 */
-.iz-admin-theme .rounded-xl.bg-brand-400:is(.text-black, .text-gray-900),
-.iz-admin-theme .rounded-xl.bg-brand-400:not(.h-px) {
+.hq-admin-theme .rounded-xl.bg-brand-400:is(.text-black, .text-gray-900),
+.hq-admin-theme .rounded-xl.bg-brand-400:not(.h-px) {
   background-color: #0050c8 !important;
   color: #fff !important;
 }
-.iz-admin-theme .rounded-xl.bg-brand-400 :is(.text-black, .text-gray-900, .text-gray-800, .text-gray-700, .text-gray-600, .text-gray-500, .text-gray-400, [class*="text-black/"], [class*="opacity-"]) {
+.hq-admin-theme .rounded-xl.bg-brand-400 :is(.text-black, .text-gray-900, .text-gray-800, .text-gray-700, .text-gray-600, .text-gray-500, .text-gray-400, [class*="text-black/"], [class*="opacity-"]) {
   color: #fff !important;
 }
-.iz-admin-theme .rounded-xl.bg-brand-400 [class*="text-black/"],
-.iz-admin-theme .rounded-xl.bg-brand-400 :is(.text-gray-500, .text-gray-400) {
+.hq-admin-theme .rounded-xl.bg-brand-400 [class*="text-black/"],
+.hq-admin-theme .rounded-xl.bg-brand-400 :is(.text-gray-500, .text-gray-400) {
   color: #dbe7ff !important;
 }
 /* 핑크 카드(검은 박스에서 바뀐 것): 더 옅은 핑크 바탕 + 핑크 테두리로, 글자 대비를 높인다 */
-:root body .iz-admin-theme :is(.bg-gray-800, .bg-gray-900, .bg-gray-950, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-neutral-900, .bg-zinc-900, .bg-black).rounded-xl:not(button):not(a):not(.fixed):not(.absolute):not([class*="aspect-"]):not(:has(video, iframe, canvas)),
-:root body .iz-admin-theme :is(.bg-gray-800, .bg-gray-900, .bg-gray-950, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-neutral-900, .bg-zinc-900, .bg-black).rounded-2xl:not(button):not(a):not(.fixed):not(.absolute):not([class*="aspect-"]):not(:has(video, iframe, canvas)) {
+:root body .hq-admin-theme :is(.bg-gray-800, .bg-gray-900, .bg-gray-950, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-neutral-900, .bg-zinc-900, .bg-black).rounded-xl:not(button):not(a):not(.fixed):not(.absolute):not([class*="aspect-"]):not(:has(video, iframe, canvas)),
+:root body .hq-admin-theme :is(.bg-gray-800, .bg-gray-900, .bg-gray-950, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-neutral-900, .bg-zinc-900, .bg-black).rounded-2xl:not(button):not(a):not(.fixed):not(.absolute):not([class*="aspect-"]):not(:has(video, iframe, canvas)) {
   background-color: #fff0f2 !important;
   box-shadow: inset 0 0 0 1px #ffd2d7 !important;
   color: #0b2f6b !important;
 }
 /* 흐린 회색 보조 글자는 한 단계 진하게(흰·연한 바탕에서 4.5:1 이상) */
-.iz-admin-theme :is(.text-gray-400) {
+.hq-admin-theme :is(.text-gray-400) {
   color: #6b7280 !important;
 }
-.iz-admin-theme p.text-gray-300,
-.iz-admin-theme span.text-gray-300 {
+.hq-admin-theme p.text-gray-300,
+.hq-admin-theme span.text-gray-300 {
   color: #6b7280 !important;
 }
 /* 연한 블루로 칠해진 칸(달력 매출 칸 등) 안의 회색 글자 */
-.iz-admin-theme :is([class*="bg-brand-50"], [class*="bg-brand-100"], [class*="bg-brand-200"], [class*="bg-blue-50"], [class*="bg-blue-100"], [class*="bg-blue-200"]) :is(.text-gray-400, .text-gray-500) {
+.hq-admin-theme :is([class*="bg-brand-50"], [class*="bg-brand-100"], [class*="bg-brand-200"], [class*="bg-blue-50"], [class*="bg-blue-100"], [class*="bg-blue-200"]) :is(.text-gray-400, .text-gray-500) {
   color: #374151 !important;
 }
-.iz-admin-theme :is([class*="bg-brand-100"], [class*="bg-brand-200"], [class*="bg-blue-100"], [class*="bg-blue-200"]) :is(.text-rose-300, .text-rose-400, .text-red-300, .text-red-400) {
+.hq-admin-theme :is([class*="bg-brand-100"], [class*="bg-brand-200"], [class*="bg-blue-100"], [class*="bg-blue-200"]) :is(.text-rose-300, .text-rose-400, .text-red-300, .text-red-400) {
   color: #9f1239 !important;
 }
 /* 달력 일요일 등 연한 장미색 글자 → 진한 장미색 */
-.iz-admin-theme :is(.text-rose-300, .text-rose-400, .text-red-300, .text-red-400) {
+.hq-admin-theme :is(.text-rose-300, .text-rose-400, .text-red-300, .text-red-400) {
   color: #be123c !important;
 }

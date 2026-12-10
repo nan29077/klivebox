@@ -8,6 +8,7 @@
  * 조립하는 과정에서 정답이 딸려 나가는지까지 잡아낸다. 읽기만 한다.
  */
 
+import "../../app/scripts/klivebox-sim-guard.cjs";
 const react = require("react");
 if (typeof react.cache !== "function") react.cache = (fn: any) => fn;
 const { PrismaClient } = require("../../app/src/generated/prisma");

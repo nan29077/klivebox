@@ -18,7 +18,7 @@ import "server-only";
 import { prisma } from "@/lib/prisma";
 import { getPlatformFees } from "@/lib/settlement";
 import { calcOrderItems, keepRatio, loadSplitRateBook, PARTNER_SPLIT_ENABLED } from "@/lib/partnerSplit";
-import { izbeauRateResolver } from "@/lib/feeSettings";
+import { hqRateResolver } from "@/lib/feeSettings";
 import { brandMallSplit } from "@/lib/mall/brandSplit";
 import { agencyBaseOfItem, MALL_SALES, testOrderIds } from "@/lib/agency";
 import { influencerOnlyUserIds } from "@/lib/mall/accounts";
@@ -419,8 +419,8 @@ async function computeProducts(): Promise<NonNullable<KpiResult["products"]>> {
     // 상품관리와 연결된 몰 상품은 상품관리 쪽에서 이미 셌으므로 뺀다
     db.mallProduct.count({ where: { isActive: true, isSoldOut: false, linkedProductId: null } }).catch(() => 0),
   ]);
-  const catalogIzbeau = Math.max(0, catalog - catalogPartner - catalogSeller);
-  return { total: catalog + direct + quick + mallOnly, catalog, catalogIzbeau, catalogPartner, catalogSeller, direct, quick, mallOnly };
+  const catalogHq = Math.max(0, catalog - catalogPartner - catalogSeller);
+  return { total: catalog + direct + quick + mallOnly, catalog, catalogHq, catalogPartner, catalogSeller, direct, quick, mallOnly };
 }
 
 // ── 08 본사 마진율 ──
@@ -446,7 +446,7 @@ async function computeMargin(ctx: Ctx): Promise<NonNullable<KpiResult["margin"]>
     let orders: any[];
     let snapReady = true;
     try {
-      orders = await mainOrders(from, to, { items: { select: { ...itemSelect, izbeauCostSnap: true } } });
+      orders = await mainOrders(from, to, { items: { select: { ...itemSelect, hqCostSnap: true } } });
     } catch {
       snapReady = false; // 원가 칸이 아직 없을 때
       orders = await mainOrders(from, to, { items: { select: itemSelect } });
@@ -457,12 +457,12 @@ async function computeMargin(ctx: Ctx): Promise<NonNullable<KpiResult["margin"]>
     let products: any[] = [];
     const baseSel = { id: true, name: true, supplyPrice: true, priceModel: true, commissionRate: true, sellerId: true, middleAdminId: true, categoryId: true };
     if (pids.length) {
-      try { products = await db.product.findMany({ where: { id: { in: pids } }, select: { ...baseSel, izbeauCostPrice: true } }); }
+      try { products = await db.product.findMany({ where: { id: { in: pids } }, select: { ...baseSel, hqCostPrice: true } }); }
       catch { products = await db.product.findMany({ where: { id: { in: pids } }, select: baseSel }); }
     }
     const pmap = new Map(products.map((p) => [p.id, p]));
     const book = await loadSplitRateBook({ sellerIds: orders.map((o) => o.sellerId), orderItemIds: orders.flatMap((o) => o.items.map((i: any) => i.id)) });
-    const izRes = await izbeauRateResolver();
+    const izRes = await hqRateResolver();
     const izRateOf = (pid: string) => izRes.rateOfCategory(pmap.get(pid)?.categoryId);
     const snapWrites = new Map<string, string[]>(); // 원가값 → 주문 상품 id (처음 계산할 때 원가 고정)
     for (const o of orders) {
@@ -474,11 +474,11 @@ async function computeMargin(ctx: Ctx): Promise<NonNullable<KpiResult["margin"]>
       let any = false;
       o.items.forEach((it: any, idx: number) => {
         const c = calcs[idx];
-        if (!c || !c.izbeau) return;
+        if (!c || !c.hq) return;
         any = true;
         const p = pmap.get(it.productId);
-        const snap = it.izbeauCostSnap != null ? n(it.izbeauCostSnap) : null;
-        const live = p?.izbeauCostPrice != null ? n(p.izbeauCostPrice) : null;
+        const snap = it.hqCostSnap != null ? n(it.hqCostSnap) : null;
+        const live = p?.hqCostPrice != null ? n(p.hqCostPrice) : null;
         const unit = snap ?? live;
         let cost: number;
         if (unit !== null) cost = unit * it.quantity * keep;
@@ -494,7 +494,7 @@ async function computeMargin(ctx: Ctx): Promise<NonNullable<KpiResult["margin"]>
         part.sales += c.payBase;
         part.sellerPartner += Math.max(0, c.payBase - c.supply);
         part.cost += cost;
-        part.izbeauFee += c.izbeauFee;
+        part.hqFee += c.hqFee;
         part.bonus += c.bonus;
         if (o.agencyIdSnap) agBase += agencyBaseOfItem(c, o.agencyBaseSnap === "SUPPLY" ? "SUPPLY" : "SALE");
         const row = prodRow(`p:${it.productId}`, "product", it.productId, p?.name ?? it.productName ?? "-");
@@ -515,7 +515,7 @@ async function computeMargin(ctx: Ctx): Promise<NonNullable<KpiResult["margin"]>
     // 원가 고정(스냅샷) — 실패해도 계산 결과에는 영향 없음
     for (const [v, ids] of snapWrites) {
       for (let i = 0; i < ids.length; i += 500) {
-        await db.orderItem.updateMany({ where: { id: { in: ids.slice(i, i + 500) }, izbeauCostSnap: null }, data: { izbeauCostSnap: v } }).catch((e: any) => console.error("[adminKpi] 원가 고정 실패:", e?.message));
+        await db.orderItem.updateMany({ where: { id: { in: ids.slice(i, i + 500) }, hqCostSnap: null }, data: { hqCostSnap: v } }).catch((e: any) => console.error("[adminKpi] 원가 고정 실패:", e?.message));
       }
     }
   }
@@ -526,8 +526,8 @@ async function computeMargin(ctx: Ctx): Promise<NonNullable<KpiResult["margin"]>
     const part = emptyMarginPart();
     part.sales = sp.sales;
     part.orderCount = sp.orderCount;
-    part.sellerPartner = sp.reward - sp.rewardBySellerda; // 본사가 낸 셀러 적립금(크루 포인트 포함)
-    part.izbeauFee = sp.izbeauFee;
+    part.sellerPartner = sp.reward - sp.rewardByKlivebox; // 본사가 낸 셀러 적립금(크루 포인트 포함)
+    part.hqFee = sp.hqFee;
     part.agencyFee = sp.agencyFee;
     part.partnerFee = sp.partnerFee + sp.partnerAgencyFee;
     part.cardFee = sp.cardFeeItem;
@@ -540,29 +540,29 @@ async function computeMargin(ctx: Ctx): Promise<NonNullable<KpiResult["margin"]>
     const sel = { id: true, productId: true, productName: true, quantity: true, unitSupply: true, lineAmount: true };
     for (let i = 0; i < ids.length; i += 1000) {
       const chunk = ids.slice(i, i + 1000);
-      try { items.push(...(await db.mallOrderItem.findMany({ where: { orderId: { in: chunk } }, select: { ...sel, izbeauCostSnap: true } }))); }
+      try { items.push(...(await db.mallOrderItem.findMany({ where: { orderId: { in: chunk } }, select: { ...sel, hqCostSnap: true } }))); }
       catch { snapReady = false; items.push(...(await db.mallOrderItem.findMany({ where: { orderId: { in: chunk } }, select: sel }))); }
     }
     const mpids = [...new Set(items.map((x) => x.productId))];
     let mps: any[] = [];
     if (mpids.length) {
-      try { mps = await db.mallProduct.findMany({ where: { id: { in: mpids } }, select: { id: true, name: true, linkedProductId: true, izbeauCostPrice: true } }); }
+      try { mps = await db.mallProduct.findMany({ where: { id: { in: mpids } }, select: { id: true, name: true, linkedProductId: true, hqCostPrice: true } }); }
       catch { mps = await db.mallProduct.findMany({ where: { id: { in: mpids } }, select: { id: true, name: true, linkedProductId: true } }); }
     }
     const mpm = new Map(mps.map((p) => [p.id, p]));
     const linkedIds = [...new Set(mps.map((p) => p.linkedProductId).filter(Boolean))];
     let linked: any[] = [];
     if (linkedIds.length) {
-      try { linked = await db.product.findMany({ where: { id: { in: linkedIds } }, select: { id: true, izbeauCostPrice: true } }); } catch {}
+      try { linked = await db.product.findMany({ where: { id: { in: linkedIds } }, select: { id: true, hqCostPrice: true } }); } catch {}
     }
     const lm = new Map(linked.map((p) => [p.id, p]));
     const snapWrites = new Map<string, string[]>();
     for (const it of items) {
       const mp = mpm.get(it.productId);
-      const own = mp?.izbeauCostPrice != null ? n(mp.izbeauCostPrice) : null;
+      const own = mp?.hqCostPrice != null ? n(mp.hqCostPrice) : null;
       const viaLink = mp?.linkedProductId ? lm.get(mp.linkedProductId) : null;
-      const linkedCost = viaLink?.izbeauCostPrice != null ? n(viaLink.izbeauCostPrice) : null;
-      const snap = it.izbeauCostSnap != null ? n(it.izbeauCostSnap) : null;
+      const linkedCost = viaLink?.hqCostPrice != null ? n(viaLink.hqCostPrice) : null;
+      const snap = it.hqCostSnap != null ? n(it.hqCostSnap) : null;
       const liveCost = own ?? linkedCost;
       const unit = snap ?? liveCost;
       const supply = n(it.unitSupply) * it.quantity;
@@ -590,7 +590,7 @@ async function computeMargin(ctx: Ctx): Promise<NonNullable<KpiResult["margin"]>
     }
     for (const [v, idsW] of snapWrites) {
       for (let i = 0; i < idsW.length; i += 500) {
-        await db.mallOrderItem.updateMany({ where: { id: { in: idsW.slice(i, i + 500) }, izbeauCostSnap: null }, data: { izbeauCostSnap: v } }).catch((e: any) => console.error("[adminKpi] 몰 원가 고정 실패:", e?.message));
+        await db.mallOrderItem.updateMany({ where: { id: { in: idsW.slice(i, i + 500) }, hqCostSnap: null }, data: { hqCostSnap: v } }).catch((e: any) => console.error("[adminKpi] 몰 원가 고정 실패:", e?.message));
       }
     }
     byPay.mall = part;

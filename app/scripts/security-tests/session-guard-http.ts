@@ -4,12 +4,13 @@
 //  [F-2] 최고관리자 전용 화면을 다른 역할이 열면 자기 첫 화면으로 이동   [F-3] 수수료율 조회
 //  · 일회용 로컬 DB + 로컬 서버에서만 실행(운영 주소면 바로 멈춤). 시험 계정을 만들고 끝나면 지운다.
 // 실행(app 폴더, 서버를 먼저 띄운 뒤):
-//   DATABASE_URL=mysql://…@127.0.0.1/<시험DB> AUTH_SECRET=<서버와 같은 값> SIM_BASE=http://localhost:3100 npx tsx --tsconfig tsconfig.json scripts/security-tests/session-guard-http.ts
+//   KLIVEBOX_DATABASE_URL=mysql://…@127.0.0.1/<시험DB> AUTH_SECRET=<서버와 같은 값> SIM_BASE=http://localhost:3100 npx tsx --tsconfig tsconfig.json scripts/security-tests/session-guard-http.ts
 //   SIM_SKIP_WAIT=1 → 60초 기다리는 확인(직접 DB 변경·역할 변경)을 건너뜀
+import "../klivebox-sim-guard.cjs";
 import { randomUUID } from "node:crypto";
 import { encode } from "next-auth/jwt";
 
-const dbUrl = new URL(process.env.DATABASE_URL || "mysql://x/x");
+const dbUrl = new URL(process.env.KLIVEBOX_DATABASE_URL || "mysql://x/x");
 if (!["127.0.0.1", "localhost"].includes(dbUrl.hostname)) throw new Error("로컬 DB에서만 실행합니다.");
 const BASE = process.env.SIM_BASE || "";
 if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(BASE)) throw new Error("SIM_BASE 는 로컬 서버 주소여야 합니다.");
@@ -154,7 +155,7 @@ async function main() {
     for (const p of pages) {
       const r = await http(p, C[who]);
       const to = redirectTarget(r);
-      // 브랜드 계정을 쓰지 않는 서비스(셀러다)는 공통 틀이 먼저 "/" 로 보낸다
+      // 브랜드 계정을 쓰지 않는 서비스(K 라이브 박스)는 공통 틀이 먼저 "/" 로 보낸다
       if (!(to === home[who] || (who === "brand" && to === "/"))) bad.push(`${p}→${to ?? "그대로 열림(" + r.status + ")"}`);
     }
     ok(bad.length === 0, `${label}: 8곳 모두 자기 첫 화면으로 이동(예전에는 화면 틀이 열림)`, bad);
