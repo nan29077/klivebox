@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, Radio, Search } from "lucide-react";
-import BrandLogo from "@/components/shared/BrandLogo";
+import SubPageHeader, { SubPageGuide } from "@/components/klivebox/SubPageHeader";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma";
 import { shopPath } from "@/lib/klivebox/group";
@@ -45,22 +45,34 @@ export default async function Page({params,searchParams}:{params:Params;searchPa
     ]} : {})
   };
   const size=24;
-  const rows=await prisma.sellerProfile.findMany({where:criteria,skip:(page-1)*size,take:size+1,orderBy:[{totalFans:"desc"},{shopName:"asc"},{id:"asc"}],select:{
+  const [rows,total,onAirCount]=await Promise.all([prisma.sellerProfile.findMany({where:criteria,skip:(page-1)*size,take:size+1,orderBy:[{totalFans:"desc"},{shopName:"asc"},{id:"asc"}],select:{
     slug:true,shopName:true,shopDescription:true,shopBanner:true,shopLogo:true,category:true,
     user:{select:{avatar:true,image:true}},groupStore:{select:{banner:true}},
     _count:{select:{groupListings:{where:{product:{isActive:true}}}}},
     liveStreams:{where:{status:"LIVE"},orderBy:{startedAt:"desc"},take:1,select:{title:true,shareCode:true,thumbnailImage:true}},
-  }});
+  }}),
+    prisma.sellerProfile.count({where:{...criteria,OR:undefined,liveStreams:undefined}}),
+    isGroup ? Promise.resolve(0) : prisma.sellerProfile.count({where:{...criteria,OR:undefined,liveStreams:{some:{status:"LIVE"}}}}),
+  ]);
   const nav=(options:Record<string,string>={})=>{
     const q=new URLSearchParams({...query?{q:query}:{},...onAir?{on:"1"}:{},...options});
     return path+(q.size ? "?"+q : "");
   };
   return <div className={css.shell} data-kind={params.kind}>
-    <header><Link href="/" aria-label="K 라이브 박스 홈"><BrandLogo/></Link><Link href="/auth/login">로그인 <ArrowRight size={16}/></Link></header>
+    <SubPageHeader floor={isGroup?"3F":"2F"} title={title} current={path}/>
     <main>
       <div className={css.hero}>
         <img src={isGroup?"/klivebox/find-group.webp":"/klivebox/find-live.webp"} alt="" fetchPriority="high"/>
-        <div><h1>{title}</h1><p>{isGroup ? "상품과 취향을 기준으로 새로운 공동구매 몰을 만나보세요." : "마음에 드는 셀러의 샵을 둘러보고 진행 중인 방송을 시청하세요."}</p></div>
+        <div><span className={css.floor}>{isGroup?"3F":"2F"}</span><h1>{title}</h1><p>{isGroup ? "상품과 취향을 기준으로 새로운 공동구매 몰을 만나보세요." : "마음에 드는 셀러의 샵을 둘러보고 진행 중인 방송을 시청하세요."}</p>
+          <ul className={css.stats}>
+            <li><b>{total.toLocaleString()}</b>{isGroup?"공동구매 몰":"라이브 셀러"}</li>
+            {isGroup ? <li><b>쿠폰</b>셀러 전용 공동구매가</li> : <li><b>{onAirCount.toLocaleString()}</b>지금 방송 중</li>}
+          </ul>
+          <div className={css.heroActions}>
+            {isGroup ? <><Link href="/group" className={css.primary}>셀러 쿠폰 입장 <ArrowRight size={16}/></Link><Link href="/auth/register?for=business&role=SELLER">공동구매 셀러로 입점</Link></>
+              : <><Link href="/live" className={css.primary}><Radio size={16}/> 지금 방송 보기</Link><Link href="/auth/register?for=business&role=SELLER">라이브 셀러로 입점</Link></>}
+          </div>
+        </div>
       </div>
       <div className={css.container}>
         <nav className={css.tabs} aria-label="셀러 종류"><Link href="/find-sellers/live" aria-current={!isGroup?"page":undefined}>라이브 셀러</Link><Link href="/find-sellers/group" aria-current={isGroup?"page":undefined}>공동구매 셀러</Link></nav>
@@ -79,7 +91,7 @@ export default async function Page({params,searchParams}:{params:Params;searchPa
               {s.shopDescription && <p className={css.description}>{s.shopDescription}</p>}
               {isGroup && <p className={css.info}>공동구매 상품 {s._count.groupListings}개</p>}
               {live && <p className={css.info}>{live.title}</p>}
-              <div className={css.actions}><Link href={to}>{isGroup?"분양몰 보기":"셀러 샵 보기"}<ArrowRight size={16}/></Link>
+              <div className={css.actions}><Link href={to}>{isGroup?"공동구매 몰 보기":"셀러 샵 보기"}<ArrowRight size={16}/></Link>
                 {live && <Link href={"/live/"+encodeURIComponent(live.shareCode)}>방송 시청 <ArrowRight size={16}/></Link>}
               </div>
             </div>
@@ -89,6 +101,20 @@ export default async function Page({params,searchParams}:{params:Params;searchPa
           {page>1 && <Link href={nav({page:String(page-1)})}>이전</Link>}<span>{page} 페이지</span>
           {rows.length>size && <Link href={nav({page:String(page+1)})}>다음</Link>}
         </nav>}
+        {isGroup ? <SubPageGuide eyebrow="How it works" title="공동구매는 이렇게 이용해요"
+          steps={[
+            {title:"셀러 몰 고르기",text:"마음에 드는 공동구매 몰을 둘러보거나, 셀러에게 받은 쿠폰 코드로 바로 입장해요."},
+            {title:"몰 회원으로 로그인",text:"카카오·네이버·Google 계정으로 그 셀러 몰에 가입하면 공동구매가가 열려요."},
+            {title:"목표 수량 달성",text:"마감 전까지 함께 모인 주문으로 진행되고, 배송과 문의는 셀러가 직접 챙겨요."},
+          ]}
+          actions={[{href:"/group",label:"쿠폰 코드 입력",primary:true},{href:"/find-sellers/live",label:"라이브 셀러 보기"},{href:"/auth/register?for=business&role=SELLER",label:"공동구매 셀러로 입점"}]}/>
+        : <SubPageGuide eyebrow="How it works" title="라이브 셀러와 이렇게 만나요"
+          steps={[
+            {title:"셀러 샵 둘러보기",text:"셀러가 고른 상품과 라이브 판매가를 셀러 샵에서 먼저 확인해요."},
+            {title:"방송에서 바로 구매",text:"방송 중 표시가 있는 셀러는 시청 화면에서 상품을 보며 바로 주문할 수 있어요."},
+            {title:"구독하고 알림 받기",text:"마음에 드는 셀러를 구독해 두면 다음 방송과 혜택을 놓치지 않아요."},
+          ]}
+          actions={[{href:"/live",label:"지금 방송 보기",primary:true},{href:"/find-sellers/group",label:"공동구매 셀러 보기"},{href:"/auth/register?for=business&role=SELLER",label:"라이브 셀러로 입점"}]}/>}
       </div>
     </main>
   </div>;

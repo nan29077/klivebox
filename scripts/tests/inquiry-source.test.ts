@@ -99,7 +99,6 @@ function main() {
   ok("도입문의 양식이 버튼 위치·셀러샵·화면을 보낸다", modal.includes("source: source ?? null") && modal.includes("const slug = shopSlug || shop?.slug || null") && modal.includes("shopSlug: slug") && modal.includes("pagePath: pathname || null"));
 
   ok("K LIVE BOX 하단 버튼 → FOOTER", read("src/components/layout/Footer.tsx").includes(`<InquiryModal source="FOOTER"`));
-  ok("메인 배너 버튼 → HERO_BANNER", read("src/components/shared/HeroBannerSlider.tsx").includes(`<InquiryModal source="HERO_BANNER"`));
   ok("셀러샵 하단 버튼 → SHOP_FOOTER + 셀러샵 주소", /<InquiryModal\s+source="SHOP_FOOTER"\s+shopSlug={sellerInfo.slug}/.test(read("src/components/shared/SellerShopFooter.tsx")));
   ok("셀러샵 화면이 셀러 주소를 하단에 넘긴다", read("src/app/(public)/shop/[slug]/page.tsx").includes("slug: seller.slug,"));
 

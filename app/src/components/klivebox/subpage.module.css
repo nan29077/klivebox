@@ -1,0 +1,35 @@
+/* 건물형 메인과 같은 톤: 크림 바탕, 딥그린 강조, 세리프 층 번호 */
+.header { position: sticky; top: 0; z-index: 30; min-height: 66px; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px max(20px, calc((100% - 1200px) / 2)); background: #fffdf6ee; backdrop-filter: blur(10px); border-bottom: 1px solid #e6e1d2; color: #2c261f; }
+.header nav { display: flex; align-items: center; gap: clamp(10px, 1.6vw, 22px); font-size: 14px; font-weight: 650; }
+.header nav a { color: #5a5146; white-space: nowrap; }
+.header nav a:hover, .header nav a[aria-current] { color: #1f3d2c; }
+.header nav a[aria-current] { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 2px; }
+.header .login { display: inline-flex; align-items: center; gap: 5px; min-height: 34px; padding-inline: 14px; border: 1px solid #3d332833; border-radius: 30px; background: #fffaf2; color: #2c261f; box-shadow: 0 2px 8px #2a221a14; }
+.trail { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px max(20px, calc((100% - 1200px) / 2)); font-size: 13px; color: #6b6153; background: #f6f1e4; border-bottom: 1px solid #ebe4d3; }
+.trail a { display: inline-flex; align-items: center; gap: 5px; font-weight: 650; color: #3b5a47; }
+.trail span { display: inline-flex; align-items: center; gap: 8px; font-weight: 650; color: #2c261f; }
+.trail b { font-family: Georgia, "Times New Roman", serif; font-weight: 700; font-size: 15px; color: #234833; }
+.guide { margin-top: 36px; padding: clamp(20px, 3.4vw, 40px); border-radius: 22px; background: #f0efdf; color: #1c3027; }
+.guideHead p { font-family: Georgia, "Times New Roman", serif; font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: #5b7563; }
+.guideHead h2 { margin-top: 6px; font-size: clamp(22px, 2.6vw, 32px); font-weight: 760; letter-spacing: -.05em; word-break: keep-all; }
+.guide ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 20px; }
+.guide li { padding: 18px; border-radius: 16px; background: #fffdf6; border: 1px solid #e3e0cf; }
+.guide li span { display: block; font-family: Georgia, "Times New Roman", serif; font-size: 22px; font-weight: 700; color: #2d6b50; }
+.guide li b { display: block; margin-top: 8px; font-size: 16px; letter-spacing: -.03em; }
+.guide li p { margin-top: 6px; font-size: 13.5px; line-height: 1.55; color: #4c5d52; word-break: keep-all; }
+.guideActions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.guideActions a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid #b9c3b5; background: #fffdf6; font-size: 14px; font-weight: 700; color: #234833; }
+.guideActions a.primary { background: #234833; border-color: #234833; color: #fff; }
+.guideActions a:hover { border-color: #234833; }
+@media (max-width: 860px) {
+  .header { flex-wrap: wrap; row-gap: 6px; }
+  .header nav { order: 3; width: 100%; overflow-x: auto; gap: 16px; padding-bottom: 2px; scrollbar-width: none; font-size: 13px; }
+  .header nav::-webkit-scrollbar { display: none; }
+  .header nav .login { margin-left: auto; min-height: 30px; padding-inline: 11px; }
+  .guide ol { grid-template-columns: 1fr; }
+}
+@media (max-width: 550px) {
+  .header { min-height: 56px; padding-inline: 14px; }
+  .header img { max-width: 130px; }
+  .trail { padding-inline: 14px; font-size: 12px; }
+}
