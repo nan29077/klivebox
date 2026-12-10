@@ -62,6 +62,12 @@ export default async function AdminUsersPage() {
   // 셀러 가입처: K 라이브 박스 가입 = 라이브 셀러, K 브랜드몰 가입 = 인플루언서 셀러(K 라이브 박스 이용 승인 후에도 그대로)
   const sellerUserIds = visibleRaw.filter((u) => u.role === "SELLER").map((u) => u.id);
   const origin = await sellerOriginMap(prisma, sellerUserIds);
+  // 공동구매 셀러 = 공동구매 몰(groupStore)을 가진 셀러(로그인 세션의 GROUP_SELLER와 같은 기준)
+  const groupSellerUserIds = new Set<string>(
+    sellerUserIds.length
+      ? (await prisma.groupStore.findMany({ where: { seller: { userId: { in: sellerUserIds } } }, select: { seller: { select: { userId: true } } } }).catch(() => [])).map((g) => g.seller.userId)
+      : [],
+  );
   // 크루(K 브랜드몰 회원) = 몰 회원 기록이 있는 구매자
   const buyerIds = visibleRaw.filter((u) => u.role === "BUYER").map((u) => u.id);
   const crewRows: { userId: string; captainSellerId: string | null }[] = buyerIds.length
@@ -85,7 +91,7 @@ export default async function AdminUsersPage() {
   const sellerByUser = new Map<string, any>(sellers.map((s: any) => [s.userId, s]));
   const roleById = new Map(usersRaw.map((u) => [u.id, u.role as string]));
   const kindOf = (u: { id: string; role: string }) =>
-    u.role === "SELLER" ? (origin.get(u.id)?.origin === "BRANDMALL" ? "INFLUENCER" : "SELLER") : u.role === "BUYER" && agencyAcc.has(u.id) ? "AGENCY_ACCOUNT" : u.role === "BUYER" && crewMap.has(u.id) ? "CREW" : u.role;
+    u.role === "SELLER" && groupSellerUserIds.has(u.id) ? "GROUP_SELLER" : u.role === "SELLER" ? (origin.get(u.id)?.origin === "BRANDMALL" ? "INFLUENCER" : "SELLER") : u.role === "BUYER" && agencyAcc.has(u.id) ? "AGENCY_ACCOUNT" : u.role === "BUYER" && crewMap.has(u.id) ? "CREW" : u.role;
   const affilOf = (u: { id: string; role: string }) => {
     if (u.role === "SELLER") {
       const s = sellerByUser.get(u.id);

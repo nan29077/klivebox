@@ -20,7 +20,9 @@ export async function POST(request: Request) {
   try {
     ensureSeedpayConfigured();
   } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+    // 설정 누락 같은 내부 사정은 서버 기록에만 남기고, 구매자에게는 안내 문구만 보여 준다.
+    console.error("[seedpay/prepare]", e?.message);
+    return NextResponse.json({ error: "지금은 카드 결제를 이용할 수 없어요. 잠시 뒤 다시 시도하거나 다른 결제 수단을 골라 주세요.", code: "PG_UNAVAILABLE" }, { status: 503 });
   }
 
   const { orderId, payMethod } = await request.json();

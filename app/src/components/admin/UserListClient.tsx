@@ -49,6 +49,7 @@ const ROLE_MAP: Record<string, { label: string; color: string; order: number }> 
   MIDDLE_ADMIN: { label: "파트너", color: "bg-brand-50 text-brand-600", order: 3 },
   BRAND_ADMIN: { label: "브랜드", color: "bg-purple-50 text-purple-600", order: 4 },
   SELLER: { label: "라이브 셀러", color: "bg-blue-50 text-blue-600", order: 5 },
+  GROUP_SELLER: { label: "공동구매 셀러", color: "bg-orange-50 text-orange-600", order: 5 },
   INFLUENCER: { label: "인플루언서 셀러", color: "bg-pink-50 text-pink-600", order: 5 },
   BUYER: { label: "구매자", color: "bg-green-50 text-green-600", order: 6 },
   // 2026-11-26 K 브랜드몰 회원
@@ -192,6 +193,7 @@ export default function UserListClient({ users, defaultRole }: { users: User[]; 
     NODE: users.filter(u => u.role === "NODE").length,
     MIDDLE_ADMIN: users.filter(u => u.role === "MIDDLE_ADMIN").length,
     SELLER: users.filter(u => kindOf(u) === "SELLER").length,
+    GROUP_SELLER: users.filter(u => kindOf(u) === "GROUP_SELLER").length,
     INFLUENCER: users.filter(u => kindOf(u) === "INFLUENCER").length,
     BRAND_ADMIN: users.filter(u => u.role === "BRAND_ADMIN").length,
     BUYER: users.filter(u => kindOf(u) === "BUYER").length,
@@ -312,7 +314,7 @@ export default function UserListClient({ users, defaultRole }: { users: User[]; 
                       {role.label}
                     </span>
                     {user.isTest && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800" title="테스트 계정 — 수익·정산 제외" data-testid="test-badge">테스트</span>}
-                    {user.role === "SELLER" && user.sellerId && (
+                    {user.role === "SELLER" && kindOf(user) !== "GROUP_SELLER" && user.sellerId && (
                       <button
                         onClick={() => openCommEdit(user)}
                         className="text-[9px] font-medium px-1.5 py-0.5 rounded-full flex-shrink-0 bg-indigo-50 text-indigo-600 flex items-center gap-0.5 hover:bg-indigo-100"
@@ -409,7 +411,7 @@ export default function UserListClient({ users, defaultRole }: { users: User[]; 
                           {role.label}
                         </span>
                         {user.isTest && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800" title="테스트 계정 — 수익·정산 제외" data-testid="test-badge">테스트</span>}
-                        {user.role === "SELLER" && user.sellerId && (
+                        {user.role === "SELLER" && kindOf(user) !== "GROUP_SELLER" && user.sellerId && (
                           <button
                             onClick={() => openCommEdit(user)}
                             className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-600 flex items-center gap-0.5 hover:bg-indigo-100 transition-colors"
@@ -596,7 +598,7 @@ export default function UserListClient({ users, defaultRole }: { users: User[]; 
                     <p className="text-base font-bold text-gray-900">{u.name}</p>
                     <span className={`text-[9px] font-medium px-1.5 py-0.5 rounded-full ${ur.color}`}>{ur.label}</span>
                     {u.isTest && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800" title="테스트 계정 — 수익·정산 제외" data-testid="test-badge">테스트</span>}
-                    {u.role === "SELLER" && u.sellerId && (
+                    {u.role === "SELLER" && kindOf(u) !== "GROUP_SELLER" && u.sellerId && (
                       <button
                         onClick={() => { setInfoTarget(null); openCommEdit(u); }}
                         className="text-[9px] font-medium px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-600 flex items-center gap-0.5 hover:bg-indigo-100"

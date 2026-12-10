@@ -9,7 +9,7 @@ import { MALL_NAME } from "@/lib/accountLabels";
 
 export type AdminMallPayoutRow = {
   id: string; sellerName: string; mallName: string; amount: number; commissionAmount: number; withholdingTaxAmount: number; actualPayoutAmount: number;
-  status: "REQUESTED" | "APPROVED" | "PAID" | "REJECTED"; isBusiness: boolean; bizNumber: string | null; companyName: string | null;
+  status: "REQUESTED" | "APPROVED" | "PAID" | "REJECTED"; isBusiness: boolean; bizNumber: string | null; companyName: string | null; residentMask?: string | null;
   bankName: string | null; accountNumber: string | null; accountHolder: string | null; note: string | null; requestedAt: string; processedAt: string | null;
 };
 const won = (v: number) => `${Math.round(v).toLocaleString("ko-KR")}원`;
@@ -72,7 +72,7 @@ export default function AdminMallPayouts({ rows, ready }: { rows: AdminMallPayou
           <span className="truncate">셀러 출금 신청</span>
         </h2>
         <p className="mt-1 text-[11px] leading-relaxed text-gray-500">
-            몰 크루 구매 적립금 출금 · 요청 {won(sum("REQUESTED"))} · 승인 {won(sum("APPROVED"))} · 지급 누적 {won(sum("PAID"))}
+            K 브랜드몰·공동구매 판매 적립금 출금 · 요청 {won(sum("REQUESTED"))} · 승인 {won(sum("APPROVED"))} · 지급 누적 {won(sum("PAID"))}
         </p>
         <div className="mt-2.5 grid grid-cols-5 gap-1 rounded-xl bg-gray-100 p-1 sm:w-fit sm:grid-cols-[repeat(5,minmax(76px,auto))]" role="tablist" aria-label="출금 신청 상태">
           {FILTERS.map((f) => {
@@ -115,7 +115,7 @@ export default function AdminMallPayouts({ rows, ready }: { rows: AdminMallPayou
                     </div>
                     <p className="mt-1.5 text-[11px] text-gray-500">{r.bankName || "-"} {r.accountNumber || ""} ({r.accountHolder || "-"})</p>
                     <p className="mt-0.5 text-[11px] text-gray-400">
-                      {r.isBusiness ? `상호 ${r.companyName || "-"} · 사업자번호 ${r.bizNumber || "-"}` : "개인 · 원천징수 3.3% 적용"} · 수수료 {won(r.commissionAmount)}{r.withholdingTaxAmount ? ` · 원천징수 ${won(r.withholdingTaxAmount)}` : ""}
+                      {r.isBusiness ? `상호 ${r.companyName || "-"} · 사업자번호 ${r.bizNumber || "-"}` : `개인 · 주민번호 ${r.residentMask || "미등록"} · 원천징수 3.3% 적용`} · 수수료 {won(r.commissionAmount)}{r.withholdingTaxAmount ? ` · 원천징수 ${won(r.withholdingTaxAmount)}` : ""}
                     </p>
                     {r.note && <p className={`mt-1 text-[10px] ${r.status === "REJECTED" ? "text-red-500" : "text-gray-400"}`}>{r.status === "REJECTED" ? "반려사유: " : "비고: "}{r.note}</p>}
                   </div>

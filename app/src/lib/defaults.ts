@@ -5,7 +5,7 @@ export { SELLER_AVATARS, normalizeSellerAvatar, randomSellerAvatar } from "./sel
 
 // 앱 전반 기본 이미지(placeholder) 통일.
 // - 상품 썸네일 없음 → K 라이브 박스 브랜드 placeholder(자체 SVG)
-// - 셀러샵 상단 배경 기본값 → 깔끔한 실사 이미지(unsplash)
+// - 셀러샵 상단 배경 기본값 → 자체 실사 이미지(public/shop-scenes)
 // - 역할별 프로필 기본 이미지 → 역할별 캐릭터 아바타(public/avatars/*.png)
 
 // K 라이브 박스 전용 "노이미지" placeholder (public/no-image.png — 브랜드 톤)
@@ -25,7 +25,7 @@ export function isNoImageSrc(src: string | null | undefined): boolean {
 
 // 셀러샵 상단 기본 배너 (깔끔한 실사)
 export const DEFAULT_SHOP_BANNER =
-  "https://images.unsplash.com/photo-1441984904996-e0b6ba687e04?w=1000&q=80&auto=format&fit=crop";
+  "/shop-scenes/banner-linen.webp";
 
 // ─── 역할별 캐릭터 아바타 (public/avatars/*.png) ────────────────────────────
 

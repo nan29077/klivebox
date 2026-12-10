@@ -15,10 +15,12 @@ const publicPlayback = (value: string | null) => {
     return null;
   }
 };
-async function load(): Promise<MallLiveView[]> {
+// playableOnly=false: K 라이브 박스 '라이브' 목록용 — 자체 송출 주소가 없거나 외부(유튜브·페이스북) 송출인
+// 방송도 시청 페이지로 들어갈 수 있으니 목록에 넣는다. K 브랜드몰 미니 플레이어는 재생 가능한 방송만 쓴다.
+async function load(playableOnly = true): Promise<MallLiveView[]> {
   const rows = await prisma.liveStream.findMany({
     where: {
-      platform: IVS_PLATFORM,
+      ...(playableOnly ? { platform: IVS_PLATFORM } : {}),
       status: "LIVE",
       seller: { user: { isActive: true } },
     },
@@ -61,8 +63,8 @@ async function load(): Promise<MallLiveView[]> {
   const { channelLiveInfo } = await import("@/lib/liveChannel");
   const chMap = await channelLiveInfo(rows.map((l) => ({ id: l.id, sellerId: l.sellerId }))).catch(() => new Map());
   return rows.flatMap((l) => {
-    const playbackUrl = publicPlayback(l.seller.ivsPlaybackUrl);
-    if (!playbackUrl) return [];
+    const playbackUrl = publicPlayback(l.seller.ivsPlaybackUrl) ?? (playableOnly ? null : "");
+    if (playbackUrl === null) return [];
     const ch = chMap.get(l.id);
     return [
       {
@@ -112,12 +114,13 @@ export async function liveDemoActive(): Promise<boolean> {
 
 export const isDemoLiveId = (id: string) => id.startsWith("demo-live-");
 
-export async function getMallLiveFeed(): Promise<MallLiveFeed> {
+export async function getMallLiveFeed(opts: { includeUnplayable?: boolean } = {}): Promise<MallLiveFeed> {
+  const all = !!opts.includeUnplayable;
   const demo = (await liveDemoActive()) ? demoLives() : [];
   const join = (real: MallLiveView[]) => (isLiveDemoEnabled() ? [...real, ...demo] : real.length ? real : demo);
   try {
     return {
-      lives: join(await hotCached("mall-ivs-live-feed", 5000, load)),
+      lives: join(all ? await hotCached("klivebox-live-now", 5000, () => load(false)) : await hotCached("mall-ivs-live-feed", 5000, () => load(true))),
       updatedAt: new Date().toISOString(),
       unavailable: false,
       readonlyPreview: isReadonlyPreview(),

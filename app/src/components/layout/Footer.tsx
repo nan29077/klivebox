@@ -1,5 +1,6 @@
 "use client";
 
+import BizInfoLines from "@/components/shared/BizInfoLines";
 import BrandLogo from "@/components/shared/BrandLogo";
 
 
@@ -101,28 +102,21 @@ export default function Footer({
         <div className="border-t border-gray-800 pt-4">
           <div className="space-y-2 text-[10px] text-gray-500 leading-relaxed">
             <div className="space-y-0.5">
-              <p>
-                <span className="text-gray-400">상호</span> {footer.companyName}
-                <span className="mx-1.5 text-gray-700">|</span>
-                <span className="text-gray-400">대표</span> {footer.ceoName}
-              </p>
-              <p>
-                <span className="text-gray-400">사업자등록번호</span> {footer.bizNum}
-                <span className="mx-1.5 text-gray-700">|</span>
-                <span className="text-gray-400">통신판매신고번호</span> {footer.mailOrderNum}
-              </p>
-              <p>
-                <span className="text-gray-400">대표번호</span> {footer.phone}
-              </p>
-              <p>
-                <span className="text-gray-400">주소</span> {footer.address}
-              </p>
+              <BizInfoLines
+                labelClass="text-gray-400"
+                sepClass="text-gray-700"
+                lines={[
+                  [["상호", footer.companyName], ["대표", footer.ceoName]],
+                  [["사업자등록번호", footer.bizNum], ["통신판매신고번호", footer.mailOrderNum]],
+                  [["대표번호", footer.phone]],
+                  [["주소", footer.address]],
+                ]}
+              />
             </div>
             <div className="flex flex-col items-start gap-2 pt-2 border-t border-gray-900">
               <div className="flex gap-3">
                 <Link href="/support/terms" className="hover:text-gray-300">이용약관</Link>
                 <Link href="/support/privacy" className="hover:text-gray-300">개인정보처리방침</Link>
-                <a href="#" className="hover:text-gray-300">사업자정보확인</a>
               </div>
               <p>&copy; {footer.copyright}</p>
             </div>

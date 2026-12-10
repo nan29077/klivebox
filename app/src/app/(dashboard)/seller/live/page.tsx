@@ -185,6 +185,13 @@ export default function SellerLivePage() {
   // 2026-12-08 K 라이브 박스: 파트너·에이전시 채널 방송실에서 만들 때 진행 셀러(없으면 "")
   const [appearSellerId, setAppearSellerId] = useState("");
   const [productTab, setProductTab] = useState<"own" | "brick">("own");
+  // 직접 등록한 상품이 없고 담은 본사 상품만 있으면 처음부터 본사 상품 탭을 보여 준다(빈 탭으로 오해하지 않게).
+  const tabAutoPicked = useRef(false);
+  useEffect(() => {
+    if (tabAutoPicked.current || products.length === 0) return;
+    tabAutoPicked.current = true;
+    if (!products.some((p) => p.isOwn)) setProductTab("brick");
+  }, [products]);
 
   // Product management for live (ordered array with prices)
   const [managingProducts, setManagingProducts] = useState<string[]>([]);

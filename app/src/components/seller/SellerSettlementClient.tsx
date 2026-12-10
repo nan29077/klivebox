@@ -1346,7 +1346,7 @@ export default function SellerSettlementClient({
                 {!reqIsBusiness && (
                   <p className="text-[10.5px] text-gray-500 mt-1.5 flex items-start gap-1">
                     <Icon name="Info" size={12} className="text-gray-400 flex-shrink-0 mt-0.5" />
-                    입력하신 주민등록번호는 <b className="text-gray-600">원천징수 신고를 위한 것이며, 처리 후 즉시 폐기</b>됩니다.
+                    입력하신 주민등록번호는 <b className="text-gray-600">원천징수 신고에만 쓰이며 암호화해 보관</b>하고, 본사 화면에는 뒷자리를 가린 번호만 보여요.
                   </p>
                 )}
               </div>

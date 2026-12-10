@@ -20,7 +20,7 @@ function order(id: string, num: string, status: string, ago: number, picks: { i:
   return {
     id, orderNumber: num, status, statusLabel: MALL_ORDER_STATUS_LABEL[status] ?? status,
     listAmount, discountRate: RATE, discountAmount: listAmount - itemAmount, itemAmount, pointUsed, shippingFee,
-    finalAmount: itemAmount + shippingFee - pointUsed, entryType: "SELLER", payMethod: "CARD", paidAt: day(ago),
+    finalAmount: itemAmount + shippingFee - pointUsed, entryType: "SELLER", isGroup: false, payMethod: "CARD", paidAt: day(ago),
     receiverName: "김크루", receiverPhone: "010-0000-0000", zipCode: "06000", address1: "서울시 강남구 테헤란로 000 (예시)", address2: "101호", memo: null,
     externalOrderNo: status === "PAID" ? null : "KB-DEMO-" + num.slice(-4), courier: shipped ? "CJ대한통운" : null, trackingNo: shipped ? "0000-0000-0000" : null,
     createdAt: day(ago), confirmedAt: status === "CONFIRMED" ? day(ago - 3) : null, cancelledAt: null, deliveredAt: status === "DELIVERED" || status === "CONFIRMED" ? day(ago - 2) : null,

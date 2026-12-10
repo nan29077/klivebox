@@ -6,6 +6,7 @@ export const groupSellerRoutes = {
   settlements: "/group-seller/settlements",
   studio: "/group-studio",
   members: "/group-seller/members",
+  inquiries: "/group-seller/inquiries",
   share: "/group-seller/share",
   settings: "/group-seller/settings",
 };

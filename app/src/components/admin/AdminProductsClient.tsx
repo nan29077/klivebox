@@ -622,7 +622,7 @@ export default function AdminProductsClient({ products, pendingShopProducts, sol
         <div className="flex items-center gap-1.5 flex-1 min-w-0 overflow-x-auto pb-0.5 scrollbar-hide">
           {([
             { v: "ALL", l: "전체" },
-            { v: "SELLING", l: "판매중" },
+            { v: "SELLING", l: "셀러샵 판매중" },
             { v: "MIDDLE_ADMIN", l: PARTNER_ENABLED ? "파트너 상품" : "파트너" },
             { v: "BRAND", l: "브랜드" },
             { v: "SELLER", l: "셀러" },

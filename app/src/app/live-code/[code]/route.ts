@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getRequestOrigin } from "@/lib/appOrigin";
 
 export const dynamic = "force-dynamic";
 
@@ -11,7 +12,7 @@ export const dynamic = "force-dynamic";
 //   2순위) 샵관리 "라이브 표시 설정" ON(isManualLive) + 라이브 연동 링크(liveLink) → 외부 링크
 //   방송 중 아님) 최근 라이브 시청 페이지(방송 종료/예정 안내 표시) → 없으면 셀러샵으로 폴백
 export async function GET(req: NextRequest, { params }: { params: { code: string } }) {
-  const origin = new URL(req.url).origin;
+  const origin = getRequestOrigin(req);
   const code = decodeURIComponent(params.code || "").trim();
   if (!code) return NextResponse.redirect(`${origin}/live`);
 

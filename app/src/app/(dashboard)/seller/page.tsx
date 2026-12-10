@@ -115,7 +115,13 @@ export default async function SellerDashboard() {
     // 이전에는 status:"PENDING"(미결제 이탈 주문)을 셌는데, 그 주문은 주문관리 목록에
     // 아예 노출되지 않아 셀러가 대시보드 숫자를 보고도 찾아갈 수 없었다.
     prisma.order.count({
-      where: { ...VISIBLE_ORDER_FILTER, sellerId: seller.id, status: { in: ["PAID", "CONFIRMED"] } },
+      // 배송을 시작했거나 끝낸 주문(배송 상태가 발송·배송 중·배송 완료·취소)은 처리할 게 없으므로 뺀다.
+      where: {
+        ...VISIBLE_ORDER_FILTER,
+        sellerId: seller.id,
+        status: { in: ["PAID", "CONFIRMED"] },
+        AND: [{ OR: [{ deliveryStatus: null }, { deliveryStatus: { in: ["PAYMENT_COMPLETED", "PREPARING"] } }] }],
+      },
     }),
   ]);
 

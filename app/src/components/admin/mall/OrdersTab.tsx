@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { api, Badge, Btn, Card, dt, ErrorNote, Field, inputCls, Modal, Pager, useResource, won } from "./shared";
-import { MALL_ENTRY_LABEL, MALL_ORDER_STATUS_LABEL, type MallOrderView } from "@/lib/mall/orderView";
+import { GROUP_ORDER_LABEL, MALL_ENTRY_LABEL, MALL_ORDER_STATUS_LABEL, type MallOrderView } from "@/lib/mall/orderView";
 
 type Row = MallOrderView & { buyer: { name: string; email: string } | null; pgTid: string | null; pgProvider: string | null };
 const FILTERS = ["", "PENDING", "PAID", "PREPARING", "SHIPPING", "DELIVERED", "CONFIRMED", "CANCELLED", "RETURNED"];
@@ -90,7 +90,7 @@ export default function OrdersTab() {
                   <td className="pr-2 text-gray-800">{o.receiverName}<p className="text-xs text-gray-500">{o.buyer?.email}</p></td>
                   <td className="pr-2 text-gray-800">{o.items[0]?.productName}{o.items.length > 1 ? ` 외 ${o.items.length - 1}` : ""}</td>
                   <td className="pr-2 text-right font-semibold text-gray-900">{won(o.finalAmount)}{o.pointUsed > 0 && <p className="text-xs font-normal text-gray-500">+{o.pointUsed.toLocaleString()}P</p>}</td>
-                  <td className="pr-2"><Badge tone={o.entryType === "SELLER" ? "blue" : o.entryType === "CREW" ? "pink" : "gray"}>{MALL_ENTRY_LABEL[o.entryType]}</Badge></td>
+                  <td className="pr-2"><Badge tone={o.isGroup ? "pink" : o.entryType === "SELLER" ? "blue" : o.entryType === "CREW" ? "pink" : "gray"}>{o.isGroup ? GROUP_ORDER_LABEL : MALL_ENTRY_LABEL[o.entryType]}</Badge></td>
                   <td><Badge tone={o.status === "PAID" ? "pink" : o.status === "CONFIRMED" ? "dark" : "gray"}>{o.statusLabel}</Badge></td>
                 </tr>
               ))}
@@ -130,7 +130,7 @@ function OrderModal({ o, onClose, onDone }: { o: Row; onClose: () => void; onDon
     <Modal title={`주문 ${o.orderNumber}`} onClose={onClose} wide>
       <div className="grid gap-4 md:grid-cols-2">
         <div className="space-y-1 text-sm text-gray-800">
-          <p><b>{o.statusLabel}</b> · {MALL_ENTRY_LABEL[o.entryType]} · {o.payMethod ?? "-"}{o.pgTid ? ` · TID ${o.pgTid}` : ""}</p>
+          <p><b>{o.statusLabel}</b> · {o.isGroup ? GROUP_ORDER_LABEL : MALL_ENTRY_LABEL[o.entryType]} · {o.payMethod ?? "-"}{o.pgTid ? ` · TID ${o.pgTid}` : ""}</p>
           <p>{o.receiverName} · {o.receiverPhone}</p>
           <p className="text-gray-600">({o.zipCode}) {o.address1} {o.address2}</p>
           {o.memo && <p className="whitespace-pre-line text-xs text-gray-500">{o.memo}</p>}

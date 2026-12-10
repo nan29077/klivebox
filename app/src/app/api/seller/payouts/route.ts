@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { normalizeResidentNo, saveSellerResidentNo } from "@/lib/residentNo";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getSellerSettlementSummary, getPlatformFees } from "@/lib/settlement";
@@ -80,6 +81,11 @@ export async function POST(request: Request) {
     if (!requestedAsBusiness && !agreedDisclaimer) {
       return NextResponse.json({ error: "개인 라이브 셀러 원천징수 안내에 동의해야 합니다." }, { status: 400 });
     }
+    // 개인 셀러: 이 칸(bizNumber)은 주민등록번호다. 원천징수 신고용으로 암호화해 보관한다(출금 표에는 넣지 않음).
+    const residentNo = requestedAsBusiness ? null : normalizeResidentNo(bizNumber);
+    if (!requestedAsBusiness && !residentNo) {
+      return NextResponse.json({ error: "주민등록번호 13자리를 정확히 입력해 주세요." }, { status: 400 });
+    }
 
     // 서버에서 실제 출금 가능 금액을 다시 계산 (클라이언트 값 신뢰하지 않음)
     const fees = await getPlatformFees();
@@ -108,6 +114,7 @@ export async function POST(request: Request) {
       requestedAsBusiness,
     );
     const netAmount = actualPayoutAmount;
+    if (residentNo) await saveSellerResidentNo(seller.id, residentNo);
     const availableOrderCount = summary.orders.filter((o) => o.available).length;
 
     // 트랜잭션 + 셀러 행 잠금(FOR UPDATE)으로 동시 출금 신청을 직렬화하고,
@@ -140,7 +147,7 @@ export async function POST(request: Request) {
             actualPayoutAmount,
             status: "REQUESTED",
             isBusiness: requestedAsBusiness,
-            // 비사업자 주민등록번호는 저장하지 않음(원천징수 안내용으로만 사용 → 즉시 폐기). 사업자번호만 보관.
+            // 비사업자 주민등록번호는 출금 표에 넣지 않고 lib/residentNo 에 암호화해 따로 보관한다. 사업자번호만 여기에 둔다.
             bizNumber: requestedAsBusiness ? (bizNumber || null) : null,
             companyName: requestedAsBusiness ? (companyName || null) : null,
             bankName: bankName || null,

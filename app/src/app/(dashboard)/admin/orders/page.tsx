@@ -76,7 +76,14 @@ export default async function AdminOrdersPage({
   }
 
   // Get all sellers and brands for filters
-  const allSellers = await prisma.sellerProfile.findMany({ select: { id: true, shopName: true }, orderBy: { shopName: "asc" } });
+  // 필터에는 라이브 셀러만: 채널 방송실 계정(같은 이름 반복)과 공동구매 셀러(주문이 공동구매 몰에 따로 쌓임)는 뺀다
+  const { channelSlotIds, excludeSlotWhere } = await import("@/lib/liveChannel");
+  const slotIds = await channelSlotIds().catch(() => [] as string[]);
+  const allSellers = await prisma.sellerProfile.findMany({
+    where: excludeSlotWhere({ groupStore: { is: null } }, slotIds),
+    select: { id: true, shopName: true },
+    orderBy: { shopName: "asc" },
+  });
   const allBrands = await prisma.brandProfile.findMany({
     select: { id: true, brandName: true, middleAdmin: { select: { name: true } } },
     orderBy: { brandName: "asc" },

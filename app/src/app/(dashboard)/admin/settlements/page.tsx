@@ -114,6 +114,9 @@ export default async function AdminSettlementsPage() {
     orderBy: { requestedAt: "desc" },
   });
 
+  // 개인 셀러 주민번호는 암호화 보관분을 가린 번호로만 보여 준다(lib/residentNo)
+  const { sellerResidentMasks } = await import("@/lib/residentNo");
+  const residentMasks = await sellerResidentMasks(rows.filter((p) => !p.isBusiness).map((p) => p.sellerId));
   const payouts = rows.map((p) => ({
     id: p.id,
     sellerName: p.seller?.shopName || "라이브 셀러",
@@ -122,7 +125,7 @@ export default async function AdminSettlementsPage() {
     orderCount: p.orderCount,
     status: p.status,
     isBusiness: p.isBusiness,
-    bizNumber: p.bizNumber,
+    bizNumber: p.isBusiness ? p.bizNumber : residentMasks.get(p.sellerId) ?? null,
     companyName: p.companyName,
     bankName: p.bankName,
     accountNumber: p.accountNumber,
@@ -148,7 +151,9 @@ export default async function AdminSettlementsPage() {
     const mp = await (prisma as any).mallPayoutRequest.findMany({ orderBy: { requestedAt: "desc" }, take: 300 });
     const shops = await prisma.sellerProfile.findMany({ where: { id: { in: [...new Set<string>(mp.map((x: any) => x.sellerId))] } }, select: { id: true, shopName: true } });
     const sm = new Map(shops.map((x) => [x.id, x.shopName]));
-    mallRows = mp.map((x: any) => ({ ...serializeMallPayout(x), sellerName: sm.get(x.sellerId) || "셀러" }));
+    const { sellerResidentMasks: masksOf } = await import("@/lib/residentNo");
+    const mallMasks = await masksOf(mp.filter((x: any) => !x.isBusiness).map((x: any) => x.sellerId));
+    mallRows = mp.map((x: any) => ({ ...serializeMallPayout(x), sellerName: sm.get(x.sellerId) || "셀러", residentMask: mallMasks.get(x.sellerId) ?? null }));
   }
 
   return (

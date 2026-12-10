@@ -42,13 +42,16 @@ export async function PUT(req: NextRequest) {
     const sellerFeeRate = parseRate(body.sellerFeeRate);
     const middleAdminFeeRate = parseRate(body.middleAdminFeeRate);
     const brandFeeRate = parseRate(body.brandFeeRate);
-    const nodeFeeRate = parseRate(body.nodeFeeRate);
+    // 화면에는 노드 수수료 칸이 없다. 보내지 않으면 저장된 값을 그대로 둔다.
+    const nodeProvided = body.nodeFeeRate !== undefined && body.nodeFeeRate !== null && body.nodeFeeRate !== "";
+    const parsedNode = nodeProvided ? parseRate(body.nodeFeeRate) : undefined;
 
-    if (sellerFeeRate === null || middleAdminFeeRate === null || brandFeeRate === null || nodeFeeRate === null) {
+    if (sellerFeeRate === null || middleAdminFeeRate === null || brandFeeRate === null || parsedNode === null) {
       return NextResponse.json({ error: "수수료율은 0~100 사이의 숫자여야 합니다" }, { status: 400 });
     }
 
     const existing = await (prisma as any).platformFeeSettings.findFirst({ orderBy: { id: "asc" } });
+    const nodeFeeRate = parsedNode ?? (existing ? Number(existing.nodeFeeRate ?? 5) : 5);
     if (existing) {
       await (prisma as any).platformFeeSettings.update({
         where: { id: existing.id },

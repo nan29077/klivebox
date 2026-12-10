@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 // K 브랜드몰 라이브 탭과 같은 목록(getMallLiveFeed)을 쓰되, 카드에 필요한 값만 내려준다.
 // 로그인 없이도 조회 가능(공개 정보만 포함). 미리보기에서는 예시 라이브가 함께 온다.
 export async function GET() {
-  const feed = await getMallLiveFeed();
+  const feed = await getMallLiveFeed({ includeUnplayable: true });
   return NextResponse.json(
     {
       lives: feed.lives.map((l) => ({

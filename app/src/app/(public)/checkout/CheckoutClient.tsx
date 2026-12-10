@@ -20,6 +20,8 @@ import {
   type AronRates,
 } from "@/lib/aronCurrency";
 
+const SHOW_SNS_ACCOUNT_INPUT = false;
+
 interface CheckoutItem {
   cartItemId?: string;
   // PRODUCT: 카탈로그 상품(Product) / DIRECT: 셀러 일반상품(DirectProduct)
@@ -663,7 +665,8 @@ export default function CheckoutClient({
         <ShippingForm value={shipping} onChange={setShipping} isGuest={isGuest} />
       </div>
 
-      {/* SNS 계정 선택 (선택사항) */}
+      {/* SNS 계정 입력은 구매 인증 기능을 쓰지 않아 숨긴다(입력값 처리 코드는 그대로 둠) */}
+      {SHOW_SNS_ACCOUNT_INPUT && (
       <div className="px-4 mt-4">
         <div className="bg-white rounded-xl border border-gray-100 p-4">
           <h3 className="text-sm font-bold text-gray-900 mb-1 flex items-center gap-1.5">
@@ -700,6 +703,7 @@ export default function CheckoutClient({
           ))}
         </div>
       </div>
+      )}
 
       {/* 쿠폰 입력 — 쿠폰은 수령/사용 이력이 계정에 묶여 있어 회원 전용 */}
       {!isGuest && (

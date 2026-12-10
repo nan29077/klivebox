@@ -310,7 +310,7 @@ export default function AdminPayoutSettlement({ totals, payouts, mallSection }: 
                       <p className="text-[11px] text-gray-400 mt-0.5">
                         {p.isBusiness
                           ? `상호 ${p.companyName || "-"} · 사업자번호 ${p.bizNumber || "-"} · 매입 세금계산서 발행 대상`
-                          : `주민번호 ${p.bizNumber || "-"} · 원천징수 3.3% 적용`}
+                          : `주민번호 ${p.bizNumber || "미등록"} · 원천징수 3.3% 적용`}
                       </p>
                       {p.note && (
                         <p className={`text-[10px] mt-1 ${p.status === "REJECTED" ? "text-red-500" : "text-gray-400"}`}>
@@ -341,7 +341,7 @@ export default function AdminPayoutSettlement({ totals, payouts, mallSection }: 
                       <button onClick={() => act(p.id, "pay")} disabled={busy === p.id}
                         title="실제 이체 없이 상태만 지급완료로 표시 (수동이체(지급대행 확인) 메뉴로 직접 송금한 경우)"
                         className="inline-flex items-center justify-center gap-1 text-[12px] font-bold py-2 px-3 rounded-lg bg-gray-100 text-gray-500 hover:bg-gray-200 disabled:opacity-50">
-                        수동완료
+                        이체 없이 지급완료
                       </button>
                       <button onClick={() => act(p.id, "reject")} disabled={busy === p.id}
                         className="inline-flex items-center justify-center gap-1 text-[12px] font-bold py-2 px-3 rounded-lg bg-red-50 text-red-600 hover:bg-red-100 disabled:opacity-50">

@@ -121,7 +121,8 @@ export default async function DashboardLayout({
       { href: groupRoutes.settlements, iconName: "Settlement_icon", label: "정산·출금", group: "판매 관리" },
       { href: groupRoutes.studio, iconName: "ShopManagement_icon", label: "공동구매 스튜디오", group: "공동구매" },
       { href: groupRoutes.share, iconName: "Discount", label: "쿠폰·추천 링크", group: "공동구매" },
-      { href: groupRoutes.members, iconName: "Users", label: "회원 관리", group: "크루·고객" },
+      { href: groupRoutes.members, iconName: "Users", label: "회원 관리", group: "회원·고객" },
+      { href: groupRoutes.inquiries, iconName: "Inquiry_icon", label: "고객 문의", group: "회원·고객" },
       { href: groupRoutes.settings, iconName: "Settings", label: "설정", group: "설정" },
     ],
     SELLER: [

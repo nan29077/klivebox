@@ -26,7 +26,7 @@ export default function SellerMallPayout({ title = MALL_NAME }: { title?: string
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
-  const [f, setF] = useState({ amount: "", bankName: "", accountNumber: "", accountHolder: "", bizNumber: "", companyName: "", agreed: false });
+  const [f, setF] = useState({ amount: "", bankName: "", accountNumber: "", accountHolder: "", bizNumber: "", companyName: "", residentNo: "", agreed: false });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const load = useCallback(async () => {
@@ -56,12 +56,12 @@ export default function SellerMallPayout({ title = MALL_NAME }: { title?: string
       const r = await fetch("/api/seller/mall/payouts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount, bankName: f.bankName, accountNumber: f.accountNumber, accountHolder: f.accountHolder, bizNumber: f.bizNumber, companyName: f.companyName, agreedDisclaimer: f.agreed }),
+        body: JSON.stringify({ amount, bankName: f.bankName, accountNumber: f.accountNumber, accountHolder: f.accountHolder, bizNumber: f.bizNumber, companyName: f.companyName, residentNo: data.isBusiness ? undefined : f.residentNo, agreedDisclaimer: f.agreed }),
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "신청하지 못했어요.");
       setOpen(false);
-      setF({ ...f, amount: "", agreed: false });
+      setF({ ...f, amount: "", residentNo: "", agreed: false });
       setMsg("출금 신청을 보냈어요. 최고관리자 승인 후 계좌로 지급돼요.");
       load();
     } catch (e) {
@@ -125,10 +125,28 @@ export default function SellerMallPayout({ title = MALL_NAME }: { title?: string
               <input className={input} placeholder="상호" value={f.companyName} onChange={(e) => setF({ ...f, companyName: e.target.value })} />
             </div>
           ) : (
-            <label className="flex items-start gap-2 text-xs text-gray-700">
-              <input type="checkbox" className="mt-0.5" checked={f.agreed} onChange={(e) => setF({ ...f, agreed: e.target.checked })} />
-              개인 셀러는 사업소득 원천징수 3.3%를 빼고 지급되는 것에 동의해요.
-            </label>
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-gray-700">
+                주민등록번호 (원천징수 신고용)
+                <input
+                  className={input + " mt-1"}
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="000000-0000000"
+                  value={f.residentNo}
+                  onChange={(e) => {
+                    const d = e.target.value.replace(/[^0-9]/g, "").slice(0, 13);
+                    setF({ ...f, residentNo: d.length > 6 ? d.slice(0, 6) + "-" + d.slice(6) : d });
+                  }}
+                  data-testid="mall-payout-resident"
+                />
+                <span className="mt-1 block text-[11px] font-normal text-gray-500">암호화해 보관하고, 본사 화면에는 뒷자리를 가린 번호만 보여요.</span>
+              </label>
+              <label className="flex items-start gap-2 text-xs text-gray-700">
+                <input type="checkbox" className="mt-0.5" checked={f.agreed} onChange={(e) => setF({ ...f, agreed: e.target.checked })} />
+                개인 셀러는 사업소득 원천징수 3.3%를 빼고 지급되는 것에 동의해요.
+              </label>
+            </div>
           )}
           {br && (
             <p className="rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-700">
@@ -136,7 +154,7 @@ export default function SellerMallPayout({ title = MALL_NAME }: { title?: string
             </p>
           )}
           <div className="flex gap-2">
-            <button type="button" onClick={submit} disabled={busy || amount < 1 || amount > b.withdrawable} className="h-10 flex-1 rounded-xl bg-gray-900 text-sm font-bold text-white disabled:opacity-50" data-testid="mall-payout-submit">
+            <button type="button" onClick={submit} disabled={busy || amount < 1 || amount > b.withdrawable || (!data.isBusiness && f.residentNo.replace(/[^0-9]/g, "").length !== 13)} className="h-10 flex-1 rounded-xl bg-gray-900 text-sm font-bold text-white disabled:opacity-50" data-testid="mall-payout-submit">
               {busy ? "신청 중…" : "출금 신청하기"}
             </button>
             <button type="button" onClick={() => setOpen(false)} className="h-10 rounded-xl border border-gray-200 px-4 text-sm text-gray-700">닫기</button>

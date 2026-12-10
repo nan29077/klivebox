@@ -10,6 +10,7 @@ import { myGroupStore, shopPath } from "@/lib/klivebox/group";
 import { groupSellerRoutes as routes } from "@/lib/klivebox/groupRoutes";
 import { dateText, priceText } from "@/lib/klivebox/storefrontDisplay";
 import SalesCalendar from "@/components/shared/SalesCalendar";
+import { COURIERS } from "@/lib/courier";
 import { kstYmd, kstMonthRange, currentKstMonth } from "@/lib/dailySales";
 import { Icon } from "@/components/shared/Icon";
 import SellerMallPayout from "@/components/mall/SellerMallPayout";
@@ -18,7 +19,7 @@ import GroupSellerStudio from "./GroupSellerStudio";
 
 const sections = {
   home: "대시보드", products: "상품 관리", orders: "주문 관리", shipping: "배송·송장 관리",
-  settlements: "정산·출금", members: "회원 관리", share: "쿠폰·추천 링크", settings:"설정",
+  settlements: "정산·출금", members: "회원 관리", inquiries: "고객 문의", share: "쿠폰·추천 링크", settings:"설정",
 } as const;
 
 async function updateShipment(form: FormData) {
@@ -43,6 +44,20 @@ async function updateShipment(form: FormData) {
   redirect(routes.shipping + "?notice=" + encodeURIComponent("배송 상태를 저장했습니다."));
 }
 
+// 내 몰 고객의 '이 주문 문의하기' 답변. 취소·반품·교환 요청은 환불이 걸려 있어 본사(K 브랜드몰 > CS 요청)가 처리한다.
+async function answerInquiry(form: FormData) {
+  "use server";
+  const store = await myGroupStore();
+  const id = String(form.get("id") || "");
+  const answer = String(form.get("answer") || "").trim().slice(0, 2000);
+  const cs = await prisma.mallCsRequest.findFirst({ where: { id, type: "INQUIRY", order: { groupSellerId: store.sellerId } }, select: { id: true } });
+  if (!cs) notFound();
+  if (!answer) redirect(routes.inquiries + "?notice=" + encodeURIComponent("답변 내용을 입력해 주세요."));
+  await prisma.mallCsRequest.update({ where: { id: cs.id }, data: { adminMemo: answer, status: "DONE", answeredAt: new Date() } });
+  revalidatePath(routes.inquiries);
+  redirect(routes.inquiries + "?notice=" + encodeURIComponent("답변을 등록했습니다. 고객의 내 주문 화면에 보여요."));
+}
+
 async function saveSettings(form: FormData) {
   "use server";
   const store=await myGroupStore();
@@ -60,11 +75,12 @@ export default async function GroupSellerConsole({ section = "home", query = {} 
   return <div className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-indigo-100 bg-[#edf1ff] px-4 py-4 sm:px-6">
       <div><h1 className="text-xl font-bold text-gray-900">{sections[section as keyof typeof sections]}</h1><p className="text-sm text-gray-600">{store.seller.shopName}</p></div>
-      <Link href={shopPath(store.seller.slug)} target="_blank" rel="noopener noreferrer" className="rounded-lg border bg-white px-4 py-2 text-sm">내 분양몰 보기 ↗</Link>
+      <Link href={shopPath(store.seller.slug)} target="_blank" rel="noopener noreferrer" className="rounded-lg border bg-white px-4 py-2 text-sm">내 공동구매 몰 보기 ↗</Link>
     </div>
     {section === "home" && <Summary sellerId={sellerId}/>}
     {section === "members" && <GroupMembersPanel sellerId={sellerId} query={query.q}/>}
     {section === "settlements" && <SellerMallPayout title="공동구매"/>}
+    {section === "inquiries" && <Inquiries sellerId={sellerId} notice={query.notice}/>}
     {section === "settings" && <section className="rounded-2xl border border-gray-100 bg-white p-5">
       <h2 className="font-bold">고객 문의 정보</h2>
       {query.notice && <p role="status" className="mt-2 text-sm">{query.notice}</p>}
@@ -175,8 +191,43 @@ function OrderList({ orders, shipping }: { orders: OrderPreview[]; shipping?: bo
       {shipping && <p className="mt-1 text-sm text-gray-600">{o.receiverName} · {[o.zipCode,o.address1,o.address2].filter(Boolean).join(" ")}</p>}
       {shipping && ["PAID","PREPARING","SHIPPING"].includes(o.status) && <form action={updateShipment} className="mt-3 flex flex-wrap items-center gap-2">
         <input type="hidden" name="id" value={o.id}/>
-        {o.status === "PREPARING" && <><input className="input-field max-w-48" required name="courier" placeholder="택배사" maxLength={40}/><input className="input-field max-w-48" required name="tracking" placeholder="운송장 번호" maxLength={50}/></>}
+        {o.status === "PREPARING" && <><select className="input-field max-w-48" required name="courier" defaultValue="" aria-label="택배사"><option value="" disabled>택배사 선택</option>{COURIERS.map((c) => <option key={c.code} value={c.label}>{c.label}</option>)}</select><input className="input-field max-w-48" required name="tracking" placeholder="운송장 번호" maxLength={50}/></>}
         <button className="rounded-lg border px-4 py-2 text-sm">{o.status === "PAID" ? "상품 준비 시작" : o.status === "PREPARING" ? "송장 저장·배송 시작" : "배송 완료 처리"}</button>
+      </form>}
+    </article>)}
+  </section>;
+}
+
+const CS_TYPE_LABEL: Record<string, string> = { INQUIRY: "문의", CANCEL: "취소 요청", RETURN: "반품 요청", EXCHANGE: "교환 요청" };
+const CS_STATUS_LABEL: Record<string, string> = { RECEIVED: "답변 대기", REQUESTED: "본사 처리 중", DONE: "답변 완료", REJECTED: "반려" };
+
+async function Inquiries({ sellerId, notice }: { sellerId: string; notice?: string }) {
+  const rows = await prisma.mallCsRequest.findMany({
+    where: { order: { groupSellerId: sellerId } },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+    select: { id: true, type: true, title: true, content: true, status: true, adminMemo: true, createdAt: true, order: { select: { orderNumber: true, receiverName: true } } },
+  });
+  const waiting = rows.filter((r) => r.type === "INQUIRY" && r.status === "RECEIVED").length;
+  return <section className="space-y-3">
+    {notice && <p role="status" className="rounded-lg border bg-white p-3 text-sm">{notice}</p>}
+    <div className="rounded-2xl border border-gray-100 bg-white p-4 text-sm text-gray-600">
+      답변 대기 <b className="text-gray-900">{waiting}건</b> · 내 몰 고객이 주문 상세에서 남긴 문의예요. 취소·반품·교환 요청은 환불이 걸려 있어 본사가 처리하고, 여기서는 진행 상태를 볼 수 있어요.
+    </div>
+    {rows.length === 0 && <p className="rounded-2xl border border-dashed border-gray-200 bg-white p-8 text-center text-sm text-gray-500">아직 들어온 고객 문의가 없어요.</p>}
+    {rows.map((r) => <article key={r.id} className="rounded-2xl border border-gray-100 bg-white p-4">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="rounded-full bg-indigo-50 px-2 py-0.5 font-semibold text-indigo-700">{CS_TYPE_LABEL[r.type] ?? r.type}</span>
+        <span className={"rounded-full px-2 py-0.5 font-semibold " + (r.status === "RECEIVED" ? "bg-amber-50 text-amber-700" : "bg-gray-100 text-gray-600")}>{CS_STATUS_LABEL[r.status] ?? r.status}</span>
+        <span className="text-gray-500">{dateText(r.createdAt)}{r.order ? " · 주문 " + r.order.orderNumber + (r.order.receiverName ? " · " + r.order.receiverName : "") : ""}</span>
+      </div>
+      <h3 className="mt-2 font-semibold text-gray-900">{r.title}</h3>
+      <p className="mt-1 whitespace-pre-line text-sm text-gray-700">{r.content}</p>
+      {r.adminMemo && <p className="mt-3 whitespace-pre-line rounded-xl bg-gray-50 p-3 text-sm text-gray-700"><b>답변</b> {r.adminMemo}</p>}
+      {r.type === "INQUIRY" && r.status === "RECEIVED" && <form action={answerInquiry} className="mt-3 space-y-2">
+        <input type="hidden" name="id" value={r.id}/>
+        <textarea name="answer" required maxLength={2000} rows={3} className="input-field w-full" placeholder="고객에게 보낼 답변을 적어 주세요"/>
+        <button className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white">답변 등록</button>
       </form>}
     </article>)}
   </section>;

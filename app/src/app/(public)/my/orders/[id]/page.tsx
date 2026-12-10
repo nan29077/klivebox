@@ -209,10 +209,11 @@ export default async function OrderDetailPage({
                 {order.orderNumber}
               </p>
             </div>
+            {/* 결제가 끝난 주문은 배송 진행 상태(상품 준비·배송 중·배송 완료)를 먼저 보여 준다 */}
             <span
-              className={`text-[11px] font-medium px-2.5 py-1 rounded-full ${status.color}`}
+              className={`text-[11px] font-medium px-2.5 py-1 rounded-full ${(dsInfo && !isCancelled && !isDeliveryHidden ? dsInfo : status).color}`}
             >
-              {status.label}
+              {(dsInfo && !isCancelled && !isDeliveryHidden ? dsInfo : status).label}
             </span>
           </div>
           <p className="text-[11px] text-gray-400 mt-2">

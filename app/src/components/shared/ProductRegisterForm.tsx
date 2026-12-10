@@ -285,6 +285,20 @@ export default function ProductRegisterForm({ brands, mode, buttonLabel, marginP
       );
       return;
     }
+    // 판매가가 확인한 네이버·쿠팡 최저가보다 비싸면 저장 전에 한 번 확인한다(몰에서는 판매 준비 상태가 될 수 있음).
+    if (mode === "admin") {
+      const sale = parseFloat(effectiveBasePrice);
+      const lows = [["네이버", marketPrice.naverLowestPrice], ["쿠팡", marketPrice.coupangLowestPrice]]
+        .map(([k, v]) => [k, parseFloat(String(v))] as const)
+        .filter(([, v]) => Number.isFinite(v) && v > 0 && sale > v);
+      if (lows.length) {
+        const ok = await appConfirm({
+          title: "최저가보다 비싼 판매가",
+          message: `판매가 ${sale.toLocaleString()}원이 ${lows.map(([k, v]) => `${k} 최저가 ${v.toLocaleString()}원`).join(", ")}보다 높아요.\n이대로 저장하면 몰에서 판매 가격 확인 중으로 보일 수 있어요. 그래도 저장할까요?`,
+        });
+        if (!ok) return;
+      }
+    }
     setLoading(true);
     try {
       const body: any = {

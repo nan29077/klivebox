@@ -68,6 +68,14 @@ export async function GET() {
     // ignore — 경보 배지 없이도 목록은 표시
   }
 
+  // 누적 판매액: SellerProfile.totalSales 칸은 갱신하는 곳이 없어 늘 0이었다. 주문 집계(취소 차감 확정액)로 계산한다.
+  let lifetimeMap = new Map<string, any>();
+  try {
+    lifetimeMap = await getSellerPeriodAggregates(prisma, { start: new Date(2000, 0, 1), end: new Date(Date.now() + 86400000) });
+  } catch {
+    // ignore — 실패하면 저장된 값으로 표시
+  }
+
   const result = sellers.map((s: any) => {
     const annual = aggMap.get(s.id)?.confirmedAmount ?? 0;
     const taxType = migrated ? s.taxType || "INDIVIDUAL" : "INDIVIDUAL";
@@ -79,7 +87,7 @@ export async function GET() {
       businessRegistrationNo: s.businessRegistrationNo || "",
       taxType,
       taxInvoiceEmail: migrated ? s.taxInvoiceEmail || "" : "",
-      totalSales: Number(s.totalSales || 0),
+      totalSales: lifetimeMap.has(s.id) ? Number(lifetimeMap.get(s.id)?.confirmedAmount ?? 0) : Number(s.totalSales || 0),
       commissionRate: Number(s.commissionRate ?? 5),
       annualConfirmedAmount: annual,
       isAlert,
