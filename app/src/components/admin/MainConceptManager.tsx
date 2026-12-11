@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Building2,ExternalLink,ImageIcon,Layers3, Store } from "lucide-react";
 import { buildingV2Designs, buildingV2Image } from "@/lib/klivebox/buildingV2";
 import { buildingDesigns, facadeImage, sideScenes, sideImage, type MainConcept } from "@/lib/klivebox/mainConcept";
+import { saveMainConcept } from "@/lib/klivebox/saveMainConcept";
 
 const layouts = [
   {id:"scroll",name:"스크롤형",text:"전체 화면 섹션 8개",Icon:Layers3},
@@ -29,9 +30,9 @@ export default function MainConceptManager({initial}:{initial:MainConcept}) {
   async function save() {
     setPending(true);setMessage("");
     try {
-      const response=await fetch("/api/admin/site/main-concept",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(draft)});
-      if (!response.ok) throw new Error("설정을 저장할 수 없습니다. 다시 시도해 주세요.");
-      setSaved(draft);setMessage("메인 콘셉트를 저장했습니다.");
+      const result=await saveMainConcept(draft);
+      if (result.status !== 200) throw new Error(result.error);
+      setSaved(result.value);setMessage("메인 콘셉트를 저장했습니다.");
     } catch(e) {setMessage(e instanceof Error ? e.message : "설정을 저장하지 못했습니다.");}
     finally {setPending(false);}
   }

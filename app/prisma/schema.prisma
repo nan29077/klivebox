@@ -651,6 +651,7 @@ model Product {
   saleChannel String @default("LIVE") @db.VarChar(12)
   groupLimit Int?
   groupReserved Int @default(0)
+  groupStartsAt DateTime?
   groupEndsAt DateTime?
   id                     String              @id @default(cuid())
   name                   String

@@ -103,7 +103,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const campaign = role === "SUPER_ADMIN" ? readCampaign(body.saleChannel, body.groupLimit, body.groupEndsAt) : undefined;
+    const campaign = role === "SUPER_ADMIN" ? readCampaign(body.saleChannel, body.groupLimit, body.groupEndsAt, body.groupStartsAt) : undefined;
     if (campaign?.groupEndsAt && campaign.groupEndsAt <= new Date()) return NextResponse.json({error:"마감은 현재 시간 이후로 설정해 주세요."},{status:400});
     const {
       name, description, basePrice, comparePrice, categoryId,

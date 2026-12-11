@@ -1,0 +1,26 @@
+건물형 버전 2 PC 통합 파노라마
+ChatGPT 내장 ImageGen에서 시안마다 개별 생성했습니다.
+
+Generate one production asset for K LIVE BOX building-themed web landing. Use case stylized-concept. Full-bleed cinematic 3:1 ULTRAWIDE PANORAMA, one cohesive scene, natural spatial perspective. If the output canvas is less than 3:1, build the entire intended panorama INSIDE the middle half of the canvas vertically, to allow a centered 3:1 crop: absolutely every part of the main building (roof, base, all floors) is within the middle 47% of the canvas height. Extend the same uninterrupted sky/ground to the extra canvas. In that central ultrawide band a single upright miniature open-front Korean 7-storey commercial building with rooftop patio is centered exactly at x=50%; building footprint about 30% of canvas width, with a tiny margin above the roof and below the base in the panorama. Straight-on symmetrical miniature dollhouse storefront, rows of interiors clearly distinct and warm, cute miniature humans situated naturally behind counters, packing shared purchase parcels, hosting live commerce with a ring light, and advising a merchant. Left and right 35% each are a naturally connected landscape or Korean pedestrian street, full of visual texture and appropriate scenery; same eye level and horizon, no duplicated building. Keep verticals straight and room height anatomically natural. One true continuous artwork, no graphic borders, no frames, no divider, no collage, no text, lettering, logos or watermarks. Rich handcrafted miniature style.
+
+Use this variant theme:
+seongsu — Seongsu Seoul design district in spring, sunlit timber and cream stone showroom, lavender and peach details, extensive flower-lined design district sidewalks.
+yeonnam — Yeonnam Seoul small neighborhood market, pastel rose awnings, winding sunlit alley, tiny neighborhood boutiques and flowering trees.
+hannam — Hannam lifestyle atelier, olive and cream ceramic shelves, bamboo, rooftop garden, warm ivory lamplight across stone and wood.
+onair — Seoul evening broadcast house, charming miniature studios with ring lights, apricot interiors, cobalt twilight and warm shop windows.
+clay — soft handmade polymer clay model town, lavender and apricot pastel cutaway, tiny rounded figures and plant pots, cozy dessert market setting.
+market — fine watercolor street market, dusty lavender and light pink shop fronts, crisp paper-grain brushwork and pale Seoul street.
+terracotta — rust-orange terracotta maker workshop and miniature craft studios, painted sage shopfronts, sun-warmed paved square.
+sunny — sunny hand-painted cel-animation shopping street, pistachio and yellow, cream storefront and blue clear sky.
+hanok — charming Korean hanok-inspired shop plaza at sunset, tile roofs, muted lilac dusk, small lit timber interiors.
+clock — miniature clockmaker shop at blue-rose twilight, brass clock on the roof, amber workshop lights and gently landscaped plaza.
+spring-terrace — Seoul modern open-front rounded timber and cream glass showroom, cherry-blossom spring promenade, handsome lilac and ivory shop details.
+spring-greenhouse — botanical spring greenhouse showroom, transparent pale green glass and cream columns, potted plants, light blossom garden.
+summer-coast — Korean summer seaside bazaar, light aqua modern building, glass and lemon-yellow shop awnings, sunny azure shore and stone promenade.
+summer-rain — modern midnight-blue glass studio, fresh green summer rain, wet pavement and gentle reflections, purple and warm cream lighting inside.
+autumn-maple — small modern terracotta lifestyle cutaway with Korean autumn scarlet maples, red awnings, warm ochre light and brick-plaza steps.
+autumn-harvest — amber autumn harvest market, golden trees, apricot and timber store facade, nearby fruit displays, soft afternoon sunlight.
+winter-snow — gentle bright blue winter snow district, glass showroom with lit cinnamon interiors, snow on rooftop and wide plaza, clear winter daylight.
+winter-gifts — winter evening gift market in Seoul, warm burgundy wraps and soft peach lamps, gentle snow, dark purple blue-hour sky.
+city-gallery — modern ivory modular urban gallery with rounded balconies, purple interior accents, clear blue Seoul sky and contemporary pedestrian plaza.
+neon-studio — modern neon-lilac live studio lounge at dusk, subtle violet and pink accents, broad modern Korean storefront street and glowing windows.

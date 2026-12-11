@@ -104,7 +104,7 @@ export async function POST(req: NextRequest) {
       const fd = await req.formData();
       const f = fd.get("file");
       if (mode === "admin") {
-        campaign = readCampaign(fd.get("saleChannel"), fd.get("groupLimit"), fd.get("groupEndsAt"));
+        campaign = readCampaign(fd.get("saleChannel"), fd.get("groupLimit"), fd.get("groupEndsAt"), fd.get("groupStartsAt"));
         if (campaign.groupEndsAt && campaign.groupEndsAt <= new Date()) throw new CampaignInputError("미래의 마감 일시를 선택해 주세요.");
       }
       if (f instanceof File) file = f;

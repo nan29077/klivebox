@@ -3,7 +3,7 @@ import { sanitizeHtml } from "@/lib/sanitizeHtml";
 import ProductGuideNote from "@/components/seller/ProductGuideNote";
 
 import { Icon } from '@/components/shared/Icon';
-import CampaignFields, { emptyCampaign, campaignPayload } from "@/components/klivebox/CampaignFields";
+import CampaignFields, { emptyCampaign, campaignFormError, campaignPayload } from "@/components/klivebox/CampaignFields";
 import { useState, useEffect, useRef } from "react";
 import {X, Loader2, Eye, Bold, Italic, Heading, List, Users, Hash, Percent, ImagePlus, Link as LinkIcon, Upload, Radio, Package, Tag, Circle, ArrowRight, Plus} from 'lucide-react';
 import { Button } from "@/components/ui/Button";
@@ -214,7 +214,7 @@ export default function ProductRegisterForm({ brands, mode, buttonLabel, marginP
       case "type": return true;
       case "basic":
         if (!form.name) return false;
-        if (mode === "admin" && campaign.saleChannel === "GROUP" && (!Number.isSafeInteger(Number(campaign.groupLimit)) || Number(campaign.groupLimit) < 1 || !(new Date(campaign.groupEndsAt).getTime() > Date.now()))) return false;
+        if (mode === "admin" && campaignFormError(campaign, true)) return false;
         // 정가(comparePrice)는 취소선으로 표시되는 비교가이므로 판매가보다 낮을 수 없다.
         if (isPriceInverted()) return false;
         if (sellerSetsPrice) {
@@ -235,7 +235,10 @@ export default function ProductRegisterForm({ brands, mode, buttonLabel, marginP
     switch (currentStepId) {
       case "basic":
         if (!form.name) return "상품명을 입력해주세요";
-        if (mode === "admin" && campaign.saleChannel === "GROUP" && !(Number(campaign.groupLimit)>0 && new Date(campaign.groupEndsAt).getTime()>Date.now())) return "공동구매 총수량과 마감 일시를 확인해 주세요.";
+        if (mode === "admin") {
+          const error = campaignFormError(campaign, true);
+          if (error) return error;
+        }
         if (sellerSetsPrice) {
           if (priceModel === "COMMISSION" && !commissionSalePrice) return "판매가(소비자 정가)를 입력해주세요";
           if (priceModel !== "COMMISSION" && !form.supplyPrice) return "공급가를 입력해주세요";

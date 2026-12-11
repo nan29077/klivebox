@@ -238,7 +238,9 @@ export async function PUT(
     }
 
     // 상품 기본 정보 업데이트
-    const campaign = role === "SUPER_ADMIN" && body.saleChannel !== undefined ? readCampaign(body.saleChannel, body.groupLimit, body.groupEndsAt) : undefined;
+    const campaign = role === "SUPER_ADMIN" && body.saleChannel !== undefined
+      ? readCampaign(body.saleChannel, body.groupLimit, body.groupEndsAt, body.groupStartsAt === undefined ? product.groupStartsAt : body.groupStartsAt)
+      : undefined;
     if (campaign?.saleChannel === "GROUP" && (product.sellerId || product.middleAdminId)) return NextResponse.json({error:"공동구매 채널은 본사 상품으로 설정해 주세요."},{status:400});
     const updateData: any = {
       ...campaign,

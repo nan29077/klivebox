@@ -48,6 +48,9 @@ export default async function Page({params,searchParams}:{
   };
   const selected=products.find(p=>p.id===searchParams.product);
   if(searchParams.product&&!selected) notFound();
+  const nextStart = (selected ? [selected] : products).reduce<number | undefined>((soonest, product) => (
+    product.starts !== null && product.starts > now && (soonest === undefined || product.starts < soonest) ? product.starts : soonest
+  ), undefined);
   const navigated=Boolean(category||query);
   const filtered=products.filter(p=>(!category||p.category.slug===category)&&(!query||[p.name,p.brand,p.category.name].join(" ").toLowerCase().includes(query.toLowerCase())));
   const active=products.filter(p=>p.available);
@@ -67,7 +70,7 @@ export default async function Page({params,searchParams}:{
     <StoreHeader seller={store.seller} invited={invited} member={member} count={count}/>
     <StoreQuickMenu seller={store.seller} invited={invited} member={member} count={count}/>
     <main>
-      {!selected && products.length>0 && <RefreshOffers/>}
+      {(!selected && products.length>0 || nextStart!==undefined) && <RefreshOffers nextStart={nextStart}/>}
       {!selected && !navigated && <><StoreCover banner={banner.id}/><StoreWelcome seller={store.seller} invited={invited} member={member} count={count}/></>}
       <div className="ks-container">
         {!selected && !navigated && featured && <StoreSpotlight product={featured} href={href({product:featured.id})} now={now} invited={invited}/>}
@@ -89,8 +92,8 @@ export default async function Page({params,searchParams}:{
             {selected.description && <p className="ks-description">{selected.description.replace(/<[^>]*>/g," ").slice(0,600)}</p>}
             <p className="ks-price">{invited && discountRate(selected)>0 && <em>{discountRate(selected)}%</em>}{selected.choices.length>0 ? priceText(selected.choices[0].price) : "가격 확인 중"} {invited && discountRate(selected)>0 && <s>{priceText(selected.choices[0].regular)}</s>} <small>{invited?"공동구매가":"일반가"}</small></p>
             {!invited && selected.available && <p className="ks-hint">셀러에게 받은 쿠폰으로 입장하면 공동구매가로 구매할 수 있어요.</p>}
-            <CampaignStatus limit={selected.limit} reserved={selected.reserved} ends={selected.ends} initialNow={now}/>
-            {!selected.available ? <p className="ks-empty">현재 주문할 수 없는 상품입니다.</p> : !member ? <Link className="ks-button" href={groupLoginPath(params.slug,invited,"cart",selected.id)}>로그인하고 구매하기</Link> :
+            <CampaignStatus limit={selected.limit} reserved={selected.reserved} starts={selected.starts} ends={selected.ends} initialNow={now}/>
+            {!selected.available ? <p className="ks-empty">{nextStart !== undefined ? "공동구매가 시작되면 구매할 수 있습니다." : "현재 주문할 수 없는 상품입니다."}</p> : !member ? <Link className="ks-button" href={groupLoginPath(params.slug,invited,"cart",selected.id)}>로그인하고 구매하기</Link> :
               <><form className="ks-cart-inline" action={changeCart.bind(null,params.slug,invited,selected.id,"add")}>
                 {selected.choices[0].label && <label>옵션<select name="option">{selected.choices.map(o=><option key={o.label} value={o.label}>{o.label} · {priceText(o.price)}</option>)}</select></label>}
                 <label>수량<input defaultValue={1} type="number" name="quantity" min={1} max={Math.min(selected.left,999)} required/></label><button className="ks-button">장바구니 담기</button>

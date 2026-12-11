@@ -69,10 +69,14 @@ async function main() {
   if (!diff.includes("This is an empty migration")) {
     fs.writeFileSync(path.join(state, "schema-diff.sql"), diff);
     const count = Number(sql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='klivebox_dev'", "klivebox", keys.app));
-    if (count || !diff.includes("CREATE TABLE") || /^\s*(DROP|TRUNCATE|DELETE|UPDATE)\b/im.test(diff)) {
+    const scheduleChange = fs.readFileSync(path.join(app, "prisma", "klivebox-group-start.sql"), "utf8").trim();
+    if (count && diff.replace(/^--.*$/gm, "").trim() === scheduleChange) {
+      sql("USE klivebox_dev;\n" + scheduleChange, "klivebox", keys.app);
+    } else if (count || !diff.includes("CREATE TABLE") || /^\s*(DROP|TRUNCATE|DELETE|UPDATE)\b/im.test(diff)) {
       throw new Error("기존 DB와 스키마 차이가 있습니다. .klivebox/schema-diff.sql을 확인해 주세요.");
+    } else {
+      run(["db", "push", "--skip-generate"], { stdio: "inherit" });
     }
-    run(["db", "push", "--skip-generate"], { stdio: "inherit" });
   }
   console.log("K 라이브 박스 전용 DB 준비 완료 (127.0.0.1:43861/klivebox_dev)");
 }

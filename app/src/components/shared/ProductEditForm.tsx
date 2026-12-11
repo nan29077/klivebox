@@ -2,7 +2,7 @@
 import { sanitizeHtml } from "@/lib/sanitizeHtml";
 
 import { Icon } from '@/components/shared/Icon';
-import CampaignFields, { emptyCampaign, campaignPayload, localDateInput } from "@/components/klivebox/CampaignFields";
+import CampaignFields, { emptyCampaign, campaignFormError, campaignPayload, localDateInput } from "@/components/klivebox/CampaignFields";
 import { useState, useEffect, useRef } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { Bold, Italic, Heading, List, Plus, X, Save} from 'lucide-react';
@@ -73,7 +73,7 @@ export default function ProductEditForm({ backHref, mode = "admin" }: Props) {
         }
         const data = await res.json();
         const p = data.product;
-        setCampaign({ saleChannel: p.saleChannel || "LIVE", groupLimit: String(p.groupLimit ?? ""), groupEndsAt: localDateInput(p.groupEndsAt) });
+        setCampaign({ saleChannel: p.saleChannel || "LIVE", groupLimit: String(p.groupLimit ?? ""), groupStartsAt: localDateInput(p.groupStartsAt), groupEndsAt: localDateInput(p.groupEndsAt) });
         setForm({
           name: p.name || "",
           basePrice: p.basePrice != null ? String(p.basePrice) : "",
@@ -174,6 +174,8 @@ export default function ProductEditForm({ backHref, mode = "admin" }: Props) {
 
   const handleSave = async () => {
     if (!canSave) return;
+    const campaignError = mode === "admin" ? campaignFormError(campaign) : "";
+    if (campaignError) { setError(campaignError); return; }
     setSaving(true);
     setError("");
     try {

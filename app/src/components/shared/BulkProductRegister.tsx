@@ -1,6 +1,6 @@
 "use client";
 
-import CampaignFields, { emptyCampaign, campaignPayload } from "@/components/klivebox/CampaignFields";
+import CampaignFields, { emptyCampaign, campaignFormError, campaignPayload } from "@/components/klivebox/CampaignFields";
 import { useState } from "react";
 import { X, Upload, Download, Loader2, FileSpreadsheet, CheckCircle2, AlertTriangle, Table2, Package, Percent } from "lucide-react";
 import { useAppDialog } from "@/components/shared/AppDialog";
@@ -227,6 +227,8 @@ export default function BulkProductRegister({ mode, brands = [], kind = "catalog
       appAlert("엑셀 파일을 선택해주세요");
       return;
     }
+    const campaignError = mode === "admin" && !isDirect ? campaignFormError(campaign, true) : "";
+    if (campaignError) { appAlert(campaignError); return; }
     setUploading(true);
     setResult(null);
     try {

@@ -39,7 +39,7 @@ export function StoreSpotlight({ product, href, now, invited }: { product: Group
       <p className="ks-eyebrow">셀러가 고른 오늘의 상품</p>
       <h2>{product.name}</h2>
       {price !== undefined && <p className="ks-price">{priceText(price)} <small>{invited ? "공동구매가" : "일반가"}</small></p>}
-      <CampaignStatus limit={product.limit} reserved={product.reserved} ends={product.ends} initialNow={now}/>
+      <CampaignStatus limit={product.limit} reserved={product.reserved} starts={product.starts} ends={product.ends} initialNow={now}/>
       <Link href={href} className="ks-button">상품과 옵션 보기 ↗</Link>
     </div>
   </section>;
@@ -79,7 +79,7 @@ export function ProductCard({ product: p, now, href, invited, rank }: { product:
       <img src={p.image || "/no-image.png"} alt="" loading="lazy" />
       {rank && <span className="ks-rank" aria-label={`인기 ${rank}위`}>{rank}</span>}
       {badge && <span className="ks-badge">{badge}</span>}
-      {!p.available && <span className="ks-closed">{p.ends <= now ? "마감" : "준비 수량 소진"}</span>}
+      {!p.available && <span className="ks-closed">{p.starts !== null && p.starts > now ? "판매 예정" : p.ends <= now ? "마감" : "준비 수량 소진"}</span>}
     </div>
     <div>
       <small>{p.brand || p.category.name}</small><h3>{p.name}</h3>
@@ -89,7 +89,7 @@ export function ProductCard({ product: p, now, href, invited, rank }: { product:
         {p.available && !invited && <small>일반가</small>}
       </p> : <p className="ks-price">가격 확인 중</p>}
       {!invited && p.available && <p className="ks-hint"><Ticket size={13} aria-hidden="true" />쿠폰으로 입장하면 공동구매가 적용</p>}
-      <CampaignStatus limit={p.limit} reserved={p.reserved} ends={p.ends} initialNow={now} />
+      <CampaignStatus limit={p.limit} reserved={p.reserved} starts={p.starts} ends={p.ends} initialNow={now} />
     </div>
   </Link>;
 }

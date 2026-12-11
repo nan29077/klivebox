@@ -605,10 +605,17 @@ export async function placeOrder(db: Db, input: PlaceOrderInput) {
       const linkedId = (p as { linkedProductId?: string | null }).linkedProductId;
       if (group && !linkedId) throw new MallError("공동구매 채널 상품만 주문할 수 있어요.", 409);
       if (linkedId) {
-        const [source] = await tx.$queryRaw<{saleChannel:string}[]>`SELECT saleChannel FROM products WHERE id = ${linkedId} FOR UPDATE`;
+        const [source] = await tx.$queryRaw<{saleChannel:string; startsLater:number}[]>`
+          SELECT saleChannel, COALESCE(groupStartsAt > UTC_TIMESTAMP(3), 0) AS startsLater
+          FROM products WHERE id = ${linkedId} FOR UPDATE`;
         if (group && source?.saleChannel !== "GROUP") throw new MallError("공동구매 채널 상품만 주문할 수 있어요.", 409);
         if (source?.saleChannel === "GROUP") {
-          const reserved = await tx.$executeRaw`UPDATE products SET groupReserved = groupReserved + ${qty} WHERE id = ${linkedId} AND saleChannel = ${"GROUP"} AND isActive = 1 AND isApproved = 1 AND groupEndsAt > UTC_TIMESTAMP(3) AND groupReserved + ${qty} <= groupLimit`;
+          if (source.startsLater) throw new MallError("아직 공동구매가 시작되지 않았습니다.", 409);
+          const reserved = await tx.$executeRaw`
+            UPDATE products SET groupReserved = groupReserved + ${qty}
+            WHERE id = ${linkedId} AND saleChannel = ${"GROUP"} AND isActive = 1 AND isApproved = 1
+              AND (groupStartsAt IS NULL OR groupStartsAt <= UTC_TIMESTAMP(3))
+              AND groupEndsAt > UTC_TIMESTAMP(3) AND groupReserved + ${qty} <= groupLimit`;
           if (reserved !== 1) throw new MallError("공동구매가 마감되었거나 남은 수량이 부족합니다.", 409);
           reservedGroups.add(pid);
         }

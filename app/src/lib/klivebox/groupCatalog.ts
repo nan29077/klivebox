@@ -31,11 +31,12 @@ export async function loadGroupCatalog(sellerId: string, invited: boolean, ids?:
       return price === null || option.soldOut ? [] : [{label:option.label,price,regular:regular ?? price}];
     });
     const left=remaining(offer);
+    const starts=offer.groupStartsAt?.getTime() ?? null;
     const ends=offer.groupEndsAt!.getTime();
     return {id:p.id,name:p.name,brand:p.brandName,image:p.thumbnail,description:p.description,
       category:(p.category && {name:p.category.name,slug:p.category.id}) || categories.get(p.linkedProductId!) || {slug:"uncategorized",name:"기타"},
-      shippingFee:Number(p.shippingFee),choices,left,ends,limit:offer.groupLimit || 0,reserved:offer.groupReserved,
-      available:!status?.soldOut && left>0 && ends>now && choices.length>0,createdAt};
+      shippingFee:Number(p.shippingFee),choices,left,starts,ends,limit:offer.groupLimit || 0,reserved:offer.groupReserved,
+      available:!status?.soldOut && left>0 && (starts===null || starts<=now) && ends>now && choices.length>0,createdAt};
   })};
 }
 export type GroupProduct = Awaited<ReturnType<typeof loadGroupCatalog>>["products"][number];

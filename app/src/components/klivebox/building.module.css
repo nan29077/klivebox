@@ -10,7 +10,7 @@
   background: color-mix(in srgb, var(--facade-accent) 22%, #efe6d8);
 }
 
-/* 여백 배경: 얕은 심도처럼 흐리게 두고, 건물 색과 같은 빛으로 물들여 건물과 한 장면으로 보이게 한다. */
+/* 좌우 풍경 전체를 또렷하게 깔고 건물을 그 위에 배치한다. */
 .scene::before,
 .scene::after {
   position: absolute;
@@ -21,9 +21,7 @@
 
 .scene::before {
   z-index: -2;
-  inset: -24px;
-  background: var(--side-image) center 62% / cover no-repeat;
-  filter: blur(3px) saturate(.82) brightness(1.03);
+  background: var(--side-image) center / cover no-repeat;
 }
 
 .scene::after {
@@ -33,7 +31,7 @@
     linear-gradient(180deg, #f8f2e8f0 0, #f8f2e899 13%, #f8f2e81f 34%, transparent 52%),
     linear-gradient(0deg, #2a221a8c 0, #2a221a33 16%, transparent 34%),
     linear-gradient(90deg, color-mix(in srgb, var(--facade-accent) 30%, #f3ebdd) 0, transparent 30% 70%, color-mix(in srgb, var(--facade-accent) 30%, #f3ebdd) 100%);
-  opacity: .92;
+  opacity: .38;
   mix-blend-mode: normal;
 }
 
@@ -149,11 +147,10 @@
   background: #fffaf3eb;
   box-shadow: 0 8px 22px #2a1d0f2e, 0 1px 2px #2a1d0f1f;
   backdrop-filter: blur(6px);
-  transition: transform .18s ease, background-color .18s, border-color .18s, box-shadow .18s;
+  transition: background-color .18s, border-color .18s, box-shadow .18s;
 }
 
 .level:is(:hover, :focus-visible) .sign {
-  transform: translateX(-4px);
   border-color: color-mix(in srgb, var(--facade-accent) 70%, #fff);
   background: #fffdf9;
   box-shadow: 0 12px 28px #2a1d0f3d, 0 1px 2px #2a1d0f1f;
@@ -223,7 +220,6 @@
     background: color-mix(in srgb, var(--facade-accent) 60%, var(--ink));
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--facade-accent) 30%, #fff8);
   }
-  .level:is(:hover, :focus-visible) .sign { transform: translateX(4px); }
 }
 
 /* 1200px보다 좁은 PC에서는 양쪽을 다 비우면 건물이 너무 작아지므로, 건물+안내판 묶음을 가운데에 둔다. */
@@ -340,8 +336,7 @@
 .legal span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 @media (max-width: 720px) {
-  /* 모바일은 여백이 거의 없으므로 같은 배경을 더 흐리게 깔아 건물 색과 이어지게 한다. */
-  .scene::before { filter: blur(8px) saturate(.8) brightness(1.05); background-position: center 70%; }
+  .scene::before { background-size:cover;background-position:center 70%; }
   .scene::after {
     background:
       radial-gradient(ellipse 70% 52% at 50% 54%, color-mix(in srgb, var(--facade-accent) 38%, #fff8ec) 0%, transparent 78%),
@@ -355,25 +350,24 @@
   .header .login { min-height: 28px; padding-inline: 9px; }
   .header .login svg { width: 10px; }
   .header img { max-width: 120px; }
-  /* 모바일: 헤더와 하단 사업자 정보 사이를 건물이 꽉 채운다.
-     세로로 최대 15%까지만 늘이고 나머지는 양옆을 잘라 비율이 크게 틀어지지 않게 한다. */
+  /* 건물과 창 조명은 동일한 비율로 맞추고, 층 안내는 건물 높이에 맞춘다. */
   .scene { height: 100svh; min-height: 0; }
   .plaza { padding: 0; place-items: stretch; overflow: hidden; }
-  .building { --fill-height: calc(100svh - 52px - 30px); width: 100%; height: var(--fill-height); overflow: hidden; }
+  .building { --fill-height: calc(100svh - 52px - 30px); --mobile-art-width:min(100vw,calc(var(--fill-height) * var(--facade-ratio))); --mobile-art-height:calc(var(--mobile-art-width) / var(--facade-ratio)); width: 100%; height: var(--fill-height); overflow: hidden; }
   .building::before, .building::after { display: none; }
   .facadeImage {
     position: absolute;
-    top: 0;
+    top: 50%;
     left: 50%;
-    width: max(100%, calc(var(--fill-height) * var(--facade-ratio) / 1.15));
+    width: var(--mobile-art-width);
     max-width: none;
-    height: 100%;
-    object-fit: fill;
-    translate: -50% 0;
+    height: var(--mobile-art-height);
+    object-fit: contain;
+    translate: -50% -50%;
     filter: none;
   }
-  .activity { left: 50%; right: auto; width: max(100%, calc(var(--fill-height) * var(--facade-ratio) / 1.15)); translate: -50% 0; }
-  .directory { inset: 1% 8px 1% auto; width: 132px; }
+  .activity { inset: 50% auto auto 50%; width:var(--mobile-art-width);height:var(--mobile-art-height);translate:-50% -50%; }
+  .directory { inset: calc((100% - var(--mobile-art-height)) / 2) 8px auto auto; height:var(--mobile-art-height);width:132px; }
   .sign { grid-template-columns: 24px minmax(0, 1fr) 10px; width: 132px; min-height: 32px; gap: 5px; padding: 4px 7px 4px 6px; border-radius: 9px; }
   .sign:not(.roofSign) { background: #fffaf3e0; }
   .floorNumber { font-size: 13px; }

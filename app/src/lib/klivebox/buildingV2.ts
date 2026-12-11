@@ -21,6 +21,27 @@ export const buildingV2Designs = [
   { id: "neon-studio", name: "네온 라이브 라운지", paper: "#eee8f7", accent: "#504073", season: "도시" },
 ] as const;
 export type BuildingV2Id = typeof buildingV2Designs[number]["id"];
+export const buildingV2MobileSizes: Record<BuildingV2Id, readonly [number, number]> = {
+  seongsu: [775, 907], yeonnam: [681, 907], hannam: [802, 907], onair: [704, 907], clay: [796, 907],
+  market: [731, 907], terracotta: [766, 907], sunny: [781, 907], hanok: [759, 907], clock: [736, 907],
+  "spring-terrace": [790, 880], "spring-greenhouse": [752, 880], "summer-coast": [816, 880], "summer-rain": [816, 880],
+  "autumn-maple": [814, 880], "autumn-harvest": [816, 880], "winter-snow": [781, 880], "winter-gifts": [800, 880],
+  "city-gallery": [816, 880], "neon-studio": [832, 880],
+};
+// PC 원본 너비에서 건물 오른쪽 벽이 닿는 위치(%).
+export const buildingV2RightEdges: Record<BuildingV2Id, number> = {
+  seongsu: 70, yeonnam: 68, hannam: 70, onair: 69, clay: 71, market: 70, terracotta: 69, sunny: 70, hanok: 69, clock: 68,
+  "spring-terrace": 72, "spring-greenhouse": 72, "summer-coast": 70, "summer-rain": 73, "autumn-maple": 75,
+  "autumn-harvest": 74, "winter-snow": 71, "winter-gifts": 71, "city-gallery": 72, "neon-studio": 73,
+};
+// 파노라마에서 오른쪽 벽과 움직임을 줄 실내 인물의 위치(%).
+export const buildingV2PanoramaPoints: Record<BuildingV2Id, readonly [number, number, number]> = {
+  seongsu: [64, 50, 32], yeonnam: [63, 51, 34], hannam: [65, 50, 33], onair: [64, 50, 33],
+  clay: [64, 51, 33], market: [64, 49, 32], terracotta: [63, 52, 30], sunny: [64, 47, 32], hanok: [63, 52, 57], clock: [67, 48, 34],
+  "spring-terrace": [66, 50, 45], "spring-greenhouse": [68, 51, 32], "summer-coast": [66, 46, 32], "summer-rain": [64, 51, 31],
+  "autumn-maple": [63, 50, 31], "autumn-harvest": [64, 51, 32], "winter-snow": [65, 49, 33], "winter-gifts": [65, 50, 41],
+  "city-gallery": [65, 49, 59], "neon-studio": [65, 49, 43],
+};
 // 장면에 이미 그려진 인물의 위치. PC 원본과 모바일 크롭 기준 좌표(%).
 export const buildingV2MotionPoints: Record<BuildingV2Id, readonly [number, number, number, number]> = {
   seongsu: [49, 21, 49, 21], yeonnam: [51, 21, 55, 21], hannam: [46, 25, 42, 25],
@@ -33,5 +54,5 @@ export const buildingV2MotionPoints: Record<BuildingV2Id, readonly [number, numb
   "city-gallery": [48, 40, 45, 40], "neon-studio": [48, 40, 46, 41],
 };
 export const findBuildingV2 = (id: unknown) => buildingV2Designs.find(option => option.id === id);
-export const buildingV2Image = (id: BuildingV2Id, variant: "wide" | "mobile" | "thumb" = "wide") => `/klivebox/building-v2/${id}-${variant}.webp`;
+export const buildingV2Image = (id: BuildingV2Id, variant: "wide" | "mobile" | "thumb" | "panorama" = "wide") => `/klivebox/building-v2/${id}-${variant}.webp`;
 export const buildingV2FloorUrl = (floor: string, design: BuildingV2Id) => `/building-tour/${floor}?design=${design}`;
