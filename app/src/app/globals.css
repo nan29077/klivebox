@@ -267,7 +267,30 @@
   }
 }
 
-/* 모바일 건물형 메인 고정(MobileHomeLock): 문서 스크롤·튕김으로 건물이 움직이거나 아래 빈 공간이 보이지 않게 한다. */
+/* 모바일 건물형 메인 고정(MobileHomeLock): 문서 스크롤·튕김으로 건물이 움직이거나 아래 빈 공간이 보이지 않게 한다.
+   JS가 늦게 떠도 처음부터 고정되도록 :has()로 먼저 잠그고, 구형 브라우저는 JS가 붙이는 클래스로 잠근다. */
+@media (max-width: 720px) {
+  html:has(body [data-home-lock]),
+  html:has(body [data-home-lock]) body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  html:has(body [data-home-lock]) body {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    min-height: 0;
+  }
+  [data-home-lock] {
+    position: fixed !important;
+    inset: 0;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: hidden !important;
+    overscroll-behavior: none;
+  }
+}
 html.klb-home-locked,
 html.klb-home-locked body {
   height: 100%;
