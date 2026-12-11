@@ -13,6 +13,7 @@ import { getSettingsMap } from "@/lib/settings";
 import { mainConceptKey, parseMainConcept } from "@/lib/klivebox/mainConcept";
 import { siteImage } from "@/lib/klivebox/siteImagery";
 import { shareCard } from "@/lib/klivebox/shareMetadata";
+import SellerFinder, { readFinderQuery } from "@/components/klivebox/SellerFinder";
 import css from "@/components/klivebox/building-v2.module.css";
 
 export function generateMetadata({ params }: { params: { floor: string } }): Metadata {
@@ -20,12 +21,16 @@ export function generateMetadata({ params }: { params: { floor: string } }): Met
   return floor ? { title: floor.label, ...shareCard(floor.label, floor.lead) } : {};
 }
 
-export default async function BuildingFloorPage({ params, searchParams }: { params: { floor: string }; searchParams: { design?: string } }) {
+export default async function BuildingFloorPage({ params, searchParams }: { params: { floor: string }; searchParams: { design?: string; q?: string; on?: string; page?: string } }) {
   const floor = buildingV2Floors.find(item=>item.id===params.floor);
   if (!floor) notFound();
   const [settings, account] = await Promise.all([getSettingsMap(), getLandingAccount()]);
   const saved = parseMainConcept(settings[mainConceptKey]);
   const design = findBuildingV2(searchParams.design) ?? findBuildingV2(saved.v2) ?? buildingV2Designs[0];
+  // 2F 라이브 셀러·3F 공동구매 셀러 층은 셀러 검색과 목록을 바로 보여 준다.
+  const finderKind = floor.id === "live-sellers" ? "live" : floor.id === "group-sellers" ? "group" : null;
+  const finder = finderKind ? await readFinderQuery(finderKind, searchParams) : null;
+  const keep = { design: design.id };
   const style = { "--v2-paper": design.paper, "--v2-accent": design.accent } as CSSProperties;
   return <main className={css.tour} style={style}>
     <header className={css.homeHeader}><Link href="/" aria-label="K 라이브 박스 홈"><BrandLogo/></Link><LandingAccountActions account={account}/></header>
@@ -38,6 +43,10 @@ export default async function BuildingFloorPage({ params, searchParams }: { para
           <div className={css.tourActions}>{floor.actions.map(action=><Link key={action.href} href={action.href}>{action.label} <ArrowUpRight size={16} aria-hidden="true"/></Link>)}</div>
         </div>
       </section>
+      {finder && <section className={css.tourFinder} aria-label={floor.label + " 찾기"}>
+        <SellerFinder data={finder} path={"/building-tour/" + floor.id} keep={keep}
+          tabHref={kind => buildingV2FloorUrl(kind === "live" ? "live-sellers" : "group-sellers", design.id) + "#seller-finder"}/>
+      </section>}
       <section className={css.tourGuide}>
         <h2>{floor.label} 이용 안내</h2>
         <div>{floor.features.map(([title, description])=><article key={title}><h3>{title}</h3><p>{description}</p></article>)}</div>

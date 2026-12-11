@@ -75,12 +75,13 @@
 }
 @media(min-width:721px) and (min-aspect-ratio:2/1), (max-width:720px){
   .stage{--scene-height:100svh;--header-clearance:50px;--footer-clearance:37px}
-  .homeHeader,.homeFooter{position:absolute;inset-inline:0;z-index:4}
-  .homeHeader{top:0;background:transparent;pointer-events:none}
-  .homeHeader>a,.homeHeader>[data-header-actions]{pointer-events:auto}
-  .homeHeader>a{padding:4px 10px;border-radius:12px;background:#fff8ebee}
-  .homeFooter{bottom:0;background:linear-gradient(0deg,#2017109c,transparent);color:#fff9ed;text-shadow:0 1px 3px #25170e;pointer-events:none}
-  .homeFooter a,.homeFooter span{pointer-events:auto}
+  .home .homeHeader,.home .homeFooter{position:absolute;inset-inline:0;z-index:4}
+  .home .homeHeader{top:0;background:transparent;pointer-events:none}
+  .home .homeHeader>a,.home .homeHeader>[data-header-actions]{pointer-events:auto}
+  .home .homeHeader>a{padding:4px 10px;border-radius:12px;background:#fff8ebee}
+  .home .homeFooter{bottom:0;background:linear-gradient(0deg,#2017109c,transparent);color:#fff9ed;text-shadow:0 1px 3px #25170e;pointer-events:none}
+  .home .homeFooter a,.home .homeFooter span{pointer-events:auto}
+  /* 층 안내(서브) 페이지는 머리글·바닥글을 문서 흐름에 둔다 — 화면 가운데 회색 띠로 떠 있던 문제 수정 */
   .home .contact{bottom:35px}
 }
 @media(min-aspect-ratio:3/1){
@@ -136,3 +137,7 @@
 
 .contact{position:absolute;z-index:3;right:clamp(10px,3vw,44px);bottom:10px}
 @media(max-width:720px){.home .contact{right:8px;bottom:29px;min-height:29px;font-size:10px}}
+
+/* 2F·3F 층 안내 화면의 셀러 검색 목록 */
+.tourFinder{margin-top:18px;padding:clamp(14px,3vw,26px);border-radius:23px;background:#fffbf2}
+.tour .homeFooter{flex-wrap:wrap;margin-top:8px;padding-block:14px 18px}

@@ -64,3 +64,18 @@
 .shell { background:#fcf7ec; }
 .hero { margin:0 auto;width:min(1300px,calc(100% - 34px));overflow:hidden;border-radius:24px; }
 @media(max-width:550px){.hero{width:calc(100% - 22px);border-radius:17px;}.resultsHead p{font-size:13px}}
+
+/* 셀러 검색 목록(SellerFinder) — 라이브 셀러 카드의 두 버튼 */
+.finder { --theme:#234833; --line:#e3ddcc; color:#1c3027; scroll-margin-top:12px; }
+.finder[data-kind=group] { --theme:#2b5a45; }
+.cardMain { display:flex; flex-direction:column; flex:1; min-width:0; outline:none; }
+.cardActions { display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:0 16px 16px; }
+.cardActions > * { display:flex; align-items:center; justify-content:center; gap:5px; min-height:42px; border-radius:11px; font-weight:740; font-size:14px; border:1px solid var(--line); background:#fffdf6; color:var(--theme); }
+.cardActions > a:hover { border-color:var(--theme); }
+.cardActions .actionLive { background:#c0392b; border-color:#c0392b; color:#fff; }
+.cardActions .actionOff { color:#9a9184; background:#f4f0e6; cursor:default; }
+.card:has(.cardMain:focus-visible) { box-shadow:0 0 0 3px #23483355; }
+/* 셀러 이름이 표지 사진 위에 겹치지 않게 프로필 사진만 걸치고 이름은 사진 아래에 둔다 */
+.identity { align-items:flex-start; }
+.identity > span:last-child { padding-top:31px; padding-bottom:0; }
+@media(max-width:550px){ .cover img{aspect-ratio:21/9;} .grid{gap:12px;} }
