@@ -266,3 +266,24 @@
     color: #555;
   }
 }
+
+/* 모바일 건물형 메인 고정(MobileHomeLock): 문서 스크롤·튕김으로 건물이 움직이거나 아래 빈 공간이 보이지 않게 한다. */
+html.klb-home-locked,
+html.klb-home-locked body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+html.klb-home-locked body {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  min-height: 0;
+}
+html.klb-home-locked [data-home-lock] {
+  position: fixed;
+  inset: 0;
+  height: auto;
+  min-height: 0;
+  overflow: hidden;
+}

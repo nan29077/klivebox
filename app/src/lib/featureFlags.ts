@@ -97,7 +97,7 @@ export const FEATURE_GROUPS: { key: FeatureGroupKey; label: string; desc: string
   { key: "content", label: "콘텐츠·라이브", desc: "라이브 방송과 콘텐츠 피드 기능" },
   { key: "member", label: "회원·가입", desc: "라이브 셀러 탐색·추천인 등 회원 관련 기능" },
   { key: "appearance", label: "꾸미기", desc: "앱 시각적 장식 옵션" },
-  { key: "theme", label: "테마", desc: "계절·이벤트 테마 효과 (하나만 켜주세요)" },
+  { key: "theme", label: "테마", desc: "계절·이벤트 테마 효과 (하나를 켜면 다른 테마는 자동으로 꺼져요)" },
 ];
 
 // 권한 설정 화면에서 보여줄 메타 정보 (group = 성격별 분류)

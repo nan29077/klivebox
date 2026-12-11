@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { ArrowUpRight, Smile, Sparkles } from "lucide-react";
 import LandingInquiry from "./LandingInquiry";
+import MobileHomeLock from "./MobileHomeLock";
 import LandingAccountActions from "./LandingAccountActions";
 import type { LandingAccount } from "@/lib/klivebox/landingAccount";
 import BrandLogo from "@/components/shared/BrandLogo";
@@ -42,7 +43,8 @@ export default function BuildingV2Landing({ id, motionEnabled, footer, account }
     "--portrait-face-x": `${portraitX}%`, "--portrait-face-y": `${portraitY}%`,
   } as CSSProperties;
   const business = [footer.companyName, footer.bizNum && `사업자등록번호 ${footer.bizNum}`].filter(Boolean).join(" · ");
-  return <main className={css.home} data-building-v2={design.id} style={style}>
+  return <main data-home-lock className={css.home} data-building-v2={design.id} style={style}>
+    <MobileHomeLock/>
     <header className={css.homeHeader}>
       <Link href="/" aria-label="K 라이브 박스 홈"><BrandLogo/></Link>
       <LandingAccountActions account={account}/>

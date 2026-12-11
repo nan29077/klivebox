@@ -3,6 +3,7 @@ import { siteImage } from "@/lib/klivebox/siteImagery";
 import Link from "next/link";
 import { ArrowUpRight, Radio, ShoppingBag } from "lucide-react";
 import LandingInquiry from "./LandingInquiry";
+import MobileHomeLock from "./MobileHomeLock";
 import LandingAccountActions from "./LandingAccountActions";
 import type { LandingAccount } from "@/lib/klivebox/landingAccount";
 import BrandLogo from "@/components/shared/BrandLogo";
@@ -26,7 +27,8 @@ export default function BuildingLanding({ concept, footer, account }: { concept:
   const style = { "--facade-accent": design.color, "--side-image": `url("${sideImage(concept.side)}")`, "--facade-ratio": design.width / facadeHeight } as CSSProperties;
   const business = [footer.companyName, footer.bizNum && `사업자등록번호 ${footer.bizNum}`].filter(Boolean).join(" · ");
 
-  return <main className={css.scene} data-building={design.id} style={style}>
+  return <main data-home-lock className={css.scene} data-building={design.id} style={style}>
+    <MobileHomeLock/>
     <header className={css.header}>
       <Link href="/" aria-label="K 라이브 박스 홈"><BrandLogo /></Link>
       <nav aria-label="서비스 메뉴">

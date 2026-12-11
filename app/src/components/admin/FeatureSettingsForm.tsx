@@ -45,7 +45,14 @@ export default function FeatureSettingsForm({
 
   const toggle = (key: keyof FeatureFlags) => {
     setSaved(false);
-    setFlags((prev) => ({ ...prev, [key]: !prev[key] }));
+    setFlags((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      // 테마는 하나만 적용되므로, 하나를 켜면 나머지 테마는 자동으로 끈다.
+      if (next[key] && FEATURE_META.find((f) => f.key === key)?.group === "theme") {
+        FEATURE_META.forEach((f) => { if (f.group === "theme" && f.key !== key) next[f.key] = false; });
+      }
+      return next;
+    });
   };
 
   const handleSave = async () => {

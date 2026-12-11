@@ -29,10 +29,11 @@ export default function ThemeEffect({ flags }: ThemeEffectProps) {
   const particlesRef = useRef<Particle[]>([]);
 
   const pathname = usePathname() ?? "";
-  const corporate = pathname === "/" || pathname === "/products" || [ "/showroom", "/about", "/partners", "/auth", "/support", "/site-preview"].some(path => pathname === path || pathname.startsWith(path + "/"));
+  // 메인(건물형 포함)·공개 화면 모두 적용. 방송 오버레이(OBS)·결제창·대리 로그인 화면만 제외한다.
+  const excluded = ["/overlay", "/pay", "/payment-test", "/impersonate"].some(path => pathname === path || pathname.startsWith(path + "/"));
 
   // 활성 테마 감지
-  const activeTheme = corporate ? null : flags.themSnow ? "snow"
+  const activeTheme = excluded ? null : flags.themSnow ? "snow"
     : flags.themCherry ? "cherry"
     : flags.themHalloween ? "halloween"
     : flags.themChristmas ? "christmas"
@@ -120,20 +121,26 @@ export default function ThemeEffect({ flags }: ThemeEffectProps) {
         }),
       },
       christmas: {
-        spawnRate: 0.25,
-        create: () => ({
-          x: Math.random() * canvas.width,
-          y: -10,
-          size: Math.random() * 5 + 3,
-          speedX: (Math.random() - 0.5) * 1,
-          speedY: Math.random() * 1.5 + 0.5,
-          opacity: Math.random() * 0.7 + 0.3,
-          rotation: Math.random() * Math.PI * 2,
-          rotationSpeed: (Math.random() - 0.5) * 0.03,
-          color: Math.random() > 0.5 ? "255,50,50" : "50,200,50",
-          life: 0,
-          maxLife: 9999,
-        }),
+        spawnRate: 0.3,
+        create: () => {
+          const kind = Math.random();
+          const star = kind > 0.9;
+          const ornament = !star && kind > 0.62;
+          return {
+            x: Math.random() * canvas.width,
+            y: -10,
+            size: star ? Math.random() * 4 + 7 : Math.random() * 3.5 + 2.5,
+            speedX: (Math.random() - 0.5) * 1,
+            speedY: Math.random() * 1.3 + 0.6,
+            opacity: Math.random() * 0.5 + 0.5,
+            rotation: Math.random() * Math.PI * 2,
+            rotationSpeed: (Math.random() - 0.5) * 0.03,
+            color: ornament ? (Math.random() > 0.5 ? "226,46,52" : "34,160,74") : "255,255,255",
+            emoji: star ? "⭐" : undefined,
+            life: 0,
+            maxLife: 9999,
+          };
+        },
       },
       valentine: {
         spawnRate: 0.08,
@@ -254,6 +261,11 @@ export default function ThemeEffect({ flags }: ThemeEffectProps) {
           ctx.stroke();
         } else {
           ctx.fillStyle = `rgba(${p.color},${opacity})`;
+          // 밝은 배경(건물형 메인 등)에서도 흰 눈이 보이도록 옅은 그림자를 준다.
+          if (p.color === "255,255,255") {
+            ctx.shadowColor = "rgba(60,80,120,0.45)";
+            ctx.shadowBlur = 3;
+          }
           ctx.beginPath();
           ctx.arc(0, 0, p.size, 0, Math.PI * 2);
           ctx.fill();
