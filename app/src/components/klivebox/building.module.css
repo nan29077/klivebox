@@ -63,6 +63,7 @@
 
 .header nav a { min-height: 40px; }
 .header nav a:hover { color: var(--ink); }
+@media (min-aspect-ratio: 2/1) { .header { border-bottom: 0; } }
 .header .login { min-height: 34px; padding-inline: 14px; border: 1px solid #3d332833; border-radius: 30px; background: #fffaf2cc; box-shadow: 0 2px 8px #2a221a14; }
 
 /* 건물은 길(배경의 바닥) 위에 서도록 아래쪽에 붙인다. */

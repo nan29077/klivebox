@@ -49,7 +49,7 @@ export default function MainConceptManager({initial}:{initial:MainConcept}) {
     </fieldset>
     {draft.layout==="building-v2" && <label className="flex cursor-pointer items-center gap-3 rounded-xl border bg-[#f5f7f0] p-3">
       <input type="checkbox" role="switch" name="building-v2-motion" checked={draft.v2Motion} onChange={event=>change({v2Motion:event.target.checked})} className="h-5 w-5 shrink-0 accent-[#263a33]"/>
-      <span><b className="block text-sm">실내 움직임</b><small className="text-gray-600">활성화하면 대문의 실내 인물에 움직임을 적용합니다.</small></span>
+      <span><b className="block text-sm">실내 움직임</b><small className="text-gray-600">활성화하면 대문의 실내 인물과 미소 효과가 가볍게 움직입니다.</small></span>
       <span aria-hidden="true" className="ml-auto shrink-0 text-xs font-semibold text-[#263a33]">{draft.v2Motion ? "켜짐" : "꺼짐"}</span>
     </label>}
     <div className="flex flex-wrap items-center gap-3">

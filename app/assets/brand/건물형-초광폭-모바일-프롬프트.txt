@@ -1,0 +1,54 @@
+건물형 버전 2 초광폭 및 모바일 이미지 프롬프트
+ChatGPT 내장 ImageGen을 사용해 시안별로 개별 생성했습니다.
+
+초광폭 시안
+
+Use case: stylized-concept. Produce ONE single cohesive high-quality miniature dollhouse town photograph-like illustration as a full-bleed native 3:1 wide landscape image, for an unusually wide website panorama to be cropped vertically. This is a DISTANT wide establishing shot of a long lively pedestrian Korean street, not a close-up. Composition requirement: in the CENTER of the image a single straight-on seven-story open-front dollhouse retail building plus rooftop terrace, NATURALLY small in the wide view. Its roof sits at 28% of the image height and its pavement/base sits at 72% of the image height, so the entire building occupies about 44% of the full image height and approximately 13–16% of the full image width. Center exactly around x=50%. Build lots of real sky above and a broad continuous plaza foreground below to satisfy that small scale, with uninterrupted side scenery extending naturally to all edges. The website will take just the CENTER horizontal band from y=20% to y=80% across the entire width. That band alone must read as a finished, perfectly sharp ultra-wide town panorama, with the entire main small building visible and naturally proportioned. The full outdoor left and right sections are equally important and full of scenery. Warm, detailed rooms contain small people naturally working and chatting, sharing gifts, packing orders and hosting a live ring-light broadcast. Beautiful miniature diorama details, coherent landscape perspective, no seams, no repeated motifs, no borders, frames, templates, logos, text, collage, labels, watermarks, no blur and no distortion.
+
+Theme:
+seongsu — Seongsu Seoul design street, warm ivory timber showroom and lavender shop details in cherry blossom season.
+yeonnam — Yeonnam Seoul neighborhood lane, pastel rose boutique awnings and pink flowering trees.
+hannam — Hannam lifestyle atelier in cream and olive, ceramic displays, bamboo and a stone pedestrian plaza.
+onair — Blue-hour Seoul broadcast house with cobalt dusk and lit miniature live studios.
+clay — Handmade polymer clay town, lavender cutaway shop, apricot details and tiny round figures.
+market — Colorful watercolor shop plaza, light lavender pink storefronts and Seoul rooftops.
+terracotta — Warm terracotta maker workshop, dark moss trim and pottery market during late afternoon.
+sunny — Hand-painted cel-animation shopping street, pistachio and cheerful golden storefronts.
+hanok — Korean hanok shop plaza at sunset, tile roofs, smoky purple sky and warm timber rooms.
+clock — Brass clockmaker shop, pink-blue twilight, amber interiors and a planted plaza.
+spring-terrace — Rounded modern cream showroom with spring cherry trees and lilac shop details.
+spring-greenhouse — Pale green botanical glass showroom, blossom garden and greenhouse shops.
+summer-coast — Korean seaside town, light aqua glass showroom, striped lemon awnings and deep blue water.
+summer-rain — Deep indigo glass studio in summer rain, wet reflective pavement and warm lamps.
+autumn-maple — Red-orange maples across Seoul city plaza, terracotta lifestyle shop and ochre interiors.
+autumn-harvest — Golden autumn harvest market, fresh produce stands and timber storefront.
+winter-snow — Snow-covered Korean shopping square, steel-blue glass facades and cozy windows.
+winter-gifts — Snowy winter gift market at evening, mulberry rooftops, warm light and pastel parcel counters.
+city-gallery — Ivory modular urban gallery, soft lavender balconies and a clean modern Seoul walking street.
+neon-studio — Neon-lilac modern studio block at dusk, warm pink and purple light and lively shops.
+
+모바일 세로 시안
+
+Use case: stylized-concept. Create one 9:20 very tall VERTICAL smartphone wallpaper, full-bleed and exquisitely detailed miniature Korean open-front dollhouse retail street. Intended to fill an entire tall mobile screen showing a complete upright, anatomically naturally proportioned 7-storey building plus rooftop terrace with tiny friendly customers and shop workers inside. Crucial mobile composition: the complete main building sits slightly left of center, its roof/canopy at about 16% of canvas height and storefront base at about 83% of canvas height, its left edge about 8% of canvas width and its right edge about 68%. The rest is naturally connected street, pink or season-appropriate sky, nearby fauna and buildings, hanging lights, foreground pavement visible, no emptiness. Include about 15% textured sky above main roof and about 15% textured plaza below ground to accommodate phone crops. Leave rightmost 30% with low contrast adjacent scenery for UI placed separately. Straight vertical lines with no distortion. Each different room is naturally lit and people chat, take photos, give parcels, and host live sales with a ring light. A single continuous image from edge to edge, no bars, no cutoffs, no frames, lettering, logos, watermarks or icons.
+
+Theme:
+seongsu — Seongsu Seoul design district in spring, sunlit timber and cream stone showroom, lavender and peach details, extensive flower-lined design district sidewalks.
+yeonnam — Yeonnam Seoul small neighborhood market, pastel rose awnings, winding sunlit alley, tiny neighborhood boutiques and flowering trees.
+hannam — Hannam lifestyle atelier, olive and cream ceramic shelves, bamboo, rooftop garden, warm ivory lamplight across stone and wood.
+onair — Seoul evening broadcast house, charming miniature studios with ring lights, apricot interiors, cobalt twilight and warm shop windows.
+clay — soft handmade polymer clay model town, lavender and apricot pastel cutaway, tiny rounded figures and plant pots, cozy dessert market setting.
+market — fine watercolor street market, dusty lavender and light pink shop fronts, crisp paper-grain brushwork and pale Seoul street.
+terracotta — rust-orange terracotta maker workshop and miniature craft studios, painted sage shopfronts, sun-warmed paved square.
+sunny — sunny hand-painted cel-animation shopping street, pistachio and yellow, cream storefront and blue clear sky.
+hanok — charming Korean hanok-inspired shop plaza at sunset, tile roofs, muted lilac dusk, small lit timber interiors.
+clock — miniature clockmaker shop at blue-rose twilight, brass clock on the roof, amber workshop lights and gently landscaped plaza.
+spring-terrace — Seoul modern open-front rounded timber and cream glass showroom, cherry-blossom spring promenade, handsome lilac and ivory shop details.
+spring-greenhouse — botanical spring greenhouse showroom, transparent pale green glass and cream columns, potted plants, light blossom garden.
+summer-coast — Korean summer seaside bazaar, light aqua modern building, glass and lemon-yellow shop awnings, sunny azure shore and stone promenade.
+summer-rain — modern midnight-blue glass studio, fresh green summer rain, wet pavement and gentle reflections, purple and warm cream lighting inside.
+autumn-maple — small modern terracotta lifestyle cutaway with Korean autumn scarlet maples, red awnings, warm ochre light and brick-plaza steps.
+autumn-harvest — amber autumn harvest market, golden trees, apricot and timber store facade, nearby fruit displays, soft afternoon sunlight.
+winter-snow — gentle bright blue winter snow district, glass showroom with lit cinnamon interiors, snow on rooftop and wide plaza, clear winter daylight.
+winter-gifts — winter evening gift market in Seoul, warm burgundy wraps and soft peach lamps, gentle snow, dark purple blue-hour sky.
+city-gallery — modern ivory modular urban gallery with rounded balconies, purple interior accents, clear blue Seoul sky and contemporary pedestrian plaza.
+neon-studio — modern neon-lilac live studio lounge at dusk, subtle violet and pink accents, broad modern Korean storefront street and glowing windows.

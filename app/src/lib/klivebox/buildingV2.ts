@@ -21,13 +21,6 @@ export const buildingV2Designs = [
   { id: "neon-studio", name: "네온 라이브 라운지", paper: "#eee8f7", accent: "#504073", season: "도시" },
 ] as const;
 export type BuildingV2Id = typeof buildingV2Designs[number]["id"];
-export const buildingV2MobileSizes: Record<BuildingV2Id, readonly [number, number]> = {
-  seongsu: [775, 907], yeonnam: [681, 907], hannam: [802, 907], onair: [704, 907], clay: [796, 907],
-  market: [731, 907], terracotta: [766, 907], sunny: [781, 907], hanok: [759, 907], clock: [736, 907],
-  "spring-terrace": [790, 880], "spring-greenhouse": [752, 880], "summer-coast": [816, 880], "summer-rain": [816, 880],
-  "autumn-maple": [814, 880], "autumn-harvest": [816, 880], "winter-snow": [781, 880], "winter-gifts": [800, 880],
-  "city-gallery": [816, 880], "neon-studio": [832, 880],
-};
 // PC 원본 너비에서 건물 오른쪽 벽이 닿는 위치(%).
 export const buildingV2RightEdges: Record<BuildingV2Id, number> = {
   seongsu: 70, yeonnam: 68, hannam: 70, onair: 69, clay: 71, market: 70, terracotta: 69, sunny: 70, hanok: 69, clock: 68,
@@ -42,17 +35,33 @@ export const buildingV2PanoramaPoints: Record<BuildingV2Id, readonly [number, nu
   "autumn-maple": [63, 50, 31], "autumn-harvest": [64, 51, 32], "winter-snow": [65, 49, 33], "winter-gifts": [65, 50, 41],
   "city-gallery": [65, 49, 59], "neon-studio": [65, 49, 43],
 };
-// 장면에 이미 그려진 인물의 위치. PC 원본과 모바일 크롭 기준 좌표(%).
-export const buildingV2MotionPoints: Record<BuildingV2Id, readonly [number, number, number, number]> = {
-  seongsu: [49, 21, 49, 21], yeonnam: [51, 21, 55, 21], hannam: [46, 25, 42, 25],
-  onair: [53, 19, 51, 20], clay: [48, 31, 46, 32], market: [47, 44, 45, 44],
-  terracotta: [47, 51, 43, 52], sunny: [51, 33, 52, 33], hanok: [46, 37, 45, 37], clock: [48, 23, 48, 23],
-  "spring-terrace": [49, 40, 48, 40], "spring-greenhouse": [50, 40, 49, 41],
-  "summer-coast": [50, 42, 48, 42], "summer-rain": [48, 48, 46, 49],
-  "autumn-maple": [48, 40, 47, 41], "autumn-harvest": [47, 43, 42, 43],
-  "winter-snow": [50, 41, 52, 41], "winter-gifts": [48, 38, 46, 38],
-  "city-gallery": [48, 40, 45, 40], "neon-studio": [48, 40, 46, 41],
+// 초광폭 원본의 건물 오른쪽, 지붕, 바닥과 실내 인물의 위치(%).
+export const buildingV2ExpandedPoints: Record<BuildingV2Id, readonly [number, number, number, number, number]> = {
+  seongsu: [59, 10, 83, 52, 35], yeonnam: [58, 14, 82, 49, 60], hannam: [59, 14, 82, 54, 37],
+  onair: [58, 22, 79, 49, 41], clay: [58, 8, 77, 49, 40], market: [58, 19, 80, 50, 40], terracotta: [58, 13, 82, 49, 36],
+  sunny: [57, 13, 83, 49, 37], hanok: [58, 14, 85, 49, 38], clock: [57, 12, 81, 48, 33],
+  "spring-terrace": [59, 10, 79, 51, 38], "spring-greenhouse": [59, 17, 81, 50, 47], "summer-coast": [58, 14, 81, 48, 39], "summer-rain": [57, 16, 82, 49, 38],
+  "autumn-maple": [59, 14, 85, 51, 50], "autumn-harvest": [59, 14, 76, 51, 36], "winter-snow": [58, 20, 84, 54, 33], "winter-gifts": [59, 9, 75, 49, 33],
+  "city-gallery": [59, 14, 84, 53, 38], "neon-studio": [59, 17, 84, 47, 37],
+};
+// 세로 시안의 오른쪽 벽, 지붕, 바닥과 실내 인물 위치(%).
+export const buildingV2PortraitPoints: Record<BuildingV2Id, readonly [number, number, number, number, number]> = {
+  seongsu: [69, 9, 89, 38, 32], yeonnam: [68, 8, 89, 43, 32], hannam: [68, 10, 86, 39, 41], onair: [67, 10, 88, 31, 32],
+  clay: [71, 8, 87, 47, 24], market: [68, 9, 87, 33, 35], terracotta: [73, 6, 85, 44, 31],
+  sunny: [70, 9, 85, 38, 33], hanok: [70, 10, 85, 44, 34], clock: [73, 5, 83, 38, 31],
+  "spring-terrace": [73, 10, 87, 38, 41], "spring-greenhouse": [73, 9, 86, 33, 28],
+  "summer-coast": [69, 12, 84, 31, 35], "summer-rain": [69, 12, 85, 31, 27],
+  "autumn-maple": [72, 11, 84, 41, 41], "autumn-harvest": [70, 10, 88, 37, 32],
+  "winter-snow": [69, 10, 86, 39, 28], "winter-gifts": [71, 6, 87, 42, 37], "city-gallery": [72, 12, 86, 40, 36], "neon-studio": [71, 7, 87, 37, 24],
+};
+// 기본 PC 원본에 그려진 인물의 위치(%).
+export const buildingV2MotionPoints: Record<BuildingV2Id, readonly [number, number]> = {
+  seongsu: [49, 21], yeonnam: [51, 21], hannam: [46, 25], onair: [53, 19], clay: [48, 31], market: [47, 44],
+  terracotta: [47, 51], sunny: [51, 33], hanok: [46, 37], clock: [48, 23],
+  "spring-terrace": [49, 40], "spring-greenhouse": [50, 40], "summer-coast": [50, 42], "summer-rain": [48, 48],
+  "autumn-maple": [48, 40], "autumn-harvest": [47, 43], "winter-snow": [50, 41], "winter-gifts": [48, 38],
+  "city-gallery": [48, 40], "neon-studio": [48, 40],
 };
 export const findBuildingV2 = (id: unknown) => buildingV2Designs.find(option => option.id === id);
-export const buildingV2Image = (id: BuildingV2Id, variant: "wide" | "mobile" | "thumb" | "panorama" = "wide") => `/klivebox/building-v2/${id}-${variant}.webp`;
+export const buildingV2Image = (id: BuildingV2Id, variant: "wide" | "mobile" | "thumb" | "panorama" | "expanded" | "portrait" = "wide") => `/klivebox/building-v2/${id}-${variant}.webp`;
 export const buildingV2FloorUrl = (floor: string, design: BuildingV2Id) => `/building-tour/${floor}?design=${design}`;
