@@ -4,6 +4,7 @@
 // 이 모듈은 prisma 를 import 하므로 서버 컴포넌트 / route handler 에서만 사용하세요.
 
 import { cache } from "react";
+import { groupBackdropPrefix } from "@/lib/klivebox/groupBackdrop";
 import { groupFeaturedPrefix } from "@/lib/klivebox/groupFeatured";
 import { prisma } from "@/lib/prisma";
 import { findSideBackground, SIDE_BACKGROUND_SETTING_KEY } from "@/lib/sideBackgrounds";
@@ -68,7 +69,7 @@ export const getSettingsMap = cache(async (): Promise<Record<string, string>> =>
   if (process.env.NODE_ENV !== "production" && process.env.KLIVEBOX_LOCAL_PREVIEW === "1") return {};
   try {
     const rows = await prisma.setting.findMany({
-      where: { NOT: [{ key: { startsWith: SELLER_SHOP_MARGIN_PREFIX } }, { key: { startsWith: groupFeaturedPrefix } }] },
+      where: { NOT: [{ key: { startsWith: SELLER_SHOP_MARGIN_PREFIX } }, { key: { startsWith: groupFeaturedPrefix } }, { key: { startsWith: groupBackdropPrefix } }] },
       select: { key: true, value: true },
     });
     return Object.fromEntries(rows.map((r) => [r.key, r.value]));

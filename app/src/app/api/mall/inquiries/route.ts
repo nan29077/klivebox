@@ -2,12 +2,12 @@ import { notifyAdmins } from "@/lib/notifications";
 import { NextRequest, NextResponse } from "next/server";
 import {
   createHash,
-  randomBytes,
   randomUUID,
-  timingSafeEqual,
 } from "node:crypto";
 import {
   inquiryInbox,
+  matchesInquiryReceipt,
+  newInquiryReceipt,
   publicInquiry,
   type InboxInquiry,
 } from "@/lib/inquiryInbox";
@@ -31,14 +31,7 @@ export async function GET(req: NextRequest) {
           { status: 401 },
         );
       const item = list.find((i) => i.id === id && i.via === "MALL");
-      if (
-        !item?.receiptHash ||
-        item.receiptHash.length !== 64 ||
-        !timingSafeEqual(
-          Buffer.from(hash(token), "hex"),
-          Buffer.from(item.receiptHash, "hex"),
-        )
-      )
+      if (!item || !matchesInquiryReceipt(item.receiptHash, token))
         return NextResponse.json(
           { error: "접수 정보를 확인해 주세요." },
           { status: 401 },
@@ -112,7 +105,7 @@ export async function POST(req: NextRequest) {
       for (const [k, v] of hits)
         if (!v.some((t) => now - t < 10 * 60 * 1000)) hits.delete(k);
     const user = await getSessionUser(),
-      token = randomBytes(24).toString("base64url"),
+      { token, receiptHash } = newInquiryReceipt(),
       id = randomUUID();
     const p = cleanPagePath(raw.pagePath),
       pagePath = p === "/mall" || p?.startsWith("/mall/") ? p : "/mall";
@@ -126,7 +119,7 @@ export async function POST(req: NextRequest) {
       pagePath,
       userId: user?.id ?? null,
       privacyAgreedAt: new Date().toISOString(),
-      receiptHash: hash(token),
+      receiptHash,
     };
     await inquiryInbox().mutate((list) => {
       list.push(item);

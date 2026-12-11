@@ -1,3 +1,4 @@
+import { getLandingAccount } from "@/lib/klivebox/landingAccount";
 import SellerLanding from "@/components/klivebox/SellerLanding";
 import { landingKey, readLandingImages } from "@/lib/klivebox/siteImagery";
 import BuildingV2Landing from "@/components/klivebox/BuildingV2Landing";
@@ -6,8 +7,8 @@ import { getFooterSettings,getSettingsMap } from "@/lib/settings";
 import { mainConceptKey,parseMainConcept } from "@/lib/klivebox/mainConcept";
 
 export default async function HomePage() {
-  const settings=await getSettingsMap();
+  const [settings, account] = await Promise.all([getSettingsMap(), getLandingAccount()]);
   const concept=parseMainConcept(settings[mainConceptKey]);
-  if (concept.layout === "building-v2") return <BuildingV2Landing id={concept.v2} footer={await getFooterSettings()}/>;
-  return concept.layout==="building" ? <BuildingLanding concept={concept} footer={await getFooterSettings()}/> : <SellerLanding images={readLandingImages(settings[landingKey])}/>;
+  if (concept.layout === "building-v2") return <BuildingV2Landing account={account} id={concept.v2} motionEnabled={concept.v2Motion} footer={await getFooterSettings()}/>;
+  return concept.layout==="building" ? <BuildingLanding account={account} concept={concept} footer={await getFooterSettings()}/> : <SellerLanding account={account} images={readLandingImages(settings[landingKey])}/>;
 }

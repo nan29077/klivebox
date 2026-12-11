@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { landingKey, readLandingImages } from "@/lib/klivebox/siteImagery";
 import { getFooterSettings, getSettingsMap } from "@/lib/settings";
-import { parseMainConcept } from "@/lib/klivebox/mainConcept";
+import { mainConceptKey, parseMainConcept } from "@/lib/klivebox/mainConcept";
 import BuildingV2Landing from "@/components/klivebox/BuildingV2Landing";
 import BuildingLanding from "@/components/klivebox/BuildingLanding";
 import SellerLanding from "@/components/klivebox/SellerLanding";
@@ -11,6 +11,13 @@ export default async function Page({searchParams}:{searchParams:Record<string,st
   const session=await auth();
   if(session?.user.role!=="SUPER_ADMIN" || session.user.mfaRequired) notFound();
   const concept=parseMainConcept(searchParams);
-  if (concept.layout === "building-v2") return <BuildingV2Landing id={concept.v2} footer={await getFooterSettings()}/>;
-  return concept.layout==="building" ? <BuildingLanding concept={concept} footer={await getFooterSettings()}/> : <SellerLanding images={readLandingImages((await getSettingsMap())[landingKey])}/>;
+  const account = { href: "/admin", label: "대시보드", signedIn: true };
+  if (concept.layout === "building-v2") {
+    const motion = searchParams.v2Motion;
+    const motionEnabled = motion === "true" || motion === "false"
+      ? motion === "true"
+      : parseMainConcept((await getSettingsMap())[mainConceptKey]).v2Motion;
+    return <BuildingV2Landing account={account} id={concept.v2} motionEnabled={motionEnabled} footer={await getFooterSettings()}/>;
+  }
+  return concept.layout==="building" ? <BuildingLanding account={account} concept={concept} footer={await getFooterSettings()}/> : <SellerLanding account={account} images={readLandingImages((await getSettingsMap())[landingKey])}/>;
 }

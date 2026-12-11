@@ -71,6 +71,7 @@ app/public/uploads/*
 
 # DB 백업 (고객 개인정보 포함 — 커밋 금지)
 backups/
+/app/data/inquiries.json*
 
 # 일회성 헬퍼 스크립트/메모 (Claude Code 작업 중 생성 — 커밋 금지)
 # 정식 스크립트는 scripts/ 폴더에 두면 추적됨

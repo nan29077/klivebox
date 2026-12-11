@@ -1,0 +1,17 @@
+.actions{display:flex;align-items:center;gap:5px;min-width:0;flex:none;white-space:nowrap;color:#253a30}
+.actions[data-dark=true]{color:#fff8e9}
+.actions .access,.actions .logout,.actions .notification{
+  display:inline-flex;align-items:center;justify-content:center;gap:4px;min-height:33px;padding:4px 10px;
+  border:1px solid color-mix(in srgb,currentColor 35%,transparent);border-radius:30px;
+  font-size:12px;font-weight:730;line-height:1.1;color:inherit;background:#fff9ecbe;text-decoration:none;
+}
+.actions[data-dark=true] :is(.access,.logout,.notification){background:#211c1866;color:inherit;border-color:#faebd389}
+.actions :is(.access,.logout,.notification):hover{background:#e8eadc;color:#253a30}
+.actions .notification{width:33px;padding:3px;position:relative}
+.actions .access svg{flex:none}
+@media(max-width:540px){
+  .actions{gap:4px}
+  .actions .access,.actions .logout{min-height:29px;padding-inline:7px;font-size:10px}
+  .actions .notification{width:29px;min-height:29px}
+  .actions .access svg{width:10px}
+}

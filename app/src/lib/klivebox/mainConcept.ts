@@ -22,8 +22,8 @@ export const sideScenes=[
   {id:"spring",name:"봄날의 거리"},{id:"desert",name:"사암 플라자"},{id:"studio",name:"스튜디오 거리"},{id:"orchard",name:"제주 과수원"},
 ] as const;
 
-export const defaultConcept={layout:"scroll",building:"atrium",side:"market",v2:"seongsu"} as const;
-export type MainConcept={layout:"scroll"|"building"|"building-v2";building:typeof buildingDesigns[number]["id"];side:typeof sideScenes[number]["id"];v2:BuildingV2Id};
+export const defaultConcept={layout:"scroll",building:"atrium",side:"market",v2:"seongsu",v2Motion:true} as const;
+export type MainConcept={layout:"scroll"|"building"|"building-v2";building:typeof buildingDesigns[number]["id"];side:typeof sideScenes[number]["id"];v2:BuildingV2Id;v2Motion:boolean};
 
 export function parseMainConcept(raw:unknown):MainConcept {
   let value=raw as Partial<MainConcept> | null;
@@ -32,7 +32,8 @@ export function parseMainConcept(raw:unknown):MainConcept {
     layout:value?.layout==="building" || value?.layout==="building-v2" ? value.layout : "scroll",
     building:buildingDesigns.find(d=>d.id===value?.building)?.id ?? defaultConcept.building,
     side:sideScenes.find(d=>d.id===value?.side)?.id ?? defaultConcept.side,
-    v2:findBuildingV2(value?.v2)?.id ?? defaultConcept.v2
+    v2:findBuildingV2(value?.v2)?.id ?? defaultConcept.v2,
+    v2Motion:typeof value?.v2Motion === "boolean" ? value.v2Motion : defaultConcept.v2Motion
   };
 }
 export const sideImage=(id:MainConcept["side"])=>"/klivebox/building-sides/"+id+".webp";

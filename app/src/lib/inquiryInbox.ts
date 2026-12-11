@@ -9,7 +9,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { isReadonlyPreview } from "@/lib/hq/readonly";
 import type { InquiryVia } from "@/lib/inquirySource";
 
@@ -141,6 +141,18 @@ export function inquiryInbox() {
     ),
   );
 }
+const hashReceipt = (token: string) => createHash("sha256").update(token).digest("hex");
+
+export function newInquiryReceipt() {
+  const token = randomBytes(24).toString("base64url");
+  return { token, receiptHash: hashReceipt(token) };
+}
+
+export function matchesInquiryReceipt(receiptHash: string | undefined, token: string) {
+  if (!receiptHash || !/^[a-f0-9]{64}$/.test(receiptHash) || !/^[A-Za-z0-9_-]{32,96}$/.test(token)) return false;
+  return timingSafeEqual(Buffer.from(hashReceipt(token), "hex"), Buffer.from(receiptHash, "hex"));
+}
+
 export function publicInquiry(i: InboxInquiry) {
   return {
     id: i.id,

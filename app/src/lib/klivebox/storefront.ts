@@ -9,12 +9,24 @@ export const storeDesigns = [
 export const storeBanners = [
   { id: "citrus", name: "제주 산지 직송" }, { id: "linen", name: "리넨 팝업 장터" },
   { id: "beauty", name: "뷰티 묶음 마켓" }, { id: "pantry", name: "동네 빵 공동구매" },
-  { id: "tea", name: "찻잎 협동 장터" }, { id: "bloom", name: "해산물 직송 장터" },
+  { id: "tea", name: "찻잎 협동 장터" }, { id: "bloom", name: "벚꽃 선물 마켓" },
   { id: "blue", name: "블루 야시장" }, { id: "picnic", name: "동네 픽업 마켓" },
   { id: "atelier", name: "도자기 공방 장터" }, { id: "fitness", name: "채소 꾸러미 장터" },
 ] as const;
+export const storeBackdrops = [
+  { id: "atelier", name: "성수 아틀리에" }, { id: "beauty", name: "라벤더 뷰티 쇼룸" },
+  { id: "bloom", name: "벚꽃 산책길" }, { id: "blue", name: "블루 모닝 마켓" },
+  { id: "citrus", name: "제주 햇살 장터" }, { id: "fitness", name: "싱그러운 채소 스튜디오" },
+  { id: "linen", name: "리넨 골목 쇼룸" }, { id: "pantry", name: "동네 빵집 쇼윈도" },
+  { id: "picnic", name: "따뜻한 주말 장터" }, { id: "tea", name: "햇살 찻잎 상점" },
+] as const;
+export type BackdropId = typeof storeBackdrops[number]["id"];
+export const defaultBackdrop: BackdropId = "atelier";
+export const findBackdrop = (value: unknown) => storeBackdrops.find(backdrop => backdrop.id === value);
+export const backdropUrl = (id: BackdropId, size: "full" | "thumb" = "full") => `/klivebox/group-decor/side-${id}${size === "thumb" ? "-thumb" : ""}.webp`;
+
 export type DesignId = typeof storeDesigns[number]["id"];
 export type BannerId = typeof storeBanners[number]["id"];
 export const findDesign = (value: unknown) => storeDesigns.find(d => d.id === value);
 export const findBanner = (value: unknown) => storeBanners.find(b => b.id === value);
-export const bannerUrl = (id: BannerId) => `/klivebox/banners/${id}.webp`;
+export const bannerUrl = (id: BannerId, size: "full" | "thumb" = "full") => `/klivebox/group-decor/banner-${id}${size === "thumb" ? "-thumb" : ""}.webp`;

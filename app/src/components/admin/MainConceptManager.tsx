@@ -10,13 +10,19 @@ const layouts = [
   {id:"building-v2",name:"건물형 버전 2",text:"풍경이 담긴 통합 시안",Icon:Store},
 ] as const;
 
+const v2Collections = [
+  { title: "현대·계절 시안", items: buildingV2Designs.filter(design => "season" in design) },
+  { title: "기존 시안", items: buildingV2Designs.filter(design => !("season" in design)) },
+];
+
 export default function MainConceptManager({initial}:{initial:MainConcept}) {
   const [draft,setDraft]=useState(initial);
   const [saved,setSaved]=useState(initial);
   const [pending,setPending]=useState(false);
   const [message,setMessage]=useState("");
   const change=(value:Partial<MainConcept>)=>{setDraft(previous=>({...previous,...value}));setMessage("");};
-  const params=new URLSearchParams(draft);
+  const { v2Motion, ...selection } = draft;
+  const params=new URLSearchParams({ ...selection, v2Motion: String(v2Motion) });
   const preview="/main-preview?"+params;
   const cardClass = (selected: boolean) => "relative flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-white transition outline-offset-2 focus-within:outline focus-within:outline-2 focus-within:outline-[#52725e] " + (selected ? "border-[#344a3a] ring-1 ring-[#344a3a]" : "border-[#e5e2d9] hover:border-[#a6ac9c]");
   const radioClass = "absolute left-2 top-2 z-10 h-[18px] w-[18px] cursor-pointer appearance-none rounded-full border-2 border-[#c7cdc2] bg-white shadow-sm checked:border-[#eac25b] checked:bg-[#eac25b] checked:shadow-[inset_0_0_0_3px_#fffaf0]";
@@ -40,6 +46,11 @@ export default function MainConceptManager({initial}:{initial:MainConcept}) {
           <input type="radio" name="main-layout" value={id} checked={draft.layout===id} onChange={()=>change({layout:id})}/><Icon size={20}/><span><b className="block">{name}</b><small>{text}</small></span>
         </label>)}</div>
     </fieldset>
+    {draft.layout==="building-v2" && <label className="flex cursor-pointer items-center gap-3 rounded-xl border bg-[#f5f7f0] p-3">
+      <input type="checkbox" role="switch" name="building-v2-motion" checked={draft.v2Motion} onChange={event=>change({v2Motion:event.target.checked})} className="h-5 w-5 shrink-0 accent-[#263a33]"/>
+      <span><b className="block text-sm">실내 움직임</b><small className="text-gray-600">활성화하면 대문의 실내 인물에 움직임을 적용합니다.</small></span>
+      <span aria-hidden="true" className="ml-auto shrink-0 text-xs font-semibold text-[#263a33]">{draft.v2Motion ? "켜짐" : "꺼짐"}</span>
+    </label>}
     <div className="flex flex-wrap items-center gap-3">
       <button onClick={save} disabled={pending} className="min-h-11 w-full rounded-xl bg-[#263a33] px-5 text-sm font-bold text-white disabled:opacity-60 sm:w-auto">{pending?"저장 중":"메인 콘셉트 적용"}</button>
       <p role="status" className="text-sm text-gray-700">{message}</p>
@@ -69,13 +80,17 @@ export default function MainConceptManager({initial}:{initial:MainConcept}) {
     </>}
     {draft.layout==="building-v2" && <fieldset className="space-y-3">
       <legend className="text-base font-bold">건물과 풍경 통합 시안</legend>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">{buildingV2Designs.map(design=>
-        <label key={design.id} className={cardClass(draft.v2===design.id)}>
-          <input className={radioClass} type="radio" name="building-v2-design" value={design.id} checked={draft.v2===design.id} onChange={()=>change({v2:design.id})}/>
-          <img src={buildingV2Image(design.id,"thumb")} alt="" width={400} height={225} loading="lazy" className="aspect-video w-full object-cover"/>
-          <b className="break-keep px-2.5 py-2 text-[12px] leading-tight text-[#28342d] sm:text-sm">{design.name}</b>
-        </label>
-      )}</div>
+      {v2Collections.map(collection=><section key={collection.title} className="space-y-2">
+        <h3 className="text-sm font-bold text-[#28342d]">{collection.title}</h3>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-5">{collection.items.map(design=>
+          <label key={design.id} className={cardClass(draft.v2===design.id)}>
+            <input className={radioClass} type="radio" name="building-v2-design" value={design.id} checked={draft.v2===design.id} onChange={()=>change({v2:design.id})}/>
+            <img src={buildingV2Image(design.id,"thumb")} alt="" width={400} height={225} loading="lazy" className="aspect-video w-full object-cover"/>
+            <b className="break-keep px-2.5 py-2 text-[12px] leading-tight text-[#28342d] sm:text-sm">{design.name}</b>
+            {"season" in design && <small className="px-2.5 pb-2 text-xs text-[#586851]">{design.season}</small>}
+          </label>
+        )}</div>
+      </section>)}
     </fieldset>}
     {draft.layout!=="scroll" && <iframe title="건물형 대문 미리보기" src={preview} className="h-[520px] w-full rounded-2xl border bg-[#f6efe1] sm:h-[620px]"/>}
   </div>;

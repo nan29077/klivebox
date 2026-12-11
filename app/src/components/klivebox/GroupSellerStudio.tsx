@@ -4,7 +4,9 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { myGroupStore, shopPath } from "@/lib/klivebox/group";
 import { groupSellerRoutes as routes } from "@/lib/klivebox/groupRoutes";
-import { findBanner, findDesign } from "@/lib/klivebox/storefront";
+import { getGroupBackdrop, groupBackdropKey } from "@/lib/klivebox/groupBackdrop";
+import { storePortrait } from "./GroupStoreChrome";
+import { findBackdrop, findBanner, findDesign } from "@/lib/klivebox/storefront";
 import { eligibleOffers } from "@/lib/klivebox/campaign";
 import { channelPrices, channelUnitPrice } from "@/lib/klivebox/prices";
 import { sellerEffectiveRates } from "@/lib/mall/core";
@@ -24,6 +26,7 @@ async function saveLook(form: FormData) {
   const logo = String(form.get("logo") || "").trim();
   const design = findDesign(form.get("design"));
   const banner = findBanner(form.get("banner"));
+  const backdrop = findBackdrop(form.get("backdrop"));
   if (!name || !/^#[0-9a-f]{6}$/i.test(color) || !design || !banner || (logo && !/^\/uploads\/[a-zA-Z0-9_.%-]+$/.test(logo))) return;
   const requested = String(form.get("featured") || "").slice(0, 100);
   await prisma.$transaction(async tx => {
@@ -33,6 +36,10 @@ async function saveLook(form: FormData) {
     const key = groupFeaturedKey(store.sellerId);
     const value = featured?.productId ?? "";
     await tx.setting.upsert({ where: { key }, create: { key, value }, update: { value } });
+    if (backdrop) {
+      const backdropKey = groupBackdropKey(store.sellerId);
+      await tx.setting.upsert({where:{key:backdropKey},create:{key:backdropKey,value:backdrop.id},update:{value:backdrop.id}});
+    }
     await tx.groupStore.update({ where: { sellerId: store.sellerId }, data: {
       design: design.id, banner: banner.id,
       seller: { update: { shopName: name, shopDescription: description, shopThemeColor: color, shopLogo: logo || null } }
@@ -65,12 +72,13 @@ export default async function GroupSellerStudio({ section = "look", saved }: { s
   const invitePath = path + "/share/" + store.coupon;
   const title = section === "products" ? "상품 관리" : section === "share" ? "쿠폰·추천 링크" : "공동구매 스튜디오";
   const eligible = section === "products" ? await eligibleOffers(prisma) : [];
-  const [products, selected, rates, featured, listings] = await Promise.all([
+  const [products, selected, rates, featured, listings, backdrop] = await Promise.all([
     section === "products" ? prisma.mallProduct.findMany({ where: { linkedProductId: { in: eligible.map(p=>p.id) } , isActive: true }, orderBy: { name: "asc" } }) : [],
     section === "products" ? prisma.groupListing.findMany({ where: { sellerId: store.sellerId }, select: { productId: true } }) : [],
     section === "products" ? sellerEffectiveRates(prisma, store.sellerId) : null,
     section === "look" ? getGroupFeatured(store.sellerId) : "",
     section === "look" ? prisma.groupListing.findMany({ where: { sellerId: store.sellerId, product: { isActive: true } }, select: { product: { select: { id: true, name: true } } }, orderBy: { product: { name: "asc" } } }) : [],
+    section === "look" ? getGroupBackdrop(store.sellerId) : undefined,
   ]);
   const prices = await channelPrices(prisma, products);
   const selectedIds = new Set(selected.map(p => p.productId));
@@ -81,7 +89,7 @@ export default async function GroupSellerStudio({ section = "look", saved }: { s
     </div>
     {saved && <p role="status" className="kg-notice">변경 사항을 저장했습니다.</p>}
     {section === "look" && <section><h2>공동구매 몰 꾸미기</h2><StoreDesigner action={saveLook} name={store.seller.shopName}
-      storeUrl={path} featured={featured} products={listings.map(listing=>listing.product)} logo={store.seller.shopLogo || ""} description={store.seller.shopDescription || ""} color={store.seller.shopThemeColor || "#3146ad"} design={store.design} banner={store.banner}/></section>}
+      storeUrl={path} portrait={storePortrait(store.seller)} backdrop={backdrop} featured={featured} products={listings.map(listing=>listing.product)} logo={store.seller.shopLogo || ""} description={store.seller.shopDescription || ""} color={store.seller.shopThemeColor || "#3146ad"} design={store.design} banner={store.banner}/></section>}
     {section === "share" && <section><h2>공동구매 초대</h2><p>추천 링크나 쿠폰으로 들어온 고객에게 이 몰의 공동구매가가 적용됩니다.</p>
       <label>쿠폰 코드<input readOnly value={store.coupon}/></label><CopyShopLink path={invitePath} label="추천 링크" shopName={store.seller.shopName}/><Link href={invitePath}>공유 카드 미리보기 ↗</Link>
       <img className="mt-4 max-w-full rounded-xl" width="420" src={shareImage} alt="공동구매 장터에서 상품을 건네는 모습"/>

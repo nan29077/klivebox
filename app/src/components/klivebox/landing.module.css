@@ -118,3 +118,12 @@
 }
 @media(max-height:460px){.track{gap:0}.track button{min-height:21px;padding-block:2px}.counter{display:none}.dock{gap:5px}.copy{margin-bottom:0}}
 @media(prefers-reduced-motion:reduce){.panel[data-active=true] :is(.photo,.copy),.counter b{animation:none}}
+
+@media (min-width:761px) and (max-width:1020px) {
+  .topnav { gap:10px;font-size:12px; }
+  .logo { width:128px; }
+}
+@media (max-width:370px) {
+  .logo { width:111px; }
+  .headerActions { gap:6px; }
+}

@@ -2,14 +2,16 @@
 
 import Link from "next/link";
 import { useState, type CSSProperties } from "react";
-import { bannerUrl, findBanner, findDesign, storeBanners, storeDesigns } from "@/lib/klivebox/storefront";
+import { backdropUrl, bannerUrl, defaultBackdrop, findBackdrop, findBanner, findDesign, storeBackdrops, storeBanners, storeDesigns, type BackdropId } from "@/lib/klivebox/storefront";
 import StoreCover from "./StoreCover";
+import StoreIdentity from "./StoreIdentity";
 
-type Props = { storeUrl: string; featured: string; products: { id: string; name: string }[]; name: string; logo: string; description: string; color: string; design: string; banner: string; action: (values: FormData) => Promise<void> };
+type Props = { storeUrl: string; portrait: string | null; backdrop?: BackdropId; featured: string; products: { id: string; name: string }[]; name: string; logo: string; description: string; color: string; design: string; banner: string; action: (values: FormData) => Promise<void> };
 export default function StoreDesigner(props: Props) {
   const [name, setName] = useState(props.name);
   const [description, setDescription] = useState(props.description);
   const [design, setDesign] = useState(findDesign(props.design) ?? storeDesigns[0]);
+  const [backdrop, setBackdrop] = useState(findBackdrop(props.backdrop)?.id ?? defaultBackdrop);
   const [banner, setBanner] = useState(findBanner(props.banner) ?? storeBanners[0]);
   const [logo, setLogo] = useState(props.logo);
   const [uploading, setUploading] = useState(false);
@@ -43,11 +45,15 @@ export default function StoreDesigner(props: Props) {
       </label>)}</div></fieldset>
     <fieldset><legend>메인 배너</legend><p className="mb-3 text-sm text-gray-600">16:9 배너 10종을 전체 이미지로 확인하고 선택하세요.</p><div className="kg-banner-options">{storeBanners.map(b =>
       <label key={b.id}><input type="radio" name="banner" value={b.id} checked={b.id === banner.id} onChange={()=>setBanner(b)}/>
-        <span><img src={bannerUrl(b.id)} alt="" loading="lazy"/><b>{b.name}</b></span>
+        <span><img src={bannerUrl(b.id,"thumb")} alt="" loading="lazy"/><b>{b.name}</b></span>
+      </label>)}</div></fieldset>
+    <fieldset><legend>PC 여백 이미지</legend><p className="mb-3 text-sm text-gray-600">가운데 몰 화면 양옆에 표시할 배경을 선택하세요.</p><div className="kg-banner-options">{storeBackdrops.map(option =>
+      <label key={option.id}><input type="radio" name="backdrop" value={option.id} checked={option.id === backdrop} onChange={()=>setBackdrop(option.id)}/>
+        <span><img src={backdropUrl(option.id,"thumb")} alt="" loading="lazy"/><b>{option.name}</b></span>
       </label>)}</div></fieldset>
     <div className="kg-banner-preview"><p className="kg-preview-label">구매자 화면 미리보기</p><Link href={props.storeUrl} target="_blank" rel="noopener noreferrer" className="rounded-lg border px-3 py-2 text-sm">저장된 분양몰 새 창으로 보기 ↗</Link></div>
-    <div className="kg-store ks-store kg-preview" data-design={design.id} style={{"--shop-color":color} as CSSProperties}>
-      <StoreCover preview name={name || "내 공동구매 몰"} description={description} banner={banner.id}/>
+    <div className="kg-store ks-store kg-preview" data-design={design.id} style={{"--shop-color":color, "--store-backdrop": `url("${backdropUrl(backdrop)}")`} as CSSProperties}>
+      <div className="ks-frame"><StoreCover preview banner={banner.id}/><StoreIdentity preview name={name || "내 공동구매 몰"} image={props.portrait || logo} description={description}/></div>
     </div>
     <button className="kg-primary" disabled={uploading}>{uploading ? "로고 업로드 중" : "몰 디자인 저장"}</button>
   </form>;

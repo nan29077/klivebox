@@ -7,6 +7,9 @@ import { cleanPagePath, cleanShopSlug } from "@/lib/inquirySource";
 import {
   adminInquiry,
   inquiryInbox,
+  matchesInquiryReceipt,
+  newInquiryReceipt,
+  publicInquiry,
   type InboxInquiry,
 } from "@/lib/inquiryInbox";
 export const runtime = "nodejs";
@@ -22,16 +25,28 @@ async function resolveShop(slug: string | null) {
     return null;
   }
 }
-export async function GET() {
+const privateResponse = { headers: { "Cache-Control": "private, no-store" } };
+
+export async function GET(req: NextRequest) {
   try {
+    const id = req.nextUrl.searchParams.get("id");
+    if (id) {
+      const token = req.headers.get("x-inquiry-receipt") ?? "";
+      if (!/^[A-Za-z0-9_-]{1,80}$/.test(id) || !/^[A-Za-z0-9_-]{32,96}$/.test(token)) {
+        return NextResponse.json({ error: "접수 코드를 확인해 주세요." }, { ...privateResponse, status: 404 });
+      }
+      const item = (await inquiryInbox().read()).find((i) => i.id === id && i.via === "MAIN");
+      if (!item || !matchesInquiryReceipt(item.receiptHash, token)) {
+        return NextResponse.json({ error: "접수 코드를 확인해 주세요." }, { ...privateResponse, status: 404 });
+      }
+      return NextResponse.json(publicInquiry(item), privateResponse);
+    }
     const session = await auth();
-    if (session?.user?.role !== "SUPER_ADMIN")
+    if (session?.user?.role !== "SUPER_ADMIN" || session.user.mfaRequired)
       return NextResponse.json({ error: "권한이 없습니다" }, { status: 403 });
     const list = await inquiryInbox().read();
     list.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-    return NextResponse.json(list.map(adminInquiry), {
-      headers: { "Cache-Control": "private, no-store" },
-    });
+    return NextResponse.json(list.map(adminInquiry), privateResponse);
   } catch {
     return NextResponse.json(
       { error: "문의를 불러올 수 없습니다" },
@@ -67,6 +82,7 @@ export async function POST(req: NextRequest) {
       );
     const session = await auth();
     const shop = await resolveShop(cleanShopSlug(body.shopSlug));
+    const receipt = shop ? null : newInquiryReceipt();
     const item: InboxInquiry = {
       id: Date.now() + "-" + Math.random().toString(36).slice(2, 8),
       name,
@@ -81,6 +97,7 @@ export async function POST(req: NextRequest) {
       shopSlug: shop?.slug ?? null,
       shopName: shop?.shopName ?? null,
       pagePath: cleanPagePath(body.pagePath),
+      ...(receipt && { receiptHash: receipt.receiptHash }),
     };
     await inquiryInbox().mutate((list) => {
       list.push(item);
@@ -89,8 +106,8 @@ export async function POST(req: NextRequest) {
       title: shop ? "셀러샵 문의 접수" : "일반 문의 접수",
       message: shop ? `${shop.shopName} 셀러샵에 새 문의가 접수됐어요.` : "K 라이브 박스에 새 문의가 접수됐어요.",
       type: "system", linkUrl: "/admin/inquiries", eventKey: `inquiry:${item.id}:received`,
-    });
-    return NextResponse.json({ ok: true, id: item.id });
+    }).catch(() => console.error("문의 접수 알림 실패"));
+    return NextResponse.json({ ok: true, id: item.id, ...(receipt && { receiptToken: receipt.token }) }, privateResponse);
   } catch {
     return NextResponse.json(
       { error: "문의 접수에 실패했습니다" },
@@ -101,7 +118,7 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   try {
     const session = await auth();
-    if (session?.user?.role !== "SUPER_ADMIN")
+    if (session?.user?.role !== "SUPER_ADMIN" || session.user.mfaRequired)
       return NextResponse.json({ error: "권한이 없습니다" }, { status: 403 });
     const body = await req.json(),
       id = String(body.id ?? "").trim(),

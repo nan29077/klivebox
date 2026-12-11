@@ -23,11 +23,6 @@
 .actor[data-action=advisor]{left:39%;animation-delay:-2.8s}
 @keyframes v2-greet{0%,100%{transform:rotate(-2deg)}48%,61%{transform:rotate(3deg) translateY(-3%)}}
 @keyframes v2-walk{0%,100%{transform:translateX(-24%)}50%{transform:translateX(43%) translateY(-3%)}}
-.stage:has(.motion input:checked) .actor{animation-play-state:paused}
-.motion{position:absolute;z-index:2;left:2%;top:2%;display:flex;align-items:center;gap:5px;padding:7px 10px;border-radius:30px;color:#fff7e6;background:#2d251cf0;font-size:11px;font-weight:700;cursor:pointer}
-.motion:focus-within{outline:2px solid #fff7d5;outline-offset:2px}
-.playIcon,.motion:has(input:checked) .pauseIcon{display:none}
-.motion:has(input:checked) .playIcon{display:block}
 .tourInner{width:min(1150px,calc(100% - 38px));margin:auto}
 .tourNav,.tourActions,.context nav{display:flex;flex-wrap:wrap;gap:7px}
 .tourNav{padding:14px 0}
@@ -53,4 +48,15 @@
   .tourHero,.context,.tourGuide>div{grid-template-columns:1fr}.tourInner{width:calc(100% - 24px)}
   .tourNav{flex-wrap:nowrap;overflow:auto}.tourNav a{flex:none}
 }
-@media(prefers-reduced-motion:reduce){.actor[data-action]{animation:none}.motion{display:none}}
+@media(prefers-reduced-motion:reduce){.actor[data-action]{animation:none}}
+
+.backToBuilding{display:inline-flex;align-items:center;gap:5px;margin-top:14px;color:var(--v2-accent);font-weight:750;font-size:13px}
+.tourFaq{margin-top:24px;padding:clamp(14px,3vw,28px);border-radius:19px;background:color-mix(in srgb,var(--v2-paper) 58%,white);color:var(--v2-accent)}
+.tourFaq h2{margin:0 0 10px;font-size:clamp(21px,3vw,32px);font-weight:800;letter-spacing:-.05em}
+.tourFaq details{margin:7px 0;border:1px solid color-mix(in srgb,var(--v2-accent) 28%,white);border-radius:11px;background:#fffbf4}
+.tourFaq summary{cursor:pointer;padding:11px 13px;font-weight:750;word-break:keep-all}
+.tourFaq details p{margin:0;padding:0 13px 12px;color:#554c40;word-break:keep-all}
+@media(max-width:390px){.homeHeader{gap:6px}.homeHeader img{max-width:125px}}
+
+.contact{position:absolute;z-index:3;right:clamp(10px,3vw,44px);bottom:10px}
+@media(max-width:720px){.contact{right:8px;bottom:4px;min-height:29px;font-size:10px}}

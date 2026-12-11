@@ -3,10 +3,12 @@ import type { Metadata } from "next";
 import type { CSSProperties } from "react";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
+import LandingAccountActions from "@/components/klivebox/LandingAccountActions";
+import { getLandingAccount } from "@/lib/klivebox/landingAccount";
 import BrandLogo from "@/components/shared/BrandLogo";
 import ShowroomLinks from "@/components/klivebox/ShowroomLinks";
 import { buildingV2Designs, buildingV2FloorUrl, buildingV2Image, findBuildingV2 } from "@/lib/klivebox/buildingV2";
-import { buildingV2Floors } from "@/lib/klivebox/buildingV2Floors";
+import { buildingV2Floors, floorQuestions } from "@/lib/klivebox/buildingV2Floors";
 import { getSettingsMap } from "@/lib/settings";
 import { mainConceptKey, parseMainConcept } from "@/lib/klivebox/mainConcept";
 import { siteImage } from "@/lib/klivebox/siteImagery";
@@ -21,12 +23,14 @@ export function generateMetadata({ params }: { params: { floor: string } }): Met
 export default async function BuildingFloorPage({ params, searchParams }: { params: { floor: string }; searchParams: { design?: string } }) {
   const floor = buildingV2Floors.find(item=>item.id===params.floor);
   if (!floor) notFound();
-  const saved = parseMainConcept((await getSettingsMap())[mainConceptKey]);
+  const [settings, account] = await Promise.all([getSettingsMap(), getLandingAccount()]);
+  const saved = parseMainConcept(settings[mainConceptKey]);
   const design = findBuildingV2(searchParams.design) ?? findBuildingV2(saved.v2) ?? buildingV2Designs[0];
   const style = { "--v2-paper": design.paper, "--v2-accent": design.accent } as CSSProperties;
   return <main className={css.tour} style={style}>
-    <header className={css.homeHeader}><Link href="/" aria-label="K 라이브 박스 홈"><BrandLogo/></Link><Link href="/"><ArrowLeft size={15}/> 건물 전체 보기</Link></header>
+    <header className={css.homeHeader}><Link href="/" aria-label="K 라이브 박스 홈"><BrandLogo/></Link><LandingAccountActions account={account}/></header>
     <div className={css.tourInner}>
+      <Link className={css.backToBuilding} href="/"><ArrowLeft size={15} aria-hidden="true"/> 건물 전체 보기</Link>
       <nav className={css.tourNav} aria-label="다른 층 둘러보기">{buildingV2Floors.map(item=><Link key={item.id} href={buildingV2FloorUrl(item.id, design.id)} aria-current={item===floor ? "page" : undefined}><b>{item.number}</b> {item.label}</Link>)}</nav>
       <section className={css.tourHero}>
         <img src={siteImage(floor.image)} alt="" width={1440} height={810} fetchPriority="high"/>
@@ -43,6 +47,10 @@ export default async function BuildingFloorPage({ params, searchParams }: { para
         <div><h2>{design.name}의 다른 층</h2><p>층을 옮겨 또 다른 판매 채널과 쇼룸을 만나 보세요.</p>
           <nav aria-label="쇼룸 이동">{buildingV2Floors.filter(item=>item!==floor && ["about","live-sellers","group-sellers","brand-mall"].includes(item.id)).map(item=><Link key={item.id} href={buildingV2FloorUrl(item.id,design.id)}>{item.number} {item.label} ↗</Link>)}</nav>
         </div>
+      </section>
+      <section className={css.tourFaq}>
+        <h2>자주 묻는 질문</h2>
+        {floorQuestions[floor.id].map(([question,answer])=><details key={question}><summary>{question}</summary><p>{answer}</p></details>)}
       </section>
       <ShowroomLinks current={floor.actions[0].href}/>
     </div>

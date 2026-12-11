@@ -2,6 +2,9 @@ import type { CSSProperties } from "react";
 import { siteImage } from "@/lib/klivebox/siteImagery";
 import Link from "next/link";
 import { ArrowUpRight, Radio, ShoppingBag } from "lucide-react";
+import BuildingInquiryLink from "./BuildingInquiryLink";
+import LandingAccountActions from "./LandingAccountActions";
+import type { LandingAccount } from "@/lib/klivebox/landingAccount";
 import BrandLogo from "@/components/shared/BrandLogo";
 import type { FooterSettings } from "@/lib/settings";
 import { buildingDesigns, facadeHeight, facadeImage, sideImage, type MainConcept } from "@/lib/klivebox/mainConcept";
@@ -18,7 +21,7 @@ const floors = [
   { number: "1F", title: "K 라이브 박스 소개", description: "라이브 커머스와 공동구매 셀러 플랫폼", href: "/site-preview" },
 ];
 
-export default function BuildingLanding({ concept, footer }: { concept: MainConcept; footer: FooterSettings }) {
+export default function BuildingLanding({ concept, footer, account }: { concept: MainConcept; footer: FooterSettings; account: LandingAccount }) {
   const design = buildingDesigns.find(option => option.id === concept.building) ?? buildingDesigns[0];
   const style = { "--facade-accent": design.color, "--side-image": `url("${sideImage(concept.side)}")`, "--facade-ratio": design.width / facadeHeight } as CSSProperties;
   const business = [footer.companyName, footer.bizNum && `사업자등록번호 ${footer.bizNum}`].filter(Boolean).join(" · ");
@@ -32,8 +35,8 @@ export default function BuildingLanding({ concept, footer }: { concept: MainConc
         <Link href="/group">쿠폰 입장</Link>
         <Link href="/products">상품</Link>
         <Link href="/live">라이브</Link>
-        <Link className={css.login} href="/auth/login">로그인 <ArrowUpRight size={14} aria-hidden="true" /></Link>
       </nav>
+      <LandingAccountActions account={account}/>
     </header>
 
     <h1 className="sr-only">K 라이브 박스</h1>
@@ -80,6 +83,7 @@ export default function BuildingLanding({ concept, footer }: { concept: MainConc
       </div>
     </div>
 
+    <BuildingInquiryLink className={css.contact}/>
     <footer className={css.legal} id="business">
       <Link href="/support/privacy">개인정보처리방침</Link>
       <Link href="/support/terms">이용약관</Link>

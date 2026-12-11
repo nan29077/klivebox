@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
+import LandingAccountActions from "./LandingAccountActions";
+import { getLandingAccount } from "@/lib/klivebox/landingAccount";
 import BrandLogo from "@/components/shared/BrandLogo";
 import css from "./subpage.module.css";
 
@@ -12,14 +14,15 @@ const menu = [
   { href: "/mall", label: "K 브랜드몰" },
 ];
 
-export default function SubPageHeader({ floor, title, current }: { floor: string; title: string; current?: string }) {
+export default async function SubPageHeader({ floor, title, current }: { floor: string; title: string; current?: string }) {
+  const account = await getLandingAccount();
   return <>
     <header className={css.header}>
       <Link href="/" aria-label="K 라이브 박스 홈"><BrandLogo /></Link>
       <nav aria-label="서비스 메뉴">
         {menu.map((m) => <Link key={m.href} href={m.href} aria-current={current === m.href ? "page" : undefined}>{m.label}</Link>)}
-        <Link className={css.login} href="/auth/login">로그인 <ArrowUpRight size={14} aria-hidden="true" /></Link>
       </nav>
+      <LandingAccountActions account={account}/>
     </header>
     <div className={css.trail}>
       <Link href="/"><ArrowLeft size={14} aria-hidden="true" /> 건물로 돌아가기</Link>

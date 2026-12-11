@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { ArrowDown, ArrowDownRight, ArrowUp, ArrowUpRight, ChevronRight, Radio } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import LandingAccountActions from "./LandingAccountActions";
+import type { LandingAccount } from "@/lib/klivebox/landingAccount";
 import BrandLogo from "@/components/shared/BrandLogo";
 import { siteImage, type LandingImages } from "@/lib/klivebox/siteImagery";
 import s from "./landing.module.css";
@@ -21,7 +23,7 @@ const scenes = [
 ] as const;
 const num = (n: number) => String(n + 1).padStart(2, "0");
 
-export default function SellerLanding({ images }: { images: LandingImages }) {
+export default function SellerLanding({ images, account }: { images: LandingImages; account: LandingAccount }) {
   const frame = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const [menu, setMenu] = useState(false);
@@ -65,7 +67,7 @@ export default function SellerLanding({ images }: { images: LandingImages }) {
         </nav>
         <div className={s.headerActions}>
           <button className={s.menuToggle} aria-expanded={menu} aria-controls="klb-menu" onClick={() => setMenu(!menu)}>메뉴</button>
-          <Link className={s.login} href="/auth/login">로그인 <ArrowUpRight size={15}/></Link>
+          <LandingAccountActions account={account} dark/>
         </div>
         {menu && <nav className={s.mobileMenu} id="klb-menu" aria-label="섹션 선택">
           {scenes.map((scene, i) => <button key={scene.id} onClick={() => go(i)}>{scene.label}<ChevronRight size={16}/></button>)}

@@ -9,6 +9,16 @@ export const buildingV2Designs = [
   { id: "sunny", name: "햇살 셀 애니메이션", paper: "#f5efcf", accent: "#416044" },
   { id: "hanok", name: "노을 한옥 쇼룸", paper: "#f5e6e9", accent: "#664653" },
   { id: "clock", name: "별빛 시계 상점", paper: "#f4ebd9", accent: "#365254" },
+  { id: "spring-terrace", name: "봄날의 벚꽃 테라스", paper: "#f7e9e8", accent: "#674258", season: "봄" },
+  { id: "spring-greenhouse", name: "봄빛 온실 쇼룸", paper: "#edf2df", accent: "#315440", season: "봄" },
+  { id: "summer-coast", name: "여름 바다 쇼룸", paper: "#e7f3f5", accent: "#265267", season: "여름" },
+  { id: "summer-rain", name: "여름비 유리 스튜디오", paper: "#e7edf3", accent: "#344765", season: "여름" },
+  { id: "autumn-maple", name: "가을 단풍 편집숍", paper: "#f7e7db", accent: "#7c3f36", season: "가을" },
+  { id: "autumn-harvest", name: "가을 햇곡 마켓", paper: "#f7eed6", accent: "#684923", season: "가을" },
+  { id: "winter-snow", name: "눈 내린 유리 상점", paper: "#edf1f8", accent: "#36496b", season: "겨울" },
+  { id: "winter-gifts", name: "겨울 선물 쇼룸", paper: "#f3e6eb", accent: "#684253", season: "겨울" },
+  { id: "city-gallery", name: "어반 모듈 갤러리", paper: "#f1ece4", accent: "#57506d", season: "도시" },
+  { id: "neon-studio", name: "네온 라이브 라운지", paper: "#eee8f7", accent: "#504073", season: "도시" },
 ] as const;
 export type BuildingV2Id = typeof buildingV2Designs[number]["id"];
 export const findBuildingV2 = (id: unknown) => buildingV2Designs.find(option => option.id === id);
