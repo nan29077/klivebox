@@ -8,7 +8,14 @@
 .homeFooter span{overflow:hidden;min-width:0;text-overflow:ellipsis}
 .stage{position:relative;isolation:isolate;flex:1;min-height:470px;display:grid}
 .scene{grid-area:1/1;display:block;height:calc(100svh - 79px);min-height:470px}
-.scene img{width:100%;height:100%;object-fit:fill;display:block}
+.scene img,.sceneMotion img{width:100%;height:100%;object-fit:fill;display:block}
+.sceneMotion{
+  --motion-x:var(--face-x);--motion-y:var(--face-y);--mask-width:2.7%;
+  display:block;position:absolute;inset:0;pointer-events:none;
+  mask-image:radial-gradient(ellipse var(--mask-width) 4.2% at var(--motion-x) var(--motion-y),#000 45%,transparent 96%);
+}
+.sceneMotion img{transform-origin:var(--motion-x) var(--motion-y);animation:indoor-motion 7s ease-in-out infinite}
+@keyframes indoor-motion{0%,100%{transform:none}32%,52%{transform:translate(.07%,-.19%) rotate(1.3deg)}72%{transform:translate(-.04%,-.07%) rotate(-.6deg)}}
 .levels{position:absolute;inset:1.5% 9% 5.5% 30%;display:grid;grid-template-rows:13fr 12fr 9.5fr 10fr 10fr 9.5fr 10fr 19fr;z-index:1}
 .level{position:relative;display:flex;align-items:center;justify-content:flex-end;border-radius:13px}
 .level:is(:hover,:focus-visible){background:linear-gradient(90deg,#fff8e018,#fff8e02b);outline:2px solid #fff7ddd4;outline-offset:-2px}
@@ -17,12 +24,6 @@
 .sign strong{font-size:12px;line-height:1.15;word-break:keep-all}
 .level:first-child .sign{background:var(--v2-accent);color:#fff7e4;border-color:#fff5d5a1}
 .level:first-child .sign b{color:var(--v2-accent)}
-.actor{position:absolute;bottom:11%;left:34%;height:59%;width:8%;display:flex;justify-content:center;pointer-events:none;transform-origin:bottom center;animation:v2-greet 5.7s ease-in-out infinite;opacity:.84}
-.actor img{width:auto;height:100%;object-fit:contain;filter:drop-shadow(0 2px 2px #28171050)}
-.actor[data-action=packer]{left:22%;animation:v2-walk 8.3s ease-in-out infinite}
-.actor[data-action=advisor]{left:39%;animation-delay:-2.8s}
-@keyframes v2-greet{0%,100%{transform:rotate(-2deg)}48%,61%{transform:rotate(3deg) translateY(-3%)}}
-@keyframes v2-walk{0%,100%{transform:translateX(-24%)}50%{transform:translateX(43%) translateY(-3%)}}
 .tourInner{width:min(1150px,calc(100% - 38px));margin:auto}
 .tourNav,.tourActions,.context nav{display:flex;flex-wrap:wrap;gap:7px}
 .tourNav{padding:14px 0}
@@ -44,11 +45,11 @@
   .homeHeader{min-height:47px}.homeHeader img{max-width:145px}.homeFooter{gap:8px;font-size:9px}
   .stage,.scene{min-height:410px}.scene{height:calc(100svh - 75px)}
   .levels{inset-inline:2%}.sign{width:139px;min-height:31px;padding:4px 5px;gap:4px;grid-template-columns:20px 1fr 10px}.sign b,.sign strong{font-size:10px}
-  .actor{left:27%;width:14%}.actor[data-action=packer]{left:24%}.actor[data-action=advisor]{left:31%}
+  .sceneMotion{--motion-x:var(--mobile-face-x);--motion-y:var(--mobile-face-y);--mask-width:6.2%}
   .tourHero,.context,.tourGuide>div{grid-template-columns:1fr}.tourInner{width:calc(100% - 24px)}
   .tourNav{flex-wrap:nowrap;overflow:auto}.tourNav a{flex:none}
 }
-@media(prefers-reduced-motion:reduce){.actor[data-action]{animation:none}}
+@media(prefers-reduced-motion:reduce){.sceneMotion{display:none}.sceneMotion img{animation:none}}
 
 .backToBuilding{display:inline-flex;align-items:center;gap:5px;margin-top:14px;color:var(--v2-accent);font-weight:750;font-size:13px}
 .tourFaq{margin-top:24px;padding:clamp(14px,3vw,28px);border-radius:19px;background:color-mix(in srgb,var(--v2-paper) 58%,white);color:var(--v2-accent)}

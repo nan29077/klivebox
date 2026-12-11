@@ -309,39 +309,20 @@
   .finderText small { font-size: 9.5px; }
 }
 
-.activity, .interior { position: absolute; inset: 0; pointer-events: none; }
-.windowWalk {
+.activity {
   position: absolute;
-  overflow: hidden;
-  mask-image: linear-gradient(90deg, transparent, #000 14% 86%, transparent);
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 14% 4.8% at 32% 26%, #ffe1a03d, transparent),
+    radial-gradient(ellipse 13% 4.5% at 43% 64%, #ffeecc3b, transparent),
+    radial-gradient(ellipse 14% 4.5% at 50% 91%, #ffd38b42, transparent);
+  animation: window-glow 8s ease-in-out infinite alternate;
 }
-
-.windowWalk[data-level="upper"] { top: 19%; left: 17%; width: 41%; height: 6%; }
-.windowWalk[data-level="middle"] { top: 55%; left: 14%; width: 42%; height: 6.5%; }
-.windowWalk[data-level="lobby"] { top: 91%; left: 12%; width: 45%; height: 7%; }
-.scene[data-building="cobalt"] .windowWalk[data-level="upper"] { top: 20%; height: 6.5%; }
-.scene[data-building="cobalt"] .windowWalk[data-level="middle"] { top: 55%; height: 7%; }
-.scene[data-building="cobalt"] .windowWalk[data-level="lobby"] { top: 90%; height: 7.5%; }
-
-.windowWalk span {
-  position: absolute;
-  left: -11%;
-  bottom: 0;
-  display: block;
-  height: 87%;
-  animation: cross-window 14s -5s linear infinite;
+.scene[data-building="cobalt"] .activity {
+  background:radial-gradient(ellipse 17% 4% at 50% 36%,#74bdff55,transparent),radial-gradient(ellipse 14% 5% at 53% 91%,#ffd48945,transparent);
 }
-
-.windowWalk[data-level="middle"] span { animation: cross-window 19s -12s linear infinite reverse; }
-.windowWalk[data-level="lobby"] span { animation: cross-window 16s -3s linear infinite; }
-.windowWalk img { width: auto; height: 100%; opacity: .62; animation: walking-step .63s ease-in-out infinite alternate; }
-.windowWalk[data-level="middle"] img { scale: -1 1; }
-
-@keyframes cross-window { from { left: -11%; } to { left: 100%; } }
-@keyframes walking-step { from { translate: 0 0; } to { translate: 0 -4%; } }
-
-
-
+@keyframes window-glow { 0%, 100% { opacity: .28; } 50% { opacity: .78; } }
 .legal {
   display: flex;
   align-items: center;

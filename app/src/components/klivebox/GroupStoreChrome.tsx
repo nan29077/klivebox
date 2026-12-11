@@ -2,18 +2,17 @@ import Link from "next/link";
 import { CalendarDays, Flame, House, LayoutGrid, ShoppingBag, Ticket, UserRound } from "lucide-react";
 import { shopPath } from "@/lib/klivebox/group";
 import { groupLoginPath } from "@/lib/klivebox/groupAuth";
-import { preferredProfileImage } from "@/lib/accountAvatars";
-import BrandLogo from "@/components/shared/BrandLogo";
+import { normalizeProfileAvatar, pickBuyerAvatar } from "@/lib/defaults";
 import StoreIdentity from "./StoreIdentity";
 
 type Seller = {
   shopName: string; shopLogo: string | null; slug: string; shopDescription?: string | null;
-  user?: { avatar?: string | null; image?: string | null };
+  user: { id: string; avatar: string | null; gender: string | null };
 };
 type StoreNavProps = { seller: Seller; invited: boolean; member: boolean; count: number };
 
 export function storePortrait(seller: Seller) {
-  return preferredProfileImage(null, seller.user?.avatar, seller.user?.image) ?? preferredProfileImage(seller.shopLogo);
+  return normalizeProfileAvatar(seller.user.avatar) ?? pickBuyerAvatar(seller.user.id, seller.user.gender);
 }
 
 function storeLinks({ seller, invited, member }: StoreNavProps) {
@@ -29,7 +28,7 @@ function storeLinks({ seller, invited, member }: StoreNavProps) {
 export function StoreBrand({ seller, href }: { seller: Seller; href: string }) {
   const image = seller.shopLogo || storePortrait(seller);
   return <Link className="ks-brand" href={href}>
-    {image ? <img src={image} alt=""/> : <span aria-hidden="true">{Array.from(seller.shopName.trim())[0] || "몰"}</span>}
+    <img src={image} alt=""/>
     <b>{seller.shopName}</b>
   </Link>;
 }
@@ -38,7 +37,7 @@ export function StoreHeader(props: StoreNavProps) {
   const links = storeLinks(props);
   return <header className="ks-header">
     <div className="ks-header-inner">
-      <div className="ks-header-name"><Link href="/" aria-label="K 라이브 박스 홈"><BrandLogo symbolOnly className="h-7 w-7"/></Link><Link href={links.home} className="ks-header-title">{props.seller.shopName}</Link></div>
+      <StoreBrand seller={props.seller} href={links.home}/>
       <nav aria-label="분양몰 메뉴">
         <Link href={links.account}><UserRound size={19} aria-hidden="true"/>{props.member ? "마이페이지" : "로그인"}</Link>
         <Link href={links.cart}><ShoppingBag size={19} aria-hidden="true"/>장바구니{props.count > 0 && <b className="ks-bag-count">{props.count}</b>}</Link>
@@ -62,7 +61,7 @@ export function StoreWelcome(props: StoreNavProps) {
 export function StoreQuickMenu(props: StoreNavProps) {
   const links = storeLinks(props);
   const menu = [
-    { href: links.home, label: "몰 홈", Icon: House },
+    { href: links.home, label: "홈", Icon: House },
     { href: links.home + "#store-today", label: "오늘 공구", Icon: CalendarDays },
     { href: links.home + "#store-week", label: "이번 주 인기", Icon: Flame },
     { href: links.home + "#store-coupon", label: "쿠폰", Icon: Ticket },
@@ -71,7 +70,8 @@ export function StoreQuickMenu(props: StoreNavProps) {
   ];
   return <nav className="ks-quick-rail" aria-label="공동구매몰 빠른 메뉴">
     {menu.map(({ href, label, Icon, count }) => <Link key={label} href={href}>
-      <Icon size={18} aria-hidden="true"/><span>{label}</span>{Boolean(count) && <small>{count}</small>}
+      <span className="ks-quick-icon" aria-hidden="true"><Icon size={16}/></span>
+      <span>{label}</span>{Boolean(count) && <small>{count}</small>}
     </Link>)}
   </nav>;
 }

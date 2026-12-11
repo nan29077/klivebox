@@ -53,7 +53,7 @@ export default function StoreDesigner(props: Props) {
       </label>)}</div></fieldset>
     <div className="kg-banner-preview"><p className="kg-preview-label">구매자 화면 미리보기</p><Link href={props.storeUrl} target="_blank" rel="noopener noreferrer" className="rounded-lg border px-3 py-2 text-sm">저장된 분양몰 새 창으로 보기 ↗</Link></div>
     <div className="kg-store ks-store kg-preview" data-design={design.id} style={{"--shop-color":color, "--store-backdrop": `url("${backdropUrl(backdrop)}")`} as CSSProperties}>
-      <div className="ks-frame"><StoreCover preview banner={banner.id}/><StoreIdentity preview name={name || "내 공동구매 몰"} image={props.portrait || logo} description={description}/></div>
+      <div className="ks-frame"><StoreCover preview banner={banner.id}/><StoreIdentity preview name={name || "내 공동구매 몰"} image={props.portrait} description={description}/></div>
     </div>
     <button className="kg-primary" disabled={uploading}>{uploading ? "로고 업로드 중" : "몰 디자인 저장"}</button>
   </form>;

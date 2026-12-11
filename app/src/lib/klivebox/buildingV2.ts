@@ -21,6 +21,17 @@ export const buildingV2Designs = [
   { id: "neon-studio", name: "네온 라이브 라운지", paper: "#eee8f7", accent: "#504073", season: "도시" },
 ] as const;
 export type BuildingV2Id = typeof buildingV2Designs[number]["id"];
+// 장면에 이미 그려진 인물의 위치. PC 원본과 모바일 크롭 기준 좌표(%).
+export const buildingV2MotionPoints: Record<BuildingV2Id, readonly [number, number, number, number]> = {
+  seongsu: [49, 21, 49, 21], yeonnam: [51, 21, 55, 21], hannam: [46, 25, 42, 25],
+  onair: [53, 19, 51, 20], clay: [48, 31, 46, 32], market: [47, 44, 45, 44],
+  terracotta: [47, 51, 43, 52], sunny: [51, 33, 52, 33], hanok: [46, 37, 45, 37], clock: [48, 23, 48, 23],
+  "spring-terrace": [49, 40, 48, 40], "spring-greenhouse": [50, 40, 49, 41],
+  "summer-coast": [50, 42, 48, 42], "summer-rain": [48, 48, 46, 49],
+  "autumn-maple": [48, 40, 47, 41], "autumn-harvest": [47, 43, 42, 43],
+  "winter-snow": [50, 41, 52, 41], "winter-gifts": [48, 38, 46, 38],
+  "city-gallery": [48, 40, 45, 40], "neon-studio": [48, 40, 46, 41],
+};
 export const findBuildingV2 = (id: unknown) => buildingV2Designs.find(option => option.id === id);
 export const buildingV2Image = (id: BuildingV2Id, variant: "wide" | "mobile" | "thumb" = "wide") => `/klivebox/building-v2/${id}-${variant}.webp`;
 export const buildingV2FloorUrl = (floor: string, design: BuildingV2Id) => `/building-tour/${floor}?design=${design}`;

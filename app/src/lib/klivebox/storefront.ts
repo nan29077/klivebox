@@ -1,3 +1,6 @@
+export const groupBackdropPrefix = "klivebox.groupBackdrop.";
+export const groupFeaturedPrefix = "klivebox.groupFeatured.";
+
 export const storeDesigns = [
   { id: "editorial", initialBanner: "citrus", name: "에디토리얼", description: "잡지 표지처럼 나란히 놓인 타이틀과 사진" },
   { id: "market", initialBanner: "fitness", name: "프레시 마켓", description: "체크무늬 간판과 둥근 마켓 진열대" },

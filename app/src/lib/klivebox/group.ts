@@ -12,14 +12,14 @@ export function entryCookie(slug: string) {
 export function buyerCoupon(invited: boolean) { return invited ? cookies().get(groupCookie)?.value || "" : ""; }
 export const publicStore = cache((slug: string) => prisma.groupStore.findFirst({
   where: { seller: { slug, isApproved: true, user: { isActive: true } } },
-  include: { seller: { select: { slug: true, shopName: true, shopDescription: true, shopThemeColor: true, shopLogo: true, csHours:true, user: { select: { avatar: true, image: true } } } } }
+  include: { seller: { select: { slug: true, shopName: true, shopDescription: true, shopThemeColor: true, shopLogo: true, csHours:true, user: { select: { id: true, avatar: true, gender: true } } } } }
 }));
 export async function myGroupStore() {
   const session = await auth();
   if (!session?.user) redirect("/auth/login?for=business");
   const store = await prisma.groupStore.findFirst({
     where: { seller: { userId: session.user.id, isApproved: true, user: { isActive: true } } },
-    include: { seller: { include: { user: { select: { avatar: true, image: true } } } } }
+    include: { seller: { include: { user: { select: { id: true, avatar: true, gender: true } } } } }
   });
   if (!store || session.user.role !== "GROUP_SELLER") redirect("/");
   return store;

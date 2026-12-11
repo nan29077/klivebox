@@ -4,8 +4,7 @@
 // 이 모듈은 prisma 를 import 하므로 서버 컴포넌트 / route handler 에서만 사용하세요.
 
 import { cache } from "react";
-import { groupBackdropPrefix } from "@/lib/klivebox/groupBackdrop";
-import { groupFeaturedPrefix } from "@/lib/klivebox/groupFeatured";
+import { groupBackdropPrefix, groupFeaturedPrefix } from "@/lib/klivebox/storefront";
 import { prisma } from "@/lib/prisma";
 import { findSideBackground, SIDE_BACKGROUND_SETTING_KEY } from "@/lib/sideBackgrounds";
 import { SELLER_SHOP_MARGIN_PREFIX } from "@/lib/shopAppearance";

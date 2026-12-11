@@ -1,8 +1,8 @@
 import "server-only";
 
 import { prisma } from "@/lib/prisma";
+import { groupFeaturedPrefix } from "./storefront";
 
-export const groupFeaturedPrefix = "klivebox.groupFeatured.";
 export const groupFeaturedKey = (sellerId: string) => groupFeaturedPrefix + sellerId;
 
 export async function getGroupFeatured(sellerId: string) {
