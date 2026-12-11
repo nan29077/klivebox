@@ -1,6 +1,7 @@
 "use client";
 
 import { Icon } from '@/components/shared/Icon';
+import Link from "next/link";
 import { useState, useEffect } from "react";
 import {Save, X, GripVertical, Loader2, Coffee, Moon} from 'lucide-react';
 import { useAppDialog } from "@/components/shared/AppDialog";
@@ -31,14 +32,18 @@ const [settings, setSettings] = useState<ContactSettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [saveError, setSaveError] = useState("");
   const [showSavedPopup, setShowSavedPopup] = useState(false);
   const [editingFaqId, setEditingFaqId] = useState<string | null>(null);
   const [showAddFaq, setShowAddFaq] = useState(false);
   const [newFaq, setNewFaq] = useState({ question: "", answer: "" });
 
   useEffect(() => {
-    fetch("/api/admin/contact-settings")
-      .then((r) => r.json())
+    fetch("/api/admin/contact-settings?edit=1")
+      .then((r) => {
+        if (!r.ok) throw new Error("고객센터 설정을 불러오지 못했습니다.");
+        return r.json();
+      })
       .then((d) => setSettings(d))
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -48,21 +53,24 @@ const [settings, setSettings] = useState<ContactSettings | null>(null);
     if (!settings) return;
     setSaving(true);
     setSaved(false);
+    setSaveError("");
     try {
       const res = await fetch("/api/admin/contact-settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(settings),
       });
-      if (res.ok) {
-        const updated = await res.json();
-        setSettings(updated);
-        setSaved(true);
-        setShowSavedPopup(true);
-        setTimeout(() => setSaved(false), 3000);
-      }
-    } catch {}
-    setSaving(false);
+      const updated = await res.json();
+      if (!res.ok) throw new Error(updated?.error || "설정을 저장하지 못했습니다.");
+      setSettings(updated);
+      setSaved(true);
+      setShowSavedPopup(true);
+      setTimeout(() => setSaved(false), 3000);
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "설정을 저장하지 못했습니다.");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const addFaq = () => {
@@ -118,7 +126,7 @@ const [settings, setSettings] = useState<ContactSettings | null>(null);
     );
   }
 
-  if (!settings) return null;
+  if (!settings) return <p className="rounded-lg bg-red-50 p-4 text-red-700" role="alert">고객센터 설정을 불러오지 못했습니다. 페이지를 새로고침해 주세요.</p>;
 
   const activeFaqs = settings.faqs.filter((f) => f.isActive).sort((a, b) => a.sortOrder - b.sortOrder);
   const sortedFaqs = [...settings.faqs].sort((a, b) => a.sortOrder - b.sortOrder);
@@ -133,7 +141,7 @@ const [settings, setSettings] = useState<ContactSettings | null>(null);
             <Icon name="CustomerService" size={20} className="text-brand-500" /> 고객센터 설정
           </h1>
           <p className="text-sm text-gray-500">
-            응대시간, 챗봇 FAQ를 관리하고 메인 페이지에 자동 동기화됩니다
+            대문 문의하기에 표시되는 운영시간과 챗봇 FAQ를 관리합니다.
           </p>
         </div>
         <button
@@ -151,6 +159,13 @@ const [settings, setSettings] = useState<ContactSettings | null>(null);
           {saving ? "저장 중..." : saved ? "저장 완료!" : "설정 저장"}
         </button>
       </div>
+
+      <div className="mb-4 flex flex-wrap gap-2 text-xs font-semibold">
+        <Link href="/admin/inquiries?tab=inquiry" className="rounded-lg border bg-white px-3 py-2 text-gray-700">1:1 문의함 열기</Link>
+        <Link href="/admin/inquiries?tab=chatbot" className="rounded-lg border bg-white px-3 py-2 text-gray-700">FAQ 이용 기록</Link>
+        <Link href="/admin/support/chatbot" className="rounded-lg border bg-white px-3 py-2 text-gray-700">챗봇 노출 설정</Link>
+      </div>
+      {saveError && <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{saveError}</p>}
 
       {saved && (
         <div className="mb-4 flex items-center gap-2 text-sm text-green-600 bg-green-50 rounded-xl px-4 py-2.5 border border-green-100">

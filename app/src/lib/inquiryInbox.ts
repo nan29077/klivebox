@@ -13,6 +13,13 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypt
 import { isReadonlyPreview } from "@/lib/hq/readonly";
 import type { InquiryVia } from "@/lib/inquirySource";
 
+export type InquiryMessage = {
+  id: string;
+  sender: "visitor" | "support";
+  text: string;
+  createdAt: string;
+};
+
 export type InboxInquiry = {
   id: string;
   name: string;
@@ -31,7 +38,18 @@ export type InboxInquiry = {
   orderNumber?: string | null;
   privacyAgreedAt?: string | null;
   receiptHash?: string;
+  conversation?: InquiryMessage[];
 };
+
+export function inquiryConversation(item: InboxInquiry): InquiryMessage[] {
+  if (item.conversation) return item.conversation;
+  return item.reply ? [{
+    id: `legacy-${item.repliedAt ?? item.id}`,
+    sender: "support",
+    text: item.reply,
+    createdAt: item.repliedAt ?? item.createdAt,
+  }] : [];
+}
 /** 기존 JSON 문의함을 유지하며, 모든 접수·답변을 파일 잠금과 원자적 교체로 직렬화한다. */
 const sharingViolation = (error: unknown) => process.platform === "win32" &&
   ["EPERM", "EBUSY", "EACCES"].includes((error as NodeJS.ErrnoException).code ?? "");
@@ -163,9 +181,10 @@ export function publicInquiry(i: InboxInquiry) {
     createdAt: i.createdAt,
     repliedAt: i.repliedAt ?? null,
     orderNumber: i.orderNumber ?? null,
+    conversation: inquiryConversation(i),
   };
 }
 export function adminInquiry(i: InboxInquiry) {
   const { receiptHash: _receiptHash, ...safe } = i;
-  return safe;
+  return { ...safe, conversation: inquiryConversation(i) };
 }

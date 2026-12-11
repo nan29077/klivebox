@@ -4,8 +4,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { cleanPagePath, cleanShopSlug } from "@/lib/inquirySource";
+import { randomUUID } from "node:crypto";
 import {
   adminInquiry,
+  inquiryConversation,
   inquiryInbox,
   matchesInquiryReceipt,
   newInquiryReceipt,
@@ -26,19 +28,20 @@ async function resolveShop(slug: string | null) {
   }
 }
 const privateResponse = { headers: { "Cache-Control": "private, no-store" } };
+const inquiryIdPattern = /^[A-Za-z0-9_-]{1,80}$/;
+const receiptPattern = /^[A-Za-z0-9_-]{32,96}$/;
+const invalidReceipt = () => NextResponse.json(
+  { error: "접수 코드를 확인해 주세요." }, { ...privateResponse, status: 404 },
+);
 
 export async function GET(req: NextRequest) {
   try {
     const id = req.nextUrl.searchParams.get("id");
     if (id) {
       const token = req.headers.get("x-inquiry-receipt") ?? "";
-      if (!/^[A-Za-z0-9_-]{1,80}$/.test(id) || !/^[A-Za-z0-9_-]{32,96}$/.test(token)) {
-        return NextResponse.json({ error: "접수 코드를 확인해 주세요." }, { ...privateResponse, status: 404 });
-      }
+      if (!inquiryIdPattern.test(id) || !receiptPattern.test(token)) return invalidReceipt();
       const item = (await inquiryInbox().read()).find((i) => i.id === id && i.via === "MAIN");
-      if (!item || !matchesInquiryReceipt(item.receiptHash, token)) {
-        return NextResponse.json({ error: "접수 코드를 확인해 주세요." }, { ...privateResponse, status: 404 });
-      }
+      if (!item || !matchesInquiryReceipt(item.receiptHash, token)) return invalidReceipt();
       return NextResponse.json(publicInquiry(item), privateResponse);
     }
     const session = await auth();
@@ -84,7 +87,7 @@ export async function POST(req: NextRequest) {
     const shop = await resolveShop(cleanShopSlug(body.shopSlug));
     const receipt = shop ? null : newInquiryReceipt();
     const item: InboxInquiry = {
-      id: Date.now() + "-" + Math.random().toString(36).slice(2, 8),
+      id: randomUUID(),
       name,
       email,
       category,
@@ -105,7 +108,7 @@ export async function POST(req: NextRequest) {
     if (!isReadonlyPreview()) await notifyAdmins({
       title: shop ? "셀러샵 문의 접수" : "일반 문의 접수",
       message: shop ? `${shop.shopName} 셀러샵에 새 문의가 접수됐어요.` : "K 라이브 박스에 새 문의가 접수됐어요.",
-      type: "system", linkUrl: "/admin/inquiries", eventKey: `inquiry:${item.id}:received`,
+      type: "system", linkUrl: `/admin/inquiries?id=${item.id}`, eventKey: `inquiry:${item.id}:received`,
     }).catch(() => console.error("문의 접수 알림 실패"));
     return NextResponse.json({ ok: true, id: item.id, ...(receipt && { receiptToken: receipt.token }) }, privateResponse);
   } catch {
@@ -115,14 +118,46 @@ export async function POST(req: NextRequest) {
     );
   }
 }
+
+async function followUp(req: NextRequest, id: string, message: unknown) {
+  const token = req.headers.get("x-inquiry-receipt") ?? "";
+  if (!inquiryIdPattern.test(id) || !receiptPattern.test(token)) return invalidReceipt();
+  const text = typeof message === "string" ? message.trim() : "";
+  if (!text || text.length > 3800) {
+    return NextResponse.json({ error: "추가 문의는 1자 이상 3,800자 이하로 입력해 주세요." }, { ...privateResponse, status: 400 });
+  }
+  const inbox = inquiryInbox();
+  const saved = (await inbox.read()).find((i) => i.id === id && i.via === "MAIN");
+  if (!saved || !matchesInquiryReceipt(saved.receiptHash, token)) return invalidReceipt();
+  const entry = { id: randomUUID(), sender: "visitor" as const, text, createdAt: new Date().toISOString() };
+  const result = await inbox.mutate((list) => {
+    const item = list.find((i) => i.id === id && i.via === "MAIN");
+    if (!item || !matchesInquiryReceipt(item.receiptHash, token)) return { kind: "missing" } as const;
+    const conversation = inquiryConversation(item);
+    if (conversation.filter((entry) => entry.sender === "visitor").length >= 50) return { kind: "full" } as const;
+    item.conversation = [...conversation, entry];
+    item.status = "pending";
+    return { kind: "saved", item } as const;
+  });
+  if (result.kind === "missing") return invalidReceipt();
+  if (result.kind === "full") return NextResponse.json(
+    { error: "이 문의에 추가로 남길 수 있는 메시지가 모두 찼습니다. 새 문의를 접수해 주세요." }, { ...privateResponse, status: 409 },
+  );
+  if (!isReadonlyPreview()) await notifyAdmins({
+    title: "고객센터 추가 문의", message: "기존 문의에 새 메시지가 도착했어요.",
+    type: "system", linkUrl: `/admin/inquiries?id=${id}`, eventKey: `inquiry:${id}:follow-up:${entry.id}`,
+  });
+  return NextResponse.json(publicInquiry(result.item), privateResponse);
+}
+
 export async function PATCH(req: NextRequest) {
   try {
+    const body = await req.json(), id = String(body?.id ?? "").trim();
+    if (body?.action === "follow-up") return await followUp(req, id, body.message);
     const session = await auth();
     if (session?.user?.role !== "SUPER_ADMIN" || session.user.mfaRequired)
       return NextResponse.json({ error: "권한이 없습니다" }, { status: 403 });
-    const body = await req.json(),
-      id = String(body.id ?? "").trim(),
-      reply = String(body.reply ?? "")
+    const reply = String(body?.reply ?? "")
         .trim()
         .slice(0, 6000);
     if (!id || !reply)
@@ -130,30 +165,47 @@ export async function PATCH(req: NextRequest) {
         { error: "문의 ID와 답변을 확인해 주세요" },
         { status: 400 },
       );
-    const item = await inquiryInbox().mutate((list) => {
+    const result = await inquiryInbox().mutate((list) => {
       const index = list.findIndex((i) => i.id === id);
-      if (index < 0) return null;
-      const prev = list[index].reply?.trim();
+      if (index < 0) return { kind: "missing" } as const;
+      const current = list[index];
+      const history = inquiryConversation(current);
+      const latest = history[history.length - 1]?.id ?? null;
+      if (body.lastMessageId !== undefined && body.lastMessageId !== latest) {
+        return { kind: "changed", item: current } as const;
+      }
+      const prev = current.reply?.trim();
+      const repliedAt = new Date().toISOString();
+      const conversation = current.via === "MAIN" && current.receiptHash ? [
+        ...history,
+        { id: randomUUID(), sender: "support" as const, text: reply, createdAt: repliedAt },
+      ] : undefined;
       list[index] = {
-        ...list[index],
+        ...current,
         reply: prev ? prev + "\n\n" + reply : reply,
         status: "replied",
-        repliedAt: new Date().toISOString(),
+        repliedAt,
+        ...(conversation && { conversation }),
       };
-      return list[index];
+      return { kind: "saved", item: list[index] } as const;
     });
-    if (!item)
+    if (result.kind === "missing")
       return NextResponse.json(
         { error: "문의를 찾을 수 없습니다" },
         { status: 404 },
       );
+    if (result.kind === "changed") return NextResponse.json({
+      error: "새 메시지가 도착했습니다. 대화를 확인한 뒤 답변을 전송해 주세요.",
+      inquiry: adminInquiry(result.item),
+    }, { ...privateResponse, status: 409 });
+    const item = result.item;
     if (item.userId && !isReadonlyPreview()) await createNotification({
       userId: item.userId, type: "system", title: "문의에 답변이 도착했어요",
       message: reply.slice(0, 300),
-      ...(item.via === "MALL" ? { linkUrl: "/mall/my?tab=cs" } : {}),
+      ...(item.via === "MALL" ? { linkUrl: "/mall/my?tab=cs" } : item.via === "MAIN" ? { linkUrl: "/support/contact" } : {}),
       eventKey: `inquiry:${item.id}:reply:${item.repliedAt}`,
     });
-    return NextResponse.json({ ok: true, inquiry: adminInquiry(item) });
+    return NextResponse.json({ ok: true, inquiry: adminInquiry(item) }, privateResponse);
   } catch {
     return NextResponse.json(
       { error: "답변 저장에 실패했습니다" },

@@ -49,7 +49,7 @@ function timeAgo(iso: string): string {
 }
 
 // 우측 상단 알림 버튼 + 카드형 화이트 드롭다운 팝업.
-export default function NotificationBell({ className = "", size = 20, buttonClassName = "", allHref = "/notifications", align = "right" }: { className?: string; size?: number; buttonClassName?: string; allHref?: string | null; align?: "left" | "right" }) {
+export default function NotificationBell({ className = "", size = 20, buttonClassName = "", allHref = "/notifications", align = "right", inlineBadge = false }: { className?: string; size?: number; buttonClassName?: string; allHref?: string | null; align?: "left" | "right"; inlineBadge?: boolean }) {
   const { data: session } = useSession();
   const router = useRouter();
   const pathname = usePathname() ?? "";
@@ -152,16 +152,19 @@ export default function NotificationBell({ className = "", size = 20, buttonClas
   }, [session?.user, open, openPanel, router, pathname]);
 
   return (
-    <div className="relative" ref={wrapRef}>
+    <div className={inlineBadge ? undefined : "relative"} ref={wrapRef}>
       <button
         type="button"
         onClick={handleClick}
         aria-label="알림"
+        aria-expanded={open}
+        aria-description={unread > 0 ? `읽지 않은 알림 ${unread}개` : undefined}
+        data-unread={unread > 0 ? "true" : undefined}
         className={`relative hover:opacity-60 transition-opacity ${buttonClassName || "p-2"} ${className || "text-gray-900"}`}
       >
         <Icon name="Notification" size={size} strokeWidth={1.5} />
         {unread > 0 && (
-          <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center leading-none">
+          <span aria-hidden="true" className={`${inlineBadge ? "shrink-0 bg-[#a5294b] tabular-nums" : "absolute top-1 right-1 bg-rose-500"} min-w-[16px] h-4 px-1 rounded-full text-white text-[9px] font-bold flex items-center justify-center leading-none`}>
             {unread > 99 ? "99+" : unread}
           </span>
         )}

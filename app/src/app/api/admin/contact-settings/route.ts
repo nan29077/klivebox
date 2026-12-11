@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
-import { writeFile, readFile, mkdir } from "fs/promises";
+import { writeFile, readFile, mkdir, rename, unlink } from "fs/promises";
+import { randomUUID } from "node:crypto";
 import { join } from "path";
 import { existsSync } from "fs";
 
@@ -49,15 +50,29 @@ async function getSettings(): Promise<ContactSettings> {
 
 async function saveSettings(settings: ContactSettings): Promise<void> {
   const dir = join(process.cwd(), "data");
-  if (!existsSync(dir)) await mkdir(dir, { recursive: true });
-  await writeFile(SETTINGS_PATH, JSON.stringify(settings, null, 2), "utf-8");
+  await mkdir(dir, { recursive: true });
+  const temporary = `${SETTINGS_PATH}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, JSON.stringify(settings, null, 2), "utf-8");
+    await rename(temporary, SETTINGS_PATH);
+  } finally {
+    await unlink(temporary).catch(() => {});
+  }
 }
 
-// GET: Fetch settings (public for main page sync)
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const edit = req.nextUrl.searchParams.get("edit") === "1";
+    if (edit) {
+      const session = await auth();
+      if (session?.user?.role !== "SUPER_ADMIN" || session.user.mfaRequired) {
+        return NextResponse.json({ error: "권한이 없습니다" }, { status: 403 });
+      }
+    }
     const settings = await getSettings();
-    return NextResponse.json(settings);
+    return NextResponse.json({ ...settings, faqs: edit ? settings.faqs : settings.faqs.filter((faq) => faq.isActive) }, {
+      headers: { "Cache-Control": edit ? "private, no-store" : "no-store" },
+    });
   } catch (error: any) {
     return NextResponse.json({ error: "설정을 불러올 수 없습니다" }, { status: 500 });
   }
@@ -67,7 +82,7 @@ export async function GET() {
 export async function PUT(req: NextRequest) {
   try {
     const session = await auth();
-    if (!session || session.user.role !== "SUPER_ADMIN") {
+    if (session?.user?.role !== "SUPER_ADMIN" || session.user.mfaRequired) {
       return NextResponse.json({ error: "권한이 없습니다" }, { status: 403 });
     }
     const body = await req.json();

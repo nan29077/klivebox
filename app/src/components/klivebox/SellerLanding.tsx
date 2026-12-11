@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowDown, ArrowDownRight, ArrowUp, ArrowUpRight, ChevronRight, Radio } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import LandingAccountActions from "./LandingAccountActions";
+import LandingInquiry from "./LandingInquiry";
 import type { LandingAccount } from "@/lib/klivebox/landingAccount";
 import BrandLogo from "@/components/shared/BrandLogo";
 import { siteImage, type LandingImages } from "@/lib/klivebox/siteImagery";
@@ -104,6 +105,7 @@ export default function SellerLanding({ images, account }: { images: LandingImag
           <button aria-label="다음 페이지" disabled={active === scenes.length - 1} onClick={() => go(active + 1)}><ArrowDown size={18}/></button>
         </div>
       </div>
+      <LandingInquiry className={s.contact}/>
     </main>
   );
 }

@@ -7,7 +7,7 @@ import css from "./landing-account.module.css";
 
 export default function LandingAccountActions({ account, dark = false }: { account: LandingAccount; dark?: boolean }) {
   return <div className={css.actions} data-header-actions data-dark={dark}>
-    {account.signedIn && <NotificationBell size={18} buttonClassName={css.notification}/>}
+    {account.signedIn && <NotificationBell size={18} buttonClassName={css.notification} inlineBadge/>}
     <Link className={css.access} href={account.href}>{account.label} <ArrowUpRight size={13} aria-hidden="true"/></Link>
     {account.signedIn && <LogoutButton variant="mobile" className={css.logout}/>}
   </div>;

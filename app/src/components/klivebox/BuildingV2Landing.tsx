@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { ArrowUpRight, Smile, Sparkles } from "lucide-react";
-import BuildingInquiryLink from "./BuildingInquiryLink";
+import LandingInquiry from "./LandingInquiry";
 import LandingAccountActions from "./LandingAccountActions";
 import type { LandingAccount } from "@/lib/klivebox/landingAccount";
 import BrandLogo from "@/components/shared/BrandLogo";
@@ -68,7 +68,7 @@ export default function BuildingV2Landing({ id, motionEnabled, footer, account }
           <span className={css.sign}><b>{floor.number}</b><strong>{floor.label}</strong><ArrowUpRight size={14} aria-hidden="true"/></span>
         </Link>)}
       </nav>
-      <BuildingInquiryLink className={css.contact}/>
+      <LandingInquiry className={css.contact}/>
     </div>
     <footer className={css.homeFooter}>
       <Link href="/support/privacy">개인정보처리방침</Link><Link href="/support/terms">이용약관</Link><Link href="/business-info">사업자 정보</Link>

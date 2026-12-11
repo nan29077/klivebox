@@ -51,7 +51,7 @@ export default function AdminChatbotPage() {
         <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2">
           <Bot size={20} className="text-brand-500" /> 챗봇 관리
         </h1>
-        <p className="text-sm text-gray-500 mt-0.5">구매자 페이지의 문의하기(챗봇) 노출 여부를 관리합니다.</p>
+        <p className="text-sm text-gray-500 mt-0.5">대문 챗봇 FAQ와 구매자 페이지의 문의 패널 노출 여부를 관리합니다.</p>
       </div>
 
       {loading ? (
@@ -75,8 +75,8 @@ export default function AdminChatbotPage() {
                 </p>
                 <p className="text-sm text-gray-500 mt-0.5">
                   {enabled
-                    ? "구매자 페이지에 문의하기 버튼이 표시됩니다."
-                    : "구매자 페이지에서 문의하기 버튼이 숨겨집니다."}
+                    ? "대문에 챗봇 FAQ가 표시됩니다."
+                    : "대문에서 챗봇 FAQ가 숨겨집니다."}
                 </p>
               </div>
             </div>
@@ -108,10 +108,8 @@ export default function AdminChatbotPage() {
 
           <div className="mt-6 pt-5 border-t border-gray-100">
             <p className="text-xs text-gray-500 leading-relaxed">
-              챗봇을 끄면 구매자 화면 우측 하단의 문의하기 버튼과 FAQ·1:1 문의 창이 모두 노출되지 않습니다.
-              FAQ 내용과 고객센터 정보는 <span className="font-medium text-gray-700">고객센터 설정</span> 메뉴에서
-              관리할 수 있으며, 접수된 1:1 문의는 <span className="font-medium text-gray-700">문의 관리</span> 메뉴에서
-              확인할 수 있습니다.
+              대문의 1:1 상담 접수와 답변 조회는 계속 이용할 수 있습니다. 챗봇을 끄면 구매자 화면의 기존 문의 패널도 숨겨집니다.
+              FAQ 내용은 <span className="font-medium text-gray-700">고객센터 설정</span>에서, 접수된 1:1 문의는 <span className="font-medium text-gray-700">문의 관리</span>에서 확인하세요.
             </p>
           </div>
         </div>

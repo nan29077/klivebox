@@ -1,13 +1,15 @@
 "use client";
 
 import { Icon } from "@/components/shared/Icon";
-import { useState, useMemo, useEffect } from "react";
+import { useCallback, useState, useMemo, useEffect } from "react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { X } from "lucide-react";
+import { RefreshCw, Settings, X } from "lucide-react";
 import Pagination, { usePagination } from "@/components/shared/Pagination";
 import AdminFaqChatLogs from "@/components/admin/AdminFaqChatLogs";
 import AdminSignupConsults from "@/components/admin/AdminSignupConsults";
 import { inquiryViaInfo, type InquiryVia } from "@/lib/inquirySource";
+import type { InquiryMessage } from "@/lib/inquiryInbox";
 
 interface Inquiry {
   id: string;
@@ -23,6 +25,7 @@ interface Inquiry {
   shopSlug?: string | null;
   shopName?: string | null;
   pagePath?: string | null;
+  conversation: InquiryMessage[];
 }
 
 // 접수 경로 배지 색
@@ -76,21 +79,43 @@ export default function AdminInquiriesPage() {
       setTab(tabParam);
   }, [tabParam]);
 
-  // 실제 접수된 1:1 문의(최신순)
-  useEffect(() => {
-    fetch("/api/public/inquiry")
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((data: Inquiry[]) => {
-        if (Array.isArray(data)) setInquiries(data);
-      })
-      .catch(() => {});
+  const [inboxLoading, setInboxLoading] = useState(true);
+  const [inboxError, setInboxError] = useState("");
+  const loadInquiries = useCallback(async (signal?: AbortSignal) => {
+    setInboxLoading(true);
+    setInboxError("");
+    try {
+      const res = await fetch("/api/public/inquiry", { signal, cache: "no-store" });
+      if (!res.ok) throw new Error();
+      const items: Inquiry[] = await res.json();
+      if (!signal?.aborted) setInquiries(items);
+    } catch {
+      if (!signal?.aborted) setInboxError("문의함을 불러오지 못했습니다. 다시 불러오기를 눌러 주세요.");
+    } finally {
+      if (!signal?.aborted) setInboxLoading(false);
+    }
   }, []);
+  const selectedInquiryId = searchParams?.get("id");
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadInquiries(controller.signal);
+    return () => controller.abort();
+  }, [loadInquiries, selectedInquiryId]);
 
   const [replyText, setReplyText] = useState<Record<string, string>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | "pending" | "replied">("all");
   // 접수 경로 필터: all | MAIN | SHOP | UNKNOWN | shop:<slug>
   const [viaFilter, setViaFilter] = useState<string>("all");
+
+  useEffect(() => {
+    if (!selectedInquiryId) return;
+    setTab("inquiry");
+    setFilter("all");
+    setViaFilter("all");
+    setSearchQuery(selectedInquiryId);
+    setExpandedId(selectedInquiryId);
+  }, [selectedInquiryId]);
 
   // 경로 필터 목록에 쓸 셀러샵별 건수
   const shopOptions = useMemo(() => {
@@ -132,23 +157,26 @@ export default function AdminInquiriesPage() {
       const q = searchQuery.toLowerCase();
       result = result.filter(
         (i) =>
+          i.id.toLowerCase().includes(q) ||
           i.name.toLowerCase().includes(q) ||
           i.email.toLowerCase().includes(q) ||
           i.message.toLowerCase().includes(q) ||
           i.category.toLowerCase().includes(q) ||
+          i.conversation.some((message) => message.text.toLowerCase().includes(q)) ||
           (i.shopName || "").toLowerCase().includes(q),
       );
     }
-    return result;
+    const latest = (inquiry: Inquiry) => inquiry.conversation[inquiry.conversation.length - 1]?.createdAt ?? inquiry.createdAt;
+    return result.sort((a, b) => latest(b).localeCompare(latest(a)));
   }, [inquiries, searchQuery, filter, viaFilter, tab]);
 
   const { pageItems, page, setPage, totalPages } = usePagination(filtered, 20);
 
   const [replying, setReplying] = useState<string | null>(null);
-  const [replyError, setReplyError] = useState<string | null>(null);
+  const [replyError, setReplyError] = useState<{ id: string; message: string } | null>(null);
 
   // 답변은 서버에 저장한다 (예전에는 화면 상태만 바꿔 새로고침하면 사라졌다)
-  const handleReply = async (id: string) => {
+  const handleReply = async ({ id, conversation }: Inquiry) => {
     const text = replyText[id]?.trim();
     if (!text || replying) return;
     setReplying(id);
@@ -157,21 +185,15 @@ export default function AdminInquiriesPage() {
       const res = await fetch("/api/public/inquiry", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, reply: text }),
+        body: JSON.stringify({ id, reply: text, lastMessageId: conversation[conversation.length - 1]?.id ?? null }),
       });
       const data = await res.json().catch(() => null);
-      if (!res.ok) throw new Error(data?.error || "답변 저장에 실패했습니다");
       const saved = data?.inquiry as Inquiry | undefined;
-      setInquiries((prev) =>
-        prev.map((i) =>
-          i.id === id
-            ? { ...i, reply: saved?.reply ?? text, status: "replied" as const }
-            : i,
-        ),
-      );
+      if (saved) setInquiries((prev) => prev.map((i) => i.id === id ? saved : i));
+      if (!res.ok) throw new Error(data?.error || "답변 저장에 실패했습니다");
       setReplyText((prev) => ({ ...prev, [id]: "" }));
-    } catch (e: any) {
-      setReplyError(e?.message || "답변 저장에 실패했습니다");
+    } catch (e) {
+      setReplyError({ id, message: e instanceof Error ? e.message : "답변 저장에 실패했습니다" });
     } finally {
       setReplying(null);
     }
@@ -187,7 +209,7 @@ export default function AdminInquiriesPage() {
 
   return (
     <div className="animate-fade-in">
-      <div className="flex items-center justify-between mb-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
         <div>
           <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2">
             <Icon name="Message" size={20} className="text-brand-500" /> 문의
@@ -204,6 +226,10 @@ export default function AdminInquiriesPage() {
                     : "헤더 [상담 신청]·메인 배너·하단·셀러샵 하단에서 들어온 가입 상담"
                   : "문의하기 > 챗봇 FAQ 에서 방문자가 입력한 질문과 봇 응답"}
           </p>
+        </div>
+        <div className="flex flex-wrap gap-2 text-xs font-semibold">
+          {(tab === "inquiry" || tab === "mall") && <button type="button" onClick={() => void loadInquiries()} disabled={inboxLoading || replying !== null} className="inline-flex items-center gap-1.5 rounded-lg border bg-white px-3 py-2 text-gray-700 disabled:opacity-50"><RefreshCw size={14}/>{inboxLoading ? "불러오는 중" : "다시 불러오기"}</button>}
+          <Link href="/admin/contact-settings" className="inline-flex items-center gap-1.5 rounded-lg border bg-white px-3 py-2 text-gray-700"><Settings size={14}/>고객센터 설정</Link>
         </div>
       </div>
 
@@ -225,6 +251,7 @@ export default function AdminInquiriesPage() {
               router.replace(pathname + "?tab=" + t.key, { scroll: false });
               setViaFilter("all");
               setFilter("all");
+              if (selectedInquiryId && searchQuery === selectedInquiryId) setSearchQuery("");
               setPage(1);
             }}
             className={
@@ -259,7 +286,7 @@ export default function AdminInquiriesPage() {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="이름, 이메일, 내용, 쇼핑몰 검색..."
+                placeholder="접수번호, 이름, 이메일, 내용, 쇼핑몰 검색"
                 className="w-full pl-9 pr-8 py-2 text-sm border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand-500 bg-white"
               />
               {searchQuery && (
@@ -317,7 +344,8 @@ export default function AdminInquiriesPage() {
 
           {/* Inquiry List */}
           <div className="space-y-3">
-            {filtered.length === 0 ? (
+            {inboxError && <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">{inboxError}</p>}
+            {inboxLoading && inquiries.length === 0 ? <p className="py-12 text-center text-sm text-gray-500" role="status">문의함을 불러오는 중입니다.</p> : filtered.length === 0 ? (
               <div className="text-center py-20 text-gray-400 bg-white rounded-xl border border-gray-100">
                 <Icon
                   name="Message"
@@ -429,25 +457,22 @@ export default function AdminInquiriesPage() {
                         <span className="text-gray-400">
                           {formatKst(inquiry.createdAt)}
                         </span>
+                        <span className="text-gray-500 break-all">접수번호 {inquiry.id}</span>
                       </div>
                       <div className="mb-3">
                         <p className="text-xs font-medium text-gray-500 mb-1">
                           문의 내용
                         </p>
-                        <p className="text-sm text-gray-800 bg-white rounded-lg p-3 border border-gray-100">
+                        <p className="text-sm text-gray-800 bg-white rounded-lg p-3 border border-gray-100 whitespace-pre-wrap break-words">
                           {inquiry.message}
                         </p>
                       </div>
-                      {inquiry.reply && (
-                        <div className="mb-3">
-                          <p className="text-xs font-medium text-green-600 mb-1 flex items-center gap-1">
-                            <Icon name="Check" size={12} /> 답변
-                          </p>
-                          <p className="text-sm text-gray-800 bg-green-50 rounded-lg p-3 border border-green-100">
-                            {inquiry.reply}
-                          </p>
-                        </div>
-                      )}
+                      {inquiry.conversation.length > 0 && <ol aria-label="문의 대화" className="mb-3 space-y-2">
+                        {inquiry.conversation.map((message) => <li key={message.id} className={`rounded-lg border p-3 ${message.sender === "support" ? "border-green-100 bg-green-50" : "border-gray-100 bg-white"}`}>
+                          <div className="mb-1 flex flex-wrap justify-between gap-x-2 text-xs"><strong>{message.sender === "support" ? "운영팀 답변" : "고객 추가 문의"}</strong><time dateTime={message.createdAt} className="text-gray-500">{formatKst(message.createdAt)}</time></div>
+                          <p className="whitespace-pre-wrap break-words text-sm text-gray-800">{message.text}</p>
+                        </li>)}
+                      </ol>}
                       <div>
                         <p className="text-xs font-medium text-gray-500 mb-1">
                           {inquiry.reply ? "추가 답변" : "답변 작성"}
@@ -462,19 +487,21 @@ export default function AdminInquiriesPage() {
                               }))
                             }
                             placeholder="답변을 입력하세요..."
+                            aria-label="운영팀 답변"
+                            maxLength={6000}
                             className="flex-1 text-sm border border-gray-200 rounded-lg p-2.5 h-20 resize-none focus:outline-none focus:ring-2 focus:ring-brand-500"
                           />
                         </div>
-                        {replyError && replying === null && (
-                          <p className="mt-2 text-xs text-red-600">
-                            {replyError}
+                        {replyError?.id === inquiry.id && replying === null && (
+                          <p className="mt-2 text-xs text-red-600" role="alert">
+                            {replyError.message}
                           </p>
                         )}
                         <button
-                          onClick={() => handleReply(inquiry.id)}
+                          onClick={() => handleReply(inquiry)}
                           disabled={
                             !replyText[inquiry.id]?.trim() ||
-                            replying === inquiry.id
+                            replying !== null || inboxLoading
                           }
                           className="mt-2 flex items-center gap-1.5 px-4 py-2 bg-brand-600 text-white text-xs font-medium rounded-lg hover:bg-brand-700 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
                         >

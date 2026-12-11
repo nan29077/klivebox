@@ -29,7 +29,8 @@
   .guide ol { grid-template-columns: 1fr; }
 }
 @media (max-width: 550px) {
-  .header { min-height: 56px; padding-inline: 14px; }
-  .header img { max-width: 130px; }
+  .header { display:grid; grid-template-columns:minmax(0, 1fr) auto; gap:6px; min-height:56px; padding-inline:14px; }
+  .header>a { min-width:0; max-width:130px; }
+  .header nav { grid-column:1 / -1; }
   .trail { padding-inline: 14px; font-size: 12px; }
 }

@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { siteImage } from "@/lib/klivebox/siteImagery";
 import Link from "next/link";
 import { ArrowUpRight, Radio, ShoppingBag } from "lucide-react";
-import BuildingInquiryLink from "./BuildingInquiryLink";
+import LandingInquiry from "./LandingInquiry";
 import LandingAccountActions from "./LandingAccountActions";
 import type { LandingAccount } from "@/lib/klivebox/landingAccount";
 import BrandLogo from "@/components/shared/BrandLogo";
@@ -83,7 +83,7 @@ export default function BuildingLanding({ concept, footer, account }: { concept:
       </div>
     </div>
 
-    <BuildingInquiryLink className={css.contact}/>
+    <LandingInquiry className={css.contact}/>
     <footer className={css.legal} id="business">
       <Link href="/support/privacy">개인정보처리방침</Link>
       <Link href="/support/terms">이용약관</Link>

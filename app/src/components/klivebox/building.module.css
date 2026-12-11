@@ -390,5 +390,8 @@
 .contact{position:absolute;z-index:4;right:clamp(10px,3vw,44px);bottom:40px}
 @media(max-width:720px){
   .contact{right:8px;bottom:29px;min-height:29px;font-size:10px}
+  .header{flex-wrap:nowrap}
   .header nav{display:none}
+  .header>a{min-width:0;max-width:120px}
+  .header>a img{max-width:100%}
 }

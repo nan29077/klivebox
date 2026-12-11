@@ -83,12 +83,12 @@ export default function FloatingButtons() {
       .then((r) => r.json())
       .then((data: ContactSettings) => {
         setContactSettings(data);
-        if (data.faqs && data.faqs.length > 0) {
+        if (Array.isArray(data.faqs)) {
           const activeFaqs = data.faqs
             .filter((f) => f.isActive)
             .sort((a, b) => a.sortOrder - b.sortOrder)
             .map((f) => ({ q: f.question, a: f.answer }));
-          if (activeFaqs.length > 0) setFaqData(activeFaqs);
+          setFaqData(activeFaqs);
         }
       })
       .catch(() => {});
@@ -301,7 +301,7 @@ ${contactSettings.operatingHours} | ${contactSettings.lunchBreak}
             </div>
 
             {/* FAQ Buttons */}
-            {chatMessages.length <= 2 && (
+            {chatMessages.length <= 2 && faqData.length > 0 && (
               <div className="px-3 py-2 border-t border-gray-100 bg-white flex-shrink-0">
                 <p className="text-[10px] text-gray-400 mb-1.5">자주 묻는 질문</p>
                 <div className="flex flex-wrap gap-1.5 max-h-[80px] overflow-y-auto">

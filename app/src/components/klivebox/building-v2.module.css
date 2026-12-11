@@ -128,7 +128,11 @@
 .tourFaq details{margin:7px 0;border:1px solid color-mix(in srgb,var(--v2-accent) 28%,white);border-radius:11px;background:#fffbf4}
 .tourFaq summary{cursor:pointer;padding:11px 13px;font-weight:750;word-break:keep-all}
 .tourFaq details p{margin:0;padding:0 13px 12px;color:#554c40;word-break:keep-all}
-@media(max-width:390px){.homeHeader{gap:6px}.homeHeader img{max-width:125px}}
+@media(max-width:410px){
+  .homeHeader{gap:6px}
+  .homeHeader>a{min-width:0;max-width:145px;padding-inline:7px}
+  .homeHeader>a img{max-width:100%}
+}
 
 .contact{position:absolute;z-index:3;right:clamp(10px,3vw,44px);bottom:10px}
 @media(max-width:720px){.home .contact{right:8px;bottom:29px;min-height:29px;font-size:10px}}
