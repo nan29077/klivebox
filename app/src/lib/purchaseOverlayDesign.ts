@@ -1,20 +1,28 @@
 const DIRECTORY = "/hq/purchase-overlay";
 const KEY_PREFIX = "purchaseOverlay.sticker.klivebox.";
 
-export const PURCHASE_STICKERS = [
-  { id: "happy-shopping-bag", label: "방긋 쇼핑백" },
-  { id: "heart-ribbon-gift", label: "두근두근 선물" },
-  { id: "bunny-bag", label: "토끼 쇼핑백" },
-  { id: "cotton-star", label: "솜사탕 별" },
-  { id: "pink-kitten", label: "리본 고양이" },
-  { id: "blue-penguin", label: "펭귄의 편지" },
-  { id: "pearl-cloud", label: "구름 리본" },
-  { id: "ribbon-tulip", label: "핑크 튤립" },
-  { id: "blue-whale", label: "파란 아기 고래" },
-  { id: "pastel-seal", label: "포근한 아기 물개" },
-].map((sticker) => ({ ...sticker, src: `${DIRECTORY}/${sticker.id}.webp` }));
+function sticker(id: string, label: string) {
+  return { id, label, src: `${DIRECTORY}/${id}.webp?v=2` };
+}
 
-const DEFAULT_STICKER = { id: "", label: "기본 연출", src: "/hq/purchase-overlay/happy-shopping-bag.webp" };
+const SHOPPING_BAG = sticker("happy-shopping-bag", "윙크 쇼핑백");
+export const GIFT_STICKER = sticker("heart-ribbon-gift", "두근두근 선물");
+
+export const PURCHASE_STICKERS = [
+  SHOPPING_BAG,
+  GIFT_STICKER,
+  sticker("bunny-bag", "토끼 쇼핑백"),
+  sticker("cotton-star", "헤드폰 별"),
+  sticker("pink-kitten", "리본 고양이"),
+  sticker("blue-penguin", "펭귄의 편지"),
+  sticker("pearl-cloud", "구름 리본"),
+  sticker("ribbon-tulip", "핑크 튤립"),
+  sticker("blue-whale", "아기 고래"),
+  sticker("pastel-seal", "모자 쓴 물개"),
+];
+
+// 기본 연출은 쇼핑백과 선물을 구매 순서대로 번갈아 보여 준다.
+export const DEFAULT_STICKER = { id: "", label: "기본 연출", src: SHOPPING_BAG.src };
 
 export function findPurchaseSticker(id: unknown) {
   return PURCHASE_STICKERS.find((sticker) => sticker.id === id);

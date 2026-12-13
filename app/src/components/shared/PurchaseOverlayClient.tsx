@@ -1,9 +1,10 @@
 "use client";
 
 import { ShoppingBag } from "lucide-react";
+import PurchaseAlertContent from "@/components/shared/PurchaseAlertContent";
 import BrandLogo from "@/components/shared/BrandLogo";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { findPurchaseSticker, getPurchaseSticker } from "@/lib/purchaseOverlayDesign";
+import { DEFAULT_STICKER, findPurchaseSticker, getPurchaseSticker, GIFT_STICKER } from "@/lib/purchaseOverlayDesign";
 import type { OverlayPurchase } from "@/lib/purchaseOverlay";
 
 /**
@@ -24,14 +25,12 @@ const ALERT_OUT_MS = 400;
 /** 한꺼번에 몰려도 이 이상은 쌓지 않는다 (방송이 알림으로만 채워지지 않게) */
 const ALERT_QUEUE_MAX = 20;
 const LIST_ROWS = 8;
-const GIFT_STICKER = getPurchaseSticker("heart-ribbon-gift").src;
 
 // K LIVE BOX 톤(tailwind volt/obsidian, 라이브 뷰어 다크 UI)과 같은 색
 const VOLT = "#1F66D6";
 const INK = "#14223E";
 const BLUSH = "#FFD2E3";
 const SKY = "#92B8FF";
-const CREAM = "#EFF5FF";
 const PANEL_BG = "rgba(15,26,52,.94)";
 const SPARKLE_POINTS = "12,1 15,9 23,12 15,15 12,23 9,15 1,12 9,9";
 /** 감사 알림 위로 떠오르는 K LIVE BOX 포인트 장식 */
@@ -214,7 +213,7 @@ export default function PurchaseOverlayClient({
   const selectedSticker = findPurchaseSticker(demo ? previewStickerId : stickerId);
 
   if (mode === "alert") {
-    const defaultSticker = alertSeq % 2 === 0 ? GIFT_STICKER : getPurchaseSticker("").src;
+    const defaultSticker = alertSeq % 2 === 0 ? GIFT_STICKER.src : DEFAULT_STICKER.src;
     const sticker = selectedSticker?.src ?? defaultSticker;
     return (
       <div className="h-[100dvh] w-screen flex items-center justify-center overflow-hidden p-[3vw]">
@@ -238,38 +237,10 @@ export default function PurchaseOverlayClient({
             ))}
 
             <div
-              className="po-surface relative flex items-center gap-[3vw] rounded-[3.5vw] pl-[3vw] pr-[5vw] py-[2.6vw]"
+              className="po-surface relative rounded-[3.5vw] pl-[3vw] pr-[5vw] py-[2.6vw]"
               style={{ backgroundColor: PANEL_BG, border: `0.35vw solid ${VOLT}`, animation: "po-glow 2s ease-in-out infinite" }}
             >
-              <div
-                className="flex-none w-[15vw] h-[15vw] rounded-full flex items-center justify-center"
-                style={{ background: "linear-gradient(145deg, #FCF0F7 0%, #E8F2FF 75%)", border: `0.35vw solid ${SKY}`, animation: "po-mark .7s ease-out both" }}
-              >
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={sticker} alt="" width={320} height={320}
-                  className="h-[13vw] w-[13vw] object-contain"
-                  style={{ animation: "po-float 2.4s ease-in-out .7s infinite" }} />
-              </div>
-              <div className="min-w-0 text-left">
-                <span
-                  className="inline-block rounded-full px-[1.6vw] py-[.5vw] font-display font-bold text-[2vw] leading-none tracking-wide"
-                  style={{ background: BLUSH, color: INK }}
-                >
-                  THANK YOU
-                </span>
-                <p className="font-display text-white leading-tight break-keep text-[5.6vw] mt-[1vw]">
-                  {current.name}
-                  <span style={{ color: BLUSH }}>님</span>
-                </p>
-                {current.product && (
-                  <p className="font-semibold text-white/70 leading-snug break-keep text-[2.6vw] mt-[.4vw] line-clamp-2">
-                    {current.product}
-                  </p>
-                )}
-                <p className="font-display leading-tight text-[3.8vw] mt-[.8vw]" style={{ color: BLUSH }}>
-                  구매 감사합니다!
-                </p>
-              </div>
+              <PurchaseAlertContent sticker={sticker} purchase={current} />
             </div>
           </div>
         )}
@@ -298,14 +269,9 @@ export default function PurchaseOverlayClient({
         </div>
         {rows.length === 0 ? (
           <div className="flex items-center gap-[3vw] px-[5vw] py-[5vw]">
-            <span
-              className="flex-none w-[13vw] h-[13vw] rounded-full flex items-center justify-center"
-              style={{ background: CREAM, border: `0.5vw solid ${VOLT}` }}
-            >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={GIFT_STICKER} alt="" width={320} height={320}
-                className="h-[11vw] w-[11vw] object-contain" />
-            </span>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={selectedSticker?.src ?? GIFT_STICKER.src} alt="" width={384} height={384}
+              className="h-[16vw] w-[16vw] flex-none object-contain" />
             <p className="text-white/70 font-display text-[4.6vw] leading-snug break-keep">첫 구매를 기다리고 있어요</p>
           </div>
         ) : (
