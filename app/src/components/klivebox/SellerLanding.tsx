@@ -87,7 +87,7 @@ export default function SellerLanding({ images, account }: { images: LandingImag
               <Title id={scene.id + "-title"}>{scene.title[0]}<br/>{scene.title[1]}</Title>
               <p className={s.detail}>{scene.detail}</p>
               <div className={s.ctas}>
-                <Link className={s.primary} href={scene.href}>{scene.button}<ArrowUpRight size={20}/></Link>
+                <Link className={s.primary} href={account.signedIn && scene.href === business ? account.href : scene.href}>{scene.button}<ArrowUpRight size={20}/></Link>
                 {i === 0 && <button className={s.explore} onClick={() => go(1)}>플랫폼 둘러보기 <ArrowDownRight size={16}/></button>}
               </div>
             </div>

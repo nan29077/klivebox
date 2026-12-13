@@ -288,6 +288,8 @@ function LoginForm() {
         onContinue={redirectAfterLogin}
         continueLabel={callbackUrl ? "계속하기" : undefined}
         onSwitched={() => setArrival("out")}
+        // 2026-12-13 개발 서버에서는 로그인된 채로도 테스트 계정을 바로 바꿀 수 있게 버튼을 그대로 둔다(실서버엔 버튼 자체가 없다)
+        extra={process.env.NODE_ENV !== "production" ? <DevTestLogin scope={fixedScope} switching /> : undefined}
       />
     );
   }
@@ -646,7 +648,7 @@ function LoginForm() {
 // 개발 서버 전용 테스트 로그인 (2026-11-26, K 라이브 박스만) — 테스트 셀러·파트너·구매 회원·에이전시(2026-11-28)
 // 실서버에서는 그려지지 않고, 목록 API 도 실서버에서는 빈 목록을 준다. 실제 계정은 나오지 않는다.
 type DevTestAccount = { userId: string; label: string; role: string; href?: string };
-function DevTestLogin({ scope }: { scope?: AuthScope | null }) {
+function DevTestLogin({ scope, switching = false }: { scope?: AuthScope | null; switching?: boolean }) {
   const [accounts, setAccounts] = useState<DevTestAccount[] | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   
@@ -697,7 +699,7 @@ function DevTestLogin({ scope }: { scope?: AuthScope | null }) {
     <div className="mt-4 rounded-2xl border border-dashed border-amber-300 bg-amber-50 p-4" data-testid="dev-test-login">
       <p className="text-xs font-bold text-amber-800">개발 서버 전용 · 테스트 계정 로그인</p>
       <p className="mt-1 text-[11px] leading-relaxed text-amber-700">
-        역할을 선택하면 해당 계정의 화면이 열립니다.
+        {switching ? "다른 테스트 계정을 누르면 지금 계정에서 바로 바꿔 로그인합니다." : "역할을 선택하면 해당 계정의 화면이 열립니다."}
         
       </p>
       {shown.length > 0 && (

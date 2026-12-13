@@ -35,6 +35,7 @@ import { getLiveStatus, getGameStatus } from "@/lib/statusLabels";
 import { formatPrice, fmtDateTime, fmtTime } from "@/lib/format";
 import { detectLivePlatform, PLATFORM_COLOR, PLATFORM_LABEL } from "@/lib/livePlatform";
 import ChannelLinkPanel from "@/components/seller/live/ChannelLinkPanel";
+import QuickLiveProductModal, { type QuickCreatedProduct } from "@/components/seller/live/QuickLiveProductModal";
 
 interface LiveStream {
   id: string; title: string; description: string | null; thumbnailImage: string | null;
@@ -195,6 +196,8 @@ export default function SellerLivePage() {
 
   // Product management for live (ordered array with prices)
   const [managingProducts, setManagingProducts] = useState<string[]>([]);
+  // 새 상품 바로 등록 창 — "create": 새 라이브 만들기 2단계, 그 밖의 값: 상품 관리 중인 라이브 id (2026-12-13)
+  const [quickTarget, setQuickTarget] = useState<string | null>(null);
   const [managingPrices, setManagingPrices] = useState<Record<string, string>>({});
   // 셀러 노출 스위치(2026-12-03): 상품별 켜짐/꺼짐. 꺼지면 시청 화면에서 숨기고 이 방송 특가로 팔지 않는다
   const [managingVisible, setManagingVisible] = useState<Record<string, boolean>>({});
@@ -850,6 +853,52 @@ export default function SellerLivePage() {
     } finally { setActionLoading(null); }
   };
 
+  // 새 상품 바로 등록 후 — 새 라이브 만들기에서는 선택 목록에 넣고, 상품 관리에서는 그 방송에 바로 붙인다.
+  //   상품 관리 창에서 아직 저장하지 않은 순서·특가 변경은 건드리지 않도록, 서버에 저장된 방송 상품 + 새 상품만 보낸다.
+  const handleQuickCreated = async (p: QuickCreatedProduct, livePrice: string) => {
+    const product: Product = { ...p, isOwn: true };
+    setProducts(prev => (prev.some(x => x.id === product.id) ? prev : [...prev, product]));
+    if (quickTarget === "create") {
+      setProductTab("own");
+      setForm(prev => ({
+        ...prev,
+        selectedProducts: prev.selectedProducts.includes(product.id) ? prev.selectedProducts : [...prev.selectedProducts, product.id],
+        livePrices: livePrice ? { ...prev.livePrices, [product.id]: livePrice } : prev.livePrices,
+      }));
+      toast.success("상품을 등록하고 이 라이브에 담았어요.");
+      return;
+    }
+    const liveId = quickTarget;
+    if (!liveId) return;
+    const listRes = await fetch("/api/live", { cache: "no-store" });
+    const listData = await listRes.json().catch(() => ({}));
+    const live = listRes.ok ? (listData.lives || []).find((l: any) => l.id === liveId) : null;
+    if (!live) throw new Error("방송 정보를 불러오지 못했어요.");
+    const savedIds: string[] = [...(live.products || [])]
+      .sort((a: any, b: any) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
+      .map((x: any) => x.product?.id || x.productId);
+    const res = await fetch("/api/live", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "update_products",
+        liveId,
+        productIds: [...savedIds.filter(id => id !== product.id), product.id],
+        livePrices: livePrice ? { [product.id]: livePrice } : {},
+        visible: {},
+      }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data?.error || "방송에 추가하지 못했어요.");
+    }
+    setManagingProducts(prev => (prev.includes(product.id) ? prev : [...prev, product.id]));
+    if (livePrice) setManagingPrices(prev => ({ ...prev, [product.id]: livePrice }));
+    setManagingVisible(prev => ({ ...prev, [product.id]: true }));
+    fetchLives();
+    toast.success("상품을 등록하고 방송에 바로 추가했어요. 지금 구매할 수 있어요.");
+  };
+
   const sendManagerChat = async (liveId: string, isSystem = false) => {
     const msg = isSystem ? systemMsg : managerMsg;
     if (!msg.trim()) return;
@@ -1148,12 +1197,13 @@ export default function SellerLivePage() {
               { n: 3, label: "쿠폰" },
               { n: 4, label: "확인" },
             ].map((s, i) => (
-              <div key={s.n} className="flex items-center flex-1">
-                <div className={`flex items-center gap-1.5 px-2 py-1 rounded-full text-[10px] font-medium ${createStep >= s.n ? "bg-brand-600 text-white" : "bg-gray-200 text-gray-400"}`}>
-                  <span className="w-3.5 h-3.5 rounded-full bg-white/20 flex items-center justify-center text-[8px] font-bold">{s.n}</span>
+              // 폰에서는 지금 단계만 글자를 보여 주므로, 그 칸은 글자 길이만큼 넓히고 글자는 한 줄로 고정한다(2026-12-13)
+              <div key={s.n} className={`flex items-center min-w-0 ${i < 3 ? (createStep === s.n ? "flex-none sm:flex-1" : "flex-1") : ""}`}>
+                <div className={`flex shrink-0 items-center gap-1.5 px-2 py-1 rounded-full text-[10px] font-medium whitespace-nowrap ${createStep >= s.n ? "bg-brand-600 text-white" : "bg-gray-200 text-gray-400"}`}>
+                  <span className="w-3.5 h-3.5 shrink-0 rounded-full bg-white/20 flex items-center justify-center text-[8px] font-bold">{s.n}</span>
                   <span className={createStep === s.n ? "inline" : "hidden sm:inline"}>{s.label}</span>
                 </div>
-                {i < 3 && <div className={`flex-1 h-px mx-1.5 ${createStep > s.n ? "bg-brand-400" : "bg-gray-200"}`} />}
+                {i < 3 && <div className={`flex-1 min-w-[12px] h-px mx-1.5 ${createStep > s.n ? "bg-brand-400" : "bg-gray-200"}`} />}
               </div>
             ))}
           </div>
@@ -1493,6 +1543,12 @@ export default function SellerLivePage() {
                       })}
                     </div>
                   </div>
+                )}
+
+                {channelRoomNo === 0 && (
+                  <button type="button" onClick={() => setQuickTarget("create")} className={buttonClass("secondary", "sm", { className: "w-full h-9 text-[12px] gap-1" })} data-testid="quick-product-create">
+                    <Icon name="Plus" size={14} /> 새 상품 바로 등록
+                  </button>
                 )}
 
                 {/* 상품 탭 (내 상품 / K 라이브 박스 상품) */}
@@ -1908,6 +1964,13 @@ export default function SellerLivePage() {
                   <br />[노출 켜짐]인 상품만 시청 화면에 보여요. 꺼 두면 특가·순서는 그대로 남아요.
                 </span>
               </p>
+              {channelRoomNo === 0 && (
+                <div className="px-2 pt-2">
+                  <button type="button" onClick={() => setQuickTarget(showProductManager)} className={buttonClass("secondary", "sm", { className: "w-full h-9 text-[12px] gap-1" })} data-testid="quick-product-manage">
+                    <Icon name="Plus" size={14} /> 새 상품 바로 등록 (저장하면 방송에 바로 추가)
+                  </button>
+                </div>
+              )}
               <div className="max-h-40 overflow-y-auto p-2 space-y-1">
                 {products.filter(p => !managingProducts.includes(p.id)).length === 0 ? (
                   <p className="text-xs text-gray-400 text-center py-4">추가할 상품이 없습니다. 상품 관리 맨 위 [내 상품 등록]으로 먼저 등록해 주세요.</p>
@@ -1939,6 +2002,13 @@ export default function SellerLivePage() {
           </div>
         </Modal>
       )}
+
+      <QuickLiveProductModal
+        open={quickTarget !== null}
+        onClose={() => setQuickTarget(null)}
+        onCreated={handleQuickCreated}
+        addLabel={quickTarget === "create" ? "등록하고 담기" : "등록하고 방송에 추가"}
+      />
 
       {/* ============ Chat Manager Modal ============ */}
       {showChatManager && (

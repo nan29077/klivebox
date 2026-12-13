@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { signOut, useSession } from "next-auth/react";
 import { CheckCircle2, Loader2 } from "lucide-react";
-import BrandLogo from "@/components/shared/BrandLogo";
 
 /**
  * 이미 로그인한 사람이 로그인·회원가입 화면에 들어왔을 때 보여 주는 안내.
@@ -36,6 +35,7 @@ export default function AlreadyLoggedInPanel({
   continueLabel,
   switchLabel = "다른 계정으로 로그인",
   onSwitched,
+  extra,
 }: {
   /** [계속하기] — 넘기지 않으면 역할별 첫 화면으로 이동하는 링크 */
   onContinue?: () => void;
@@ -44,6 +44,8 @@ export default function AlreadyLoggedInPanel({
   switchLabel?: string;
   /** 로그아웃이 끝난 뒤 (이 화면의 원래 폼을 보여 줄 때) */
   onSwitched: () => void;
+  /** 카드 아래에 덧붙일 내용 (개발 서버의 테스트 계정 바로 바꾸기 등) */
+  extra?: React.ReactNode;
 }) {
   const { data: session } = useSession();
   const [signingOut, setSigningOut] = useState(false);
@@ -62,8 +64,9 @@ export default function AlreadyLoggedInPanel({
   };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center bg-gray-50 px-5 py-10">
-      <BrandLogo className="h-9 w-auto mb-6" />
+    // 2026-12-13: 로그인·가입 화면 머리글에 이미 로고가 있으므로 카드 안 로고는 뺐고,
+    //  화면 높이를 머리글 아래에서 다시 잡아 위가 크게 비던 것을 위쪽 정렬로 바꿨다.
+    <div className="flex flex-col items-center bg-gray-50 px-5 pt-10 pb-12 sm:pt-16">
       <div className="w-full max-w-sm rounded-2xl border border-gray-100 bg-white p-6 text-center shadow-sm">
         <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50">
           <CheckCircle2 size={26} className="text-brand-600" aria-hidden />
@@ -99,6 +102,7 @@ export default function AlreadyLoggedInPanel({
           {switchLabel}
         </button>
       </div>
+      {extra && <div className="w-full max-w-sm">{extra}</div>}
     </div>
   );
 }
