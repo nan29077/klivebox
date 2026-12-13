@@ -31,6 +31,7 @@ export default async function BuildingFloorPage({ params, searchParams }: { para
   const finderKind = floor.id === "live-sellers" ? "live" : floor.id === "group-sellers" ? "group" : null;
   const finder = finderKind ? await readFinderQuery(finderKind, searchParams) : null;
   const keep = { design: design.id };
+  // 이미 로그인했으면 "셀러 로그인" 대신 내 대시보드로 보낸다(로그인 화면에서 '이미 로그인되어 있어요'만 보게 되지 않게, 2026-12-13)
   const style = { "--v2-paper": design.paper, "--v2-accent": design.accent } as CSSProperties;
   return <main className={css.tour} style={style}>
     <header className={css.homeHeader}><Link href="/" aria-label="K 라이브 박스 홈"><BrandLogo/></Link><LandingAccountActions account={account}/></header>
@@ -40,7 +41,7 @@ export default async function BuildingFloorPage({ params, searchParams }: { para
       <section className={css.tourHero}>
         <img src={siteImage(floor.image)} alt="" width={1440} height={810} fetchPriority="high"/>
         <div><span className={css.tourTag}>{floor.number} · {floor.label}</span><h1>{floor.title}</h1><p>{floor.lead}</p>
-          <div className={css.tourActions}>{floor.actions.map(action=><Link key={action.href} href={action.href}>{action.label} <ArrowUpRight size={16} aria-hidden="true"/></Link>)}</div>
+          <div className={css.tourActions}>{floor.actions.map(action=>account.signedIn && action.href.startsWith("/auth/login") ? { href: account.href, label: `${account.label}로 가기` } : action).map(action=><Link key={action.href} href={action.href}>{action.label} <ArrowUpRight size={16} aria-hidden="true"/></Link>)}</div>
         </div>
       </section>
       {finder && <section className={css.tourFinder} aria-label={floor.label + " 찾기"}>
