@@ -3,6 +3,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { integrationNotReady } from "@/lib/integrations";
 import { liveProductProblemMessage, liveSaleStates } from "@/lib/productAccess";
 import { shownLivePrice } from "@/lib/live/price";
+import { lockLiveProducts } from "@/lib/live/productLock";
+import { liveProductEvents, notifyLiveProducts } from "@/lib/live/productEvents";
 import { livePriceInputProblem, livePriceToSave, hasLivePriceInput, viewerLivePrices } from "@/lib/live/priceServer";
 import { startSimulcast, stopSimulcast } from "@/lib/simulcast";
 import { auth } from "@/lib/auth";
@@ -179,8 +181,23 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ ytStartedAt, messages });
   }
 
-  // 라이브 상세 (liveId 직접 조회 - 셀러 채팅관리용)
   const liveId = searchParams.get("liveId");
+  // 시청 화면의 관리 버튼 권한은 모든 시청자가 공유하는 방송 상세 캐시에 넣지 않는다.
+  if (mode === "product_access" && liveId) {
+    const viewer = await auth();
+    const owner = viewer?.user?.role === "SELLER" && !(await influencerApiBlock(viewer))
+      ? await prisma.liveStream.findFirst({
+          where: { id: liveId, status: "LIVE", seller: { userId: viewer.user.id } },
+          select: { sellerId: true },
+        })
+      : null;
+    return NextResponse.json({
+      canManage: !!owner,
+      canRegister: !!owner && !viewer?.user.channelSlotNo && !(await slotOf(owner.sellerId)),
+    }, { headers: { "Cache-Control": "private, no-store" } });
+  }
+
+  // 라이브 상세 (liveId 직접 조회 - 셀러 채팅·상품 관리용)
   if (mode === "detail" && liveId) {
     // 셀러 채팅 관리용 — 숨긴 채팅·예정 특가가 들어 있어 방송 주인 셀러·최고관리자만 (2026-12-03)
     const viewer = await auth();
@@ -220,9 +237,12 @@ export async function GET(req: NextRequest) {
   // 라이브 상세 (공유코드로)
   // 시청 페이지가 시청자마다 8초 간격으로 다시 부르므로, 같은 공유코드는 2초 동안 한 번만 DB 에서 읽는다(사용자별 데이터 없음).
   // 라이브를 바꾸는 POST 가 끝나면 캐시를 비워 셀러·채팅 변경은 바로 반영된다. 시청자 수만 매 요청 실시간으로 채운다.
-  if (mode === "detail" && code) {
+  if ((mode === "detail" || mode === "product_events") && code) {
     const result = await hotCached(`${LIVE_DETAIL_CACHE}${code}`, LIVE_DETAIL_TTL_MS, () => loadLiveDetail(code));
     if (!result) return NextResponse.json({ error: "라이브를 찾을 수 없습니다." }, { status: 404 });
+    if (mode === "product_events") {
+      return result.status === "LIVE" ? liveProductEvents(result.id, req.signal) : new Response(null, { status: 204 });
+    }
     // 지난 방송 원본은 셀러 본인·최고관리자만 — 시청자에게는 녹화·유튜브 다시보기와 라이브 특가를 주지 않는다(2026-11-22)
     if (result.status === "ENDED" && !(await canViewOriginalVod(result.seller.id))) {
       return NextResponse.json({
@@ -580,6 +600,8 @@ async function handlePost(req: NextRequest) {
     const { liveId, productIds, livePrices, visible } = body;
     const owned = await requireLiveOwner(session.user!.id, session.user?.role, liveId);
     if (owned.error) return owned.error;
+    { const blocked = await influencerApiBlock(session); if (blocked) return blocked; }
+    if (!Array.isArray(productIds)) return NextResponse.json({ error: "상품 목록을 확인해 주세요." }, { status: 400 });
     // 방송 상품 저장 (2026-12-02) — 있는 줄은 고쳐 쓰고, 빠진 상품만 지우고, 새 상품만 만든다.
     //  · livePrices 에 그 상품 값이 오면 그 값으로(빈 칸·0 = 특가 지움), 안 오면 기존 특가를 그대로 둔다
     // 2026-12-03
@@ -610,19 +632,39 @@ async function handlePost(req: NextRequest) {
       if (Object.prototype.hasOwnProperty.call(visibleMap, pid)) return Boolean(visibleMap[pid]);
       return existingByProduct.get(pid)?.isVisible ?? true;
     };
-    await prisma.$transaction([
-      prisma.liveStreamProduct.deleteMany({ where: { liveStreamId: liveId, productId: { notIn: ids } } }),
-      ...ids.map((pid, idx) => {
+    const feature = body.featuredProductId;
+    if (feature != null && (!ids.includes(feature) || !visibleOf(feature))) {
+      return NextResponse.json({ error: "노출을 켠 방송 상품만 소개할 수 있어요." }, { status: 400 });
+    }
+    const result = await prisma.$transaction(async tx => {
+      const status = await lockLiveProducts(tx, liveId, owned.sellerId!);
+      if (status !== "LIVE" && (status !== "SCHEDULED" || feature != null)) {
+        return NextResponse.json({ error: "방송 상태를 다시 확인해 주세요." }, { status: 409 });
+      }
+      // 다른 기기에서 방금 추가한 상품을 이전 목록으로 덮어쓰지 않는다.
+      const current = await tx.liveStreamProduct.findMany({
+        where: { liveStreamId: liveId }, orderBy: { sortOrder: "asc" },
+        select: { productId: true, isActive: true },
+      });
+      const before = body.initialProductIds;
+      if (Array.isArray(before) && (before.length !== current.length || current.some((row, i) => row.productId !== before[i]))) {
+        return NextResponse.json({ error: "방송 상품이 변경됐어요. 상품번호 관리를 다시 열어 주세요." }, { status: 409 });
+      }
+      const activeId = feature === undefined ? current.find(row => row.isActive)?.productId : feature;
+      await tx.liveStreamProduct.deleteMany({ where: { liveStreamId: liveId, productId: { notIn: ids } } });
+      await Promise.all(ids.map((pid, idx) => {
         const vis = visibleOf(pid);
-        const prevActive = existingByProduct.get(pid)?.isActive ?? false;
-        return prisma.liveStreamProduct.upsert({
+        const data = { sortOrder: idx, livePrice: livePriceToSave(finalPrices[pid]), isVisible: vis, isActive: vis && activeId === pid };
+        return tx.liveStreamProduct.upsert({
           where: { liveStreamId_productId: { liveStreamId: liveId, productId: pid } },
-          update: { sortOrder: idx, livePrice: livePriceToSave(finalPrices[pid]), isVisible: vis, isActive: vis ? prevActive : false },
-          create: { liveStreamId: liveId, productId: pid, sortOrder: idx, livePrice: livePriceToSave(finalPrices[pid]), isActive: false, isVisible: vis },
+          update: data,
+          create: { liveStreamId: liveId, productId: pid, ...data },
         });
-      }),
-    ]);
-    return NextResponse.json({ success: true });
+      }));
+      return NextResponse.json({ success: true });
+    });
+    if (result.ok) notifyLiveProducts(liveId);
+    return result;
   }
 
   if (action === "toggle_visible") {
@@ -640,6 +682,7 @@ async function handlePost(req: NextRequest) {
       // 숨기면 '지금 소개 중' 표시도 내린다
       data: vis ? { isVisible: true } : { isVisible: false, isActive: false },
     });
+    notifyLiveProducts(body.liveId);
     return NextResponse.json({ success: true, isVisible: vis });
   }
 
@@ -714,19 +757,22 @@ async function handlePost(req: NextRequest) {
     // 라이브 중 특정 상품 활성화/비활성화
     const owned = await requireLiveOwner(session.user!.id, session.user?.role, body.liveId);
     if (owned.error) return owned.error;
-    if (body.productId) {
-      const target = await prisma.liveStreamProduct.findFirst({ where: { liveStreamId: body.liveId, productId: body.productId }, select: { isVisible: true } });
-      if (!target) return NextResponse.json({ error: "방송에 없는 상품이에요." }, { status: 404 });
-      if (!target.isVisible) return NextResponse.json({ error: "노출이 꺼진 상품이에요. 노출을 먼저 켜 주세요." }, { status: 400 });
-    }
-    await prisma.liveStreamProduct.updateMany({ where: { liveStreamId: body.liveId }, data: { isActive: false } });
-    if (body.productId) {
-      await prisma.liveStreamProduct.updateMany({
-        where: { liveStreamId: body.liveId, productId: body.productId },
-        data: { isActive: true },
-      });
-    }
-    return NextResponse.json({ success: true });
+    const result = await prisma.$transaction(async tx => {
+      const liveStreamId = body.liveId;
+      const status = await lockLiveProducts(tx, liveStreamId, owned.sellerId!);
+      if (status !== "LIVE") return NextResponse.json({ error: "진행 중인 방송에서만 소개할 수 있어요." }, { status: 409 });
+      const target = body.productId ? await tx.liveStreamProduct.findUnique({
+        where: { liveStreamId_productId: { liveStreamId, productId: body.productId } },
+        select: { id: true, isVisible: true },
+      }) : null;
+      if (body.productId && !target) return NextResponse.json({ error: "방송에 없는 상품이에요." }, { status: 404 });
+      if (target && !target.isVisible) return NextResponse.json({ error: "노출이 꺼진 상품이에요. 노출을 먼저 켜 주세요." }, { status: 400 });
+      await tx.liveStreamProduct.updateMany({ where: { liveStreamId, isActive: true }, data: { isActive: false } });
+      if (target) await tx.liveStreamProduct.update({ where: { id: target.id }, data: { isActive: true } });
+      return NextResponse.json({ success: true });
+    });
+    if (result.ok) notifyLiveProducts(body.liveId);
+    return result;
   }
 
   if (action === "toggle_past_in_shop") {

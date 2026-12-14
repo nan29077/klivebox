@@ -7,6 +7,7 @@ import LiveSellerAvatar from "@/components/live/LiveSellerAvatar";
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import {
   Heart, Share2, ShoppingCart, Send, Radio,
@@ -21,6 +22,7 @@ import {
 } from "lucide-react";
 import PCDirectorSuiteComponent from "@/components/live/PCDirectorSuiteComponent";
 import { LIVE_CART_ENABLED } from "@/lib/live/price";
+import { useLiveProductEvents } from "@/lib/live/useLiveProductEvents";
 import MobileImmersiveComponent from "@/components/live/MobileImmersiveComponent";
 import IvsPlayer, { type IvsPlayerHandle } from "@/components/live/IvsPlayer";
 import FacebookPlayer from "@/components/live/FacebookPlayer";
@@ -33,6 +35,7 @@ import { useStaggeredChat } from "@/lib/useStaggeredChat";
 
 // useStaggeredChat 에 매 렌더마다 새 배열([])을 넘기지 않기 위한 고정 참조
 const EMPTY_CHAT: never[] = [];
+const LiveProductControls = dynamic(() => import("@/components/seller/live/LiveProductControls"), { ssr: false });
 
 // ── 앱 테마 (amber) ───────────────────────────────────────────
 const HONEY = "#0050C8";
@@ -152,6 +155,22 @@ export default function LiveWatchPage() {
 
   // ── 기본 상태 ────────────────────────────────────────────────
   const [live, setLive] = useState<LiveData | null>(null);
+  const [productAccess, setProductAccess] = useState<{ liveId: string; userId: string; canRegister: boolean } | null>(null);
+  const sellerUserId = session?.user.role === "SELLER" ? session.user.id : null;
+  const runningId = live?.status === "LIVE" ? live.id : null;
+  useEffect(() => {
+    if (!sellerUserId || !runningId) return;
+    const controller = new AbortController();
+    fetch(`/api/live?mode=product_access&liveId=${encodeURIComponent(runningId)}`, { cache: "no-store", signal: controller.signal })
+      .then(res => res.ok ? res.json() : null)
+      .then(access => {
+        if (!controller.signal.aborted && access?.canManage) {
+          setProductAccess({ liveId: runningId, userId: sellerUserId, canRegister: access.canRegister });
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [runningId, sellerUserId]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [liked, setLiked] = useState(false);
@@ -270,12 +289,18 @@ export default function LiveWatchPage() {
       liveRequest.current = null;
     };
   }, [fetchLive]);
+  const refreshProducts = useCallback(() => {
+    liveRequest.current?.abort();
+    liveRequest.current = null;
+    void fetchLive();
+  }, [fetchLive]);
+  useLiveProductEvents(runningId ? code : undefined, refreshProducts);
   useEffect(() => {
-    if (live?.status === "LIVE") {
-      const interval = setInterval(fetchLive, 8000);
-      return () => clearInterval(interval);
-    }
-  }, [live?.status, fetchLive]);
+    if (!runningId) return;
+    // 변경 알림을 받지 못하는 환경에서도 채팅과 상품은 기존 주기로 갱신한다.
+    const interval = setInterval(fetchLive, 8000);
+    return () => clearInterval(interval);
+  }, [runningId, fetchLive]);
 
   // ── YouTube 실시간 채팅 수집 트리거 ─────────────────────────────
   // 라이브(YouTube) 진행 중, 서버가 서비스 공용 키로 YouTube 채팅을 폴링해
@@ -786,6 +811,12 @@ export default function LiveWatchPage() {
     ? Math.round(((currentProduct.product.basePrice - Number(currentProduct.livePrice)) / currentProduct.product.basePrice) * 100) : 0;
   const displayPrice = currentProduct ? (Number(currentProduct.livePrice) || currentProduct.product.basePrice) : 0;
   const isLive = live.status === "LIVE";
+  const productControls = isLive && productAccess?.liveId === live.id && productAccess.userId === sellerUserId ? (
+    <LiveProductControls liveId={live.id} isLive canRegister={productAccess.canRegister} onChanged={message => {
+      showToast(message);
+      refreshProducts();
+    }} />
+  ) : null;
   const isEnded = live.status === "ENDED";
   const isScheduled = live.status === "SCHEDULED";
   const youtubeVideoUrl = live.externalUrl ? getYoutubeEmbedUrl(live.externalUrl) : null;
@@ -1260,6 +1291,7 @@ export default function LiveWatchPage() {
       {isDesktop !== false && (
         <div className="hidden lg:block">
           <PCDirectorSuiteComponent
+            productControls={productControls}
             channel={live.seller}
             liveStream={live}
             products={live.products}
@@ -1301,6 +1333,7 @@ export default function LiveWatchPage() {
       {isDesktop !== true && (
         <div className={`lg:hidden${isPip ? " hidden" : ""}`}>
           <MobileImmersiveComponent
+            productControls={productControls}
             channel={live.seller}
             liveStream={live}
             products={live.products}

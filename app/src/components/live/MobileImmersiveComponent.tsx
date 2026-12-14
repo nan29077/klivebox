@@ -67,6 +67,7 @@ export default function MobileImmersiveComponent({
   likeAnim = [],
   followed = false,
   subscribeSlot,
+  productControls,
   muted = false,
   iframeRef,
 }: MobileImmersiveProps) {
@@ -257,6 +258,7 @@ export default function MobileImmersiveComponent({
               </button>
             </div>
           </div>
+          {productControls && <div className="relative z-[51] mt-2 mr-12">{productControls}</div>}
         </header>
 
         {/* ── 비방송 오버레이 ─────────────────────────────────── */}
@@ -386,15 +388,13 @@ export default function MobileImmersiveComponent({
                   />
                 : <div className="w-11 h-11 rounded-lg bg-gray-100 flex items-center justify-center"><Package size={14} className="text-gray-300" /></div>
               }
-              {products.length > 1 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 text-white text-[7px] font-bold rounded-full flex items-center justify-center" style={{ backgroundColor: AMBER }}>{products.length}</span>
-              )}
+              <span className="absolute -top-1 -right-1 min-w-5 px-1 h-5 text-white text-[10px] font-bold rounded-full flex items-center justify-center" style={{ backgroundColor: AMBER }}>#{exposedProduct.sortOrder + 1}</span>
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-[11px] text-gray-600 truncate">{exposedProduct.product.name}</p>
-              <div className="flex items-center gap-1.5 mt-0.5">
+              <p className="line-clamp-2 break-all text-xs font-medium leading-snug text-gray-800">{exposedProduct.product.name}</p>
+              <div className="flex flex-wrap items-center gap-x-1.5 mt-0.5">
                 {discountPct > 0 && <span className="text-[13px] font-bold" style={{ color: "#ff3b5c" }}>{discountPct}%</span>}
-                <span className="text-[13px] font-bold text-gray-900">{displayPrice.toLocaleString()}원</span>
+                <span className="whitespace-nowrap text-[13px] font-bold text-gray-900">{displayPrice.toLocaleString()}원</span>
               </div>
             </div>
             <div className="flex items-center gap-1.5 flex-shrink-0" onClick={e => e.stopPropagation()}>
@@ -412,7 +412,7 @@ export default function MobileImmersiveComponent({
               )}
               <button
                 onClick={() => onBuyClick?.(exposedProduct.product.id)}
-                className="px-3.5 py-2 text-black text-[12px] font-bold rounded-lg"
+                className="px-2.5 py-2 text-white text-[12px] font-bold rounded-lg"
                 style={{ backgroundColor: AMBER }}
               >
                 구매하기

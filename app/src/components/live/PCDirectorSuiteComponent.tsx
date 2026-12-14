@@ -68,6 +68,7 @@ export interface PCDirectorSuiteProps {
   followed?: boolean;
   /** 머리줄 [구독] 버튼(2026-11-24) — 시청 화면에서 넣어 준다 */
   subscribeSlot?: React.ReactNode;
+  productControls?: React.ReactNode;
   muted?: boolean;
   isPaused?: boolean;
   iframeRef?: RefObject<HTMLIFrameElement | null>;
@@ -105,6 +106,7 @@ export default function PCDirectorSuiteComponent({
   likeAnim = [],
   followed = false,
   subscribeSlot,
+  productControls,
   muted = false,
   isPaused = false,
   iframeRef,
@@ -650,6 +652,7 @@ export default function PCDirectorSuiteComponent({
         {/* 방송 제목 */}
         <div className="px-4 py-1.5 border-b border-white/[0.07] flex-shrink-0">
           <p className="text-white/60 text-[12px] leading-snug line-clamp-1">{liveStream?.title}</p>
+          {productControls && <div className="mt-2">{productControls}</div>}
         </div>
 
         {/* 탭 (chat 탭 제거, '소개' → '라이브 소개') */}

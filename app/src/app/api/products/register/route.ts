@@ -7,6 +7,10 @@ import { influencerApiBlock } from "@/lib/influencerApiGuard";
 import { MallLinkError, canLinkMall, parseMallLinkInput, precheckMallLink, syncLinkedMall } from "@/lib/mall/linkedProduct";
 import { ProductInputError, checkProductName, parseOptionGroups, parsePositivePrice, parseStock, parseVariants } from "@/lib/productInput";
 import { partnerPendingResponse } from "@/lib/partnerSignup";
+import { slotOf } from "@/lib/liveChannel";
+import { checkLivePrice } from "@/lib/live/price";
+import { lockLiveProducts } from "@/lib/live/productLock";
+import { notifyLiveProducts } from "@/lib/live/productEvents";
 
 // 금액(배송비 등) 파싱: 음수/NaN은 기본값으로 보정
 function toMoney(value: any, fallback = 0): number {
@@ -254,8 +258,35 @@ export async function POST(req: NextRequest) {
     // - 관리자/셀러 등록 상품: 자동 공개
     const isApproved = role !== "BRAND_ADMIN" && role !== "MIDDLE_ADMIN";
 
+    // 방송에서 바로 등록하는 셀러 본인 상품만 해당한다. 새 라이브 작성 중에는 아직 방송 ID가 없다.
+    const target = body.liveTarget;
+    let livePrice: number | null = null;
+    if (target != null) {
+      if (!sellerProfile || session.user.channelSlotNo || await slotOf(sellerProfile.id)) {
+        return NextResponse.json({ error: "개인 방송의 셀러만 상품을 바로 등록할 수 있어요." }, { status: 403 });
+      }
+      if (typeof target.liveId !== "string" || !target.liveId || typeof target.feature !== "boolean" || totalStock < 1) {
+        return NextResponse.json({ error: "방송 정보와 재고를 확인해 주세요." }, { status: 400 });
+      }
+      if (target.livePrice != null) {
+        const checked = checkLivePrice({
+          livePrice: target.livePrice, basePrice: parsedBasePrice,
+          variantPrices: variantInputs.map(v => v.price), basis: { model: "SELLER_OWN" },
+        });
+        if (!checked.ok) return NextResponse.json({ error: checked.reason }, { status: 400 });
+        livePrice = checked.price;
+      }
+    }
+
     // Create product
     const product = await prisma.$transaction(async tx => {
+      if (target && sellerProfile) {
+        const status = await lockLiveProducts(tx, target.liveId, sellerProfile.id);
+        if (!status) return NextResponse.json({ error: "본인 방송에만 상품을 추가할 수 있어요." }, { status: 403 });
+        if (status !== "LIVE" && (status !== "SCHEDULED" || target.feature)) {
+          return NextResponse.json({ error: "방송 상태가 바뀌었어요. 방송을 다시 확인해 주세요." }, { status: 409 });
+        }
+      }
       const created = await tx.product.create({
         data: {
           ...campaign,
@@ -314,25 +345,29 @@ export async function POST(req: NextRequest) {
         },
       });
       if (role === "SUPER_ADMIN") await syncHeadOfficeProduct(tx, created.id);
+      // 셀러 상품·샵 등록·방송 연결을 함께 저장해야 실패 후 다시 눌러도 상품만 중복으로 남지 않는다.
+      if (sellerProfile) {
+        await tx.sellerShopProduct.create({
+          data: { sellerId: sellerProfile.id, productId: created.id, isActive: true, isApproved: true },
+        });
+        if (target) {
+          const liveStreamId = target.liveId;
+          const { _max } = await tx.liveStreamProduct.aggregate({ where: { liveStreamId }, _max: { sortOrder: true } });
+          if (target.feature) {
+            await tx.liveStreamProduct.updateMany({ where: { liveStreamId, isActive: true }, data: { isActive: false } });
+          }
+          await tx.liveStreamProduct.create({
+            data: {
+              liveStreamId, productId: created.id, sortOrder: (_max.sortOrder ?? -1) + 1,
+              livePrice, isVisible: true, isActive: target.feature,
+            },
+          });
+        }
+      }
       return created;
     });
-
-    // If seller, also add to their shop products (active + 승인완료 → 즉시 판매중)
-    // 이미 샵상품이 있으면 그대로 두고, 없으면 승인완료 상태로 생성(관리자 승인 불필요)
-    if (role === "SELLER" && sellerProfile) {
-      await prisma.sellerShopProduct.upsert({
-        where: {
-          sellerId_productId: { sellerId: sellerProfile.id, productId: product.id },
-        },
-        update: {},
-        create: {
-          sellerId: sellerProfile.id,
-          productId: product.id,
-          isActive: true,
-          isApproved: true, // 셀러 직접 등록 상품은 승인 대기 없이 즉시 판매
-        },
-      });
-    }
+    if (product instanceof NextResponse) return product;
+    if (target) notifyLiveProducts(target.liveId);
 
     // 폐쇄몰 상품 만들기 — 실패해도 상품 등록은 그대로 두고 알려 준다
     let mallError: string | null = null;

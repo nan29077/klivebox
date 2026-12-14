@@ -36,6 +36,8 @@ import { formatPrice, fmtDateTime, fmtTime } from "@/lib/format";
 import { detectLivePlatform, PLATFORM_COLOR, PLATFORM_LABEL } from "@/lib/livePlatform";
 import ChannelLinkPanel from "@/components/seller/live/ChannelLinkPanel";
 import QuickLiveProductModal, { type QuickCreatedProduct } from "@/components/seller/live/QuickLiveProductModal";
+import LiveProductControls from "@/components/seller/live/LiveProductControls";
+import { useLiveProductEvents } from "@/lib/live/useLiveProductEvents";
 
 interface LiveStream {
   id: string; title: string; description: string | null; thumbnailImage: string | null;
@@ -134,7 +136,6 @@ export default function SellerLivePage() {
   // 방송 방식: 바로 방송(예정 시간 없음, 생성 후 "시작" 버튼) / 예약 방송(날짜·시간 지정 → 셀러샵·시청 페이지에 예정으로 노출)
   const [scheduleMode, setScheduleMode] = useState<"now" | "reserve">("now");
   const [showDetail, setShowDetail] = useState<string | null>(null);
-  const [showProductManager, setShowProductManager] = useState<string | null>(null);
   const [showChatManager, setShowChatManager] = useState<string | null>(null);
   // OBS/PRISM 송출 설정 모달 (B방식 — YouTube 라이브)
   const [showStreamSetup, setShowStreamSetup] = useState<string | null>(null);
@@ -194,13 +195,7 @@ export default function SellerLivePage() {
     if (!products.some((p) => p.isOwn)) setProductTab("brick");
   }, [products]);
 
-  // Product management for live (ordered array with prices)
-  const [managingProducts, setManagingProducts] = useState<string[]>([]);
-  // 새 상품 바로 등록 창 — "create": 새 라이브 만들기 2단계, 그 밖의 값: 상품 관리 중인 라이브 id (2026-12-13)
-  const [quickTarget, setQuickTarget] = useState<string | null>(null);
-  const [managingPrices, setManagingPrices] = useState<Record<string, string>>({});
-  // 셀러 노출 스위치(2026-12-03): 상품별 켜짐/꺼짐. 꺼지면 시청 화면에서 숨기고 이 방송 특가로 팔지 않는다
-  const [managingVisible, setManagingVisible] = useState<Record<string, boolean>>({});
+  const [quickCreate, setQuickCreate] = useState(false);
 
   // Chat management
   const [chatMessages, setChatMessages] = useState<ChatMsg[]>([]);
@@ -284,7 +279,9 @@ export default function SellerLivePage() {
 
   // 진행 중(LIVE)인 라이브가 있을 때만 30초마다 목록을 새로 불러온다 (시청자·좋아요·채팅 수 갱신).
   // 목록(lives)만 바꾸므로 열려 있는 모달의 입력값(폼·상품관리·채팅 입력)에는 영향이 없다.
-  const hasLiveNow = lives.some(l => l.status === "LIVE");
+  const runningLive = lives.find(l => l.status === "LIVE");
+  useLiveProductEvents(runningLive?.shareCode, fetchLives);
+  const hasLiveNow = !!runningLive;
   useEffect(() => {
     if (!hasLiveNow) return;
     const interval = setInterval(() => { fetchLives(); }, 30000);
@@ -323,7 +320,7 @@ export default function SellerLivePage() {
   }, []);
   useEffect(() => { if (!loading) fetchBotEnabled(); }, [loading, fetchBotEnabled]);
 
-  const activeLiveId = lives.find(l => l.status === "LIVE")?.id ?? null;
+  const activeLiveId = runningLive?.id ?? null;
   useEffect(() => {
     if (!botEnabled || !activeLiveId) return;
     const tick = () => {
@@ -551,12 +548,8 @@ export default function SellerLivePage() {
   // 라이브 데이터에서 현재 노출 중인 상품 동기화
   useEffect(() => {
     const activeLive = lives.find(l => l.status === "LIVE");
-    if (activeLive) {
-      const activeP = activeLive.products.find((p: any) => p.isActive);
-      if (activeP) {
-        setExposedProductId(activeP.product?.id || (activeP as any).productId);
-      }
-    }
+    const activeP = activeLive?.products.find((p: any) => p.isActive);
+    setExposedProductId(activeP?.product?.id || activeP?.productId || null);
   }, [lives]);
 
   const fetchChat = useCallback(async (liveId: string) => {
@@ -580,14 +573,19 @@ export default function SellerLivePage() {
     setExposingLoading(true);
     const isAlreadyExposed = exposedProductId === productId;
     try {
-      await fetch("/api/live", {
+      const res = await fetch("/api/live", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "switch_product", liveId, productId: isAlreadyExposed ? null : productId }),
       });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data.error || "소개 상품을 바꾸지 못했어요.");
+        return;
+      }
       setExposedProductId(isAlreadyExposed ? null : productId);
       fetchLives();
-    } catch {} finally { setExposingLoading(false); }
+    } catch { toast.error("소개 상품을 바꾸지 못했어요."); } finally { setExposingLoading(false); }
   };
 
   // 셀러 노출 스위치 바로 바꾸기(방송 카드에서) — 2026-12-03
@@ -832,71 +830,25 @@ export default function SellerLivePage() {
     }
   };
 
-  const handleProductUpdate = async (liveId: string) => {
-    setActionLoading(liveId);
-    try {
-      const res = await fetch("/api/live", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "update_products", liveId, productIds: managingProducts, livePrices: managingPrices, visible: managingVisible }),
-      });
-      // 저장이 안 되면(올릴 수 없는 상품·넣을 수 없는 특가 등) 창을 닫지 않고 이유를 알려 준다
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        appAlert({ message: data?.error || "상품을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.", type: "warning" });
-        return;
-      }
-      setShowProductManager(null);
-      fetchLives();
-    } catch {
-      appAlert({ message: "상품 저장 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.", type: "warning" });
-    } finally { setActionLoading(null); }
+  const rememberProduct = (product: QuickCreatedProduct) => {
+    setProducts(prev => prev.some(p => p.id === product.id) ? prev : [...prev, { ...product, isOwn: true }]);
   };
 
-  // 새 상품 바로 등록 후 — 새 라이브 만들기에서는 선택 목록에 넣고, 상품 관리에서는 그 방송에 바로 붙인다.
-  //   상품 관리 창에서 아직 저장하지 않은 순서·특가 변경은 건드리지 않도록, 서버에 저장된 방송 상품 + 새 상품만 보낸다.
-  const handleQuickCreated = async (p: QuickCreatedProduct, livePrice: string) => {
-    const product: Product = { ...p, isOwn: true };
-    setProducts(prev => (prev.some(x => x.id === product.id) ? prev : [...prev, product]));
-    if (quickTarget === "create") {
-      setProductTab("own");
-      setForm(prev => ({
-        ...prev,
-        selectedProducts: prev.selectedProducts.includes(product.id) ? prev.selectedProducts : [...prev.selectedProducts, product.id],
-        livePrices: livePrice ? { ...prev.livePrices, [product.id]: livePrice } : prev.livePrices,
-      }));
-      toast.success("상품을 등록하고 이 라이브에 담았어요.");
-      return;
-    }
-    const liveId = quickTarget;
-    if (!liveId) return;
-    const listRes = await fetch("/api/live", { cache: "no-store" });
-    const listData = await listRes.json().catch(() => ({}));
-    const live = listRes.ok ? (listData.lives || []).find((l: any) => l.id === liveId) : null;
-    if (!live) throw new Error("방송 정보를 불러오지 못했어요.");
-    const savedIds: string[] = [...(live.products || [])]
-      .sort((a: any, b: any) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
-      .map((x: any) => x.product?.id || x.productId);
-    const res = await fetch("/api/live", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        action: "update_products",
-        liveId,
-        productIds: [...savedIds.filter(id => id !== product.id), product.id],
-        livePrices: livePrice ? { [product.id]: livePrice } : {},
-        visible: {},
-      }),
-    });
-    if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      throw new Error(data?.error || "방송에 추가하지 못했어요.");
-    }
-    setManagingProducts(prev => (prev.includes(product.id) ? prev : [...prev, product.id]));
-    if (livePrice) setManagingPrices(prev => ({ ...prev, [product.id]: livePrice }));
-    setManagingVisible(prev => ({ ...prev, [product.id]: true }));
-    fetchLives();
-    toast.success("상품을 등록하고 방송에 바로 추가했어요. 지금 구매할 수 있어요.");
+  const handleQuickCreated = (product: QuickCreatedProduct, livePrice: string) => {
+    rememberProduct(product);
+    setProductTab("own");
+    setForm(prev => ({
+      ...prev,
+      selectedProducts: [...prev.selectedProducts, product.id],
+      livePrices: livePrice ? { ...prev.livePrices, [product.id]: livePrice } : prev.livePrices,
+    }));
+    toast.success("상품을 등록하고 이 라이브에 담았어요.");
+  };
+
+  const onProductsChanged = (message: string, product?: QuickCreatedProduct) => {
+    if (product) rememberProduct(product);
+    toast.success(message);
+    void fetchLives();
   };
 
   const sendManagerChat = async (liveId: string, isSystem = false) => {
@@ -1034,15 +986,7 @@ export default function SellerLivePage() {
                         const activeP = live.products.find((p: any) => p.isActive);
                         setExposedProductId(activeP ? (activeP.product?.id || activeP.productId) : null);
                       }}
-                      onProductManage={() => {
-                        setShowProductManager(live.id);
-                        const orderedIds = live.products
-                          .sort((a: any, b: any) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
-                          .map((p: any) => p.product?.id || p.productId);
-                        setManagingProducts(orderedIds);
-                        setManagingPrices(Object.fromEntries(live.products.filter((p: any) => p.livePrice).map((p: any) => [p.product?.id || p.productId, String(p.livePrice)])));
-                        setManagingVisible(Object.fromEntries(live.products.map((p: any) => [p.product?.id || p.productId, p.isVisible !== false])));
-                      }}
+                      productControls={<LiveProductControls liveId={live.id} isLive={live.status === "LIVE"} canRegister={channelRoomNo === 0} onChanged={onProductsChanged} />}
                       onChatManage={() => setShowChatManager(live.id)}
                       onGameManage={() => setShowGameManager(live.id)}
                       onCouponManage={() => setShowCoupon(live.id)}
@@ -1066,15 +1010,7 @@ export default function SellerLivePage() {
                         setShowDetail(live.id);
                         setExposedProductId(null);
                       }}
-                      onProductManage={() => {
-                        setShowProductManager(live.id);
-                        const orderedIds = live.products
-                          .sort((a: any, b: any) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
-                          .map((p: any) => p.product?.id || p.productId);
-                        setManagingProducts(orderedIds);
-                        setManagingPrices(Object.fromEntries(live.products.filter((p: any) => p.livePrice).map((p: any) => [p.product?.id || p.productId, String(p.livePrice)])));
-                        setManagingVisible(Object.fromEntries(live.products.map((p: any) => [p.product?.id || p.productId, p.isVisible !== false])));
-                      }}
+                      productControls={<LiveProductControls liveId={live.id} isLive={live.status === "LIVE"} canRegister={channelRoomNo === 0} onChanged={onProductsChanged} />}
                       onStart={() => requestStart(live.id)}
                       onUpdateExternalUrl={handleUpdateExternalUrl}
                       onStreamSetup={() => setShowStreamSetup(live.id)}
@@ -1546,8 +1482,8 @@ export default function SellerLivePage() {
                 )}
 
                 {channelRoomNo === 0 && (
-                  <button type="button" onClick={() => setQuickTarget("create")} className={buttonClass("secondary", "sm", { className: "w-full h-9 text-[12px] gap-1" })} data-testid="quick-product-create">
-                    <Icon name="Plus" size={14} /> 새 상품 바로 등록
+                  <button type="button" onClick={() => setQuickCreate(true)} className={buttonClass("secondary", "sm", { className: "w-full h-9 text-[12px] gap-1" })} data-testid="quick-product-create">
+                    <Icon name="Plus" size={14} /> 빠른 상품 등록
                   </button>
                 )}
 
@@ -1867,147 +1803,10 @@ export default function SellerLivePage() {
         </Modal>
       )}
 
-      {/* ============ Product Manager Modal (with numbering) ============ */}
-      {showProductManager && (
-        <Modal title="라이브 상품 관리" onClose={() => setShowProductManager(null)} escToClose={false}>
-          <div className="p-4 space-y-3 max-h-[60vh] overflow-y-auto">
-            <div className="flex items-center justify-between">
-              <p className="text-xs text-gray-400">상품 순서를 변경하고 번호를 설정하세요. 방송 중에도 실시간 반영됩니다.</p>
-              <span className="text-[11px] font-bold text-brand-700 bg-brand-50 px-2 py-1 rounded-lg flex-shrink-0">
-                <Hash size={10} className="inline mr-0.5" />{managingProducts.length}개
-              </span>
-            </div>
-
-            {/* ★ 선택된 상품 순서 관리 (번호 표시) */}
-            {managingProducts.length > 0 && (
-              <div className="bg-brand-50 rounded-xl p-3 border border-brand-100">
-                <p className="text-[10px] font-bold text-brand-700 mb-2 flex items-center gap-1">
-                  <GripVertical size={10} /> 방송 상품 순서 (↑↓ 버튼으로 순서 변경)
-                </p>
-                <div className="space-y-1.5">
-                  {managingProducts.map((pid, idx) => {
-                    let p = products.find(pp => pp.id === pid);
-                    // 상품 목록에 없는 경우, 라이브에 등록된 상품 데이터에서 폴백
-                    if (!p) {
-                      const currentLive = lives.find(l => l.id === showProductManager);
-                      const liveP = currentLive?.products?.find((lp: any) => (lp.product?.id || lp.productId) === pid);
-                      if (liveP?.product) {
-                        p = { id: liveP.product.id, name: liveP.product.name, thumbnail: liveP.product.thumbnail, basePrice: liveP.product.basePrice, comparePrice: liveP.product.comparePrice || null, brandName: null, categoryName: null };
-                      }
-                    }
-                    if (!p) return null;
-                    return (
-                      <div key={pid} className="flex items-center gap-2 bg-white rounded-lg p-2 border border-brand-200/50">
-                        <HexNumBadge size={28} fontSize={12} className="flex-shrink-0">
-                          {idx + 1}
-                        </HexNumBadge>
-                        <ProductImage src={p.thumbnail} alt="" className="w-9 h-9 rounded object-cover flex-shrink-0" />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-[11px] font-medium text-gray-800 truncate">{p.name}</p>
-                          <p className="text-[10px] text-gray-400">{formatPrice(p.basePrice)}</p>
-                        </div>
-                        {/* 노출 스위치 */}
-                        <button
-                          type="button"
-                          onClick={() => setManagingVisible({ ...managingVisible, [pid]: managingVisible[pid] === false })}
-                          className={`text-[10px] font-bold px-2 py-1.5 rounded-lg flex-shrink-0 border ${managingVisible[pid] === false ? "bg-gray-100 border-gray-200 text-gray-500" : "bg-green-50 border-green-200 text-green-700"}`}
-                          title="꺼지면 시청 화면에서 숨기고 이 방송 특가로 팔지 않아요(특가·순서는 그대로 남아요)"
-                        >
-                          {managingVisible[pid] === false ? "노출 꺼짐" : "노출 켜짐"}
-                        </button>
-                        {/* 라이브 특가 입력 */}
-                        <input
-                          type="number"
-                          placeholder="특가"
-                          className="w-24 text-xs border border-gray-200 rounded-lg px-2 py-1.5 focus:ring-1 focus:ring-brand-200"
-                          value={managingPrices[pid] || ""}
-                          onChange={e => setManagingPrices({ ...managingPrices, [pid]: e.target.value })}
-                        />
-                        <div className="flex flex-col gap-0.5 flex-shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => setManagingProducts(moveProduct(managingProducts, idx, -1))}
-                            disabled={idx === 0}
-                            className="p-0.5 text-gray-400 hover:text-brand-600 disabled:opacity-20 rounded hover:bg-brand-50"
-                          >
-                            <Icon name="ArrowRight" size={12} className="-rotate-90" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setManagingProducts(moveProduct(managingProducts, idx, 1))}
-                            disabled={idx === managingProducts.length - 1}
-                            className="p-0.5 text-gray-400 hover:text-brand-600 disabled:opacity-20 rounded hover:bg-brand-50"
-                          >
-                            <Icon name="ArrowRight" size={12} className="rotate-90" />
-                          </button>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setManagingProducts(managingProducts.filter(id => id !== pid))}
-                          className="p-1 text-red-400 hover:text-red-600 rounded"
-                        >
-                          <X size={12} />
-                        </button>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* 추가 가능한 상품 목록 */}
-            <div className="border border-gray-100 rounded-xl">
-              <p className="text-[10px] font-bold text-gray-500 px-3 py-2 bg-gray-50 border-b border-gray-100">
-                상품 추가
-                <span className="block font-normal text-sky-700 mt-0.5">
-                  상품 관리의 [내 상품 등록]·[상품 담기]로 담은 상품만 연결할 수 있어요. 간편 상품은 연결되지 않아요.
-                  <br />[노출 켜짐]인 상품만 시청 화면에 보여요. 꺼 두면 특가·순서는 그대로 남아요.
-                </span>
-              </p>
-              {channelRoomNo === 0 && (
-                <div className="px-2 pt-2">
-                  <button type="button" onClick={() => setQuickTarget(showProductManager)} className={buttonClass("secondary", "sm", { className: "w-full h-9 text-[12px] gap-1" })} data-testid="quick-product-manage">
-                    <Icon name="Plus" size={14} /> 새 상품 바로 등록 (저장하면 방송에 바로 추가)
-                  </button>
-                </div>
-              )}
-              <div className="max-h-40 overflow-y-auto p-2 space-y-1">
-                {products.filter(p => !managingProducts.includes(p.id)).length === 0 ? (
-                  <p className="text-xs text-gray-400 text-center py-4">추가할 상품이 없습니다. 상품 관리 맨 위 [내 상품 등록]으로 먼저 등록해 주세요.</p>
-                ) : products.filter(p => !managingProducts.includes(p.id)).map(p => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => setManagingProducts([...managingProducts, p.id])}
-                    className="flex items-center gap-2.5 p-2 rounded-lg hover:bg-brand-50 transition-colors w-full text-left"
-                  >
-                    <Icon name="Plus" size={14} className="text-brand-500 flex-shrink-0" />
-                    <ProductImage src={p.thumbnail} alt="" className="w-8 h-8 rounded object-cover" />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-[11px] font-medium text-gray-800 truncate">{p.name}</p>
-                      <p className="text-[10px] text-gray-400">{formatPrice(p.basePrice)}</p>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-          <div className="flex items-center justify-end gap-2 px-5 py-4 border-t border-gray-100">
-            <button onClick={() => setShowProductManager(null)} className={buttonClass("secondary", "lg", { className: "min-w-[96px]" })}>취소</button>
-            <button onClick={() => handleProductUpdate(showProductManager)} className={buttonClass("primary", "lg", { className: "min-w-[96px]" })}>
-              {actionLoading === showProductManager ? <Loader2 size={14} className="animate-spin" /> : <>
-                <Hash size={12} className="inline mr-1" />상품 업데이트 ({managingProducts.length})
-              </>}
-            </button>
-          </div>
-        </Modal>
-      )}
-
       <QuickLiveProductModal
-        open={quickTarget !== null}
-        onClose={() => setQuickTarget(null)}
+        open={quickCreate}
+        onClose={() => setQuickCreate(false)}
         onCreated={handleQuickCreated}
-        addLabel={quickTarget === "create" ? "등록하고 담기" : "등록하고 방송에 추가"}
       />
 
       {/* ============ Chat Manager Modal ============ */}
@@ -2560,10 +2359,10 @@ function GameManagerModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-function LiveCard({ live, onAction, actionLoading, onDetail, onProductManage, onChatManage, onGameManage, copyToClipboard, onExposeProduct, exposedProductId, exposingLoading, onUpdateExternalUrl, onTogglePastInShop, pastToggleLoading, onStart, onCouponManage, onStreamSetup, onToggleVisible, visibleLoading }: {
+function LiveCard({ live, onAction, actionLoading, onDetail, productControls, onChatManage, onGameManage, copyToClipboard, onExposeProduct, exposedProductId, exposingLoading, onUpdateExternalUrl, onTogglePastInShop, pastToggleLoading, onStart, onCouponManage, onStreamSetup, onToggleVisible, visibleLoading }: {
   onToggleVisible?: (liveId: string, productId: string, visible: boolean) => void; visibleLoading?: string | null;
   live: LiveStream; onAction: any; actionLoading: string | null;
-  onDetail: () => void; onProductManage?: () => void; onChatManage?: () => void; onGameManage?: () => void; copyToClipboard: (t: string) => void;
+  onDetail: () => void; productControls?: React.ReactNode; onChatManage?: () => void; onGameManage?: () => void; copyToClipboard: (t: string) => void;
   onExposeProduct?: (liveId: string, productId: string) => void; exposedProductId?: string | null; exposingLoading?: boolean;
   onUpdateExternalUrl?: (liveId: string, url: string) => Promise<boolean | undefined>;
   onTogglePastInShop?: (liveId: string, show: boolean) => void; pastToggleLoading?: boolean;
@@ -2627,16 +2426,16 @@ function LiveCard({ live, onAction, actionLoading, onDetail, onProductManage, on
 
       {/* ★ 상품 목록 (라이브 중일 때 노출 버튼 포함) */}
       {live.products.length > 0 && live.status === "LIVE" && onExposeProduct ? (
-        <div className="mt-3 space-y-1.5">
-          {live.products
+        <div className="mt-3 space-y-1.5" data-testid="broadcast-products">
+          {[...live.products]
             .sort((a: any, b: any) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
             .map((lp: any, idx: number) => {
               const pid = lp.product?.id || lp.productId;
               const isExposed = exposedProductId === pid;
               const hasDiscount = lp.livePrice && lp.livePrice < Number(lp.product?.basePrice);
               return (
-                <div key={lp.id} className={`flex items-center gap-2 p-2 rounded-xl transition-all ${isExposed ? "bg-brand-50 border border-brand-200 ring-1 ring-brand-100" : "bg-gray-50 border border-transparent"} ${lp.isVisible === false ? "opacity-60" : ""}`}>
-                  <HexNumBadge size={20} fontSize={9} className="flex-shrink-0">
+                <div key={lp.id} className={`flex flex-wrap items-center gap-2 p-2.5 rounded-xl transition-all ${isExposed ? "bg-brand-50 border border-brand-200 ring-1 ring-brand-100" : "bg-gray-50 border border-transparent"}`}>
+                  <HexNumBadge size={24} fontSize={11} className="flex-shrink-0">
                     {idx + 1}
                   </HexNumBadge>
                   {lp.product?.thumbnail ? (
@@ -2644,34 +2443,36 @@ function LiveCard({ live, onAction, actionLoading, onDetail, onProductManage, on
                   ) : (
                     <NoImagePlaceholder className="w-9 h-9 rounded-lg border border-gray-200 flex-shrink-0" />
                   )}
-                  <div className="flex-1 min-w-0">
-                    <p className="text-[10px] font-medium text-gray-800 truncate">{lp.product?.name}</p>
-                    <div className="flex items-center gap-1">
-                      {hasDiscount && <span className="text-[10px] font-bold text-red-600">{formatPrice(Number(lp.livePrice))}</span>}
-                      <span className={`text-[10px] ${hasDiscount ? "text-gray-400 line-through" : "text-gray-600"}`}>{formatPrice(Number(lp.product?.basePrice))}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="line-clamp-2 break-all text-[13px] font-semibold leading-snug text-gray-800">{lp.product?.name}</p>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 whitespace-nowrap text-xs tabular-nums">
+                      {hasDiscount && <span className="font-bold text-red-600">{formatPrice(Number(lp.livePrice))}</span>}
+                      <span className={hasDiscount ? "text-gray-500 line-through" : "text-gray-600"}>{formatPrice(Number(lp.product?.basePrice))}</span>
                     </div>
                   </div>
-                  {onToggleVisible && (
+                  <div className="flex w-full gap-2 sm:w-auto">
+                    {onToggleVisible && (
+                      <button
+                        onClick={() => onToggleVisible(live.id, pid, lp.isVisible === false)}
+                        disabled={visibleLoading === pid}
+                        title="꺼지면 시청 화면에서 숨기고 이 방송 특가로 팔지 않아요"
+                        className={`h-9 flex-1 sm:flex-none text-xs font-bold px-2 rounded-lg border ${lp.isVisible === false ? "bg-gray-100 border-gray-200 text-gray-600" : "bg-green-50 border-green-200 text-green-700"}`}
+                      >
+                        {visibleLoading === pid ? <Loader2 size={9} className="animate-spin" /> : lp.isVisible === false ? "노출 꺼짐" : "노출 켜짐"}
+                      </button>
+                    )}
                     <button
-                      onClick={() => onToggleVisible(live.id, pid, lp.isVisible === false)}
-                      disabled={visibleLoading === pid}
-                      title="꺼지면 시청 화면에서 숨기고 이 방송 특가로 팔지 않아요"
-                      className={`text-[10px] font-bold px-2 py-1 rounded-lg flex-shrink-0 border ${lp.isVisible === false ? "bg-gray-100 border-gray-200 text-gray-500" : "bg-green-50 border-green-200 text-green-700"}`}
+                      onClick={() => onExposeProduct(live.id, pid)}
+                      disabled={exposingLoading || lp.isVisible === false}
+                      className={`h-9 flex-1 sm:flex-none text-xs font-bold px-2 rounded-lg flex items-center justify-center gap-1 transition-all disabled:opacity-40 ${
+                        isExposed
+                          ? "bg-brand-600 text-white shadow-sm hover:bg-brand-700 tone-on"
+                          : "bg-white border border-gray-200 text-gray-500 hover:border-brand-300 hover:text-brand-600"
+                      }`}
                     >
-                      {visibleLoading === pid ? <Loader2 size={9} className="animate-spin" /> : lp.isVisible === false ? "노출 꺼짐" : "노출 켜짐"}
+                      <Icon name="Eye" size={13} /> {isExposed ? "소개 중" : "지금 소개"}
                     </button>
-                  )}
-                  <button
-                    onClick={() => onExposeProduct(live.id, pid)}
-                    disabled={exposingLoading || lp.isVisible === false}
-                    className={`text-[10px] font-bold px-2 py-1 rounded-lg flex items-center gap-0.5 transition-all flex-shrink-0 disabled:opacity-40 ${
-                      isExposed
-                        ? "bg-brand-600 text-white shadow-sm hover:bg-brand-700 tone-on"
-                        : "bg-white border border-gray-200 text-gray-500 hover:border-brand-300 hover:text-brand-600"
-                    }`}
-                  >
-                    <Icon name="Eye" size={9} /> {isExposed ? "소개 중" : "지금 소개"}
-                  </button>
+                  </div>
                 </div>
               );
             })}
@@ -2797,13 +2598,10 @@ function LiveCard({ live, onAction, actionLoading, onDetail, onProductManage, on
           </button>
         )}
 
+        {productControls}
+
         {live.status === "SCHEDULED" && (
           <>
-            {onProductManage && (
-              <button onClick={onProductManage} className={buttonClass("secondary", "sm", { className: "h-9 text-[12px] gap-1" })}>
-                <Hash size={12} /> 상품번호 관리
-              </button>
-            )}
             <button onClick={() => (onStart ? onStart() : onAction("start", live.id))} disabled={isLoading} className={buttonClass("primary", "sm", { className: "h-9 text-[12px] gap-1" })}>
               {isLoading ? <Loader2 size={12} className="animate-spin" /> : <Play size={12} />} 시작
             </button>
@@ -2815,11 +2613,6 @@ function LiveCard({ live, onAction, actionLoading, onDetail, onProductManage, on
 
         {live.status === "LIVE" && (
           <>
-            {onProductManage && (
-              <button onClick={onProductManage} className={buttonClass("secondary", "sm", { className: "h-9 text-[12px] gap-1" })}>
-                <Hash size={12} /> 상품번호 관리
-              </button>
-            )}
             {onChatManage && (
               <button onClick={onChatManage} className={buttonClass("secondary", "sm", { className: "h-9 text-[12px] gap-1" })}>
                 <Icon name="Message" size={12} /> 채팅 관리

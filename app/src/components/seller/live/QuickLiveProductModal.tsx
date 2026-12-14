@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Modal, ModalActions } from "@/components/ui/Modal";
+import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
 import ImageUploader from "@/components/shared/ImageUploader";
 
 /**
  * 방송 중 새 상품 바로 등록 (2026-12-13 구영 님 요청)
  *
- * 라이브 화면을 나가지 않고 상품명·판매가만으로 상품을 만든다. 저장은 상품 관리의 등록과 같은
- * /api/products/register 를 쓰므로 서버·DB 는 바뀌지 않는다(셀러 상품은 승인 없이 바로 판매).
+ * 방송 ID가 있으면 상품 등록과 방송 연결을 한 번에 저장한다.
  *  - 재고는 비우면 0 으로 저장돼 구매가 막히므로 기본값 999 를 채워 둔다.
  *  - 배송비는 비우면 무료배송(0원) — 상품 관리 등록과 같다.
  *  - 옵션(색상·사이즈)·상세설명은 상품 관리에서 나중에 채운다.
@@ -31,14 +31,14 @@ export default function QuickLiveProductModal({
   open,
   onClose,
   onCreated,
-  addLabel,
+  liveId,
+  isLive = false,
 }: {
   open: boolean;
   onClose: () => void;
-  /** 만든 상품과 입력한 이 방송 특가(빈 문자열 = 없음). 실패를 던지면 창을 닫지 않는다 */
-  onCreated: (product: QuickCreatedProduct, livePrice: string) => Promise<void> | void;
-  /** 저장 버튼 글자 */
-  addLabel: string;
+  onCreated: (product: QuickCreatedProduct, livePrice: string, featured: boolean) => void;
+  liveId?: string;
+  isLive?: boolean;
 }) {
   const [name, setName] = useState("");
   const [price, setPrice] = useState("");
@@ -48,6 +48,9 @@ export default function QuickLiveProductModal({
   const [image, setImage] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [feature, setFeature] = useState(true);
+  const featured = isLive && feature;
 
   // 열 때마다 빈 칸으로 시작한다
   useEffect(() => {
@@ -60,10 +63,12 @@ export default function QuickLiveProductModal({
     setImage("");
     setError("");
     setSaving(false);
+    setUploading(false);
+    setFeature(true);
   }, [open]);
 
   const submit = async () => {
-    if (saving) return; // 두 번 누르기 막기
+    if (saving || uploading) return;
     const cleanName = name.trim();
     const p = Number(price);
     const lp = livePrice ? Number(livePrice) : 0;
@@ -86,6 +91,7 @@ export default function QuickLiveProductModal({
           freeShipping: !shippingFee || Number(shippingFee) === 0,
           thumbnail: image || null,
           images: image ? [image] : [],
+          liveTarget: liveId ? { liveId, livePrice: lp || null, feature: featured } : undefined,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -102,16 +108,7 @@ export default function QuickLiveProductModal({
         brandName: null,
         categoryName: null,
       };
-      try {
-        await onCreated(created, lp > 0 ? String(lp) : "");
-      } catch (e) {
-        // 상품은 만들어졌지만 방송에 붙이지 못한 경우 — 다시 등록하면 같은 상품이 두 개 생기므로 안내만 한다
-        setError(
-          (e instanceof Error && e.message ? e.message + " " : "") +
-            "상품은 등록됐어요. 상품 목록에서 골라 추가해 주세요.",
-        );
-        return;
-      }
+      onCreated(created, lp > 0 ? String(lp) : "", featured);
       onClose();
     } catch {
       setError("상품 등록 중 오류가 발생했어요. 잠시 후 다시 시도해 주세요.");
@@ -120,26 +117,28 @@ export default function QuickLiveProductModal({
     }
   };
 
-  const field = "input-field mt-1";
+  const field = "input-field mt-1 min-w-0 px-3 text-base font-medium sm:text-sm";
   return (
     <Modal
       open={open}
       onClose={() => { if (!saving) onClose(); }}
       closeOnEsc={!saving}
-      title="새 상품 바로 등록"
-      description="상품명과 판매가만 넣으면 바로 판매돼요. 옵션(색상·사이즈)과 상세설명은 상품 관리에서 채워 주세요."
+      title="빠른 상품 등록"
+      description="상품명과 판매가만 입력해도 돼요. 옵션과 상세 설명은 상품 관리에서 추가할 수 있어요."
       size="sm"
       footer={
-        <ModalActions
-          onCancel={onClose}
-          onConfirm={submit}
-          confirmText={addLabel}
-          confirmLoading={saving}
-          confirmDisabled={saving}
-        />
+        <>
+          {error && <p className="mb-2 text-xs text-red-600" role="alert">{error}</p>}
+          <div className="flex gap-2">
+            <Button variant="secondary" size="lg" onClick={onClose} disabled={saving} className="px-4">취소</Button>
+            <Button size="lg" onClick={submit} loading={saving} disabled={uploading} className="flex-1 px-2">
+              {uploading ? "사진 올리는 중" : featured ? "등록하고 바로 소개" : liveId ? "등록하고 방송에 추가" : "등록하고 담기"}
+            </Button>
+          </div>
+        </>
       }
     >
-      <div className="space-y-3" data-testid="quick-live-product">
+      <fieldset disabled={saving} className="min-w-0 space-y-3" data-testid="quick-live-product">
         <label className="block text-xs font-bold text-gray-700">
           상품명 <span className="text-red-500">*</span>
           <input className={field} value={name} maxLength={100} onChange={(e) => setName(e.target.value)} placeholder="예: 블랙 니트 가디건" />
@@ -165,11 +164,25 @@ export default function QuickLiveProductModal({
         <div>
           <p className="text-xs font-bold text-gray-700">사진 (선택)</p>
           <div className="mt-1">
-            <ImageUploader images={image ? [image] : []} onChange={(urls) => setImage(urls[0] || "")} maxImages={1} compact />
+            <ImageUploader images={image ? [image] : []} onChange={(urls) => setImage(urls[0] || "")} onUploadingChange={setUploading} maxImages={1} compact />
           </div>
         </div>
-        {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
-      </div>
+        {isLive && (
+          <div className="rounded-xl bg-brand-50 p-3">
+            <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="등록 후 노출 방식">
+              {[true, false].map(now => (
+                <button key={String(now)} type="button" aria-pressed={feature === now} onClick={() => setFeature(now)}
+                  className="h-10 rounded-lg border border-brand-100 bg-white text-xs font-bold text-gray-600 aria-pressed:border-brand-600 aria-pressed:bg-brand-600 aria-pressed:text-white">
+                  {now ? "바로 소개" : "목록에만 추가"}
+                </button>
+              ))}
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-gray-700">
+              {feature ? "시청 화면 하단에 새 상품을 바로 띄워요." : "지금 소개 중인 상품을 유지하고 목록에만 보여요."}
+            </p>
+          </div>
+        )}
+      </fieldset>
     </Modal>
   );
 }
