@@ -13,13 +13,16 @@ export async function saveMainConcept(input: unknown) {
   const selected = input as Partial<MainConcept> | null;
   const value = parseMainConcept(input);
   if (selected?.layout !== value.layout || selected?.building !== value.building || selected?.side !== value.side ||
+      ((value.layout === "regular" || selected.regular !== undefined) && selected.regular !== value.regular) ||
       (value.layout === "building-v2" && selected?.v2 !== value.v2) || (selected?.v2 !== undefined && selected.v2 !== value.v2) ||
       (selected?.v2Motion !== undefined && typeof selected.v2Motion !== "boolean")) {
     return { status: 400, error: "메인 콘셉트 선택을 확인해 주세요." } as const;
   }
-  if (selected.v2Motion === undefined) {
+  if (selected.v2Motion === undefined || selected.regular === undefined) {
     const prior = await prisma.setting.findUnique({ where: { key: mainConceptKey }, select: { value: true } });
-    value.v2Motion = parseMainConcept(prior?.value).v2Motion;
+    const saved = parseMainConcept(prior?.value);
+    value.v2Motion = selected.v2Motion ?? saved.v2Motion;
+    value.regular = selected.regular ?? saved.regular;
   }
   const serialized = JSON.stringify(value);
   await prisma.setting.upsert({ where: { key: mainConceptKey }, create: { key: mainConceptKey, value: serialized }, update: { value: serialized } });

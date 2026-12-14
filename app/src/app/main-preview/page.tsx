@@ -6,12 +6,14 @@ import { mainConceptKey, parseMainConcept } from "@/lib/klivebox/mainConcept";
 import BuildingV2Landing from "@/components/klivebox/BuildingV2Landing";
 import BuildingLanding from "@/components/klivebox/BuildingLanding";
 import SellerLanding from "@/components/klivebox/SellerLanding";
+import RegularFrame from "@/components/klivebox/RegularFrame";
 
 export default async function Page({searchParams}:{searchParams:Record<string,string|undefined>}) {
   const session=await auth();
   if(session?.user.role!=="SUPER_ADMIN" || session.user.mfaRequired) notFound();
   const concept=parseMainConcept(searchParams);
   const account = { href: "/admin", label: "대시보드", signedIn: true };
+  if (concept.layout === "regular") return <RegularFrame account={account} id={concept.regular} preview={concept.regular} footer={await getFooterSettings()}/>;
   if (concept.layout === "building-v2") {
     const motion = searchParams.v2Motion;
     const motionEnabled = motion === "true" || motion === "false"

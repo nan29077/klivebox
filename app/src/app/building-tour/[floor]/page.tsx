@@ -9,7 +9,11 @@ import BrandLogo from "@/components/shared/BrandLogo";
 import ShowroomLinks from "@/components/klivebox/ShowroomLinks";
 import { buildingV2Designs, buildingV2FloorUrl, buildingV2Image, findBuildingV2 } from "@/lib/klivebox/buildingV2";
 import { buildingV2Floors, floorQuestions } from "@/lib/klivebox/buildingV2Floors";
-import { getSettingsMap } from "@/lib/settings";
+import { getFooterSettings, getSettingsMap } from "@/lib/settings";
+import { auth } from "@/lib/auth";
+import { regularDesign, regularUrl } from "@/lib/klivebox/regular";
+import RegularFrame from "@/components/klivebox/RegularFrame";
+import RegularDetail from "@/components/klivebox/RegularDetail";
 import { mainConceptKey, parseMainConcept } from "@/lib/klivebox/mainConcept";
 import { siteImage } from "@/lib/klivebox/siteImagery";
 import { shareCard } from "@/lib/klivebox/shareMetadata";
@@ -21,15 +25,28 @@ export function generateMetadata({ params }: { params: { floor: string } }): Met
   return floor ? { title: floor.label, ...shareCard(floor.label, floor.lead) } : {};
 }
 
-export default async function BuildingFloorPage({ params, searchParams }: { params: { floor: string }; searchParams: { design?: string; q?: string; on?: string; page?: string } }) {
+export default async function BuildingFloorPage({ params, searchParams }: { params: { floor: string }; searchParams: { design?: string; preview?: string; q?: string; on?: string; page?: string } }) {
   const floor = buildingV2Floors.find(item=>item.id===params.floor);
   if (!floor) notFound();
   const [settings, account] = await Promise.all([getSettingsMap(), getLandingAccount()]);
   const saved = parseMainConcept(settings[mainConceptKey]);
+  const preview = regularDesign(searchParams.preview)?.id;
+  if (searchParams.preview !== undefined) {
+    const session = await auth();
+    if (!preview || session?.user.role !== "SUPER_ADMIN" || session.user.mfaRequired) notFound();
+  }
+  const regular = preview ?? (saved.layout==="regular" && !searchParams.design ? saved.regular : null);
   const design = findBuildingV2(searchParams.design) ?? findBuildingV2(saved.v2) ?? buildingV2Designs[0];
   // 2F 라이브 셀러·3F 공동구매 셀러 층은 셀러 검색과 목록을 바로 보여 준다.
   const finderKind = floor.id === "live-sellers" ? "live" : floor.id === "group-sellers" ? "group" : null;
   const finder = finderKind ? await readFinderQuery(finderKind, searchParams) : null;
+  const actions = floor.actions.map(action=>account.signedIn && action.href.startsWith("/auth/login") ? { href: account.href, label: `${account.label}로 가기` } : action);
+  if (regular) return <RegularFrame id={regular} account={account} current={floor.id} preview={preview} footer={await getFooterSettings()}>
+    <RegularDetail id={regular} floor={floor} actions={actions} preview={preview}>
+      {finder && <SellerFinder data={finder} path={regularUrl(floor.id)} keep={preview ? {preview} : {}}
+        tabHref={kind=>regularUrl(kind==="live"?"live-sellers":"group-sellers",preview)+"#seller-finder"}/>}
+    </RegularDetail>
+  </RegularFrame>;
   const keep = { design: design.id };
   // 이미 로그인했으면 "셀러 로그인" 대신 내 대시보드로 보낸다(로그인 화면에서 '이미 로그인되어 있어요'만 보게 되지 않게, 2026-12-13)
   const style = { "--v2-paper": design.paper, "--v2-accent": design.accent } as CSSProperties;
@@ -41,7 +58,7 @@ export default async function BuildingFloorPage({ params, searchParams }: { para
       <section className={css.tourHero}>
         <img src={siteImage(floor.image)} alt="" width={1440} height={810} fetchPriority="high"/>
         <div><span className={css.tourTag}>{floor.number} · {floor.label}</span><h1>{floor.title}</h1><p>{floor.lead}</p>
-          <div className={css.tourActions}>{floor.actions.map(action=>account.signedIn && action.href.startsWith("/auth/login") ? { href: account.href, label: `${account.label}로 가기` } : action).map(action=><Link key={action.href} href={action.href}>{action.label} <ArrowUpRight size={16} aria-hidden="true"/></Link>)}</div>
+          <div className={css.tourActions}>{actions.map(action=><Link key={action.href} href={action.href}>{action.label} <ArrowUpRight size={16} aria-hidden="true"/></Link>)}</div>
         </div>
       </section>
       {finder && <section className={css.tourFinder} aria-label={floor.label + " 찾기"}>

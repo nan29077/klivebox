@@ -79,3 +79,21 @@
 .identity { align-items:flex-start; }
 .identity > span:last-child { padding-top:31px; padding-bottom:0; }
 @media(max-width:550px){ .cover img{aspect-ratio:21/9;} .grid{gap:12px;} }
+
+/* 일반형 서브 페이지에 포함된 검색 목록에만 선택한 색상을 적용한다. */
+:global([data-regular]) .finder[data-kind] {
+  --theme:var(--accent); --line:color-mix(in srgb,var(--ink) 16%,var(--paper));
+  color:inherit; scroll-margin-top:calc(var(--head) + 12px);
+}
+:global([data-regular]) .finder :is(.tabs,.tabs a,.filters a,.search,.card,.empty,.pages a,.cardActions a) {
+  background:var(--soft);color:var(--ink);border-color:var(--line);
+}
+:global([data-regular]) .finder :is(.search input,.identity small,.description,.resultsHead,.resultsHead p) {color:var(--ink)}
+:global([data-regular]) .finder :is(.tabs a[aria-current],.filters a[aria-current],.search button,.cardActions .actionLive) {
+  background:var(--accent);color:var(--contrast);
+}
+/* 스크롤 중에도 고정 문의 버튼과 검색 버튼이 겹치지 않게 한다. */
+:global([data-regular]) .finder .search { max-width: min(960px, calc(100% - 130px)); }
+@media(max-width:760px),(max-aspect-ratio:4/5),(max-height:620px) {
+  :global([data-regular]) .finder .search { max-width: calc(100% - 54px); }
+}

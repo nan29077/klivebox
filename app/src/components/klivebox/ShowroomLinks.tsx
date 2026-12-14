@@ -17,12 +17,12 @@ export function ShowroomIntro({ image, title, detail }: { image: SiteImage; titl
   </section>;
 }
 
-export default function ShowroomLinks({ current }: { current?: string }) {
+export default function ShowroomLinks({ current, imageFor }: { current?: string; imageFor?: (href:string)=>string | undefined }) {
   return <section className={css.section}>
     <h2>다른 쇼룸 둘러보기</h2>
     <div className={css.grid}>{links.filter(link => link.href !== current).map(link =>
       <Link className={css.card} key={link.href} href={link.href}>
-        <img src={siteImage(link.image, true)} loading="lazy" alt="" width={336} height={189}/>
+        <img src={imageFor?.(link.href) ?? siteImage(link.image, true)} loading="lazy" alt="" width={336} height={189}/>
         <span><strong>{link.label} <ArrowUpRight size={16} aria-hidden="true"/></strong><small>{link.description}</small></span>
       </Link>
     )}</div>

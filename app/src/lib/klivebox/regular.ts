@@ -1,0 +1,123 @@
+import { buildingV2Floors } from "./buildingV2Floors";
+
+export const regularDesigns = [
+  {
+    id: "spring",
+    name: "스프링 블라썸",
+    edition: "Spring Blossom",
+    copy: "봄빛을 담은\n오늘의 라이브",
+    paper: "#fff6f5",
+    ink: "#43242e",
+    accent: "#a42f57",
+    radius: 24,
+    dark: false,
+  },
+  {
+    id: "ocean",
+    name: "서머 오션",
+    edition: "Summer Ocean",
+    copy: "여름을 여는\n시원한 발견",
+    paper: "#f1fbff",
+    ink: "#002f50",
+    accent: "#0060ac",
+    radius: 16,
+    dark: false,
+  },
+  {
+    id: "autumn",
+    name: "어텀 무드",
+    edition: "Autumn Mood",
+    copy: "취향이 깊어지는\n가을의 식탁",
+    paper: "#f8efe3",
+    ink: "#452517",
+    accent: "#93401e",
+    radius: 6,
+    dark: false,
+  },
+  {
+    id: "snow",
+    name: "윈터 스노우",
+    edition: "Winter Snow",
+    copy: "포근한 겨울을\n함께 준비해요",
+    paper: "#f5f8ff",
+    ink: "#223452",
+    accent: "#465f8e",
+    radius: 30,
+    dark: false,
+  },
+  {
+    id: "noir",
+    name: "블랙 럭셔리",
+    edition: "Black Luxury",
+    copy: "향으로 기억될\n특별한 순간",
+    paper: "#15130f",
+    ink: "#fff8ec",
+    accent: "#e6c080",
+    radius: 0,
+    dark: true,
+  },
+  {
+    id: "white",
+    name: "미니멀 화이트",
+    edition: "Minimal White",
+    copy: "일상에 필요한\n한 가지를 찾아서",
+    paper: "#fff",
+    ink: "#171717",
+    accent: "#242424",
+    radius: 2,
+    dark: false,
+  },
+  {
+    id: "green",
+    name: "내추럴 그린",
+    edition: "Natural Green",
+    copy: "제철의 맛을\n함께 담아요",
+    paper: "#f4f6ec",
+    ink: "#203b2a",
+    accent: "#346340",
+    radius: 20,
+    dark: false,
+  },
+  {
+    id: "neon",
+    name: "네온 시티",
+    edition: "Neon City",
+    copy: "도시의 밤을 깨울\n라이브 쇼핑",
+    paper: "#111028",
+    ink: "#f7f6ff",
+    accent: "#5dfff5",
+    radius: 10,
+    dark: true,
+  },
+  {
+    id: "pop",
+    name: "팝 트렌드",
+    edition: "Pop Trend",
+    copy: "새로운 스타일을\n먼저 만나봐요",
+    paper: "#fff1d7",
+    ink: "#201550",
+    accent: "#4428ca",
+    radius: 26,
+    dark: false,
+  },
+  {
+    id: "navy",
+    name: "모던 프리미엄",
+    edition: "Modern Premium",
+    copy: "안목을 나누는\n브랜드 쇼룸",
+    paper: "#101e35",
+    ink: "#f8f8ff",
+    accent: "#f0d2a4",
+    radius: 5,
+    dark: true,
+  },
+] as const;
+export type RegularId = (typeof regularDesigns)[number]["id"];
+export const regularDesign = (id: unknown) => regularDesigns.find((option) => option.id === id);
+export const regularImage = (id: RegularId, scene: string) => `/klivebox/regular/${id}/${scene}.webp`;
+
+// 건물의 1층 소개부터 루프탑까지 순서대로 보여 준다.
+export const regularPages = [...buildingV2Floors].reverse();
+export const regularUrl = (page: string, preview?: RegularId) =>
+  "/building-tour/" + page + (preview ? "?preview=" + preview : "");
+export const previewUrl = (id: RegularId) => "/main-preview?layout=regular&regular=" + id;

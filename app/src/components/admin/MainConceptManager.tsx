@@ -1,12 +1,14 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Building2,ExternalLink,ImageIcon,Layers3, Store } from "lucide-react";
 import { buildingV2Designs, buildingV2Image } from "@/lib/klivebox/buildingV2";
 import { buildingDesigns, facadeImage, sideScenes, sideImage, type MainConcept } from "@/lib/klivebox/mainConcept";
 import { saveMainConcept } from "@/lib/klivebox/saveMainConcept";
+import { regularDesigns, regularDesign, regularImage, previewUrl } from "@/lib/klivebox/regular";
 
 const layouts = [
   {id:"scroll",name:"스크롤형",text:"전체 화면 섹션 8개",Icon:Layers3},
+  {id:"regular",name:"일반형",text:"계절·분위기별 시안 10종",Icon:ImageIcon},
   {id:"building",name:"건물형",text:"외관과 PC 배경을 조합",Icon:Building2},
   {id:"building-v2",name:"건물형 버전 2",text:"풍경이 담긴 통합 시안",Icon:Store},
 ] as const;
@@ -16,15 +18,32 @@ const v2Collections = [
   { title: "기존 시안", items: buildingV2Designs.filter(design => !("season" in design)) },
 ];
 
+function RegularPreview({mobile,src}:{mobile:boolean;src:string}) {
+  const container = useRef<HTMLDivElement>(null);
+  const [available,setAvailable] = useState(0);
+  useEffect(()=>{
+    const observer=new ResizeObserver(([entry])=>setAvailable(entry.contentRect.width));
+    observer.observe(container.current!);
+    return ()=>observer.disconnect();
+  },[]);
+  const width=mobile?390:1366, height=mobile?780:768;
+  const scale=Math.min(1,available/width);
+  return <div ref={container} className="relative overflow-hidden rounded-xl bg-slate-100" style={{height:height*scale}}>
+    <iframe title="일반형 미리보기" src={src} key={src} width={width} height={height}
+      className="absolute left-1/2 top-0 origin-top-left max-w-none" style={{transform:`translateX(-${width*scale/2}px) scale(${scale})`}}/>
+  </div>;
+}
+
 export default function MainConceptManager({initial}:{initial:MainConcept}) {
   const [draft,setDraft]=useState(initial);
   const [saved,setSaved]=useState(initial);
   const [pending,setPending]=useState(false);
+  const [mobile,setMobile]=useState(false);
   const [message,setMessage]=useState("");
   const change=(value:Partial<MainConcept>)=>{setDraft(previous=>({...previous,...value}));setMessage("");};
   const { v2Motion, ...selection } = draft;
   const params=new URLSearchParams({ ...selection, v2Motion: String(v2Motion) });
-  const preview="/main-preview?"+params;
+  const preview=draft.layout==="regular" ? previewUrl(draft.regular) : "/main-preview?"+params;
   const cardClass = (selected: boolean) => "relative flex cursor-pointer flex-col overflow-hidden rounded-xl border bg-white transition outline-offset-2 focus-within:outline focus-within:outline-2 focus-within:outline-[#52725e] " + (selected ? "border-[#344a3a] ring-1 ring-[#344a3a]" : "border-[#e5e2d9] hover:border-[#a6ac9c]");
   const radioClass = "absolute left-2 top-2 z-10 h-[18px] w-[18px] cursor-pointer appearance-none rounded-full border-2 border-[#c7cdc2] bg-white shadow-sm checked:border-[#eac25b] checked:bg-[#eac25b] checked:shadow-[inset_0_0_0_3px_#fffaf0]";
   async function save() {
@@ -38,15 +57,33 @@ export default function MainConceptManager({initial}:{initial:MainConcept}) {
   }
   return <div className="space-y-5 rounded-2xl border border-gray-100 bg-white p-4 sm:p-6">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><h2 className="text-lg font-bold">메인 콘셉트 관리</h2><p className="text-sm text-gray-600">현재 대문은 {layouts.find(item=>item.id===saved.layout)?.name}입니다.</p></div>
+      <div><h2 className="text-lg font-bold">메인 콘셉트 관리</h2><p className="text-sm text-gray-600">현재 대문은 {layouts.find(item=>item.id===saved.layout)?.name}{saved.layout==="regular" && " · "+regularDesign(saved.regular)?.name}입니다.</p></div>
       <a href={preview} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold">새 창 미리보기 <ExternalLink size={15}/></a>
     </div>
-    <fieldset className="space-y-2"><legend className="font-semibold">대문 방식</legend><div className="grid gap-2 sm:grid-cols-3">
+    <fieldset className="space-y-2"><legend className="font-semibold">대문 방식</legend><div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
       {layouts.map(({id,name,text,Icon})=>
         <label key={id} className={"flex cursor-pointer items-center gap-3 rounded-xl border p-3 "+(draft.layout===id?"border-indigo-500 bg-indigo-50":"border-gray-200")}>
           <input type="radio" name="main-layout" value={id} checked={draft.layout===id} onChange={()=>change({layout:id})}/><Icon size={20}/><span><b className="block">{name}</b><small>{text}</small></span>
         </label>)}</div>
     </fieldset>
+    {draft.layout==="regular" && <fieldset className="min-w-0 space-y-3">
+      <legend className="font-bold">일반형 메인과 서브 페이지</legend>
+      <p className="text-sm text-gray-600">시안을 골라 아래에서 메뉴별 화면을 확인하세요. 적용 버튼을 누르면 방문자에게 공개됩니다.</p>
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">{regularDesigns.map(d=>
+        <label key={d.id} className={cardClass(draft.regular===d.id)}>
+          <input className={radioClass} type="radio" name="regular-design" value={d.id} checked={draft.regular===d.id} onChange={()=>change({regular:d.id})}/>
+          <img src={regularImage(d.id,"thumb")} alt="" width={400} height={225} className="aspect-video w-full object-cover"/>
+          <span className="flex flex-1 flex-wrap items-center justify-between gap-1 p-2 text-xs font-bold sm:text-sm" style={{background:d.paper,color:d.ink}}>
+            {d.name}{saved.layout==="regular" && d.id===saved.regular && <small>적용 중</small>}
+          </span>
+        </label>)}</div>
+      <div className="flex flex-wrap items-center gap-2">
+        <b className="mr-auto text-sm">{regularDesign(draft.regular)?.name} 미리보기</b>
+        {["PC","모바일"].map((label,i)=><button key={label} type="button" onClick={()=>setMobile(!!i)} aria-pressed={mobile===!!i}
+          className="rounded-lg border px-3 py-2 text-sm aria-pressed:bg-indigo-100">{label}</button>)}
+      </div>
+      <RegularPreview src={preview} mobile={mobile}/>
+    </fieldset>}
     {draft.layout==="building-v2" && <label className="flex cursor-pointer items-center gap-3 rounded-xl border bg-[#f5f7f0] p-3">
       <input type="checkbox" role="switch" name="building-v2-motion" checked={draft.v2Motion} onChange={event=>change({v2Motion:event.target.checked})} className="h-5 w-5 shrink-0 accent-[#263a33]"/>
       <span><b className="block text-sm">실내 움직임</b><small className="text-gray-600">활성화하면 대문의 실내 인물과 미소 효과가 가볍게 움직입니다.</small></span>
@@ -93,6 +130,6 @@ export default function MainConceptManager({initial}:{initial:MainConcept}) {
         )}</div>
       </section>)}
     </fieldset>}
-    {draft.layout!=="scroll" && <iframe title="건물형 대문 미리보기" src={preview} className="h-[520px] w-full rounded-2xl border bg-[#f6efe1] sm:h-[620px]"/>}
+    {(draft.layout==="building" || draft.layout==="building-v2") && <iframe title="건물형 대문 미리보기" src={preview} className="h-[520px] w-full rounded-2xl border bg-[#f6efe1] sm:h-[620px]"/>}
   </div>;
 }
