@@ -1,4 +1,5 @@
-import { channelSlotMap } from "@/lib/liveChannel";
+import { channelSlotIds, channelSlotMap } from "@/lib/liveChannel";
+import { withdrawnSellerApplication } from "@/lib/buyerWithdrawal";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -73,9 +74,15 @@ export async function GET(req: NextRequest) {
     });
   }
 
+  const slotIds = await channelSlotIds().catch(() => [] as string[]);
   const [sellers, rates] = await Promise.all([
     prisma.sellerProfile.findMany({
-      where: { OR: [{ selfStreamEnabled: true }, { ivsChannelArn: { not: null } }] },
+      // 2026-12-15 본사 스위치를 없애 모든 라이브 셀러가 대상이다(포인트를 지급해야 방송 가능).
+      // 공동구매 셀러·탈퇴 신청·채널 방송실(숨은 프로필)은 송출 채널을 만든 적이 있을 때만 보인다.
+      where: { OR: [
+        { ivsChannelArn: { not: null } },
+        { groupStore: { is: null }, NOT: withdrawnSellerApplication, ...(slotIds.length ? { id: { notIn: slotIds } } : {}) },
+      ] },
       select: {
         id: true, shopName: true, shopLogo: true, selfStreamEnabled: true, selfStreamEnabledAt: true, ivsChannelArn: true, ivsStreamKey: true,
         livePointBalance: true, livePointMarginPct: true, ivsMeteredUntil: true,

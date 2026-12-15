@@ -16,7 +16,7 @@ function keyBlockedMessage(r: { balance: number; pending: number; minStartPoints
 export const dynamic = "force-dynamic";
 
 // 셀러 자체 송출(IVS) 정보.
-// GET  : 플랜 여부 + 송출 서버/스트림 키/재생 URL + 포인트 잔액·예상 차감·최근 내역 + 지금 송출 신호가 들어오는지(?state=1)
+// GET  : 송출 서버/스트림 키/재생 URL + 포인트 잔액·예상 차감·최근 내역 + 지금 송출 신호가 들어오는지(?state=1)
 // POST : { action: "rotate_key" } 스트림 키 재발급
 // 스트림 키는 포인트 잔액이 있을 때만 발급한다(잔액이 바닥나면 계량 크론이 회수, 충전하면 다시 발급).
 // 마진·원가는 셀러에게 보여 주지 않는다 — 안내는 마진이 포함된 최종 포인트만.
@@ -41,11 +41,11 @@ export async function GET(req: NextRequest) {
   if (error) return error;
   const configured = isIvsConfigured();
   const base = {
-    configured, enabled: seller!.selfStreamEnabled,
+    // 2026-12-15 자체 송출은 모든 라이브 셀러에게 열려 있다(본사 스위치 없음). 쓸 수 있는지는 포인트 잔액으로만 판단한다.
+    configured, enabled: true,
     channel: null as null | { ingestUrl: string; streamKey: string; playbackUrl: string },
     channelError: null as string | null, stream: null as any, points: null as any,
   };
-  if (!seller!.selfStreamEnabled) return NextResponse.json(base);
 
   const [rates, recent] = await Promise.all([
     getIvsRates(),
@@ -76,7 +76,7 @@ export async function GET(req: NextRequest) {
     if (!issuable.ok) {
       return NextResponse.json({ ...withPoints, channelError: keyBlockedMessage(issuable) });
     }
-    // 플랜은 켜졌는데 채널·키가 없으면(관리자 토글 시 생성 실패, 충전 직후 등) 여기서 다시 시도
+    // 채널·키가 없으면(처음 쓰는 셀러, 충전 직후 등) 여기서 준비한다
     try {
       const c = await ensureSellerIvsChannel(seller!.id);
       channel = { ingestUrl: c.ingestUrl, streamKey: c.streamKey, playbackUrl: c.playbackUrl, channelArn: c.channelArn };
@@ -99,7 +99,6 @@ export async function POST(req: NextRequest) {
   if (error) return error;
   const body = await req.json().catch(() => ({}));
   if (body?.action === "rotate_key") {
-    if (!seller!.selfStreamEnabled) return NextResponse.json({ error: "자체 송출 플랜이 꺼져 있습니다." }, { status: 403 });
     if (!isIvsConfigured()) return integrationNotReady("ivs", "SELLER");
     const issuable = await canIssueSellerStreamKey(seller!.id);
     if (!issuable.ok) return NextResponse.json({ error: keyBlockedMessage(issuable) }, { status: 402 });

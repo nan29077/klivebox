@@ -51,7 +51,7 @@ async function readSettings(keys: string[]): Promise<Record<string, string>> {
 
 export async function checkLivePointsHealth(now = new Date()): Promise<LivePointsHealth> {
   const sellers = await prisma.sellerProfile.findMany({
-    where: { selfStreamEnabled: true, ivsChannelArn: { not: null } },
+    where: { ivsChannelArn: { not: null } },
     select: { shopName: true, ivsMeteredUntil: true },
   });
   const s = await readSettings([KEY_LAST_RUN, KEY_LAST_ERRORS, KEY_LAST_ERROR_MSG]);

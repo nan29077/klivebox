@@ -152,7 +152,7 @@ export default function AdminLiveCostsClient() {
       {data && !data.configured && (
         <div className="rounded-xl border border-brand-200 bg-brand-50 p-3 text-xs text-brand-800 flex items-start gap-2">
           <AlertTriangle size={14} className="flex-shrink-0 mt-0.5" />
-          <span>서버에 AWS 자격증명이 없어 채널 생성·계량·비용 동기화가 동작하지 않습니다. 단가 설정, 포인트 지급, 플랜 ON/OFF 는 가능합니다.</span>
+          <span>서버에 AWS 자격증명이 없어 채널 생성·계량·비용 동기화가 동작하지 않습니다. 단가 설정과 포인트 지급은 가능합니다.</span>
         </div>
       )}
 
@@ -230,7 +230,7 @@ export default function AdminLiveCostsClient() {
         </div>
         {loading && <div className="p-8 text-center text-sm text-gray-400"><Loader2 size={18} className="animate-spin inline" /></div>}
         {!loading && data && data.sellers.length === 0 && (
-          <div className="p-8 text-center text-sm text-gray-400">자체 송출 플랜이 켜진 셀러가 없습니다. 라이브 셀러 관리에서 셀러별로 "자체송출" 을 켜 주세요.</div>
+          <div className="p-8 text-center text-sm text-gray-400">라이브 셀러가 없습니다.</div>
         )}
         {!loading && data?.sellers.map((s) => {
           const isOpen = open === s.sellerId;
@@ -240,8 +240,8 @@ export default function AdminLiveCostsClient() {
                 <div className="min-w-0 col-span-2 md:col-span-1">
                   <p className="text-sm font-bold text-gray-900 truncate">{s.shopName}</p>
                   <p className="text-[10px] text-gray-400 truncate">
-                    {s.userEmail} · {s.selfStreamEnabled ? <span className="text-green-600 font-medium">플랜 ON</span> : <span className="text-gray-400">플랜 OFF</span>}
-                    {s.selfStreamEnabled && !s.hasKey && <span className="text-red-500 ml-1">(스트림 키 없음)</span>}
+                    {s.userEmail} · {s.hasChannel ? <span className="text-green-600 font-medium">송출 채널 있음</span> : <span className="text-gray-400">아직 송출 안 함</span>}
+                    {s.hasChannel && !s.hasKey && <span className="text-red-500 ml-1">(스트림 키 없음)</span>}
                   </p>
                 </div>
                 <span className={`text-xs font-bold ${s.balance <= 0 ? "text-red-600" : s.balance < rates.minStartPoints ? "text-amber-600" : "text-gray-900"}`}>{pt(s.balance)}</span>

@@ -438,15 +438,14 @@ async function handlePost(req: NextRequest) {
       ? body.streamKey.trim()
       : null;
 
-    // 자체 송출(IVS): 플랜이 켜진 셀러만. 셀러 채널(1개 재사용)의 RTMPS 주소·스트림 키를 라이브에 복사해 송출 설정에 보여 준다.
+    // 자체 송출(IVS): 포인트가 있는 셀러만. 셀러 채널(1개 재사용)의 RTMPS 주소·스트림 키를 라이브에 복사해 송출 설정에 보여 준다.
     let rtmpUrl = isYoutube ? YOUTUBE_RTMP_URL : (process.env.KLIVEBOX_RTMP_URL || "");
     let streamKey: string | null = isYoutube ? youtubeStreamKey : `sk_${seller.id}_${Date.now()}`;
     if (isIvs) {
-      if (!seller.selfStreamEnabled) return NextResponse.json({ error: "자체 송출은 유료 플랜 셀러만 사용할 수 있습니다." }, { status: 403 });
       if (!isIvsConfigured()) return integrationNotReady("ivs", "SELLER");
       const issuable = await canIssueSellerStreamKey(seller.id);
       if (!issuable.ok) {
-        return NextResponse.json({ error: `자체 송출 포인트가 부족합니다. (최소 ${issuable.minStartPoints.toLocaleString()}P 필요) 포인트를 충전한 뒤 만들어 주세요.` }, { status: 402 });
+        return NextResponse.json({ error: `자체 송출 포인트가 부족합니다. (최소 ${issuable.minStartPoints.toLocaleString()}P 필요) K 라이브 박스 고객센터에 포인트 충전을 요청한 뒤 만들어 주세요.` }, { status: 402 });
       }
       try {
         const ch = await ensureSellerIvsChannel(seller.id);

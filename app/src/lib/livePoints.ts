@@ -96,7 +96,7 @@ export async function adjustLivePoints(opts: { sellerId: string; amount: number;
     return { balance, before, selfStreamEnabled: seller.selfStreamEnabled };
   });
   // 잔액 부족으로 회수됐던 키를 충전 후 바로 다시 발급해 둔다 (실패해도 셀러 화면을 열 때 다시 시도)
-  if (result.selfStreamEnabled && isIvsConfigured() && (await canIssueSellerStreamKey(opts.sellerId)).ok) {
+  if (isIvsConfigured() && (await canIssueSellerStreamKey(opts.sellerId)).ok) {
     // 채널 지갑이면 키가 있던(채널을 만든) 방송실들도 다시 준비한다
     for (const sid of await walletMembers(opts.sellerId)) {
       if (sid !== opts.sellerId) {

@@ -59,7 +59,7 @@ const PLATFORM_OPTIONS = [
   { id: "FACEBOOK", label: "Facebook", color: "#1877F2", placeholder: "https://facebook.com/.../videos/..." },
   { id: "INSTAGRAM", label: "Instagram", color: "#E4405F", placeholder: "https://instagram.com/..." },
   { id: "TIKTOK", label: "TikTok", color: "#111111", placeholder: "https://tiktok.com/@.../live" },
-  // 자체 송출(Amazon IVS) — 최고관리자가 플랜을 켜 준 유료 셀러에게만 노출
+  // 자체 송출(Amazon IVS) — 모든 라이브 셀러에게 노출, 포인트가 있어야 방송 가능
   { id: "IVS", label: "K LIVE BOX 송출", color: "#1F66D6", placeholder: "" },
 ] as const;
 
@@ -102,11 +102,18 @@ function IvsPointSummary({ points, compact = false }: { points: IvsPoints; compa
           OBS 송출을 켜 둔 시간은 라이브 시작 전·종료 후에도 차감되니 방송이 끝나면 OBS 송출도 꺼 주세요.
         </p>
       )}
-      {points.balance <= 0 ? (
-        <p className="text-[10px] text-red-600 font-medium mt-1">포인트가 없어 송출할 수 없습니다. 충전은 K LIVE BOX 고객센터로 문의해 주세요.</p>
-      ) : low ? (
-        <p className="text-[10px] text-amber-700 font-medium mt-1">라이브 시작에는 최소 {fmtPoint(points.minStartPoints)}가 필요합니다. 충전은 K LIVE BOX 고객센터로 문의해 주세요.</p>
-      ) : null}
+      {low && (
+        <div className="mt-2 rounded-lg bg-white border border-red-200 p-2.5" data-testid="ivs-point-charge-notice">
+          <p className="text-[12px] font-bold text-red-600">포인트를 충전해 주세요</p>
+          <p className="text-[11px] text-gray-600 mt-0.5 leading-relaxed">
+            {points.balance <= 0
+              ? "자체 송출 포인트가 없어 지금은 방송할 수 없어요."
+              : `자체 송출을 시작하려면 최소 ${fmtPoint(points.minStartPoints)}가 필요해요.`}
+            {" "}K 라이브 박스 고객센터에 충전을 요청하면 바로 쓸 수 있어요.
+          </p>
+          <a href="/support/contact" target="_blank" rel="noopener noreferrer" className="inline-block mt-1.5 text-[11px] font-bold text-brand-700 underline">충전 문의하기</a>
+        </div>
+      )}
     </div>
   );
 }
@@ -218,7 +225,7 @@ export default function SellerLivePage() {
 
   // SNS 라이브 연동 노출 여부 (관리자 사이트관리 토글, 기본값 true)
   const [enableSnsLive, setEnableSnsLive] = useState(true);
-  // 자체 송출(IVS) 플랜·채널 정보 — 유료 셀러만 enabled. 켜져 있으면 플랫폼 선택지에 "K 라이브 박스 송출"이 나온다.
+  // 자체 송출(IVS) 채널·포인트 정보 — 2026-12-15부터 모든 라이브 셀러가 enabled. 켜져 있으면 플랫폼 선택지에 "K 라이브 박스 송출"이 나온다.
   const [ivsInfo, setIvsInfo] = useState<IvsInfo | null>(null);
   // 2026-12-08 첫 화면 속도: 라이브 목록(/api/live)을 먼저 받고, 설정·연동 상태 조회는 목록이 뜬 뒤에 보낸다.
   //   (예전에는 11개 요청이 한꺼번에 나가 서버에서 서로 기다리느라 목록이 늦게 떴다)
@@ -1205,7 +1212,7 @@ export default function SellerLivePage() {
                   )}
                 </div>
                 {/* ★ 방송 방식 (2026-11-30): ① 링크로 연결(YouTube·Facebook 등 — 링크 칸 하나, 링크로 자동 구분) ② 자체 송출(유료 셀러만)
-                    링크로 연결은 관리자 SNS 라이브 연동 토글, 자체 송출은 셀러 플랜에 따라 보인다. */}
+                    링크로 연결은 관리자 SNS 라이브 연동 토글, 자체 송출은 항상 보이고 포인트가 없으면 충전 안내가 나온다. */}
                 {(enableSnsLive || ivsEnabled) && (
                 <div data-testid="live-mode-section">
                   <label className="text-xs font-bold text-gray-700 flex items-center gap-1">
@@ -1215,7 +1222,7 @@ export default function SellerLivePage() {
                     <div className="grid grid-cols-2 gap-2 mt-2" role="radiogroup" aria-label="방송 연결 방법">
                       {([
                         { key: "link" as const, title: "링크로 연결", desc: "YouTube·Facebook 방송을 그대로 보여 줘요" },
-                        { key: "ivs" as const, title: "자체 송출", desc: "OBS·PRISM으로 바로 방송 (사용량 과금)" },
+                        { key: "ivs" as const, title: "자체 송출", desc: "OBS·PRISM으로 바로 방송 (포인트 사용)" },
                       ]).map((o) => {
                         const on = form.liveMode === o.key;
                         return (
@@ -1400,7 +1407,7 @@ export default function SellerLivePage() {
                       </p>
                       {ivsInfo?.points && <IvsPointSummary points={ivsInfo.points} compact />}
                       <SimulcastToggle compact />
-                      {ivsInfo?.channelError && (
+                      {ivsInfo?.channelError && !(ivsInfo.points && ivsInfo.points.balance < ivsInfo.points.minStartPoints) && (
                         <p className="text-[10px] text-red-600 leading-relaxed"><Icon name="Warning" size={11} className="mr-1 align-text-bottom" />{ivsInfo.channelError}</p>
                       )}
                     </div>

@@ -9,7 +9,6 @@ import { pickSellerAvatar, shouldUseAvatar } from "@/lib/defaults";
 import ApproveSellerButton from "@/components/shared/ApproveSellerButton";
 import RejectSellerButton from "@/components/shared/RejectSellerButton";
 import RecommendSellerButton from "@/components/shared/RecommendSellerButton";
-import SelfStreamToggleButton from "@/components/admin/SelfStreamToggleButton";
 import { useAppDialog } from "@/components/shared/AppDialog";
 import { useAdminImpersonation } from "@/components/admin/useAdminImpersonation";
 import { phoneMatches } from "@/lib/userSearch";
@@ -23,7 +22,7 @@ export interface Seller {
   userName: string; userEmail: string; userImage: string | null;
   userPhone?: string | null; userCreatedAt?: string;
   isApproved: boolean; isRecommended: boolean; totalFans: number;
-  selfStreamEnabled?: boolean; // 자체 송출(IVS) 유료 플랜
+  selfStreamEnabled?: boolean; // (사용 안 함) 예전 본사 스위치 값 — 2026-12-15부터 포인트로만 판단
   followersCount: number; shopProductsCount: number; ordersCount: number;
   commissionRate: number | null;
   middleAdminId: string | null; middleAdminName: string | null; middleAdminMarginRate: number;
@@ -366,7 +365,6 @@ export default function AdminSellersClient({
                 </button>
                 <ImpersonateButton userId={seller.userId} shopName={seller.shopName} />
                 <RecommendSellerButton sellerId={seller.id} initialRecommended={seller.isRecommended} />
-                <SelfStreamToggleButton sellerId={seller.id} initialEnabled={Boolean(seller.selfStreamEnabled)} />
                 {!seller.isApproved && <ApproveSellerButton sellerId={seller.id} />}
                 {!seller.isApproved && <RejectSellerButton sellerId={seller.id} sellerName={seller.shopName} />}
                 <button

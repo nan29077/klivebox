@@ -74,7 +74,7 @@ export const INTEGRATION_GUIDES: Record<IntegrationKey, IntegrationGuide> = {
     ],
     env: ["AWS_ACCESS_KEY_ID=액세스 키 ID", "AWS_SECRET_ACCESS_KEY=비밀 액세스 키", "AWS_IVS_REGION=ap-northeast-2", "(선택) IVS_CHANNEL_TYPE=ADVANCED_HD"],
     inApp: [
-      "최고관리자: 회원·소속 › 셀러 관리 › 셀러별 자체 송출 플랜 [켜기]",
+      "최고관리자: 자체 송출 포인트·비용 화면에서 셀러에게 포인트 지급(포인트가 있는 셀러만 방송 가능)",
       "최고관리자: 라이브·방송 › 자체 송출 포인트·비용에서 포인트·단가 관리",
       "셀러: 라이브·방송 › 라이브 커머스 › 방송 만들기 › 방송 방식 'K LIVE BOX 송출' 선택 › 나오는 서버 주소·스트림 키를 OBS/PRISM에 입력",
     ],
