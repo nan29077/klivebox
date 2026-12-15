@@ -4,6 +4,8 @@
 //  - 결제·주문서·폐쇄몰(K 브랜드몰)·로그인·관리 화면 등은 건드리지 않는다(진행 중인 결제가 끊기지 않게).
 //  - 구독 표가 없거나(SQL 실행 전) 읽기 전용 미리보기면 서버가 needsSeller=false 를 줘서 강제하지 않는다.
 //  - 한 번 확인해 셀러가 있으면 이 브라우저 세션 동안 다시 묻지 않는다.
+//  - 2026-12-15 셀러 링크로 들어온 구매자(entrySeller)는 /welcome 에서 셀러 선택 없이 그 셀러로 자동 구독된다.
+//    대문(/)은 원래 강제하지 않지만, 셀러 링크로 들어왔다가 대문에서 로그인한 경우에는 바로 자동 구독으로 보낸다.
 import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -19,7 +21,8 @@ export default function BuyerSellerGate() {
   const uid = (data?.user as { id?: string } | undefined)?.id;
 
   useEffect(() => {
-    if (pathname === "/" || status !== "authenticated" || role !== "BUYER" || !uid) return;
+    if (status !== "authenticated" || role !== "BUYER" || !uid) return;
+    const home = pathname === "/";
     if (SKIP.some((p) => pathname === p.replace(/\/$/, "") || pathname.startsWith(p.endsWith("/") ? p : `${p}/`) || pathname === p)) return;
     try {
       if (sessionStorage.getItem(KEY) === uid) return;
@@ -34,11 +37,14 @@ export default function BuyerSellerGate() {
       .then((j) => {
         if (!alive || !j) return;
         if (j.needsSeller) {
+          // 대문은 셀러 링크로 들어온 경우에만(자동 구독 뒤 대문으로 돌아온다)
+          if (home && !j.entrySeller) return;
           const qs = new URLSearchParams();
           const shop = pathname.match(/^\/shop\/([^/?#]+)/)?.[1];
           if (shop) qs.set("seller", decodeURIComponent(shop));
+          else if (j.entrySeller?.slug) qs.set("seller", j.entrySeller.slug);
           const here = pathname + (typeof window !== "undefined" ? window.location.search : "");
-          if (here && here !== "/") qs.set("next", here);
+          if (here && (here !== "/" || j.entrySeller)) qs.set("next", here);
           router.replace(`/welcome${qs.toString() ? `?${qs}` : ""}`);
         } else {
           try {

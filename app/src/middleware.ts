@@ -17,10 +17,12 @@ import {
   isValidSellerSlug,
 } from "@/lib/referral";
 import { KLB_SHOP_COOKIE } from "@/lib/shopContext";
+import { ENTRY_SELLER_COOKIE, ENTRY_SELLER_COOKIE_OPTIONS, entryFromLiveCode, entryFromSlug } from "@/lib/entrySellerCookie";
 
 const SHOP_PATH = /^\/shop\/([^\/?#]+)$/;
 const PRODUCT_PATH = /^\/products\/[^\/?#]+/;
 const REGISTER_PATH = /^\/auth\/register/;
+const LIVE_PATH = /^\/live\/([^\/?#]+)$/;
 
 // ───── 2026-12-08 2차: 파트너·에이전시 채널 방송실 세션 잠그기 ─────
 // 방송실(채널 방송 전용 숨은 셀러 계정)에 들어온 세션은 메뉴에 있는 화면만 연다. 주소를 직접 쳐도 다른 셀러 화면은 열리지 않는다.
@@ -116,6 +118,17 @@ export async function middleware(req: NextRequest) {
     });
   }
 
+  // 2026-12-15 셀러 링크로 들어온 셀러 기억(lib/entrySellerCookie) — 메인 셀러가 없는 구매자가 로그인·가입하면
+  // 셀러 선택 없이 이 셀러로 자동 구독한다. 라이브 방송 링크(/live/방송코드)와 대문 추천 링크(/?ref=셀러주소)도 포함.
+  const liveMatch = pathname.match(LIVE_PATH);
+  const homeRef = pathname === "/" ? searchParams.get("ref") : null;
+  const entry = liveMatch
+    ? entryFromLiveCode(liveMatch[1])
+    : entryFromSlug(capturedSlug ?? (homeRef && isValidSellerSlug(homeRef) ? homeRef : null));
+  if (entry) {
+    res.cookies.set({ name: ENTRY_SELLER_COOKIE, value: entry, ...ENTRY_SELLER_COOKIE_OPTIONS });
+  }
+
   // 홈·내픽·라이브·콘텐츠 진입 시 셀러샵 컨텍스트 쿠키를 서버측에서 즉시 삭제
   // → initialShop 이 null 로 전달되어 ShopSubpageBottomNav flash 원천 차단
   if (pathname === "/" || pathname === "/my" || pathname === "/my/seller" || pathname === "/live" || pathname.startsWith("/content")) {
@@ -128,5 +141,5 @@ export async function middleware(req: NextRequest) {
 export const config = {
   // 정적 자산/이미지 등은 제외. Next 권장 매처에 추천 경로만 포함.
   //  2026-12-08 2차: 셀러 화면·셀러 API 는 채널 방송실 세션 잠그기용
-  matcher: ["/group-studio", "/group-seller/:path*", "/", "/my", "/my/seller", "/live", "/shop/:path*", "/products/:path*", "/auth/register", "/content/:path*", "/seller/:path*", "/api/seller/:path*", "/api/shortform/studio/:path*", "/api/auth/change-password"],
+  matcher: ["/group-studio", "/group-seller/:path*", "/", "/my", "/my/seller", "/live", "/live/:path*", "/shop/:path*", "/products/:path*", "/auth/register", "/content/:path*", "/seller/:path*", "/api/seller/:path*", "/api/shortform/studio/:path*", "/api/auth/change-password"],
 };
