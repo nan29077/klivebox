@@ -584,13 +584,13 @@ export default function SellerSettlementClient({
             <h2 className="text-sm font-bold text-gray-900">정산 캘린더</h2>
           </div>
           <div className="flex items-center gap-1">
-            <button onClick={prevMonth} className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-gray-100 text-gray-500">
+            <button aria-label="이전 달" onClick={prevMonth} className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-gray-100 text-gray-500">
               <Icon name="ChevronDown" size={16} className="rotate-90" />
             </button>
             <span className="text-sm font-bold text-gray-800 w-24 text-center">
               {viewYear}년 {viewMonth + 1}월
             </span>
-            <button onClick={nextMonth} className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-gray-100 text-gray-500">
+            <button aria-label="다음 달" onClick={nextMonth} className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-gray-100 text-gray-500">
               <Icon name="ChevronDown" size={16} className="-rotate-90" />
             </button>
           </div>

@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { liveProductProblemList } from "@/lib/productAccess";
+import { lockLiveProducts } from "@/lib/live/productLock";
+import { notifyLiveProducts } from "@/lib/live/productEvents";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 
 // GET: 라이브커머스용 상품 목록 (브랜드/관리자/셀러)
@@ -25,7 +28,8 @@ export async function GET(req: NextRequest) {
       orderBy: { createdAt: "desc" },
     });
 
-    products = shopProducts.map(sp => ({
+    const excluded = new Set((await liveProductProblemList(seller.id, shopProducts.map(sp => sp.productId))).map(p => p.id));
+    products = shopProducts.filter(sp => !excluded.has(sp.productId)).map(sp => ({
       id: sp.product.id,
       name: sp.product.name,
       thumbnail: sp.product.thumbnail,
@@ -154,11 +158,18 @@ export async function POST(req: NextRequest) {
       if (!brand || !p || p.brandId !== brand.id) return NextResponse.json({ error: "권한 없음" }, { status: 403 });
     }
 
-    await prisma.liveStreamProduct.update({
-      where: { id: liveProductId },
-      data: { isActive: !liveProduct.isActive },
-    });
-    return NextResponse.json({ success: true, isActive: !liveProduct.isActive });
+    const liveId = liveProduct.liveStreamId;
+    const result = await prisma.$transaction(async tx => {
+      const live = await tx.liveStream.findUnique({ where: { id: liveId }, select: { sellerId: true } });
+      if (!live || await lockLiveProducts(tx, liveId, live.sellerId) !== "LIVE") return null;
+      const row = await tx.liveStreamProduct.findUnique({ where: { id: liveProductId } });
+      if (!row?.isVisible) return null;
+      if (!row.isActive) await tx.liveStreamProduct.updateMany({ where: { liveStreamId: liveId, isActive: true }, data: { isActive: false } });
+      return tx.liveStreamProduct.update({ where: { id: liveProductId }, data: { isActive: !row.isActive } });
+    }, { isolationLevel: "ReadCommitted" });
+    if (!result) return NextResponse.json({ error: "진행 중인 방송의 노출 상품만 소개할 수 있어요." }, { status: 409 });
+    notifyLiveProducts(liveId);
+    return NextResponse.json({ success: true, isActive: result.isActive });
   }
 
   return NextResponse.json({ error: "알 수 없는 액션" }, { status: 400 });

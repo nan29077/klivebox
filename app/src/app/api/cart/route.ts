@@ -1,3 +1,4 @@
+import type { Prisma } from "@/generated/prisma";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -61,6 +62,29 @@ export async function GET() {
 }
 
 // 장바구니 추가
+// 회원 행을 잠근 뒤 검사한다. 판매처나 방송이 달라도 같은 상품·옵션의 재고를 공유한다.
+async function stockProblem(tx: Prisma.TransactionClient, userId: string, productId: string, variantId: string | null, quantity: number, skipId?: string) {
+  const product = await tx.product.findUnique({
+    where: { id: productId },
+    select: { isActive: true, totalStock: true, variants: { where: { isActive: true }, select: { id: true, stock: true } } },
+  });
+  const variant = product?.variants.find(v => v.id === variantId);
+  if (!product?.isActive || (variantId && !variant)) {
+    return NextResponse.json({ error: "판매 중인 상품 또는 옵션을 찾을 수 없습니다." }, { status: 400 });
+  }
+  if (!variant && product.variants.length) {
+    return NextResponse.json({ code: "OPTION_REQUIRED", error: "옵션을 선택해 주세요." }, { status: 400 });
+  }
+  const other = await tx.cartItem.aggregate({
+    where: { userId, productId, variantId, ...(skipId ? { id: { not: skipId } } : {}) }, _sum: { quantity: true },
+  });
+  const available = variant?.stock ?? product.totalStock;
+  if ((other._sum.quantity ?? 0) + quantity > available) {
+    return NextResponse.json({ code: "STOCK_LIMIT", error: `남은 재고는 ${available}개입니다. 장바구니에 담긴 수량을 확인해 주세요.` }, { status: 409 });
+  }
+  return null;
+}
+
 export async function POST(request: Request) {
   const session = await auth();
   if (!session) {
@@ -78,20 +102,16 @@ export async function POST(request: Request) {
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 999) {
     return NextResponse.json({ error: "수량은 1~999개로 선택해 주세요." }, { status: 400 });
   }
-  const product = await prisma.product.findUnique({
-    where: { id: productId }, select: { variants: { where: { isActive: true }, select: { id: true } } },
-  });
-  if (!product || (variantId && !product.variants.some(v => v.id === variantId))) {
-    return NextResponse.json({ error: "상품 또는 옵션을 찾을 수 없습니다." }, { status: 400 });
-  }
-  if (product.variants.length && !variantId) {
-    return NextResponse.json({ code: "OPTION_REQUIRED", error: "옵션을 선택해 주세요." }, { status: 400 });
+  if (typeof productId !== "string" || typeof sellerId !== "string" || (variantId != null && typeof variantId !== "string")) {
+    return NextResponse.json({ error: "상품 또는 옵션을 확인해 주세요." }, { status: 400 });
   }
   const userId = session.user!.id;
   const where = { userId, sellerId, productId, variantId: variantId || null, liveStreamId: liveOrigin };
   return prisma.$transaction(async tx => {
     // 옵션이 없는 줄도 포함해 같은 회원의 동시 담기를 직렬화한다.
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+    const problem = await stockProblem(tx, userId, productId, where.variantId, quantity);
+    if (problem) return problem;
     const existing = await tx.cartItem.findFirst({ where, orderBy: { createdAt: "asc" } });
     if (existing && existing.quantity + quantity > 999) {
       return NextResponse.json({ error: "한 상품은 최대 999개까지 담을 수 있어요." }, { status: 400 });
@@ -116,9 +136,9 @@ export async function PATCH(request: Request) {
     return prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
       const row = await tx.cartItem.findFirst({ where: { id: itemId, userId, variantId: null } });
-      if (!row || !await tx.productVariant.findFirst({ where: { id: variantId, productId: row.productId, isActive: true, stock: { gt: 0 } } })) {
-        return NextResponse.json({ error: "선택할 수 없는 옵션입니다." }, { status: 409 });
-      }
+      if (!row) return NextResponse.json({ error: "항목을 찾을 수 없습니다." }, { status: 404 });
+      const problem = await stockProblem(tx, userId, row.productId, variantId, row.quantity);
+      if (problem) return problem;
       const other = await tx.cartItem.findFirst({ where: { userId, productId: row.productId, sellerId: row.sellerId, liveStreamId: row.liveStreamId, variantId } });
       if (other) {
         if (other.quantity + row.quantity > 999) return NextResponse.json({ error: "최대 수량을 초과합니다." }, { status: 400 });
@@ -135,16 +155,19 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "올바르지 않은 요청입니다." }, { status: 400 });
   }
 
-  const updated = await prisma.cartItem.updateMany({
-    where: { id: itemId, userId: session.user!.id },
-    data: { quantity },
+  const userId = session.user!.id;
+  return prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+    const row = await tx.cartItem.findFirst({ where: { id: itemId, userId } });
+    if (!row) return NextResponse.json({ error: "항목을 찾을 수 없습니다." }, { status: 404 });
+    // 담은 뒤 재고가 줄었더라도 수량을 줄이는 동작은 허용한다.
+    if (quantity > row.quantity) {
+      const problem = await stockProblem(tx, userId, row.productId, row.variantId, quantity, row.id);
+      if (problem) return problem;
+    }
+    await tx.cartItem.update({ where: { id: row.id }, data: { quantity } });
+    return NextResponse.json({ success: true });
   });
-
-  if (updated.count === 0) {
-    return NextResponse.json({ error: "항목을 찾을 수 없습니다." }, { status: 404 });
-  }
-
-  return NextResponse.json({ success: true });
 }
 
 // 장바구니 삭제

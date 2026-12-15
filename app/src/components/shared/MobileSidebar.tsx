@@ -58,7 +58,7 @@ export default function MobileSidebar({ items, roleConfig, user, home }: MobileS
       {/* Mobile Top Bar */}
       <div className="lg:hidden sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-gray-100">
         <div className="flex items-center justify-between px-4 py-2.5">
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-1 sm:gap-2">
             <button
               ref={trigger}
               aria-haspopup="dialog"
@@ -70,14 +70,14 @@ export default function MobileSidebar({ items, roleConfig, user, home }: MobileS
             >
               <Menu size={20} strokeWidth={1.5} />
             </button>
-            <Link href={home?.href ?? "/"} className="flex items-center">
-              {home ? <MallLogo className="h-7 w-auto object-contain" /> : <BrandLogo className="h-7 w-auto object-contain" />}
+            <Link href={home?.href ?? "/"} className="flex min-w-0 items-center">
+              {home ? <MallLogo className="h-7 min-w-0 max-w-full w-auto object-contain" /> : <BrandLogo className="h-7 min-w-0 max-w-full w-auto object-contain" />}
             </Link>
-            <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-full ${roleConfig.color}`}>
+            <span className={`shrink-0 whitespace-nowrap text-[9px] font-bold px-1.5 py-0.5 rounded-full ${roleConfig.color}`}>
               {roleConfig.label}
             </span>
           </div>
-          <div className="flex items-center">
+          <div className="flex shrink-0 items-center">
             <NotificationBell size={18} className="text-gray-400 hover:text-gray-600" buttonClassName="p-2" />
             <Link href={homeHref} className="p-2 text-gray-400 hover:text-gray-600" aria-label={homeLabel}>
               <Icon name="Home" size={18} strokeWidth={1.5} />

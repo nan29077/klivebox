@@ -29,6 +29,7 @@ type Props = {
   /** 재생 위치(초)를 알려 준다 — 녹화 다시보기 채팅 동기화용 */
   onTimeUpdate?: (seconds: number) => void;
   onPlayingChange?: (playing: boolean) => void;
+  onControlReady?: (ready: boolean) => void;
 };
 
 let sdkPromise: Promise<any> | null = null;
@@ -49,7 +50,7 @@ function loadIvsSdk(): Promise<any> {
 }
 
 const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
-  { src, isVod = false, muted = false, title, className = "", bufferingIndicator, onTimeUpdate, onPlayingChange },
+  { src, isVod = false, muted = false, title, className = "", bufferingIndicator, onTimeUpdate, onPlayingChange, onControlReady },
   ref,
 ) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -57,6 +58,9 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
   const [mode, setMode] = useState<"loading" | "sdk" | "native" | "unsupported">("loading");
   const [offline, setOffline] = useState(false);
   const [buffering, setBuffering] = useState(true);
+  useEffect(() => {
+    if (offline || mode === "unsupported") onControlReady?.(false);
+  }, [offline, mode, onControlReady]);
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
 
@@ -159,6 +163,8 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
       <video
         ref={videoRef}
         className="w-full h-full object-contain"
+        onCanPlay={() => onControlReady?.(true)}
+        onPlaying={() => onControlReady?.(true)}
         playsInline
         autoPlay
         muted={muted}

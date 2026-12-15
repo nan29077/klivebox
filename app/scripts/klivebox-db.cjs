@@ -69,9 +69,12 @@ async function main() {
   if (!diff.includes("This is an empty migration")) {
     fs.writeFileSync(path.join(state, "schema-diff.sql"), diff);
     const count = Number(sql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='klivebox_dev'", "klivebox", keys.app));
-    const scheduleChange = fs.readFileSync(path.join(app, "prisma", "klivebox-group-start.sql"), "utf8").trim();
-    if (count && diff.replace(/^--.*$/gm, "").trim() === scheduleChange) {
-      sql("USE klivebox_dev;\n" + scheduleChange, "klivebox", keys.app);
+    const normalize = sqlText => sqlText.replace(/^--.*$/gm, "").replace(/\s+/g, " ").trim();
+    const approved = ["klivebox-group-start.sql", "klivebox-live-tools.sql"]
+      .map(file => fs.readFileSync(path.join(app, "prisma", file), "utf8").trim())
+      .find(change => normalize(diff) === normalize(change));
+    if (count && approved) {
+      sql("USE klivebox_dev;\n" + approved, "klivebox", keys.app);
     } else if (count || !diff.includes("CREATE TABLE") || /^\s*(DROP|TRUNCATE|DELETE|UPDATE)\b/im.test(diff)) {
       throw new Error("기존 DB와 스키마 차이가 있습니다. .klivebox/schema-diff.sql을 확인해 주세요.");
     } else {

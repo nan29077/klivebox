@@ -23,7 +23,7 @@ export async function GET() {
           category: l.seller.category,
         },
         appear: l.appear ?? null,
-        productCount: l.products.length,
+        productCount: l.productCount ?? l.products.length,
         demo: l.id.startsWith("demo-live-"),
       })),
       updatedAt: feed.updatedAt,

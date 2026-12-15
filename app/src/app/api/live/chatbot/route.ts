@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { sendBotMessagesToFacebook } from "@/lib/facebook/chat";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { shownLivePrice } from "@/lib/live/price";
+import { viewerLivePrices } from "@/lib/live/priceServer";
+import { liveSaleStates } from "@/lib/productAccess";
 import { getValidYoutubeAccessToken, fetchLiveChatIdWithToken, sendYoutubeChatMessage } from "@/lib/youtubeOAuth";
 import { withForwardPrefix } from "@/lib/youtubeChatForward";
 import { isMissingDbColumnError } from "@/lib/prismaErrors";
@@ -242,25 +243,27 @@ async function handleTick(req: NextRequest) {
   if (config.productInfoEnabled && combined.length > 0 && live.products.length > 0) {
     for (const msg of combined) {
       const numMatch = msg.message.match(/(\d+)\s*번/);
-      if (numMatch && /상품|제품|아이템|뭐예요|뭐에요/.test(msg.message)) {
-        const lp = live.products[parseInt(numMatch[1], 10) - 1];
-        if (lp) {
-          // 방송 특가가 있을 때만 "라이브 특가"라고 안내한다(없으면 판매가 그대로) — 화면·결제 금액과 같은 값
-          const special = shownLivePrice("LIVE", lp.livePrice, lp.product.basePrice);
-          const price = special ?? Number(lp.product.basePrice);
-          botMessages.push(`${numMatch[1]}번 상품은 「${lp.product.name}」 — ${special ? "라이브 특가 " : ""}${price.toLocaleString()}원! 화면의 상품 목록에서 바로 구매하실 수 있어요`);
-          break; // 틱당 1건
-        }
-      } else if (/가격|얼마/.test(msg.message)) {
-        const lp = live.products.find(p => p.isActive) || live.products[0];
-        const special = shownLivePrice("LIVE", lp.livePrice, lp.product.basePrice);
-        const price = special ?? Number(lp.product.basePrice);
-        botMessages.push(`지금 소개 중인 「${lp.product.name}」은 ${special ? "라이브 특가 " : ""}${price.toLocaleString()}원이에요!`);
-        break;
-      } else if (/재고|품절|남았/.test(msg.message)) {
-        botMessages.push("라이브 특가 재고는 실시간으로 소진되고 있어요! 상품 상세 페이지에서 옵션별 재고를 확인해 주세요");
+      const stockQuestion = /재고|품절|남았/.test(msg.message);
+      if (!(numMatch && /상품|제품|아이템|뭐예요|뭐에요/.test(msg.message)) &&
+          !/가격|얼마/.test(msg.message) && !stockQuestion) continue;
+      // 숨긴 번호는 빈 번호로 남긴다. 해당 번호가 없으면 다른 상품의 가격을 답하지 않는다.
+      const lp = numMatch
+        ? live.products.find(p => p.sortOrder + 1 === Number(numMatch[1]))
+        : live.products.find(p => p.isActive);
+      if (!lp) {
+        botMessages.push(numMatch ? "현재 목록에 없는 번호예요. 화면의 상품 번호를 확인해 주세요." : "문의하실 상품 번호를 함께 알려주세요.");
         break;
       }
+      const [states, prices] = await Promise.all([
+        liveSaleStates(live.sellerId, [lp.productId]), viewerLivePrices(live, [lp]),
+      ]);
+      const state = states.get(lp.productId);
+      const special = prices.get(lp.productId)?.livePrice;
+      const label = `${lp.sortOrder + 1}번 상품 「${lp.product.name}」`;
+      if (state !== "ON") botMessages.push(`${label}은 현재 ${state === "SOLD_OUT" ? "품절" : "판매 종료"}입니다.`);
+      else if (stockQuestion) botMessages.push(`${label}의 옵션별 재고는 상품 상세에서 확인해 주세요.`);
+      else botMessages.push(`${label}은 ${special ? "라이브 특가 " : ""}${(special ?? Number(lp.product.basePrice)).toLocaleString()}원이에요!`);
+      break;
     }
   }
 
@@ -279,10 +282,11 @@ async function handleTick(req: NextRequest) {
   // ── 8. 쿠폰 코드 자동 공지 (주기)
   if (config.couponEnabled && live.coupons.length > 0 && isDue(lastCouponAt, config.couponInterval, now)) {
     const couponText = live.coupons
+      .filter(c => c.maxCount == null || c.issuedCount < c.maxCount)
       .slice(0, 3)
       .map(c => `[${c.code}] ${Number(c.discountValue).toLocaleString()}${c.discountType === "PERCENT" ? "%" : "원"} 할인`)
       .join(" · ");
-    botMessages.push(`라이브 쿠폰 안내! ${couponText} — 쿠폰 탭에서 받아가세요`);
+    if (couponText) botMessages.push(`라이브 쿠폰 안내! ${couponText} — 쿠폰 탭에서 받아가세요`);
     lastCouponAt = now;
   }
 

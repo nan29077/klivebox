@@ -12,7 +12,7 @@ import type { IvsPlayerHandle } from "./IvsPlayer";
 const FB_SDK_VERSION = process.env.NEXT_PUBLIC_FACEBOOK_SDK_VERSION || "v24.0";
 const FB_SDK_SRC = `https://connect.facebook.net/ko_KR/sdk.js`;
 
-type Props = { url: string; muted?: boolean; title?: string; className?: string };
+type Props = { onControlReady?: (ready: boolean) => void; url: string; muted?: boolean; title?: string; className?: string };
 
 let sdkPromise: Promise<any> | null = null;
 function loadFbSdk(): Promise<any> {
@@ -52,7 +52,7 @@ function loadFbSdk(): Promise<any> {
   return sdkPromise;
 }
 
-const FacebookPlayer = forwardRef<IvsPlayerHandle, Props>(function FacebookPlayer({ url, muted = false, title, className = "" }, ref) {
+const FacebookPlayer = forwardRef<IvsPlayerHandle, Props>(function FacebookPlayer({ onControlReady, url, muted = false, title, className = "" }, ref) {
   const rawId = useId();
   const elId = `fbv-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const boxRef = useRef<HTMLDivElement>(null);
@@ -88,7 +88,9 @@ const FacebookPlayer = forwardRef<IvsPlayerHandle, Props>(function FacebookPlaye
         if (cancelled || !boxRef.current) return;
         const onReady = (msg: any) => {
           if (msg?.type !== "video" || msg?.id !== elId) return;
+          if (cancelled) return;
           playerRef.current = msg.instance;
+          onControlReady?.(true);
           try {
             if (mutedRef.current) msg.instance.mute();
             else msg.instance.unmute();
@@ -110,7 +112,7 @@ const FacebookPlayer = forwardRef<IvsPlayerHandle, Props>(function FacebookPlaye
       unsub?.();
       playerRef.current = null;
     };
-  }, [url, elId]);
+  }, [url, elId, onControlReady]);
 
   if (fallback) {
     return (

@@ -9,11 +9,13 @@ import { Modal } from "@/components/ui/Modal";
 import { formatPrice } from "@/lib/format";
 import QuickLiveProductModal, { type QuickCreatedProduct } from "./QuickLiveProductModal";
 
-type Product = Pick<QuickCreatedProduct, "id" | "name" | "thumbnail" | "basePrice">;
-type SavedRow = { product: Product; livePrice: number | null; isVisible: boolean; isActive: boolean };
+type Product = Pick<QuickCreatedProduct, "id" | "name" | "thumbnail" | "basePrice"> & {
+  saleState?: "ON" | "SOLD_OUT" | "ENDED";
+};
+type SavedRow = { saleState?: Product["saleState"]; product: Product; livePrice: number | null; isVisible: boolean; isActive: boolean };
 type Draft = {
   products: Product[];
-  initialIds: string[];
+  initialProducts: { id: string; visible: boolean; price: number | null; active: boolean }[];
   ids: string[];
   prices: Record<string, string>;
   visible: Record<string, boolean>;
@@ -30,7 +32,7 @@ type Props = {
 // 시청자용 목록은 숨긴 상품이 빠져 있다. 번호를 저장할 때는 항상 소유자용 전체 목록에서 시작한다.
 async function loadDraft(liveId: string, signal: AbortSignal): Promise<Draft> {
   const [detail, catalog] = await Promise.all([
-    fetch(`/api/live?mode=detail&liveId=${encodeURIComponent(liveId)}`, { signal, cache: "no-store" }),
+    fetch(`/api/live?mode=detail&saleStates=1&liveId=${encodeURIComponent(liveId)}`, { signal, cache: "no-store" }),
     fetch("/api/live/products", { signal, cache: "no-store" }),
   ]);
   if (!detail.ok || !catalog.ok) throw new Error("상품 목록을 불러오지 못했어요.");
@@ -40,8 +42,10 @@ async function loadDraft(liveId: string, signal: AbortSignal): Promise<Draft> {
   const ids = rows.map(row => row.product.id);
   const featured = rows.find(row => row.isActive)?.product.id ?? null;
   return {
-    products: [...rows.map(row => row.product), ...products.filter(p => !ids.includes(p.id))],
-    initialIds: ids, ids,
+    products: [...rows.map(row => ({ ...row.product, saleState: row.saleState })), ...products.filter(p => !ids.includes(p.id))],
+    initialProducts: rows.map(row => ({
+      id: row.product.id, visible: row.isVisible, price: row.livePrice ?? null, active: row.isActive,
+    })), ids,
     prices: Object.fromEntries(rows.map(row => [row.product.id, String(row.livePrice ?? "")])),
     visible: Object.fromEntries(rows.map(row => [row.product.id, row.isVisible])),
     initialFeatured: featured, featured,
@@ -85,7 +89,10 @@ function ProductDialogs({ liveId, isLive, canRegister, onChanged, manage, close 
     setDraft(prev => prev && ({
       ...prev,
       products: [...prev.products, product],
-      initialIds: [...prev.initialIds, product.id],
+      initialProducts: [
+        ...prev.initialProducts.map(row => featured ? { ...row, active: false } : row),
+        { id: product.id, visible: true, price: Number(price) || null, active: featured },
+      ],
       ids: [...prev.ids, product.id],
       prices: { ...prev.prices, [product.id]: price },
       visible: { ...prev.visible, [product.id]: true },
@@ -100,12 +107,20 @@ function ProductDialogs({ liveId, isLive, canRegister, onChanged, manage, close 
     setSaving(true);
     setError("");
     try {
+      const initial = new Map(draft.initialProducts.map(p => [p.id, p]));
+      const visible: Record<string, boolean> = {};
+      const livePrices: Record<string, string> = {};
+      for (const id of draft.ids) {
+        const saved = initial.get(id);
+        if (saved?.visible !== draft.visible[id]) visible[id] = draft.visible[id] !== false;
+        if (String(saved?.price ?? "") !== (draft.prices[id] ?? "")) livePrices[id] = draft.prices[id] ?? "";
+      }
       const res = await fetch("/api/live", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "update_products", liveId, productIds: draft.ids, initialProductIds: draft.initialIds,
-          visible: draft.visible, livePrices: draft.prices,
+          action: "update_products", liveId, productIds: draft.ids, initialProducts: draft.initialProducts,
+          visible, livePrices,
           featuredProductId: draft.featured !== draft.initialFeatured ? draft.featured : undefined,
         }),
       });
@@ -182,6 +197,9 @@ function ProductList({ draft, isLive, change }: { draft: Draft; isLive: boolean;
                 <div className="min-w-0 flex-1">
                   <p className="line-clamp-2 break-all text-sm font-semibold leading-snug text-gray-900" title={product.name}>{product.name}</p>
                   <p className="mt-0.5 whitespace-nowrap text-xs font-medium tabular-nums text-gray-600">{formatPrice(product.basePrice)}</p>
+                  {product.saleState && product.saleState !== "ON" && (
+                    <p className="mt-1 text-xs font-semibold text-red-700">{product.saleState === "SOLD_OUT" ? "품절" : "판매 종료"}</p>
+                  )}
                 </div>
                 <button type="button" aria-label={`${number}번 방송에서 제외`} className="-mr-1 shrink-0 rounded-lg p-2 text-gray-500 hover:bg-red-50 hover:text-red-600"
                   onClick={() => change({ ids: ids.filter(pid => pid !== id), featured: active ? null : featured })}><X size={17} /></button>

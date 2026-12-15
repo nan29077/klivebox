@@ -220,6 +220,12 @@ export default function LiveWatchPage() {
   const [noticesLoading, setNoticesLoading] = useState(false);
   // 하울링 방지: PC/모바일 중 하나만 iframe 마운트
   const [isDesktop, setIsDesktop] = useState<boolean | null>(null);
+  const [playerReady, setPlayerReady] = useState(false);
+  useEffect(() => {
+    setPlayerReady(false);
+    setIsPaused(false);
+    setYtPlayerError(false);
+  }, [isDesktop, live?.id, live?.externalUrl, live?.playbackUrl]);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
   const pcIframeRef = useRef<HTMLIFrameElement>(null);
@@ -296,11 +302,15 @@ export default function LiveWatchPage() {
   }, [fetchLive]);
   useLiveProductEvents(runningId ? code : undefined, refreshProducts);
   useEffect(() => {
-    if (!runningId) return;
-    // 변경 알림을 받지 못하는 환경에서도 채팅과 상품은 기존 주기로 갱신한다.
+    if (live?.status !== "LIVE" && live?.status !== "SCHEDULED") return;
+    const refresh = () => { if (!document.hidden) void fetchLive(); };
     const interval = setInterval(fetchLive, 8000);
-    return () => clearInterval(interval);
-  }, [runningId, fetchLive]);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [live?.status, fetchLive]);
 
   // ── YouTube 실시간 채팅 수집 트리거 ─────────────────────────────
   // 라이브(YouTube) 진행 중, 서버가 서비스 공용 키로 YouTube 채팅을 폴링해
@@ -445,11 +455,13 @@ export default function LiveWatchPage() {
 
         // 100: 영상 없음(삭제·비공개), 101/150: 소유자가 퍼가기를 막음
         if (data.event === "onError" && [100, 101, 150].includes(Number(data.info))) {
+          setPlayerReady(false);
           setYtPlayerError(true);
           return;
         }
 
         if (data.event === "onReady") {
+          setPlayerReady(true);
           if (mutedRef.current) postYouTubeCommand(source, "mute");
           if (pendingSeekRef.current !== null) {
             postYouTubeCommand(source, "seekTo", [pendingSeekRef.current, true]);
@@ -476,6 +488,7 @@ export default function LiveWatchPage() {
           playerState = data.info.playerState;
         }
         if (playerState === null) return;
+        setPlayerReady(true);
         if (playerState === 2 || playerState === 0) {
           // 일시정지 / 종료 → 소리 확실히 끔
           setIsPaused(true);
@@ -518,10 +531,10 @@ export default function LiveWatchPage() {
   };
 
   // ── 핸들러 ────────────────────────────────────────────────────
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 2500);
-  };
+  }, []);
 
   const handleSendChat = useCallback(async (msg: string) => {
     if (!msg.trim() || !live) return false;
@@ -606,9 +619,10 @@ export default function LiveWatchPage() {
     if (quantity < 1) return;
     setCartItemLoading(itemId);
     try {
-      await fetch("/api/cart", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ itemId, quantity }) });
+      const res = await fetch("/api/cart", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ itemId, quantity }) });
+      if (!res.ok) showToast((await res.json()).error || "수량 변경에 실패했습니다.");
       await fetchCart();
-    } catch {} finally { setCartItemLoading(null); }
+    } catch { showToast("수량 변경에 실패했습니다."); } finally { setCartItemLoading(null); }
   };
 
   const handleCartDelete = async (itemId: string) => {
@@ -620,13 +634,11 @@ export default function LiveWatchPage() {
   };
 
   const handleMuteToggle = useCallback(() => {
-    setMuted(prev => {
-      const next = !prev;
-      sendYouTubeCommand(next ? "mute" : "unMute");
-      ivsPlayerRef.current?.setMuted(next);
-      return next;
-    });
-  }, [sendYouTubeCommand]);
+    const next = !muted;
+    setMuted(next);
+    sendYouTubeCommand(next ? "mute" : "unMute");
+    ivsPlayerRef.current?.setMuted(next);
+  }, [sendYouTubeCommand, muted]);
 
   // 일시정지: pauseVideo + mute 동시 전송 (state updater 밖에서 side effect 처리)
   const handlePauseToggle = useCallback(() => {
@@ -687,20 +699,29 @@ export default function LiveWatchPage() {
     const count = pendingLikesRef.current;
     if (count <= 0) return;
     pendingLikesRef.current = 0;
+    const failed = () => {
+      setLive(prev => prev?.shareCode === code ? { ...prev, likeCount: Math.max(0, prev.likeCount - count) } : prev);
+      showToast("좋아요 반영 결과를 확인하지 못했어요.");
+    };
     fetch(`/api/live/${code}/like`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ count }), keepalive: true })
-      .then((r) => r.json())
-      .then((d) => {
-        if (typeof d?.likeCount === "number") setLive((prev) => prev && { ...prev, likeCount: Math.max(prev.likeCount, d.likeCount) });
+      .then(r => r.json())
+      .then(d => {
+        if (typeof d?.likeCount !== "number") return failed();
+        setLive(prev => prev?.shareCode === code ? { ...prev, likeCount: Math.max(prev.likeCount, d.likeCount) } : prev);
       })
-      .catch(() => {});
-  }, [code]);
+      .catch(failed);
+  }, [code, showToast]);
   useEffect(() => () => { if (likeTimerRef.current) { clearTimeout(likeTimerRef.current); flushLikes(); } }, [flushLikes]);
 
   const handleLike = () => {
     if (live?.status === "LIVE") {
       setLive((prev) => prev && { ...prev, likeCount: prev.likeCount + 1 });
-      pendingLikesRef.current = Math.min(pendingLikesRef.current + 1, 30);
-      if (!likeTimerRef.current) likeTimerRef.current = setTimeout(flushLikes, 1500);
+      pendingLikesRef.current++;
+      if (pendingLikesRef.current >= 30) {
+        if (likeTimerRef.current) clearTimeout(likeTimerRef.current);
+        flushLikes();
+      }
+      if (pendingLikesRef.current && !likeTimerRef.current) likeTimerRef.current = setTimeout(flushLikes, 1500);
     }
     setLiked(true);
     const id = Date.now();
@@ -832,6 +853,7 @@ export default function LiveWatchPage() {
         ref={ivsPlayerRef}
         src={ivsSrc}
         isVod={isEnded}
+        onControlReady={setPlayerReady}
         muted={muted}
         title={live.title}
         bufferingIndicator={<LiveLoading compact label="영상을 불러오는 중" />}
@@ -840,7 +862,7 @@ export default function LiveWatchPage() {
   ) : null;
   // Facebook 방송: 공식 삽입 플레이어. IVS 처럼 레이아웃이 정해진 뒤 한쪽에만 마운트한다(소리 겹침 방지). 같은 ref 로 소리·일시정지 제어.
   const fbUrl = !ivsNode && live.platform === "FACEBOOK" && live.externalUrl && isFacebookUrl(live.externalUrl) ? live.externalUrl : null;
-  const videoPlayerNode = ivsNode ?? (fbUrl ? <div className="absolute inset-0" data-mall-live-video><FacebookPlayer ref={ivsPlayerRef} url={fbUrl} muted={muted} title={live.title} /></div> : null);
+  const videoPlayerNode = ivsNode ?? (fbUrl ? <div className="absolute inset-0" data-mall-live-video><FacebookPlayer onControlReady={setPlayerReady} ref={ivsPlayerRef} url={fbUrl} muted={muted} title={live.title} /></div> : null);
   const selectedLp = selectedProductId ? live.products.find(p => p.product.id === selectedProductId) : null;
   const pcSelectedLp = pcSelectedProductId ? live.products.find(p => p.product.id === pcSelectedProductId) : null;
   const pcSubtotal = pcSelectedLp ? Number(pcSelectedLp.livePrice ?? pcSelectedLp.product.basePrice) * pcPurchaseQty : 0;
@@ -1298,6 +1320,7 @@ export default function LiveWatchPage() {
             coupons={live.coupons}
             youtubeUrl={youtubeEmbedUrl ?? undefined}
             videoNode={isDesktop === true && videoPlayerNode ? videoPlayerNode : undefined}
+            playbackReady={playerReady && !noSignal && !isScheduled && !!(youtubeEmbedUrl || videoPlayerNode)}
             noSignal={noSignal}
             onBack={() => router.back()}
             onOpenCart={openCart}
@@ -1340,6 +1363,7 @@ export default function LiveWatchPage() {
             coupons={live.coupons}
             youtubeUrl={youtubeEmbedUrl ?? undefined}
             videoNode={isDesktop === false && videoPlayerNode ? videoPlayerNode : undefined}
+            playbackReady={playerReady && !noSignal && !isScheduled && !!(youtubeEmbedUrl || videoPlayerNode)}
             noSignal={noSignal}
             onBack={() => router.back()}
             onOpenCart={openCart}
@@ -1350,6 +1374,8 @@ export default function LiveWatchPage() {
             onLike={handleLike}
             onChatSend={handleSendChat}
             onMuteToggle={handleMuteToggle}
+            onPauseToggle={handlePauseToggle}
+            isPaused={isPaused}
             onOpenMobilePurchase={() => setShowMobilePurchase(true)}
             onOpenMobileInfoSheet={(type) => setMobileInfoSheet(type)}
             onOpenMyPage={() => setShowMyPage(true)}

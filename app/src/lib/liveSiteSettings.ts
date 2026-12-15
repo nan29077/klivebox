@@ -56,6 +56,16 @@ export const LIVE_SITE_DEFAULTS: LiveSiteSettings = {
   marginDesign: "",
 };
 
+// 배지와 버튼의 배경 명도에 따라 더 높은 대비의 글자색을 사용한다.
+export function readableTextOn(bg: string) {
+  if (!/^#[0-9a-f]{6}$/i.test(bg)) return "#fff";
+  const [r, g, b] = [1, 3, 5].map(i => {
+    const v = parseInt(bg.slice(i, i + 2), 16) / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? "#000" : "#fff";
+}
+
 function readStoredSettings(raw: string | null): Record<string, unknown> {
   if (!raw) return {};
   try {

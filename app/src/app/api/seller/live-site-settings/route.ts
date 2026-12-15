@@ -59,6 +59,9 @@ export async function POST(req: NextRequest) {
     buttonColor: typeof body.buttonColor === "string" ? body.buttonColor.trim() : current.buttonColor,
   };
 
+  if (![updated.themeColor, updated.buttonColor].every(color => /^#[0-9a-f]{6}$/i.test(color))) {
+    return NextResponse.json({ error: "강조 색상과 버튼 색상을 #0050C8 형식으로 입력해 주세요." }, { status: 400 });
+  }
   const value = serializeLiveSiteSettings(stored, updated);
   if (Buffer.byteLength(value, "utf8") > 65_535) {
     return NextResponse.json({ error: "라이브 사이트 설정이 너무 깁니다. 소개글과 주소를 줄여 주세요." }, { status: 400 });

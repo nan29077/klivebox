@@ -1,3 +1,4 @@
+import { liveRecipients } from "@/lib/live/reminders";
 import { prisma } from "@/lib/prisma";
 import { normalizePhone, type AligoRecipient } from "@/lib/aligo";
 import { sendTemplatedAlimtalk } from "@/lib/alimtalkEngine";
@@ -37,21 +38,20 @@ export async function notifyLiveStartToFollowers(
   // 2026-12-08 2차: 채널 방송이면 채널 팔로워 + 진행 셀러 팔로워에게(한 사람에게 한 번), 비용은 채널(방송실 1) 잔액에서
   const { liveAudience } = await import("@/lib/liveChannel");
   const aud = await liveAudience(liveId, live.sellerId);
-  const followers = await prisma.sellerFollower.findMany({
-    // 라이브 알림톡 수신에 동의한 알림 설정 회원에게만 발송
-    where: { sellerId: { in: aud.followerSellerIds }, buyer: { liveAlimtalkOptIn: true } },
-    select: { buyer: { select: { user: { select: { name: true, phone: true } } } } },
+  const buyers = await prisma.buyerProfile.findMany({
+    where: liveRecipients(liveId, aud.followerSellerIds, true),
+    select: { user: { select: { name: true, phone: true } } },
   });
   const shownName = aud.channelName ? (aud.appearName ? `${aud.channelName}(${aud.appearName})` : aud.channelName) : live.seller.shopName;
 
   // 수신자 수집 (전화번호 정규화 + 중복 제거)
   const seen = new Set<string>();
   const recipients: AligoRecipient[] = [];
-  for (const f of followers) {
-    const phone = normalizePhone(f.buyer.user.phone);
+  for (const { user } of buyers) {
+    const phone = normalizePhone(user.phone);
     if (!phone || seen.has(phone)) continue;
     seen.add(phone);
-    recipients.push({ phone, name: f.buyer.user.name || "고객님" });
+    recipients.push({ phone, name: user.name || "고객님" });
   }
 
   if (recipients.length === 0) return { notified: false, reason: "발송 대상 없음" };

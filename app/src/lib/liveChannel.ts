@@ -570,7 +570,7 @@ export async function appearanceOfLive(liveStreamId: string): Promise<string | n
 }
 
 /** 방송 시작 확인 — 채널 방송이면 진행 셀러가 다른 방송 중인지, 개인 방송이면 채널 출연 중인지·개인 방송 허용인지 */
-export async function startLiveProblem(liveId: string, sellerId: string): Promise<string | null> {
+export async function startLiveProblem(liveId: string, sellerId: string, replacing?: string): Promise<string | null> {
   if (!(await liveChannelReady())) return null;
   const slot = await slotOf(sellerId);
   if (slot) {
@@ -580,11 +580,11 @@ export async function startLiveProblem(liveId: string, sellerId: string): Promis
       return `이 방송실(방송실 ${slot.slotNo})은 지금 잠겨 있어요. 동시 방송은 ${settings.maxConcurrent}개까지라 방송실 1~${settings.maxConcurrent}에서만 방송할 수 있어요.`;
     }
     const app = await appearanceOfLive(liveId);
-    return app ? sellerBusyReason(app, liveId) : null;
+    return app ? sellerBusyReason(app, replacing ?? liveId) : null;
   }
   const block = await personalLiveBlock(sellerId);
   if (block) return block;
-  return sellerBusyReason(sellerId, liveId);
+  return sellerBusyReason(sellerId, replacing ?? liveId);
 }
 
 type AppearanceSnapshot = {

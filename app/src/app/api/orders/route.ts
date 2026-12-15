@@ -2,6 +2,8 @@ import { liveCouponExpired } from "@/lib/live/couponExpiry";
 import { orderCardRate } from "@/lib/cardFee";
 import { orderAgencySnapshot } from "@/lib/agency";
 import { recordPartnerAgencyOrder } from "@/lib/partnerAgency";
+import { cartLiveOrigin } from "@/lib/cartLive";
+import { CART_CHECKOUT_LIMIT, CART_LIMIT_MESSAGE } from "@/lib/cartLimits";
 import { orderAppearanceSnapshots } from "@/lib/liveChannel";
 import { NextResponse } from "next/server";
 import type { Prisma } from "@/generated/prisma";
@@ -196,6 +198,7 @@ export async function POST(request: Request) {
   let liveOrigin: string | null = null; // 2026-12-06 방송 화면에서 담은 상품이 있으면 그 방송 id
 
   const cartIds = items.flatMap((item) => typeof item.cartItemId === "string" ? [item.cartItemId] : []);
+  if (cartIds.length > CART_CHECKOUT_LIMIT) return NextResponse.json({ error: CART_LIMIT_MESSAGE }, { status: 400 });
   const cartRows = sessionUserId && cartIds.length
     ? await prisma.cartItem.findMany({ where: { id: { in: cartIds }, userId: sessionUserId, sellerId } })
     : [];
@@ -379,7 +382,9 @@ export async function POST(request: Request) {
     // 결제 화면에서 본 특가(item.livePrice)와 지금 값이 다르면 주문을 만들지 않고 구매자에게 다시 확인받는다
     // — "보이는 가격 = 결제 가격"을 지키기 위해 조용히 정가로 바꾸지 않는다.
     // 2026-12-06 방송 화면에서 담은 상품이면 그 방송을 기억(특가가 없어도) — 라방 구매 전환율용
-    if (item.liveStreamId && !liveOrigin) liveOrigin = String(item.liveStreamId);
+    if (item.liveStreamId && !item.shortFormItemId && !liveOrigin) {
+      liveOrigin = await cartLiveOrigin(item.liveStreamId, sellerId, product.id);
+    }
     if (item.liveStreamId && !item.shortFormItemId) {
       const lp = await liveUnitPrice({ sellerId, productId: product.id, unitPrice: price, liveStreamId: String(item.liveStreamId) });
       const shown = item.livePrice != null && Number.isFinite(Number(item.livePrice)) ? Math.round(Number(item.livePrice)) : null;

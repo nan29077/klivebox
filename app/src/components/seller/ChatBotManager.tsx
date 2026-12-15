@@ -273,16 +273,20 @@ export default function ChatBotManager({ onConfigSaved, onGoChannels }: { onConf
 
   const patch = (p: Partial<BotConfig>) => { setConfig(prev => ({ ...prev, ...p })); setDirty(true); };
 
-  useEffect(() => {
-    fetch("/api/seller/chatbot")
-      .then(r => r.json())
-      .then(d => {
-        if (d?.config) setConfig({ ...DEFAULT_CONFIG, ...d.config });
-        setDbWarning(d?.warning || null);
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
+  const [loadFailed, setLoadFailed] = useState(false);
+  const loadConfig = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/seller/chatbot", { cache: "no-store" });
+      const data = await res.json();
+      if (!res.ok || !data?.config) throw new Error();
+      setConfig({ ...DEFAULT_CONFIG, ...data.config });
+      setDbWarning(data.warning || null);
+      setLoadFailed(false);
+    } catch { setLoadFailed(true); }
+    finally { setLoading(false); }
   }, []);
+  useEffect(() => { void loadConfig(); }, [loadConfig]);
 
   const fetchLogs = useCallback(() => {
     setLogsLoading(true);
@@ -348,6 +352,11 @@ export default function ChatBotManager({ onConfigSaved, onGoChannels }: { onConf
     }
   };
 
+  if (loadFailed && !loading) return (
+    <p role="alert" className="p-4 text-sm text-red-700">
+      AI 봇 설정을 불러오지 못했어요. <button type="button" className="underline" onClick={loadConfig}>다시 시도</button>
+    </p>
+  );
   if (loading) {
     return <LoadingState card label="AI 봇 설정을 불러오는 중..." />;
   }

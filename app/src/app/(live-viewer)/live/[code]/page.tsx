@@ -2,7 +2,8 @@
 
 import AppearSellerChip from "@/components/live/AppearSellerChip";
 import LiveMarginBackdrop from "@/components/shared/LiveMarginBackdrop";
-import { LIVE_MARGIN_PATTERN, parseLiveSiteSettings } from "@/lib/liveSiteSettings";
+import LiveSellerAvatar from "@/components/live/LiveSellerAvatar";
+import { LIVE_MARGIN_PATTERN, parseLiveSiteSettings, readableTextOn } from "@/lib/liveSiteSettings";
 
 import PickSellerButton from "@/components/shared/PickSellerButton";
 import LiveLoading from "@/components/live/LiveLoading";
@@ -13,7 +14,7 @@ import { PLATFORM_INFO, telHref } from "@/lib/platformInfo";
 import { facebookEmbedUrl, isFacebookUrl } from "@/lib/livePlatform";
 
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -45,15 +46,6 @@ function getYoutubePreviewUrl(url: string): string | null {
 const HONEY = "#0050C8";
 const BROWN = "#3B232F";
 const GOLD = "#3A6FC4";
-
-// 버튼 배경색에 맞춰 읽기 쉬운 글자색(흰색/진한색)을 고른다. 셀러가 밝은 버튼색을 지정한 경우 대비.
-function readableTextOn(bg: string): string {
-  const m = /^#?([0-9a-f]{6})$/i.exec((bg || "").trim());
-  if (!m) return "#fff";
-  const n = parseInt(m[1], 16);
-  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  return (0.299 * r + 0.587 * g + 0.114 * b) / 255 > 0.66 ? "#1f2937" : "#fff";
-}
 
 // ─── 타입 ───
 interface ChannelProduct {
@@ -185,7 +177,9 @@ export default function LiveChannelPage() {
   const [ordersLoading, setOrdersLoading] = useState(false);
   const [ordersNeedLogin, setOrdersNeedLogin] = useState(false);
 
-  // 예약 알림 (로컬 저장)
+  const channelRequest = useRef<AbortController | null>(null);
+  const [alarmPending, setAlarmPending] = useState(false);
+  const alarmVersion = useRef(0);
   const [alarmSet, setAlarmSet] = useState<Record<string, boolean>>({});
 
   // 사업자 정보 펼침/닫힘
@@ -208,16 +202,27 @@ export default function LiveChannelPage() {
   }, []);
 
   const fetchChannel = useCallback(async () => {
+    channelRequest.current?.abort();
+    const request = new AbortController();
+    channelRequest.current = request;
+    const version = alarmVersion.current;
     try {
-      const res = await fetch(`/api/live/${code}/channel`);
+      const res = await fetch(`/api/live/${code}/channel`, { cache: "no-store", signal: request.signal });
       const data = await res.json();
-      if (data.error) { setError(data.error); return; }
+      if (request.signal.aborted) return;
+      if (!res.ok || !data.channel) {
+        if (res.status === 404) setChannel(null);
+        setError(data.error || "채널 정보를 불러올 수 없습니다.");
+        return;
+      }
       // 이 셀러의 더 최신 LIVE 방송이 시작됐으면 해당 페이지로 이동
       if (data.channel.activeShareCode) {
         router.replace(`/live/${data.channel.activeShareCode}`);
         return;
       }
+      setError("");
       setChannel(data.channel);
+      if (version === alarmVersion.current) setAlarmSet(data.channel.alarms ?? {});
       setFollowing(data.channel.isFollowing);
       // 미읽음 공지 수 계산
       try {
@@ -225,32 +230,30 @@ export default function LiveChannelPage() {
         setUnreadNotices(Math.max(0, data.channel.noticeCount - seen));
       } catch { setUnreadNotices(data.channel.noticeCount); }
     } catch {
-      setError("채널 정보를 불러올 수 없습니다.");
+      if (!request.signal.aborted) setError("채널 정보를 불러올 수 없습니다.");
     } finally {
-      setLoading(false);
+      if (!request.signal.aborted) setLoading(false);
     }
-  }, [code]);
+  }, [code, router]);
 
-  useEffect(() => { fetchChannel(); }, [fetchChannel]);
-
-  // LIVE 중이면 20초마다 갱신
   useEffect(() => {
-    if (channel?.status === "LIVE") {
-      const t = setInterval(fetchChannel, 20000);
-      return () => clearInterval(t);
-    }
+    setLoading(true);
+    setChannel(null);
+    setAlarmSet({});
+    void fetchChannel();
+    return () => channelRequest.current?.abort();
+  }, [fetchChannel]);
+
+  useEffect(() => {
+    if (channel?.status !== "LIVE" && channel?.status !== "SCHEDULED") return;
+    const refresh = () => { if (!document.hidden) void fetchChannel(); };
+    const timer = setInterval(refresh, channel.status === "LIVE" ? 20000 : 8000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [channel?.status, fetchChannel]);
-
-  // 예약 알림 로컬 상태 로드
-  useEffect(() => {
-    if (!channel) return;
-    try {
-      const map: Record<string, boolean> = {};
-      const all = [...channel.scheduledLives.map(l => l.id), channel.id];
-      all.forEach(id => { map[id] = localStorage.getItem(`klb_live_alarm_${id}`) === "1"; });
-      setAlarmSet(map);
-    } catch {}
-  }, [channel]);
 
   // 마이페이지 개요 조회 (마이페이지 시트 열릴 때)
   useEffect(() => {
@@ -277,6 +280,7 @@ export default function LiveChannelPage() {
       const data = await res.json();
       if (data.error) { showToast(data.error); return; }
       setFollowing(data.following);
+      void fetchChannel();
       showToast(data.following ? "라이브 알림을 켰어요!" : "라이브 알림을 껐어요");
     } catch {
       showToast("잠시 후 다시 시도해주세요");
@@ -328,11 +332,31 @@ export default function LiveChannelPage() {
     setShowShare(false);
   };
 
-  const toggleAlarm = (liveId: string, title: string) => {
-    const next = !alarmSet[liveId];
-    setAlarmSet(prev => ({ ...prev, [liveId]: next }));
-    try { localStorage.setItem(`klb_live_alarm_${liveId}`, next ? "1" : "0"); } catch {}
-    showToast(next ? `'${title}' 방송 알림을 신청했어요!` : "방송 알림을 해제했어요");
+  const toggleAlarm = async (liveId: string, title: string) => {
+    if (alarmPending) return;
+    if (!channel?.isLoggedIn) {
+      router.push(`/auth/login?callbackUrl=/live/${code}`);
+      return;
+    }
+    const enabled = !alarmSet[liveId];
+    setAlarmPending(true);
+    alarmVersion.current++;
+    try {
+      const res = await fetch("/api/live/reminder", {
+        method: "PUT", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ liveId, enabled }),
+      });
+      const data = await res.json();
+      if (!res.ok || data.enabled !== enabled) throw new Error(data.error || "예약 알림을 변경하지 못했어요.");
+      setAlarmSet(prev => ({ ...prev, [liveId]: enabled }));
+      showToast(enabled ? `'${title}' 시작 알림을 신청했어요.` : "이 방송의 알림을 해제했어요.");
+    } catch (e) {
+      showToast(e instanceof Error && !(e instanceof TypeError) ? e.message : "알림 저장 결과를 확인하지 못했어요. 다시 시도해 주세요.");
+    } finally {
+      alarmVersion.current++;
+      setAlarmPending(false);
+      void fetchChannel();
+    }
   };
 
   const openCart = async () => {
@@ -351,7 +375,7 @@ export default function LiveChannelPage() {
   // ─── 로딩/에러 ───
   if (loading) return <LiveLoading label="라이브 채널을 불러오는 중" />;
 
-  if (error || !channel) {
+  if (!channel) {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center bg-gradient-to-b from-white to-brand-50 p-6 text-center">
         <BrandLogo className="h-12 w-auto" />
@@ -360,6 +384,7 @@ export default function LiveChannelPage() {
         </div>
         <p className="text-lg font-extrabold text-gray-900 mt-4">채널을 찾을 수 없어요</p>
         <p className="text-sm text-gray-500 mt-1">{error || "잘못된 주소이거나 삭제된 채널입니다."}</p>
+        <button type="button" className="mt-3 underline" onClick={fetchChannel}>다시 시도</button>
         <Link href="/live" className="mt-6 px-6 py-2.5 rounded-full bg-brand-600 text-sm font-bold text-white shadow-sm hover:bg-brand-700">
           지금 방송 중인 라이브 보기
         </Link>
@@ -380,6 +405,7 @@ export default function LiveChannelPage() {
   const siteSettings = parseLiveSiteSettings(channel.seller.liveSiteSettings);
   const THEME = siteSettings.themeColor || HONEY;
   const BTN_COLOR = siteSettings.buttonColor || HONEY;
+  const productUrl = (id: string) => `/products/${id}?sellerId=${channel.seller.id}${isLive ? `&from=live&live=${channel.id}` : ""}`;
   const watchUrl = `/live/${code}/watch`;
   const specialProducts = channel.products.filter(
     p => p.livePrice !== null && p.livePrice < p.product.basePrice
@@ -417,17 +443,12 @@ export default function LiveChannelPage() {
         <header className="bg-white/85 backdrop-blur-sm border-b-2 border-brand-100 sticky top-0 z-30">
           {/* 메인 행: 프로필 + 셀러명 + 알림 버튼 */}
           <div className="px-4 py-2 h-12 flex items-center gap-3">
-            <Link href={`/shop/${channel.seller.slug}`} className="flex-shrink-0">
-              {channel.seller.shopLogo ? (
-                <img src={channel.seller.shopLogo} alt={channel.seller.shopName} className="w-9 h-9 rounded-full object-cover ring-2 ring-offset-1" style={{ ["--tw-ring-color" as any]: HONEY }} />
-              ) : (
-                <div className="w-9 h-9 rounded-full flex items-center justify-center font-extrabold ring-2 ring-offset-1" style={{ backgroundColor: "#FDEBC8", color: BROWN, ["--tw-ring-color" as any]: HONEY }}>
-                  {channel.seller.shopName.charAt(0)}
-                </div>
-              )}
+            <Link href={`/shop/${channel.seller.slug}`} className="shrink-0 rounded-full ring-2 ring-offset-1"
+              style={{ ["--tw-ring-color" as string]: THEME }}>
+              <LiveSellerAvatar seller={channel.seller} className="h-9 w-9" />
             </Link>
             <div className="flex-1 min-w-0 flex items-center gap-1.5">
-              <h1 className="text-[15px] font-extrabold truncate" style={{ color: BROWN }}>{channel.seller.shopName}</h1>
+              <h1 className="text-[15px] font-extrabold truncate" style={{ color: BROWN }}>{siteSettings.siteTitle || channel.seller.shopName}</h1>
               {isLive && (
                 <span className="flex-shrink-0 text-white text-[9px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1" style={{ backgroundColor: "#ff3b5c" }}>
                   <span className="w-1 h-1 bg-white rounded-full animate-pulse" /> LIVE
@@ -480,7 +501,7 @@ export default function LiveChannelPage() {
                   )
                 ) : !isLive ? (
                   /* TV 스태틱 노이즈 — 방송 대기 중 */
-                  <div className="absolute inset-0 overflow-hidden" style={{ backgroundColor: "#0d0d0d" }}>
+                  <div aria-hidden="true" className="pointer-events-none absolute inset-0 isolate overflow-hidden" style={{ backgroundColor: "#0d0d0d" }}>
                     {/* 흑백 노이즈 레이어 (메인, 빠른 깜빡임) */}
                     <div
                       className="absolute inset-0"
@@ -564,8 +585,8 @@ export default function LiveChannelPage() {
                     </span>
                   </div>
                   <div className="absolute inset-0 flex items-center justify-center">
-                    <span className="flex items-center gap-2 px-5 py-3 rounded-full font-extrabold text-[14px] shadow-xl animate-pulse-slow" style={{ backgroundColor: HONEY, color: "#fff" }}>
-                      <Play size={16} fill="#fff" /> 지금 시청하기
+                    <span className="flex items-center gap-2 px-5 py-3 rounded-full font-extrabold text-[14px] shadow-xl animate-pulse-slow" style={{ backgroundColor: THEME, color: readableTextOn(THEME) }}>
+                      <Play size={16} fill="currentColor" /> 지금 시청하기
                     </span>
                   </div>
                 </button>
@@ -582,7 +603,7 @@ export default function LiveChannelPage() {
                     <p className="text-white/80 text-[11px] font-medium">{formatDateTime(channel.scheduledAt)}</p>
                     <p className="text-white text-[14px] font-extrabold mt-1 line-clamp-2">{channel.title}</p>
                     <button
-                      onClick={() => toggleAlarm(channel.id, channel.title)}
+                      disabled={alarmPending} aria-pressed={!!alarmSet[channel.id]} onClick={() => toggleAlarm(channel.id, channel.title)}
                       className={`mt-3 w-full py-2.5 rounded-full text-[12px] font-bold flex items-center justify-center gap-1.5 shadow-lg transition-all ${alarmSet[channel.id] ? "bg-white/20 text-white backdrop-blur" : ""}`}
                       style={!alarmSet[channel.id] ? { backgroundColor: "#e8f1ff", color: "#0050C8", boxShadow: "inset 0 0 0 1px #c9dcfb" } : {}}
                     >
@@ -708,7 +729,7 @@ export default function LiveChannelPage() {
                       </p>
                     </div>
                     <button
-                      onClick={() => toggleAlarm(sl.id, sl.title)}
+                      disabled={alarmPending} aria-pressed={!!alarmSet[sl.id]} onClick={() => toggleAlarm(sl.id, sl.title)}
                       className={`flex-shrink-0 px-3 py-1.5 rounded-full text-[10px] font-bold flex items-center gap-1 transition-all border ${alarmSet[sl.id] ? "bg-brand-50 border-brand-200" : "border-transparent shadow-sm"}`}
                       style={alarmSet[sl.id] ? { color: GOLD } : { backgroundColor: "#e8f1ff", color: "#0050C8", boxShadow: "inset 0 0 0 1px #c9dcfb" }}
                     >
@@ -742,14 +763,14 @@ export default function LiveChannelPage() {
                   ? Math.round(((lp.product.basePrice - lp.livePrice) / lp.product.basePrice) * 100)
                   : 0;
                 return (
-                  <Link key={lp.id} href={lp.livePrice ? `/products/${lp.product.id}?sellerId=${channel.seller.id}&live=${channel.id}` : `/products/${lp.product.id}`} className="w-[124px] flex-shrink-0">
+                  <Link key={lp.id} href={productUrl(lp.product.id)} className="w-[124px] flex-shrink-0">
                     <div className="relative w-[124px] h-[124px] rounded-xl overflow-hidden border border-brand-100 bg-brand-50">
                       <ProductImage src={lp.product.thumbnail} alt={lp.product.name} className="w-full h-full object-cover" />
                       {lp.isActive && isLive && (
                         <span className="absolute top-1.5 left-1.5 text-white text-[8px] font-bold px-1.5 py-0.5 rounded" style={{ backgroundColor: "#ff3b5c" }}>LIVE</span>
                       )}
                       {dp > 0 && (
-                        <span className="absolute bottom-1.5 right-1.5 text-[9px] font-extrabold px-1.5 py-0.5 rounded-full shadow" style={{ backgroundColor: HONEY, color: "#fff" }}>{dp}%</span>
+                        <span className="absolute bottom-1.5 right-1.5 text-[9px] font-extrabold px-1.5 py-0.5 rounded-full shadow" style={{ backgroundColor: THEME, color: readableTextOn(THEME) }}>{dp}%</span>
                       )}
                     </div>
                     <p className="text-[11px] text-gray-600 line-clamp-2 mt-1.5 leading-snug">{lp.product.name}</p>
@@ -903,7 +924,7 @@ export default function LiveChannelPage() {
               <div key={n.id} className="p-3.5 rounded-xl border border-brand-100 bg-brand-50/50">
                 <div className="flex items-center gap-1.5">
                   {n.isPinned && (
-                    <span className="flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded-full" style={{ backgroundColor: HONEY, color: "#fff" }}>
+                    <span className="flex items-center gap-0.5 text-[9px] font-bold px-1.5 py-0.5 rounded-full" style={{ backgroundColor: THEME, color: readableTextOn(THEME) }}>
                       <Pin size={9} /> 고정
                     </span>
                   )}
@@ -997,7 +1018,7 @@ export default function LiveChannelPage() {
             {specialProducts.map(lp => {
               const dp = Math.round(((lp.product.basePrice - (lp.livePrice as number)) / lp.product.basePrice) * 100);
               return (
-                <Link key={lp.id} href={lp.livePrice ? `/products/${lp.product.id}?sellerId=${channel.seller.id}&live=${channel.id}` : `/products/${lp.product.id}`} className="flex items-center gap-3 p-3 rounded-xl border border-brand-100 bg-white">
+                <Link key={lp.id} href={productUrl(lp.product.id)} className="flex items-center gap-3 p-3 rounded-xl border border-brand-100 bg-white">
                   <ProductImage src={lp.product.thumbnail} alt="" className="w-12 h-12 rounded-lg object-cover border border-brand-100 flex-shrink-0" />
                   <div className="flex-1 min-w-0">
                     <p className="text-[11.5px] text-gray-600 truncate">{lp.product.name}</p>
@@ -1006,7 +1027,7 @@ export default function LiveChannelPage() {
                       {(lp.livePrice as number).toLocaleString()}원
                     </p>
                   </div>
-                  <span className="text-[9px] font-bold px-2 py-1 rounded-full flex-shrink-0" style={{ backgroundColor: HONEY, color: "#fff" }}>라이브 특가</span>
+                  <span className="text-[9px] font-bold px-2 py-1 rounded-full flex-shrink-0" style={{ backgroundColor: THEME, color: readableTextOn(THEME) }}>라이브 특가</span>
                 </Link>
               );
             })}

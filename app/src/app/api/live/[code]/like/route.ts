@@ -18,18 +18,16 @@ export async function POST(
     const count = Math.min(MAX_LIKES_PER_REQUEST, Math.max(0, Math.floor(Number(body?.count) || 0)));
     if (count === 0) return NextResponse.json({ error: "count 가 필요합니다." }, { status: 400 });
 
-    const live = await prisma.liveStream.findUnique({ where: { shareCode: code }, select: { id: true, status: true } });
+    // 시청자 수·방송 종료가 동시에 갱신돼도 한 문장으로 진행 중인 방송에만 누적한다.
+    const changed = await prisma.$executeRaw`
+      UPDATE live_streams SET likeCount = likeCount + ${count}, updatedAt = NOW(3)
+      WHERE shareCode = ${code} AND status = 'LIVE'`;
+    const live = await prisma.liveStream.findUnique({ where: { shareCode: code }, select: { likeCount: true } });
     if (!live) return NextResponse.json({ error: "라이브를 찾을 수 없습니다." }, { status: 404 });
-    if (live.status !== "LIVE") return NextResponse.json({ skipped: "not_live" });
-
-    const updated = await prisma.liveStream.update({
-      where: { id: live.id },
-      data: { likeCount: { increment: count } },
-      select: { likeCount: true },
-    });
-    return NextResponse.json({ likeCount: updated.likeCount });
+    if (!changed) return NextResponse.json({ skipped: "not_live" });
+    return NextResponse.json({ likeCount: live.likeCount });
   } catch (e) {
     console.error("[live/like]", e);
-    return NextResponse.json({ skipped: "error" });
+    return NextResponse.json({ error: "좋아요를 저장하지 못했습니다." }, { status: 503 });
   }
 }

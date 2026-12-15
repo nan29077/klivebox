@@ -179,6 +179,7 @@ model BuyerProfile {
   updatedAt          DateTime       @updatedAt
 
   follows              SellerFollower[]
+  liveReminders        LiveReminder[]
   channelVerifications ChannelVerification[]
 
   @@map("buyer_profiles")
@@ -648,6 +649,7 @@ model Category {
 // ─────────────────────────────────────────────
 
 model Product {
+  quickRegistration      QuickLiveRegistration?
   saleChannel String @default("LIVE") @db.VarChar(12)
   groupLimit Int?
   groupReserved Int @default(0)
@@ -1577,6 +1579,7 @@ model LiveStream {
   chatMessages LiveChatMessage[]
   coupons      LiveCoupon[]
   usage        LiveUsage?
+  reminders    LiveReminder[]
 
   @@index([sellerId])
   @@index([shareCode])
@@ -1653,6 +1656,31 @@ model LivePointLedger {
   @@index([sellerId, createdAt])
   @@index([liveStreamId])
   @@map("live_point_ledger")
+}
+
+// 방송별 명시적 신청·해제. 해제는 팔로워 기본 알림보다 우선한다.
+model LiveReminder {
+  liveStreamId String
+  buyerId      String
+  enabled      Boolean
+  liveStream   LiveStream   @relation(fields: [liveStreamId], references: [id], onDelete: Cascade)
+  buyer        BuyerProfile @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+
+  @@id([liveStreamId, buyerId])
+  @@index([buyerId])
+  @@map("live_reminders")
+}
+
+// 빠른 등록 재전송은 처음 생성된 상품만 반환한다.
+model QuickLiveRegistration {
+  sellerId    String
+  requestId   String  @db.VarChar(64)
+  payloadHash String  @db.Char(64)
+  productId   String  @unique
+  product     Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([sellerId, requestId])
+  @@map("quick_live_registrations")
 }
 
 model LiveStreamProduct {

@@ -16,6 +16,7 @@ export type MallLiveView = {
   /** 채널 방송의 진행 셀러(2026-12-08 2차) */
   appear?: { name: string; image: string | null; slug: string } | null;
   playbackUrl: string;
+  productCount?: number;
   products: MallLiveProduct[];
 };
 export type MallLiveFeed = {

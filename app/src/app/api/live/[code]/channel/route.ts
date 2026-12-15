@@ -113,17 +113,34 @@ export async function GET(
 
     // 로그인 상태면 팔로우 여부 확인
     let isFollowing = false;
+    const alarms: Record<string, boolean> = {};
     const session = await auth();
     if (session?.user?.id) {
       const buyer = await prisma.buyerProfile.findUnique({
         where: { userId: session.user.id },
-        select: { id: true },
+        select: { id: true, liveAlimtalkOptIn: true },
       });
       if (buyer) {
         const follow = await prisma.sellerFollower.findUnique({
           where: { buyerId_sellerId: { buyerId: buyer.id, sellerId: followTargetId } },
         });
         isFollowing = !!follow;
+        const upcoming = new Set(scheduledLives.map(row => row.id));
+        if (live.status === "SCHEDULED") upcoming.add(live.id);
+        if (upcoming.size) {
+          // 채널 대표와 실제 방송 진행 셀러의 팔로워를 함께 고려한다.
+          const info = await channelLiveInfo(Array.from(upcoming, id => ({ id, sellerId: live.sellerId })));
+          const sellerIds = Array.from(upcoming, id => info.get(id)?.appear?.id ?? followTargetId);
+          const [prefs, follows] = await Promise.all([
+            prisma.liveReminder.findMany({ where: { buyerId: buyer.id, liveStreamId: { in: [...upcoming] } } }),
+            prisma.sellerFollower.findMany({ where: { buyerId: buyer.id, sellerId: { in: sellerIds } }, select: { sellerId: true } }),
+          ]);
+          for (const id of upcoming) {
+            const appearId = info.get(id)?.appear?.id;
+            const followed = isFollowing || follows.some(f => f.sellerId === appearId);
+            alarms[id] = prefs.find(row => row.liveStreamId === id)?.enabled ?? (followed && buyer.liveAlimtalkOptIn);
+          }
+        }
       }
     }
 
@@ -199,13 +216,13 @@ export async function GET(
           validDays: c.validDays,
           minOrderAmount: c.minOrderAmount ? Number(c.minOrderAmount) : null,
         })),
-        scheduledLives,
+        scheduledLives, alarms,
         noticeCount,
         isFollowing,
         isLoggedIn: !!session?.user,
         activeShareCode,
       },
-    });
+    }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
     console.error("채널 데이터 조회 오류:", error);
     return NextResponse.json({ error: "채널 정보를 불러올 수 없습니다." }, { status: 500 });

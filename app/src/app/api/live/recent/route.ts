@@ -29,7 +29,7 @@ export async function GET() {
         isVodSaved: true,
         peakViewerCount: true,
         seller: { select: { userId: true, shopName: true, slug: true, shopLogo: true, category: true } },
-        _count: { select: { products: true } },
+        _count: { select: { products: { where: { isVisible: true } } } },
       },
     });
     const tests = new Set(

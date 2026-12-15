@@ -2,7 +2,7 @@
 
 import ChannelAppearancePicker, { PersonalLiveNotice } from "@/components/live/ChannelAppearancePicker";
 import LiveMarginDesignPicker from "@/components/seller/LiveMarginDesignPicker";
-import { LIVE_SITE_DEFAULTS, type LiveSiteSettings } from "@/lib/liveSiteSettings";
+import { LIVE_SITE_DEFAULTS, readableTextOn, type LiveSiteSettings } from "@/lib/liveSiteSettings";
 import { CREW_LABEL } from "@/lib/accountLabels";
 
 import ProductImage from "@/components/shared/ProductImage";
@@ -238,7 +238,7 @@ export default function SellerLivePage() {
   const [shopManualLive, setShopManualLive] = useState(false);
 
   // 라이브 시작 확인 팝업 (충돌 여부에 따라 안내 문구 변경)
-  const [startPrompt, setStartPrompt] = useState<{ liveId: string; conflict: boolean } | null>(null);
+  const [startPrompt, setStartPrompt] = useState<{ liveId: string; conflict: boolean; replaceLiveId?: string } | null>(null);
   const [startProcessing, setStartProcessing] = useState(false);
 
   // 알림톡 연동 안됨 경고 모달
@@ -255,22 +255,28 @@ export default function SellerLivePage() {
   const [showCouponForm, setShowCouponForm] = useState(false);
   const [couponDraft, setCouponDraft] = useState<PendingCoupon>({ code: "", discountType: "PERCENT", discountValue: "", minOrderAmount: "", validDays: "7", maxCount: "" });
 
+  const [lastUpdated, setLastUpdated] = useState("");
+  const [livesFailed, setLivesFailed] = useState(false);
+  const [productsFailed, setProductsFailed] = useState(false);
   const fetchLives = useCallback(async () => {
     try {
-      const res = await fetch("/api/live");
-      // 실패 응답이면 기존 목록을 유지한다 (자동 갱신 중 일시 오류로 목록이 비지 않도록)
-      if (!res.ok) return;
+      const res = await fetch("/api/live", { cache: "no-store" });
       const data = await res.json();
-      setLives(data.lives || []);
-    } catch {} finally { setLoading(false); }
+      if (!res.ok || !Array.isArray(data.lives)) throw new Error();
+      setLives(data.lives);
+      setLivesFailed(false);
+      setLastUpdated(new Date().toLocaleTimeString("ko-KR"));
+    } catch { setLivesFailed(true); } finally { setLoading(false); }
   }, []);
 
   const fetchProducts = useCallback(async () => {
     try {
-      const res = await fetch("/api/live/products");
+      const res = await fetch("/api/live/products", { cache: "no-store" });
       const data = await res.json();
-      setProducts(data.products || []);
-    } catch {}
+      if (!res.ok || !Array.isArray(data.products)) throw new Error();
+      setProducts(data.products);
+      setProductsFailed(false);
+    } catch { setProductsFailed(true); }
   }, []);
 
   useEffect(() => { fetchLives(); }, [fetchLives]);
@@ -771,9 +777,9 @@ export default function SellerLivePage() {
         return;
       }
       // 시작 실패(자체 송출 포인트 부족·스트림 키 없음 등)는 이유를 보여 준다
-      if (!res.ok && action === "start") {
+      if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        appAlert({ message: data.error || "라이브를 시작하지 못했습니다.", type: "warning" });
+        appAlert({ message: data.error || "라이브 요청에 실패했습니다.", type: "warning" });
         return;
       }
       if (res.ok) {
@@ -786,43 +792,22 @@ export default function SellerLivePage() {
         }
         fetchLives();
       }
-    } catch {} finally { setActionLoading(null); }
+    } catch { toast.error("라이브 처리 결과를 확인하지 못했어요. 목록을 확인해 주세요."); void fetchLives(); } finally { setActionLoading(null); }
   };
 
   // 라이브 시작 요청 — 충돌(진행 중 라이브 or 수동 라이브 ON) 여부를 확인하고 팝업을 띄운다.
   const requestStart = (liveId: string) => {
     const conflict = lives.some(l => l.status === "LIVE") || shopManualLive;
-    setStartPrompt({ liveId, conflict });
+    setStartPrompt({ liveId, conflict, replaceLiveId: lives.find(l => l.status === "LIVE")?.id });
   };
 
   // 팝업에서 "라이브 시작" 확정
   const confirmStart = async () => {
     if (!startPrompt || startProcessing) return;
-    const { liveId, conflict } = startPrompt;
+    const { liveId, replaceLiveId } = startPrompt;
     setStartProcessing(true);
     try {
-      if (conflict) {
-        // 진행 중이던 라이브 자동 종료
-        const runningLives = lives.filter(l => l.status === "LIVE" && l.id !== liveId);
-        for (const l of runningLives) {
-          await fetch("/api/live", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "end", liveId: l.id }),
-          }).catch(() => {});
-        }
-        // 샵관리 수동 라이브 OFF
-        if (shopManualLive) {
-          await fetch("/api/seller/shop", {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ isManualLive: false }),
-          }).catch(() => {});
-          setShopManualLive(false);
-        }
-      }
-      // 새 라이브 시작
-      await handleAction("start", liveId);
+      await handleAction("start", liveId, { replaceLiveId });
       fetchShopManualLive();
     } finally {
       setStartProcessing(false);
@@ -851,18 +836,29 @@ export default function SellerLivePage() {
     void fetchLives();
   };
 
+  const [chatSending, setChatSending] = useState(false);
+  const [chatError, setChatError] = useState("");
   const sendManagerChat = async (liveId: string, isSystem = false) => {
     const msg = isSystem ? systemMsg : managerMsg;
-    if (!msg.trim()) return;
+    if (!msg.trim() || chatSending) return;
+    if (msg.trim().length > 300) return setChatError("메시지는 300자까지 보낼 수 있어요.");
+    setChatSending(true);
+    setChatError("");
     try {
-      await fetch("/api/live", {
+      const res = await fetch("/api/live", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "chat", liveId, message: msg, nickname: isSystem ? "공지사항" : "매니저", isManager: !isSystem, isSystem }),
       });
-      if (isSystem) setSystemMsg(""); else setManagerMsg("");
+      if (!res.ok) {
+        setChatError((await res.json()).error || "전송에 실패했어요. 다시 시도해 주세요.");
+        return;
+      }
+      const clear = isSystem ? setSystemMsg : setManagerMsg;
+      clear(value => value === msg ? "" : value);
       fetchChat(liveId);
-    } catch {}
+    } catch { setChatError("전송에 실패했어요. 연결을 확인해 주세요."); }
+    finally { setChatSending(false); }
   };
 
   const copyToClipboard = async (text: string) => {
@@ -958,6 +954,12 @@ export default function SellerLivePage() {
         </p>
       )}
 
+      {livesFailed && (
+        <p role="alert" className="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+          방송 목록을 불러오지 못했어요. {lastUpdated && `마지막 갱신 ${lastUpdated}`}{" "}
+          <button type="button" className="underline" onClick={fetchLives}>다시 시도</button>
+        </p>
+      )}
       {studioOnlyTabs && (activeTab === "channels" || activeTab === "bot" || activeTab === "settings") ? (
         <p className="py-10 text-center text-sm text-gray-500">채널 스튜디오(방송실 1)에서 설정해요.</p>
       ) : activeTab === "channels" ? (
@@ -971,7 +973,7 @@ export default function SellerLivePage() {
       ) : loading ? (
         <LiveListSkeleton />
       ) : lives.length === 0 ? (
-        <EmptyState onCreateClick={openCreate} />
+        !livesFailed && <EmptyState onCreateClick={openCreate} />
       ) : (
         <div className="space-y-4">
           {activeTab === "live" ? (
@@ -987,7 +989,7 @@ export default function SellerLivePage() {
                         setExposedProductId(activeP ? (activeP.product?.id || activeP.productId) : null);
                       }}
                       productControls={<LiveProductControls liveId={live.id} isLive={live.status === "LIVE"} canRegister={channelRoomNo === 0} onChanged={onProductsChanged} />}
-                      onChatManage={() => setShowChatManager(live.id)}
+                      onChatManage={() => { setChatError(""); setShowChatManager(live.id); }}
                       onGameManage={() => setShowGameManager(live.id)}
                       onCouponManage={() => setShowCoupon(live.id)}
                       onExposeProduct={handleExposeProduct}
@@ -1427,52 +1429,56 @@ export default function SellerLivePage() {
                         const p = products.find(pp => pp.id === pid);
                         if (!p) return null;
                         return (
-                          <div key={pid} className="flex items-center gap-2 bg-white rounded-lg p-2 border border-brand-200/50">
-                            <HexNumBadge size={24} className="flex-shrink-0">
-                              {idx + 1}
-                            </HexNumBadge>
-                            <ProductImage src={p.thumbnail} alt="" className="w-8 h-8 rounded object-cover flex-shrink-0" />
-                            <div className="flex-1 min-w-0">
-                              <p className="text-[11px] font-medium text-gray-800 truncate">{p.name}</p>
-                              <p className="text-[10px] text-gray-400">{formatPrice(p.basePrice)}</p>
+                          <div key={pid} data-testid="selected-live-product" className="min-w-0 space-y-2 bg-white rounded-lg p-2 border border-brand-200/50">
+                            <div className="flex items-center gap-2">
+                              <HexNumBadge size={24} className="flex-shrink-0">
+                                {idx + 1}
+                              </HexNumBadge>
+                              <ProductImage src={p.thumbnail} alt="" className="w-8 h-8 rounded object-cover flex-shrink-0" />
+                              <div className="flex-1 min-w-0">
+                                <p className="text-xs font-medium text-gray-800 break-all">{p.name}</p>
+                                <p className="text-[11px] text-gray-600">{formatPrice(p.basePrice)}</p>
+                              </div>
                             </div>
-                            {/* 라이브 특가 (선택) — 숫자만 */}
-                            <input
-                              type="text"
-                              inputMode="numeric"
-                              placeholder="특가(선택)"
-                              aria-label="라이브 특가(선택)"
-                              className="w-24 flex-shrink-0 text-xs border border-gray-200 rounded-lg px-2 py-1.5 focus:ring-1 focus:ring-brand-200"
-                              value={form.livePrices[pid] || ""}
-                              onChange={e => {
-                                const v = e.target.value.replace(/[^0-9]/g, "");
-                                setForm(prev => ({ ...prev, livePrices: { ...prev.livePrices, [pid]: v } }));
-                              }}
-                            />
-                            <div className="flex items-center gap-0.5 flex-shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => setForm({ ...form, selectedProducts: moveProduct(form.selectedProducts, idx, -1) })}
-                                disabled={idx === 0}
-                                className="p-1 text-gray-400 hover:text-gray-600 disabled:opacity-20 rounded"
-                              >
-                                <Icon name="ArrowRight" size={12} className="-rotate-90" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setForm({ ...form, selectedProducts: moveProduct(form.selectedProducts, idx, 1) })}
-                                disabled={idx === form.selectedProducts.length - 1}
-                                className="p-1 text-gray-400 hover:text-gray-600 disabled:opacity-20 rounded"
-                              >
-                                <Icon name="ArrowRight" size={12} className="rotate-90" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setForm({ ...form, selectedProducts: form.selectedProducts.filter(id => id !== pid) })}
-                                className="p-1 text-red-400 hover:text-red-600 rounded ml-0.5"
-                              >
-                                <X size={12} />
-                              </button>
+                            <div className="flex items-center gap-1">
+                              {/* 라이브 특가 (선택) — 숫자만 */}
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                placeholder="특가(선택)"
+                                aria-label={`${idx + 1}번 라이브 특가(선택)`}
+                                className="min-w-0 flex-1 text-xs border border-gray-200 rounded-lg px-2 py-1.5 focus:ring-1 focus:ring-brand-200"
+                                value={form.livePrices[pid] || ""}
+                                onChange={e => {
+                                  const v = e.target.value.replace(/[^0-9]/g, "");
+                                  setForm(prev => ({ ...prev, livePrices: { ...prev.livePrices, [pid]: v } }));
+                                }}
+                              />
+                              <div className="flex items-center gap-0.5 flex-shrink-0">
+                                <button
+                                  type="button" aria-label={`${idx + 1}번 위로 이동`}
+                                  onClick={() => setForm({ ...form, selectedProducts: moveProduct(form.selectedProducts, idx, -1) })}
+                                  disabled={idx === 0}
+                                  className="p-2 text-gray-400 hover:text-gray-600 disabled:opacity-20 rounded"
+                                >
+                                  <Icon name="ArrowRight" size={12} className="-rotate-90" />
+                                </button>
+                                <button
+                                  type="button" aria-label={`${idx + 1}번 아래로 이동`}
+                                  onClick={() => setForm({ ...form, selectedProducts: moveProduct(form.selectedProducts, idx, 1) })}
+                                  disabled={idx === form.selectedProducts.length - 1}
+                                  className="p-2 text-gray-400 hover:text-gray-600 disabled:opacity-20 rounded"
+                                >
+                                  <Icon name="ArrowRight" size={12} className="rotate-90" />
+                                </button>
+                                <button
+                                  type="button" aria-label={`${idx + 1}번 삭제`}
+                                  onClick={() => setForm({ ...form, selectedProducts: form.selectedProducts.filter(id => id !== pid) })}
+                                  className="p-2 text-red-400 hover:text-red-600 rounded ml-0.5"
+                                >
+                                  <X size={12} />
+                                </button>
+                              </div>
                             </div>
                           </div>
                         );
@@ -1487,6 +1493,11 @@ export default function SellerLivePage() {
                   </button>
                 )}
 
+                {productsFailed && (
+                  <p role="alert" className="text-sm text-red-700">
+                    최신 상품 목록을 불러오지 못했어요. <button type="button" className="underline" onClick={fetchProducts}>다시 시도</button>
+                  </p>
+                )}
                 {/* 상품 탭 (내 상품 / K 라이브 박스 상품) */}
                 {(() => {
                   const ownCount = products.filter(p => p.isOwn).length;
@@ -1856,24 +1867,26 @@ export default function SellerLivePage() {
             <div className="p-4 border-t border-gray-100 space-y-3">
               <div className="flex items-center gap-2">
                 <div className="flex-shrink-0 text-[10px] font-bold text-brand-700 bg-brand-50 px-2 py-1 rounded">매니저</div>
-                <input type="text" value={managerMsg} onChange={e => setManagerMsg(e.target.value)}
+                <input type="text" aria-label="매니저 메시지" value={managerMsg} onChange={e => { setChatError(""); setManagerMsg(e.target.value); }}
                   onKeyDown={e => { if (e.nativeEvent.isComposing) return; if (e.key === "Enter") sendManagerChat(showChatManager); }}
                   placeholder="매니저 메시지 입력..."
-                  className="flex-1 text-sm border border-gray-200 rounded-lg px-3 py-2 focus:ring-1 focus:ring-brand-200" />
-                <button onClick={() => sendManagerChat(showChatManager)} aria-label="매니저 메시지 보내기" className="p-2 bg-brand-600 text-white rounded-lg hover:bg-brand-700">
+                  className="min-w-0 flex-1 text-sm border border-gray-200 rounded-lg px-3 py-2 focus:ring-1 focus:ring-brand-200" />
+                <button disabled={chatSending} onClick={() => sendManagerChat(showChatManager)} aria-label="매니저 메시지 보내기" className="shrink-0 p-2 bg-brand-600 text-white rounded-lg hover:bg-brand-700">
                   <Icon name="Share" size={14} />
                 </button>
               </div>
               <div className="flex items-center gap-2">
                 <div className="flex-shrink-0 text-[10px] font-bold text-brand-700 bg-brand-50 px-2 py-1 rounded">공지사항</div>
-                <input type="text" value={systemMsg} onChange={e => setSystemMsg(e.target.value)}
+                <input type="text" aria-label="공지사항" value={systemMsg} onChange={e => { setChatError(""); setSystemMsg(e.target.value); }}
                   onKeyDown={e => { if (e.nativeEvent.isComposing) return; if (e.key === "Enter") sendManagerChat(showChatManager, true); }}
                   placeholder="공지사항 입력..."
-                  className="flex-1 text-sm border border-gray-200 rounded-lg px-3 py-2 focus:ring-1 focus:ring-brand-200" />
-                <button onClick={() => sendManagerChat(showChatManager, true)} aria-label="공지사항 보내기" className="p-2 bg-brand-600 text-white rounded-lg hover:bg-brand-700">
+                  className="min-w-0 flex-1 text-sm border border-gray-200 rounded-lg px-3 py-2 focus:ring-1 focus:ring-brand-200" />
+                <button disabled={chatSending} onClick={() => sendManagerChat(showChatManager, true)} aria-label="공지사항 보내기" className="shrink-0 p-2 bg-brand-600 text-white rounded-lg hover:bg-brand-700">
                   <Icon name="Megaphone" size={14} />
                 </button>
               </div>
+              <p className="text-right text-xs text-gray-600">매니저 {managerMsg.trim().length}/300 · 공지 {systemMsg.trim().length}/300</p>
+              {chatError && <p role="alert" className="text-xs text-red-700">{chatError}</p>}
               <div className="flex gap-1.5 flex-wrap">
                 {["환영합니다!", "잠시 후 시작합니다", "지금 주문하시면 특별 혜택!", "상품 교체 중입니다", "질문은 채팅으로 남겨주세요"].map(msg => (
                   <button key={msg} onClick={() => setManagerMsg(msg)}
@@ -3482,7 +3495,7 @@ function LiveSiteSettingsPanel() {
             value={settings.siteTitle}
             onChange={e => set("siteTitle", e.target.value)}
           />
-          <p className="text-[11px] text-gray-400 mt-1">시청 페이지 상단에 표시됩니다.</p>
+          <p className="text-[11px] text-gray-400 mt-1">방송 입구와 PC·모바일 시청 화면 상단에 표시됩니다. 비워 두면 샵 이름이 표시됩니다.</p>
         </div>
         <div>
           <label className="text-xs font-semibold text-gray-600 flex items-center gap-1 mb-1.5">
@@ -3623,7 +3636,7 @@ function LiveSiteSettingsPanel() {
               placeholder="#1F66D6"
             />
           </div>
-          <p className="text-[11px] text-gray-400 mt-1">배지, 강조 요소 등에 적용됩니다.</p>
+          <p className="text-[11px] text-gray-400 mt-1">방송 입구의 시청 버튼과 특가 배지에 적용됩니다.</p>
         </div>
         <div>
           <label className="text-xs font-semibold text-gray-600 flex items-center gap-1 mb-1.5">
@@ -3648,17 +3661,17 @@ function LiveSiteSettingsPanel() {
 
         {/* 미리보기 */}
         <div className="mt-2 p-3 rounded-xl border border-gray-100" style={{ backgroundColor: settings.previewBgColor }}>
-          <p className="text-[10px] font-bold text-white/60 mb-2">미리보기</p>
+          <p className="mb-2 truncate text-xs font-bold" style={{ color: readableTextOn(settings.previewBgColor) }}>{settings.siteTitle || "사이트 제목 미리보기"}</p>
           <div className="flex gap-2">
             <div
               className="px-3 py-1.5 rounded-full text-xs font-bold"
-              style={{ backgroundColor: settings.buttonColor, color: "#fff" }}
+              style={{ backgroundColor: settings.buttonColor, color: readableTextOn(settings.buttonColor) }}
             >
               버튼 예시
             </div>
             <div
               className="px-2 py-1 rounded-full text-[10px] font-bold"
-              style={{ backgroundColor: settings.themeColor, color: "#fff" }}
+              style={{ backgroundColor: settings.themeColor, color: readableTextOn(settings.themeColor) }}
             >
               강조 배지
             </div>

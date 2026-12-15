@@ -178,7 +178,7 @@ export default function AddressesClient({
                 <Icon name="ArrowRight" size={20} strokeWidth={1.5} className="rotate-180" />
               </BackLink>
             ) : (
-              <button onClick={() => router.back()} className="text-gray-500 hover:text-gray-900">
+              <button aria-label="뒤로 가기" onClick={() => router.back()} className="text-gray-500 hover:text-gray-900">
                 <Icon name="ArrowRight" size={20} strokeWidth={1.5} className="rotate-180" />
               </button>
             )}

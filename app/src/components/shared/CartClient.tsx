@@ -1,5 +1,7 @@
 "use client";
 
+import { CART_CHECKOUT_LIMIT, CART_LIMIT_MESSAGE } from "@/lib/cartLimits";
+
 import { NO_IMAGE } from "@/lib/defaults";
 import { Icon } from '@/components/shared/Icon';
 import { useState, useEffect } from "react";
@@ -152,9 +154,11 @@ export default function CartClient({ initialItems }: CartClientProps) {
           )
         );
         router.refresh();
+      } else {
+        void appAlert((await res.json()).error || "수량을 변경하지 못했어요.");
       }
     } catch {
-      // ignore
+      void appAlert("수량을 변경하지 못했어요.");
     } finally {
       setLoading((prev) => ({ ...prev, [itemId]: false }));
     }
@@ -191,6 +195,7 @@ export default function CartClient({ initialItems }: CartClientProps) {
   const [sellerPick, setSellerPick] = useState(false);
   const goCheckout = (lines: CartItem[]) => {
     if (lines.length === 0) return;
+    if (lines.length > CART_CHECKOUT_LIMIT) { void appAlert(CART_LIMIT_MESSAGE); return; }
     if (lines.some(line => line.missingOptions?.length)) {
       void appAlert("장바구니에서 필수 옵션을 먼저 선택해 주세요.");
       return;
@@ -214,7 +219,7 @@ export default function CartClient({ initialItems }: CartClientProps) {
   const cartHeader = (
     <div className="sticky top-12 z-30 bg-white border-b border-gray-100 px-4 py-3">
       <div className="flex items-center gap-3">
-        <button onClick={() => router.back()} className="text-gray-500 hover:text-gray-900">
+        <button aria-label="뒤로 가기" onClick={() => router.back()} className="text-gray-500 hover:text-gray-900">
           <Icon name="ArrowRight" size={20} strokeWidth={1.5} className="rotate-180" />
         </button>
         <h1 className="text-base font-bold text-gray-900">장바구니</h1>

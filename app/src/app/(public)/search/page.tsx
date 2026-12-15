@@ -148,7 +148,7 @@ export default async function SearchPage({
               return (
                 <div key={product.id} className="group bg-white rounded-lg overflow-hidden border border-gray-100 flex flex-col">
                   <div className="relative aspect-[3/4] overflow-hidden bg-gray-50">
-                    <Link href={`/products/${product.id}`}>
+                    <Link href={`/products/${product.id}`} aria-label={`${product.name} 상세 보기`}>
                       <SafeImage placeholder={NO_IMAGE}
                         src={product.thumbnail}
                         alt={product.name}

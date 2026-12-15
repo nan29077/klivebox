@@ -45,6 +45,7 @@ async function load(playableOnly = true): Promise<MallLiveView[]> {
         },
       },
       // 셀러가 노출을 켠 상품만(2026-12-03 — isActive 는 '지금 소개 중' 표시라 상품 고르는 기준이 아님)
+      _count: { select: { products: { where: { isVisible: true } } } },
       products: {
         where: { isVisible: true },
         orderBy: { sortOrder: "asc" },
@@ -87,6 +88,7 @@ async function load(playableOnly = true): Promise<MallLiveView[]> {
         },
         appear: ch?.appear ? { name: ch.appear.shopName, image: ch.appear.image, slug: ch.appear.slug } : null,
         playbackUrl,
+        productCount: l._count.products,
         products: l.products.map((p) => ({
           id: p.product.id,
           name: p.product.name,

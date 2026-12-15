@@ -4,21 +4,21 @@ import { shippingLabel } from "@/lib/shipping";
 import AppearSellerChip from "@/components/live/AppearSellerChip";
 import LiveSellerAvatar from "@/components/live/LiveSellerAvatar";
 
-import { pickSellerAvatar } from "@/lib/defaults";
 import NoImagePlaceholder from "@/components/shared/NoImagePlaceholder";
 import { useState, useRef, useEffect, RefObject, useCallback, type ReactNode } from "react";
 import Link from "next/link";
 import {
-  Heart, Share2, ShoppingCart, Send, Radio,
+  Share2, ShoppingCart, Send, Radio,
   Truck,
   Eye, Loader2,
-  ChevronRight, Volume2, VolumeX, Package,
+  ChevronRight, Package,
   Gift, Info, Tag, Clock, Bell,
   ShoppingBag, Star,
   ArrowLeft, Copy, Ticket, CheckCircle,
   ExternalLink, Store,
-  Play, Pause, Youtube, Gamepad2,
+  Youtube, Gamepad2,
 } from "lucide-react";
+import { LiveHeart, PlaybackControls, WaitingForVideo } from "./WatchControls";
 import NoSignalScreen from "./NoSignalScreen";
 import { useChatAutoScroll } from "@/lib/useChatAutoScroll";
 
@@ -29,13 +29,6 @@ const AMBER_BG = "rgba(0,80,200,0.12)";
 // ── 숫자 포맷 ──────────────────────────────────────────────────────
 const fmt = (n: number) =>
   n >= 10000 ? `${(n / 10000).toFixed(1)}만` : n >= 1000 ? `${(n / 1000).toFixed(1)}천` : n.toLocaleString();
-
-// ── 이미지 URL 처리 ────────────────────────────────────────────────
-const getImageUrl = (url: string | null | undefined): string => {
-  if (!url || url.trim() === '') return '';
-  if (url.startsWith('http') || url.startsWith('blob') || url.startsWith('data')) return url;
-  return url.startsWith('/') ? url : `/${url}`;
-};
 
 // ── Props ──────────────────────────────────────────────────────────
 export interface PCDirectorSuiteProps {
@@ -69,6 +62,7 @@ export interface PCDirectorSuiteProps {
   /** 머리줄 [구독] 버튼(2026-11-24) — 시청 화면에서 넣어 준다 */
   subscribeSlot?: React.ReactNode;
   productControls?: React.ReactNode;
+  playbackReady?: boolean;
   muted?: boolean;
   isPaused?: boolean;
   iframeRef?: RefObject<HTMLIFrameElement | null>;
@@ -107,6 +101,7 @@ export default function PCDirectorSuiteComponent({
   followed = false,
   subscribeSlot,
   productControls,
+  playbackReady = false,
   muted = false,
   isPaused = false,
   iframeRef,
@@ -178,7 +173,7 @@ export default function PCDirectorSuiteComponent({
   const renderProducts = () => (
     <div>
       <div className="px-4 py-2.5 flex items-center justify-between border-b border-white/10">
-        <span className="text-[11px] font-bold text-white/40 tracking-wider uppercase">상품 목록</span>
+        <span className="text-[11px] font-bold text-white/60 tracking-wider uppercase">상품 목록</span>
         <span className="text-[11px] font-bold" style={{ color: AMBER }}>{products.length}개</span>
       </div>
       {products.map((lp: any) => {
@@ -220,7 +215,7 @@ export default function PCDirectorSuiteComponent({
                 <span className="text-[14px] font-bold text-white">{price.toLocaleString()}원</span>
               </div>
               {lp.livePrice && lp.product.basePrice !== Number(lp.livePrice) && (
-                <span className="text-[11px] text-white/30 line-through mt-0.5">{lp.product.basePrice.toLocaleString()}원</span>
+                <span className="text-[11px] text-white/60 line-through mt-0.5">{lp.product.basePrice.toLocaleString()}원</span>
               )}
               <div className="flex items-center gap-2 mt-1.5">
                 <span className="text-[10px] text-emerald-400 bg-emerald-900/30 px-1.5 py-0.5 rounded font-medium flex items-center gap-0.5"><Truck size={9} /> {shippingLabel(lp.product, Number(lp.livePrice ?? lp.product.basePrice))}</span>
@@ -231,7 +226,7 @@ export default function PCDirectorSuiteComponent({
             <div className="self-center flex-shrink-0">
               <button
                 onClick={e => { e.stopPropagation(); onAddToCart?.(lp.product.id); }}
-                className="w-9 h-9 rounded-full flex items-center justify-center text-black shadow-md hover:opacity-80 transition-opacity"
+                className="w-9 h-9 rounded-full flex items-center justify-center text-white shadow-md hover:opacity-80 transition-opacity"
                 style={{ backgroundColor: AMBER }}
                 title="장바구니 담기"
               >
@@ -243,7 +238,7 @@ export default function PCDirectorSuiteComponent({
         );
       })}
       {products.length === 0 && (
-        <div className="flex flex-col items-center justify-center py-16 text-white/20">
+        <div className="flex flex-col items-center justify-center py-16 text-white/60">
           <Package size={36} className="mb-3" />
           <p className="text-[13px]">등록된 상품이 없습니다</p>
         </div>
@@ -265,7 +260,7 @@ export default function PCDirectorSuiteComponent({
               <span className="text-[24px] font-black" style={{ color: isSoldOut ? "#ffffff25" : AMBER }}>
                 {coupon.discountValue.toLocaleString()}{coupon.discountType === "PERCENT" ? "%" : "원"}
               </span>
-              <span className="text-sm text-white/40 ml-1.5">할인</span>
+              <span className="text-sm text-white/60 ml-1.5">할인</span>
             </div>
             <div className="flex items-center gap-2 bg-white/10 rounded-xl px-3 py-2 mb-3">
               <code className="text-sm font-mono font-bold text-white/80 flex-1 tracking-wider">{coupon.code}</code>
@@ -278,12 +273,12 @@ export default function PCDirectorSuiteComponent({
               </button>
             </div>
             <div className="space-y-0.5 mb-3">
-              <p className="text-[11px] text-white/30">· 유효기간: 라이브 종료 후 {coupon.validDays}일</p>
+              <p className="text-[11px] text-white/60">· 유효기간: 라이브 종료 후 {coupon.validDays}일</p>
               {coupon.minOrderAmount != null && coupon.minOrderAmount > 0 && (
-                <p className="text-[11px] text-white/30">· 최소 주문금액: {coupon.minOrderAmount.toLocaleString()}원 이상</p>
+                <p className="text-[11px] text-white/60">· 최소 주문금액: {coupon.minOrderAmount.toLocaleString()}원 이상</p>
               )}
               {coupon.maxCount != null && (
-                <p className="text-[11px] text-white/30">· 발급: {coupon.issuedCount}/{coupon.maxCount}개 {isSoldOut && <span className="text-red-400 font-medium">매진</span>}</p>
+                <p className="text-[11px] text-white/60">· 발급: {coupon.issuedCount}/{coupon.maxCount}개 {isSoldOut && <span className="text-red-400 font-medium">매진</span>}</p>
               )}
             </div>
             {isSoldOut && !isClaimed ? (
@@ -296,7 +291,7 @@ export default function PCDirectorSuiteComponent({
               <button
                 onClick={() => onClaimCoupon?.(coupon.id)}
                 disabled={couponClaimLoading === coupon.id}
-                className="w-full py-2.5 text-sm font-bold text-black rounded-xl transition-opacity hover:opacity-90 disabled:opacity-60 flex items-center justify-center gap-1.5"
+                className="w-full py-2.5 text-sm font-bold text-white rounded-xl transition-opacity hover:opacity-90 disabled:opacity-60 flex items-center justify-center gap-1.5"
                 style={{ backgroundColor: AMBER }}
               >
                 {couponClaimLoading === coupon.id ? <Loader2 size={14} className="animate-spin" /> : <Ticket size={14} />}
@@ -308,8 +303,8 @@ export default function PCDirectorSuiteComponent({
       }) : (
         <div className="py-12 text-center">
           <Ticket size={40} className="text-white/10 mx-auto mb-3" />
-          <p className="text-[14px] font-bold text-white/30">쿠폰 없음</p>
-          <p className="text-[12px] text-white/20 mt-1">현재 사용 가능한 쿠폰이 없습니다.</p>
+          <p className="text-[14px] font-bold text-white/60">쿠폰 없음</p>
+          <p className="text-[12px] text-white/60 mt-1">현재 사용 가능한 쿠폰이 없습니다.</p>
         </div>
       )}
     </div>
@@ -333,11 +328,11 @@ export default function PCDirectorSuiteComponent({
         <Link href={`/shop/${seller?.slug}`} className="flex items-center gap-3 p-4 bg-white/5 rounded-xl hover:bg-white/[0.08] transition-colors">
           <LiveSellerAvatar seller={seller} className="h-12 w-12 shrink-0 border border-white/20" />
           <div className="flex-1 min-w-0">
-            <p className="text-[14px] font-bold text-white">{seller?.shopName}</p>
+            <p className="text-[14px] font-bold text-white truncate">{seller?.shopName}</p>
             <AppearSellerChip appear={(liveStream as any)?.appearSeller ?? (channel as any)?.appearSeller} tone="dark" className="mt-1" />
-            <p className="text-[11px] text-white/40 mt-0.5">팔로워 {fmt(seller?._count?.followers ?? 0)}명 · 라이브 {seller?._count?.liveStreams ?? 0}회</p>
+            <p className="text-[11px] text-white/60 mt-0.5">팔로워 {fmt(seller?._count?.followers ?? 0)}명 · 라이브 {seller?._count?.liveStreams ?? 0}회</p>
           </div>
-          <ChevronRight size={16} className="text-white/20 flex-shrink-0" />
+          <ChevronRight size={16} className="text-white/60 flex-shrink-0" />
         </Link>
       </div>
       <div>
@@ -352,7 +347,7 @@ export default function PCDirectorSuiteComponent({
           ].map((s, i) => (
             <div key={i} className="text-center p-3 bg-white/5 rounded-xl">
               <p className="text-[17px] font-bold" style={{ color: s.color }}>{s.value}</p>
-              <p className="text-[11px] text-white/40 mt-0.5">{s.label}</p>
+              <p className="text-[11px] text-white/60 mt-0.5">{s.label}</p>
             </div>
           ))}
         </div>
@@ -376,7 +371,7 @@ export default function PCDirectorSuiteComponent({
           </div>
           <div>
             <p className={`text-[13px] font-bold ${b.textCls}`}>{b.label}</p>
-            <p className="text-[11px] text-white/40 mt-0.5">{b.desc}</p>
+            <p className="text-[11px] text-white/60 mt-0.5">{b.desc}</p>
           </div>
         </div>
       ))}
@@ -385,34 +380,25 @@ export default function PCDirectorSuiteComponent({
 
   // ──────────────────────────────────────────────────────────────
   return (
-    <div className="flex h-screen overflow-hidden brand-pattern-bg">
+    <div className="flex h-dvh overflow-hidden bg-[#080a10]">
 
       {/* ── LEFT: 아이콘 레일 (64px) ──────────────────────────── */}
-      <div className="w-16 flex-shrink-0 flex flex-col items-center py-4 gap-1 border-r border-white/[0.07]" style={{ background: "rgba(5,5,5,0.85)" }}>
+      <div className="w-16 flex-shrink-0 flex flex-col items-center overflow-y-auto py-4 gap-1 border-r border-white/[0.07]" style={{ background: "rgba(5,5,5,0.85)" }}>
         {/* 뒤로 */}
         <button
           onClick={onBack}
           className="w-10 h-10 rounded-2xl flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10 transition-all mb-3"
-          title="뒤로"
+          aria-label="뒤로 가기" title="뒤로 가기"
         >
           <ArrowLeft size={18} />
         </button>
-
-        {/* 라이브 상태 뱃지 */}
-        {isLive && (
-          <div className="mb-2">
-            <span className="text-white text-[8px] font-bold px-1.5 py-0.5 rounded-full flex items-center gap-0.5 animate-glow-pulse" style={{ backgroundColor: "#FF2D55" }}>
-              <span className="w-1 h-1 bg-white rounded-full animate-pulse" />LIVE
-            </span>
-          </div>
-        )}
 
         <div className="flex-1 flex flex-col items-center gap-1 w-full">
           {railItems.map(({ tab, icon, label }) => (
             <button
               key={tab}
               onClick={() => setRightTab(tab)}
-              title={label}
+              title={label} aria-pressed={rightTab === tab}
               className={`relative w-11 h-11 rounded-2xl flex items-center justify-center transition-all ${
                 rightTab === tab ? "text-brand-400 bg-brand-400/10" : "text-white/60 hover:text-white/90 hover:bg-white/10"
               }`}
@@ -448,212 +434,154 @@ export default function PCDirectorSuiteComponent({
         </div>
       </div>
 
-      {/* ── CENTER: 9:16 비디오 영역 ──────────────────────────── */}
-      <div className="flex-1 flex items-center justify-center relative overflow-hidden" style={{ background: "#020202" }}>
-        {/* 9:16 컨테이너 */}
-        <div className="relative h-full" style={{ aspectRatio: "9/16", maxWidth: "100%" }}>
-          {noSignal ? (
-            <NoSignalScreen />
-          ) : videoNode ? (
-            videoNode
-          ) : youtubeUrl ? (
-            <iframe
-              ref={frameRef}
-              src={youtubeUrl}
-              className="absolute inset-0 w-full h-full"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
-              title={liveStream?.title ?? "라이브 방송"}
-            />
-          ) : externalLinkUrl ? (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black">
-              <Radio size={48} className="text-white/10" />
-              <button
-                onClick={() => window.open(externalLinkUrl, "_blank", "noopener,noreferrer")}
-                className="flex items-center gap-2 px-5 py-3 text-black font-bold rounded-xl text-sm shadow-lg hover:opacity-90"
-                style={{ backgroundColor: AMBER }}
-              >
-                <ExternalLink size={16} />
-                {liveStream?.platform === "FACEBOOK" ? "Facebook" : liveStream?.platform === "INSTAGRAM" ? "Instagram" : liveStream?.platform === "TIKTOK" ? "TikTok" : "외부"} 라이브 보기
-              </button>
-              <p className="text-white/30 text-xs">외부 플랫폼에서 라이브가 진행됩니다</p>
+      {/* 방송 정보와 조작을 영상 밖에 고정해 영상·자막·상품을 가리지 않는다. */}
+      <main className="flex min-w-0 flex-1 flex-col bg-[#06080c]">
+        <header aria-label="방송 정보 및 재생" className="flex min-h-16 shrink-0 items-center gap-4 border-b border-white/10 bg-[#101218] px-5 py-2 text-white">
+          {isLive ? (
+            <div className="inline-flex shrink-0 items-center gap-2.5">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#dc2347] px-2.5 py-1 text-[11px] font-bold">
+                <span className="h-1.5 w-1.5 rounded-full bg-white" />LIVE
+              </span>
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium tabular-nums text-white/80">
+                <Eye size={15} aria-hidden />{fmt(liveStream?.viewerCount ?? 0)}명
+              </span>
             </div>
           ) : (
-            <div className="absolute inset-0 bg-black flex items-center justify-center">
-              <Radio size={48} className="text-white/10" />
-            </div>
+            <span className="shrink-0 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold">
+              {isScheduled ? "방송 예정" : youtubeUrl || videoNode ? "다시보기" : "방송 종료"}
+            </span>
           )}
+          <h1 className="min-w-0 flex-1 truncate border-l border-white/15 pl-4 text-[15px] font-semibold" title={liveStream?.title}>{liveStream?.title}</h1>
+          {playbackReady && <PlaybackControls muted={muted} paused={isPaused} onPause={onPauseToggle} onMute={onMuteToggle} />}
+          {isLive && <LiveHeart count={fmt(liveStream?.likeCount ?? 0)} liked={liked} animations={likeAnim} onLike={onLike} />}
+        </header>
+        <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_center,#141d30_0%,#080a10_55%,#050609_100%)]">
+          <div className="relative h-full max-w-full aspect-[9/16]">
+            {noSignal ? (
+              <NoSignalScreen />
+            ) : videoNode ? (
+              videoNode
+            ) : youtubeUrl ? (
+              <iframe
+                ref={frameRef}
+                src={youtubeUrl}
+                className="absolute inset-0 w-full h-full"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+                title={liveStream?.title ?? "라이브 방송"}
+              />
+            ) : externalLinkUrl ? (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black">
+                <Radio size={48} className="text-white/10" />
+                <button
+                  onClick={() => window.open(externalLinkUrl, "_blank", "noopener,noreferrer")}
+                  className="flex items-center gap-2 px-5 py-3 text-white font-bold rounded-xl text-sm shadow-lg hover:opacity-90"
+                  style={{ backgroundColor: AMBER }}
+                >
+                  <ExternalLink size={16} />
+                  {liveStream?.platform === "FACEBOOK" ? "Facebook" : liveStream?.platform === "INSTAGRAM" ? "Instagram" : liveStream?.platform === "TIKTOK" ? "TikTok" : "외부"} 라이브 보기
+                </button>
+                <p className="text-white/60 text-xs">외부 플랫폼에서 라이브가 진행됩니다</p>
+              </div>
+            ) : (
+              isLive ? <WaitingForVideo /> : null
+            )}
 
-          {/* 그라디언트 오버레이 */}
-          <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-black/70 pointer-events-none" />
-
-          {/* 비방송 상태 */}
-          {!isLive && (
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              {isScheduled && (
-                <div className="text-center glass-dark rounded-2xl p-6">
-                  <Clock size={40} className="text-white/60 mx-auto mb-2" />
-                  <p className="text-white text-lg font-bold">방송 예정</p>
-                  <p className="text-white/40 text-xs mt-1">곧 라이브가 시작됩니다</p>
-                </div>
-              )}
-              {isEnded && !noSignal && !youtubeUrl && !videoNode && (
-                <div className="text-center glass-dark rounded-2xl p-6">
-                  <p className="text-white text-lg font-bold">{liveStream?.isVodSaved ? "다시보기" : "방송 종료"}</p>
-                  <p className="text-white/40 text-xs mt-1">최고 시청자 {fmt(liveStream?.peakViewerCount ?? 0)}명</p>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* 방송 제목 오버레이 */}
-          {liveStream?.title && (
-            <div className="absolute top-14 left-3 right-3 pointer-events-none z-10">
-              <p className="text-white/80 text-[11px] font-medium drop-shadow bg-black/30 backdrop-blur-[2px] px-2.5 py-1 rounded-lg inline-block max-w-full truncate">{liveStream.title}</p>
-            </div>
-          )}
-
-          {/* 상단: LIVE 뱃지 + 시청자 */}
-          <div className="absolute top-4 left-4 right-4 flex items-center justify-between">
-            {isLive && (
-              <div className="flex items-center rounded-full overflow-hidden shadow-lg">
-                <span className="text-white text-[10px] font-bold px-2.5 py-1 flex items-center gap-1" style={{ backgroundColor: "#FF2D55" }}>
-                  <span className="w-1.5 h-1.5 bg-white rounded-full animate-pulse" /> LIVE
-                </span>
-                <span className="glass-dark text-white text-[10px] px-2.5 py-1 flex items-center gap-1">
-                  <Eye size={10} /> {fmt(liveStream?.viewerCount ?? 0)}
-                </span>
+            {/* 비방송 상태 */}
+            {!isLive && (
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                {isScheduled && (
+                  <div className="text-center glass-dark rounded-2xl p-6">
+                    <Clock size={40} className="text-white/60 mx-auto mb-2" />
+                    <p className="text-white text-lg font-bold">방송 예정</p>
+                    <p className="text-white/60 text-xs mt-1">곧 라이브가 시작됩니다</p>
+                  </div>
+                )}
+                {isEnded && !noSignal && !youtubeUrl && !videoNode && (
+                  <div className="text-center glass-dark rounded-2xl p-6">
+                    <p className="text-white text-lg font-bold">{liveStream?.isVodSaved ? "다시보기" : "방송 종료"}</p>
+                    <p className="text-white/60 text-xs mt-1">최고 시청자 {fmt(liveStream?.peakViewerCount ?? 0)}명</p>
+                  </div>
+                )}
               </div>
             )}
-            {isEnded && <span className="glass-dark text-white text-[10px] font-medium px-3 py-1 rounded-full">{youtubeUrl || videoNode ? "다시보기" : "종료됨"}</span>}
-            {isScheduled && <span className="bg-blue-500/60 text-white text-[10px] font-medium px-3 py-1 rounded-full backdrop-blur-sm">방송 예정</span>}
           </div>
-
-          {/* 우측 하단: 액션 버튼 (상품바와 겹치지 않게 위치 조정) */}
-          <div className="absolute right-4 flex flex-col items-center gap-4" style={{ bottom: exposedProduct ? "5.5rem" : "2rem" }}>
-            {/* 좋아요 */}
-            <button onClick={onLike} className="relative flex flex-col items-center gap-1">
-              <div className="w-11 h-11 rounded-full glass-dark flex items-center justify-center text-white hover:bg-black/60 transition-colors border border-white/10">
-                <Heart size={20} fill={liked ? "currentColor" : "none"} className={liked ? "text-red-400" : ""} />
-              </div>
-              {likeAnim.map(id => (
-                <Heart key={id} size={14} fill="currentColor" className="absolute text-red-400 pointer-events-none" style={{ animation: "float-up 1.4s ease-out forwards" }} />
-              ))}
-              <span className="text-white/60 text-[9px]">{fmt(liveStream?.likeCount ?? 0)}</span>
-            </button>
-          </div>
-
-          {/* 하단 좌: 비디오 컨트롤 (상품바와 겹치지 않게 위치 조정) */}
-          <div className="absolute left-4 flex items-center gap-2" style={{ bottom: exposedProduct ? "5.5rem" : "2rem" }}>
-            <button
-              onClick={onMuteToggle}
-              className="w-10 h-10 rounded-full glass-dark flex items-center justify-center text-white hover:bg-black/60 transition-colors border border-white/10"
-              title={muted ? "소리 켜기" : "소리 끄기"}
-            >
-              {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-            </button>
-            <button
-              onClick={onPauseToggle}
-              className="w-10 h-10 rounded-full glass-dark flex items-center justify-center text-white hover:bg-black/60 transition-colors border border-white/10"
-              title={isPaused ? "재생" : "일시정지"}
-            >
-              {isPaused ? <Play size={18} /> : <Pause size={18} />}
-            </button>
-          </div>
-
-          {/* 방송화면 하단 상품바 (isActive 상품이 있을 때만 표시) */}
-          {exposedProduct && (() => {
-            const lp = exposedProduct;
-            const lpPrice = Number(lp.livePrice) || lp.product.basePrice;
-            const lpDiscount = lp.livePrice && lp.product.basePrice
-              ? Math.round(((lp.product.basePrice - Number(lp.livePrice)) / lp.product.basePrice) * 100)
-              : 0;
-            return (
-              <div className="absolute bottom-3 left-3 right-3 rounded-2xl p-3 flex items-center gap-3 border border-white/10" style={{ backgroundColor: 'rgba(0,0,0,0.75)' }}>
-                {/* 투명 PNG 가시성 확보를 위해 밝은 배경 (상품 목록 썸네일과 동일) */}
-                <div className="w-12 h-12 rounded-xl bg-gray-100 flex-shrink-0 overflow-hidden relative">
-                  {lp.product.thumbnail
-                    ? <img
-                        src={lp.product.thumbnail}
-                        alt=""
-                        className="absolute inset-0 w-full h-full object-cover"
-                        loading="eager"
-                        onError={e => { e.currentTarget.src = '/no-image.png'; }}
-                      />
-                    : <NoImagePlaceholder className="absolute inset-0 w-full h-full" />
-                  }
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-white font-semibold text-[12px] line-clamp-1">{lp.product.name}</p>
-                  <div className="flex items-baseline gap-1 mt-0.5">
-                    {lpDiscount > 0 && <span className="text-[11px] font-bold" style={{ color: "#ff3b5c" }}>{lpDiscount}%</span>}
-                    <span className="text-[13px] font-bold text-white">{lpPrice.toLocaleString()}원</span>
-                  </div>
-                </div>
-                {onAddToCart && (
-                <button
-                  onClick={() => onAddToCart?.(lp.product.id)}
-                  className="text-brand-400 flex-shrink-0 hover:text-brand-300 transition-colors"
-                  title="장바구니 담기"
-                >
-                  <ShoppingCart size={18} />
-                </button>
-                )}
-                <button
-                  onClick={() => onBuyClick?.(lp.product.id)}
-                  className="bg-brand-600 text-white font-bold px-4 py-1.5 rounded-full text-sm whitespace-nowrap flex-shrink-0 hover:bg-brand-700 transition-colors"
-                >
-                  구매하기
-                </button>
-              </div>
-            );
-          })()}
         </div>
-      </div>
 
-      {/* ── RIGHT PANEL (360px) ───────────────────────────────── */}
-      <div className="w-[360px] flex-shrink-0 flex flex-col h-screen border-l border-white/[0.07]" style={{ background: "#0E0F15" }}>
+        {/* 방송화면 하단 상품바 (isActive 상품이 있을 때만 표시) */}
+        {exposedProduct && (() => {
+          const lp = exposedProduct;
+          const lpPrice = Number(lp.livePrice) || lp.product.basePrice;
+          const lpDiscount = lp.livePrice && lp.product.basePrice
+            ? Math.round(((lp.product.basePrice - Number(lp.livePrice)) / lp.product.basePrice) * 100)
+            : 0;
+          return (
+            <div className="mx-auto flex w-full max-w-2xl shrink-0 items-center gap-3 border-t border-white/10 bg-[#101218] px-5 py-3">
+              {/* 투명 PNG 가시성 확보를 위해 밝은 배경 (상품 목록 썸네일과 동일) */}
+              <div className="w-12 h-12 rounded-xl bg-gray-100 flex-shrink-0 overflow-hidden relative">
+                {lp.product.thumbnail
+                  ? <img
+                      src={lp.product.thumbnail}
+                      alt=""
+                      className="absolute inset-0 w-full h-full object-cover"
+                      loading="eager"
+                      onError={e => { e.currentTarget.src = '/no-image.png'; }}
+                    />
+                  : <NoImagePlaceholder className="absolute inset-0 w-full h-full" />
+                }
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="truncate text-[13px] font-semibold text-white"><span className="mr-2 text-blue-300">#{lp.sortOrder + 1}</span>{lp.product.name}</p>
+                <div className="flex items-baseline gap-1 mt-0.5">
+                  {lpDiscount > 0 && <span className="text-[11px] font-bold" style={{ color: "#ff3b5c" }}>{lpDiscount}%</span>}
+                  <span className="text-[13px] font-bold text-white">{lpPrice.toLocaleString()}원</span>
+                </div>
+              </div>
+              {onAddToCart && (
+              <button
+                onClick={() => onAddToCart?.(lp.product.id)}
+                className="text-brand-400 flex-shrink-0 hover:text-brand-300 transition-colors"
+                title="장바구니 담기"
+              >
+                <ShoppingCart size={18} />
+              </button>
+              )}
+              <button
+                onClick={() => onBuyClick?.(lp.product.id)}
+                className="bg-brand-600 text-white font-bold px-4 py-1.5 rounded-full text-sm whitespace-nowrap flex-shrink-0 hover:bg-brand-700 transition-colors"
+              >
+                구매하기
+              </button>
+            </div>
+          );
+        })()}
+      </main>
+
+      {/* 상품과 채팅 */}
+      <div className="w-[360px] flex-shrink-0 flex flex-col h-full border-l border-white/[0.07]" style={{ background: "#0E0F15" }}>
 
         {/* 셀러 헤더 - compact */}
-        <div className="px-4 py-2 flex items-center gap-2.5 flex-shrink-0 border-b border-white/[0.07] h-12">
+        <div className="px-4 py-2 flex items-center gap-2.5 flex-shrink-0 border-b border-white/10 min-h-16">
           <Link href={`/shop/${seller?.slug}`} className="flex-shrink-0">
-            <div className="w-8 h-8 rounded-full bg-gray-800 ring-2 ring-brand-400/20 overflow-hidden relative">
-              {seller?.shopLogo
-                ? <img
-                    src={getImageUrl(seller.shopLogo)}
-                    alt=""
-                    className="absolute inset-0 w-full h-full object-cover"
-                    loading="eager"
-                    onError={e => { e.currentTarget.style.display = 'none'; }}
-                  />
-                : <img src={pickSellerAvatar(seller?.slug || seller?.shopName || "seller")} alt="" className="absolute inset-0 w-full h-full object-cover" />
-              }
-            </div>
+            <LiveSellerAvatar seller={seller} className="h-8 w-8 ring-2 ring-brand-400/20" />
           </Link>
           <div className="flex-1 min-w-0 flex items-center gap-1.5">
-            <Link href={`/shop/${seller?.slug}`} className="text-white font-bold text-[13px] hover:underline truncate">{seller?.shopName}</Link>
+            <Link href={`/shop/${seller?.slug}`} className="text-white font-bold text-[13px] hover:underline truncate" title={liveStream?.siteTitle || seller?.shopName}>{liveStream?.siteTitle || seller?.shopName}</Link>
             <AppearSellerChip appear={(liveStream as any)?.appearSeller ?? (channel as any)?.appearSeller} tone="dark" className="flex-shrink min-w-0" />
-            {isLive && (
-              <span className="text-white text-[8px] font-bold px-1.5 py-0.5 rounded-full flex items-center gap-0.5 flex-shrink-0 whitespace-nowrap" style={{ backgroundColor: "#FF2D55" }}>
-                <span className="w-1 h-1 bg-white rounded-full animate-pulse" /> ON AIR
-              </span>
-            )}
           </div>
           {subscribeSlot}
           <button
             onClick={onFollowToggle}
-            className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition-all flex-shrink-0 ${followed ? "bg-white/10 text-white/60" : "text-black"}`}
+            className={`px-3 py-1.5 rounded-full text-[11px] font-bold transition-all flex-shrink-0 ${followed ? "bg-white/10 text-white/60" : "text-white"}`}
             style={followed ? {} : { backgroundColor: AMBER }}
           >
             {followed ? "알림 받는 중" : "알림 받기"}
           </button>
         </div>
 
-        {/* 방송 제목 */}
-        <div className="px-4 py-1.5 border-b border-white/[0.07] flex-shrink-0">
-          <p className="text-white/60 text-[12px] leading-snug line-clamp-1">{liveStream?.title}</p>
-          {productControls && <div className="mt-2">{productControls}</div>}
-        </div>
+        {productControls && (
+          <div className="shrink-0 border-b border-white/10 px-4 py-3">{productControls}</div>
+        )}
 
         {/* 탭 (chat 탭 제거, '소개' → '라이브 소개') */}
         <div className="flex border-b border-white/[0.07] flex-shrink-0">
@@ -667,8 +595,9 @@ export default function PCDirectorSuiteComponent({
             return (
               <button
                 key={tab}
+                aria-pressed={rightTab === tab}
                 onClick={() => setRightTab(tab)}
-                className={`flex-1 py-2.5 text-[11px] font-bold transition-all ${rightTab === tab ? "text-brand-400 border-b-2 border-brand-400" : "text-white/40 hover:text-white/70"}`}
+                className={`flex-1 py-2.5 text-[11px] font-bold transition-all ${rightTab === tab ? "text-brand-400 border-b-2 border-brand-400" : "text-white/60 hover:text-white/70"}`}
               >
                 {labels[tab]}
               </button>
@@ -676,10 +605,10 @@ export default function PCDirectorSuiteComponent({
           })}
         </div>
 
-        {/* 탭 콘텐츠 (고정 높이 280px — 어떤 탭이든 채팅창 위치 고정) */}
+        {/* 낮은 화면에서도 채팅 입력 영역을 남긴다. */}
         <div
           className="flex-shrink-0 overflow-y-auto"
-          style={{ height: "280px", scrollbarWidth: "thin", scrollbarColor: "rgba(255,255,255,0.08) transparent" }}
+          style={{ height: "clamp(112px, 36dvh, 420px)", scrollbarWidth: "thin", scrollbarColor: "rgba(255,255,255,0.08) transparent" }}
         >
           {rightTab === "products" && renderProducts()}
           {rightTab === "coupon" && renderCoupons()}
@@ -696,13 +625,13 @@ export default function PCDirectorSuiteComponent({
             style={{ scrollbarWidth: "thin", scrollbarColor: "rgba(255,255,255,0.08) transparent" }}
           >
             {chatMessages.length === 0 && (
-              <p className="text-[11px] text-white/20 text-center py-1">첫 채팅을 입력해보세요</p>
+              <p className="text-[11px] text-white/60 text-center py-1">첫 채팅을 입력해보세요</p>
             )}
             {/* chatMessages 는 최신순(desc) — 최신 100개를 시간순으로 표시 */}
             {[...chatMessages].slice(0, 100).reverse().map((msg: any) => (
               <div key={msg.id} className="text-[12px] leading-relaxed animate-fade-in">
                 {msg.isSystem ? (
-                  <span className="text-white/20 text-[11px]">{msg.message}</span>
+                  <span className="text-white/60 text-[11px]">{msg.message}</span>
                 ) : msg.isManager ? (
                   <div className="inline-block px-2.5 py-1 rounded-md" style={{ backgroundColor: AMBER_BG }}>
                     <span className="font-bold text-[10px]" style={{ color: AMBER }}>매니저</span>
@@ -738,7 +667,7 @@ export default function PCDirectorSuiteComponent({
                 href={`/game/${activeGame.id}/join`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-center gap-2 w-full py-2 rounded-full text-black text-[11px] font-bold hover:opacity-90 transition-opacity"
+                className="flex items-center justify-center gap-2 w-full py-2 rounded-full text-white text-[11px] font-bold hover:opacity-90 transition-opacity"
                 style={{ backgroundColor: AMBER }}
               >
                 <Gamepad2 size={13} />
@@ -754,13 +683,13 @@ export default function PCDirectorSuiteComponent({
             value={chatInput}
             onChange={e => setChatInput(e.target.value)}
             onKeyDown={e => e.key === "Enter" && !e.nativeEvent.isComposing && handleChat()}
-            placeholder="채팅 입력..."
-            className="flex-1 text-[12px] rounded-full px-4 py-2 focus:outline-none text-white placeholder-white/30"
+            aria-label="채팅 메시지" placeholder="채팅 입력..."
+            className="min-w-0 flex-1 text-[13px] rounded-full px-4 py-2 text-white placeholder-white/60 focus-visible:ring-2 focus-visible:ring-blue-400"
             style={{ backgroundColor: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.12)" }}
           />
           <button
-            onClick={handleChat}
-            className="w-9 h-9 rounded-full text-black flex items-center justify-center flex-shrink-0 hover:opacity-90"
+            onClick={handleChat} aria-label="채팅 보내기" disabled={!chatInput.trim()}
+            className="w-9 h-9 rounded-full text-white flex items-center justify-center flex-shrink-0 hover:opacity-90 disabled:opacity-50"
             style={{ backgroundColor: AMBER }}
           >
             <Send size={14} />

@@ -1,5 +1,6 @@
 import { readCampaign, CampaignInputError } from "@/lib/klivebox/campaign";
 import { syncHeadOfficeProduct } from "@/lib/mall/linkedProduct";
+import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -278,8 +279,25 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const requestId = body.quickRequestId;
+    if (requestId != null && (!sellerProfile || typeof requestId !== "string" || !/^[a-zA-Z0-9_-]{16,64}$/.test(requestId))) {
+      return NextResponse.json({ error: "빠른 등록 요청 번호를 확인해 주세요." }, { status: 400 });
+    }
+    const payloadHash = requestId ? createHash("sha256").update(JSON.stringify(body)).digest("hex") : "";
     // Create product
     const product = await prisma.$transaction(async tx => {
+      if (requestId && sellerProfile) {
+        // 방송을 아직 만들지 않은 경우에도 동시 재전송을 직렬화한다.
+        const sellerId = sellerProfile.id;
+        await tx.$queryRaw`SELECT id FROM seller_profiles WHERE id = ${sellerId} FOR UPDATE`;
+        const prior = await tx.quickLiveRegistration.findUnique({
+          where: { sellerId_requestId: { sellerId, requestId } }, include: { product: true },
+        });
+        if (prior) {
+          if (prior.payloadHash !== payloadHash) return NextResponse.json({ error: "이미 저장된 요청이에요. 등록 상품을 확인해 주세요." }, { status: 409 });
+          return NextResponse.json({ success: true, product: prior.product, replayed: true });
+        }
+      }
       if (target && sellerProfile) {
         const status = await lockLiveProducts(tx, target.liveId, sellerProfile.id);
         if (!status) return NextResponse.json({ error: "본인 방송에만 상품을 추가할 수 있어요." }, { status: 403 });
@@ -347,6 +365,9 @@ export async function POST(req: NextRequest) {
       if (role === "SUPER_ADMIN") await syncHeadOfficeProduct(tx, created.id);
       // 셀러 상품·샵 등록·방송 연결을 함께 저장해야 실패 후 다시 눌러도 상품만 중복으로 남지 않는다.
       if (sellerProfile) {
+        if (requestId) await tx.quickLiveRegistration.create({
+          data: { sellerId: sellerProfile.id, requestId, payloadHash, productId: created.id },
+        });
         await tx.sellerShopProduct.create({
           data: { sellerId: sellerProfile.id, productId: created.id, isActive: true, isApproved: true },
         });

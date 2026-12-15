@@ -1,3 +1,6 @@
+import Link from "next/link";
+import { cartLiveOrigin } from "@/lib/cartLive";
+import { CART_CHECKOUT_LIMIT, CART_LIMIT_MESSAGE } from "@/lib/cartLimits";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -44,7 +47,14 @@ export default async function CheckoutPage({
   // 주문 API 에 방송 id 를 실어 보낸다(가격 확정·출연 수수료 기록은 주문 API 가 다시 한다).
   if (cart) {
     if (!session?.user?.id) redirect("/auth/login?callbackUrl=/cart");
-    const ids = cart.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 50);
+    const ids = cart.split(",").map(s => s.trim());
+    const invalidCart = (message: string) => (
+      <div className="mx-auto max-w-md px-5 py-20 text-center" role="alert">
+        <p className="mb-5 text-sm">{message}</p>
+        <Link href="/cart" className="font-semibold text-brand-700 underline">장바구니에서 다시 선택하기</Link>
+      </div>
+    );
+    if (ids.length > CART_CHECKOUT_LIMIT) return invalidCart(CART_LIMIT_MESSAGE);
     const rows = ids.length
       ? await prisma.cartItem.findMany({
           where: { id: { in: ids }, userId: session.user.id },
@@ -55,7 +65,7 @@ export default async function CheckoutPage({
           orderBy: { createdAt: "asc" },
         })
       : [];
-    if (!rows.length) redirect("/cart");
+    if (!rows.length || rows.length !== ids.length) return invalidCart("장바구니가 변경됐어요. 상품을 다시 확인해 주세요.");
     const cartSellerId = rows[0].sellerId;
     // 여러 셀러 상품은 셀러마다 따로 결제한다(장바구니 화면이 셀러별로 나눠 보낸다)
     if (rows.some((r) => r.sellerId !== cartSellerId)) redirect("/cart");
@@ -226,7 +236,7 @@ export default async function CheckoutPage({
     shortFormItemId: productSf?.shortFormItemId ?? null,
     shortformRate: productSf?.rate ?? null,
     listPrice: productSf || productLive ? unitPrice : null,
-    liveStreamId: productLive?.liveStreamId ?? null,
+    liveStreamId: productLive?.liveStreamId ?? (!productSf && live ? await cartLiveOrigin(live, seller.id, product.id) : null),
     livePrice: productLive?.price ?? null,
     quantity: qty,
     // 배송 설정 (상품 기준)

@@ -9,6 +9,7 @@
 //  - partial_cancel_request : 부분취소 요청/승인/반려 (셀러 ↔ 최고관리자, 항상 발송)
 import { createHash } from "node:crypto";
 import type { Prisma } from "@/generated/prisma";
+import { liveRecipients } from "@/lib/live/reminders";
 import { prisma } from "@/lib/prisma";
 
 export type NotificationType =
@@ -107,7 +108,7 @@ export async function createNotificationsForUsers(
 
 /**
  * 라이브 시작 시, PICK(팔로우)한 구매자에게 인앱 알림을 생성한다.
- * - liveAlimtalkOptIn(라이브 알림 수신 동의)이 켜진 구매자만 대상.
+ * - 방송별 신청·해제를 우선하고, 그 외에는 라이브 수신 동의한 팔로워에게만 알림.
  * - 카카오 알림톡(lib/liveNotify)과 별개로 동작하며 알리고 설정과 무관하게 항상 저장된다.
  */
 export async function createLiveStartNotifications(liveId: string): Promise<number> {
@@ -126,11 +127,10 @@ export async function createLiveStartNotifications(liveId: string): Promise<numb
     // 2026-12-08 2차: 채널 방송이면 채널 팔로워 + 진행 셀러 팔로워(한 사람에게 한 번)
     const { liveAudience } = await import("@/lib/liveChannel");
     const aud = await liveAudience(liveId, live.sellerId);
-    const followers = await prisma.sellerFollower.findMany({
-      where: { sellerId: { in: aud.followerSellerIds }, buyer: { liveAlimtalkOptIn: true } },
-      select: { buyer: { select: { userId: true } } },
+    const buyers = await prisma.buyerProfile.findMany({
+      where: liveRecipients(liveId, aud.followerSellerIds), select: { userId: true },
     });
-    const userIds = Array.from(new Set(followers.map((f) => f.buyer.userId)));
+    const userIds = buyers.map(buyer => buyer.userId);
     const name = aud.channelName ? (aud.appearName ? `${aud.channelName}(${aud.appearName})` : aud.channelName) : live.seller.shopName;
     return await createNotificationsForUsers(userIds, {
       title: `${name} 라이브 시작`,

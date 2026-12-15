@@ -1,0 +1,113 @@
+const { databaseUrl } = require("../klivebox-sim-guard.cjs");
+// node --env-file=.env scripts/live-tests/live-watch-controls-ui.cjs
+const assert = require("node:assert/strict");
+const puppeteer = require("puppeteer");
+const { PrismaClient } = require("../../src/generated/prisma");
+const { randomUUID } = require("node:crypto");
+const origin = "http://127.0.0.1:3099";
+assert.equal(databaseUrl.pathname, "/klivebox_dev");
+assert.equal(process.env.AUTH_URL, origin);
+require("node:fs").mkdirSync("tmp", { recursive: true });
+const db = new PrismaClient();
+const tag = randomUUID().slice(0, 8);
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// 외부 영상 요청은 로컬 HTML로 응답하고 플레이어가 실제 받은 명령을 검사한다.
+const player = `<!doctype html><body style="margin:0;background:linear-gradient(155deg,#102447,#091428);color:white">
+<script>
+window.commands=[];
+addEventListener("message",e=>{
+ const d=JSON.parse(e.data);
+ if(d.event==="listening")parent.postMessage(JSON.stringify({event:"onReady"}),"*");
+ if(d.event==="command")commands.push(d.func);
+});
+</script>`;
+async function run() {
+  let browser, live, product;
+  const errors = [];
+  try {
+    const seller = await db.sellerProfile.findUniqueOrThrow({ where: { userId: "klb-dev-live" } });
+    assert.equal(await db.liveStream.count({ where: { sellerId: seller.id, status: "LIVE" } }), 0);
+    product = await db.product.create({ data: {
+      sellerId: seller.id, slug: "watch-" + tag, name: "겨울 한정 니트 가디건 세트", basePrice: 69000, totalStock: 5, isApproved: true,
+    } });
+    live = await db.liveStream.create({ data: {
+      sellerId: seller.id, shareCode: tag, title: "겨울 신상품 소개 · 라이브 단독 혜택", status: "LIVE", startedAt: new Date(),
+      products: { create: { productId: product.id, sortOrder: 0, isVisible: true, isActive: true, livePrice: 49000 } },
+    } });
+    browser = await puppeteer.launch({ headless: true, args: ["--disable-background-networking", "--disable-sync", "--no-first-run"] });
+    const page = await browser.newPage();
+    page.setDefaultTimeout(90000);
+    await page.setRequestInterception(true);
+    page.on("pageerror", e => errors.push(e.message));
+    page.on("request", req => {
+      const url = new URL(req.url());
+      if (url.hostname === "www.youtube-nocookie.com") return req.respond({ status: 200, contentType: "text/html", body: player });
+      if (url.origin === origin && /youtube-chat|youtube-sync|chatbot|active-game/.test(url.pathname)) {
+        return req.respond({ status: 200, contentType: "application/json", body: "{}" });
+      }
+      if (url.origin === origin || ["data:", "blob:"].includes(url.protocol)) return req.continue();
+      return req.abort();
+    });
+    const go = () => page.goto(origin + "/live/" + tag + "/watch", { waitUntil: "domcontentloaded" });
+    const like = '[aria-label^="좋아요 보내기"]';
+    const group = '[aria-label="영상 재생 조작"]';
+    const snap = name => page.screenshot({ path: "tmp/watch-" + name + ".png" });
+    const profile = async selector => {
+      const avatar = await page.waitForFunction(selector => {
+        const image = [...document.querySelectorAll(selector)].find(el => el.offsetWidth);
+        return image?.complete && image.naturalWidth > 0 && image.currentSrc;
+      }, {}, selector);
+      return avatar.jsonValue();
+    };
+    await page.setViewport({ width: 1280, height: 800 });
+    await page.goto(origin + "/live/" + tag, { waitUntil: "domcontentloaded" });
+    const lobbyAvatar = await profile('header [data-testid="live-seller-avatar"]');
+    await go();
+    await page.waitForSelector(like, { visible: true });
+    assert.equal(await profile('[data-testid="live-seller-avatar"]'), lobbyAvatar);
+    assert.equal(await page.$(group), null);
+    assert.equal(await page.$('[data-testid="live-product-controls"]'), null);
+    await snap("waiting");
+    console.log("통과 · 영상 대기 중 조작 숨김, 비회원에게 관리 버튼 숨김");
+    await db.liveStream.update({ where: { id: live.id }, data: { externalUrl: "https://youtu.be/local_test1", platform: "YOUTUBE" } });
+    await pause(2200);
+    for (const [width, height] of [[2560, 950], [1280, 800], [1024, 600], [430, 900], [375, 812], [320, 568]]) {
+      await page.setViewport({ width, height, isMobile: width < 1024, hasTouch: width < 1024 });
+      await go();
+      await page.waitForSelector(group, { visible: true });
+      assert.equal(await profile('[data-testid="live-seller-avatar"]'), lobbyAvatar);
+      await pause(350);
+      await snap(width);
+      const positions = await page.evaluate((group, like) => {
+        const controls = [...document.querySelectorAll(group + " button, " + like)].filter(b => b.offsetWidth);
+        return controls.map(b => {
+          const r = b.getBoundingClientRect();
+          return [b.getAttribute("aria-label"), Math.round(r.top), r.left >= 0 && r.right <= innerWidth &&
+            b.contains(document.elementFromPoint(r.x + r.width/2, r.y + r.height/2))];
+        });
+      }, group, like);
+      assert.equal(positions.length, 3);
+      assert(positions.every(([,top,clickable]) => top < 150 && clickable), JSON.stringify(positions));
+      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      const click = async selector => width < 1024 ? page.tap(selector) : page.click(selector);
+      for (const name of ["일시정지", "재생", "소리 끄기", "소리 켜기"]) await click('[aria-label="' + name + '"]');
+      const frame = page.frames().find(f => f.url().includes("youtube-nocookie"));
+      await frame.waitForFunction(() => ["pauseVideo", "playVideo", "mute", "unMute"].every(k => window.commands.includes(k)), { timeout: 10000 });
+      const sent = page.waitForResponse(r => r.url().endsWith("/" + tag + "/like"));
+      await click(like);
+      const res = await sent;
+      assert.equal(res.status(), 200);
+      assert.equal(typeof (await res.json()).likeCount, "number");
+      console.log("통과 ·", width, "재생·음소거·좋아요, 상단 좌표", positions.map(p => p[1]));
+    }
+    assert.equal((await db.liveStream.findUnique({ where: { id: live.id } })).likeCount, 6);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser?.close();
+    if (live) await db.liveStream.deleteMany({ where: { id: live.id, shareCode: tag } });
+    if (product) await db.product.deleteMany({ where: { id: product.id, slug: "watch-" + tag } });
+    await db.$disconnect();
+  }
+}
+run().catch(e => { console.error(e); process.exitCode = 1; });

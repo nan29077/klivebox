@@ -1,13 +1,13 @@
 "use client";
 
-import { pickSellerAvatar } from "@/lib/defaults";
+import LiveSellerAvatar from "./LiveSellerAvatar";
 import AppearSellerChip from "@/components/live/AppearSellerChip";
 import { useState, useRef, useEffect, useCallback, RefObject } from "react";
 import Link from "next/link";
 import {
-  Heart, Share2, ShoppingCart, Send, Radio,
+  Share2, ShoppingCart, Send, Radio,
   Eye, Loader2,
-  VolumeX, Volume2, Package,
+  Package,
   Gift, Info,
   ShoppingBag,
   ArrowLeft, Ticket, CheckCircle,
@@ -15,6 +15,7 @@ import {
   EyeOff, Bell,
 } from "lucide-react";
 import { PCDirectorSuiteProps } from "./PCDirectorSuiteComponent";
+import { LiveHeart, PlaybackControls, WaitingForVideo } from "./WatchControls";
 import NoSignalScreen from "./NoSignalScreen";
 import { useChatAutoScroll } from "@/lib/useChatAutoScroll";
 
@@ -57,6 +58,9 @@ export default function MobileImmersiveComponent({
   onLike,
   onChatSend,
   onMuteToggle,
+  onPauseToggle,
+  playbackReady = false,
+  isPaused = false,
   onOpenMobilePurchase,
   onOpenMobileInfoSheet,
   onPipToggle,
@@ -72,7 +76,6 @@ export default function MobileImmersiveComponent({
   iframeRef,
 }: MobileImmersiveProps) {
   const [chatInput, setChatInput] = useState("");
-  const [sellerImgErr, setSellerImgErr] = useState(false);
   const [productImgErr, setProductImgErr] = useState(false);
   const localIframeRef = useRef<HTMLIFrameElement>(null);
   const frameRef = iframeRef ?? localIframeRef;
@@ -146,7 +149,7 @@ export default function MobileImmersiveComponent({
 
   return (
     <div className="bg-black" style={{ position: "fixed", inset: 0, overflow: "hidden", display: "flex", flexDirection: "column" }}>
-      <div className="relative flex-1 min-h-0">
+      <div className="relative flex-1 min-h-0 bg-gradient-to-b from-slate-900 to-black">
 
         {/* ── 전체화면 비디오 ──────────────────────────────────── */}
         {noSignal ? (
@@ -167,7 +170,7 @@ export default function MobileImmersiveComponent({
             <Radio size={40} className="text-gray-600" />
             <button
               onClick={() => window.open(externalLinkUrl, "_blank", "noopener,noreferrer")}
-              className="flex items-center gap-2 px-5 py-3 text-black font-bold rounded-xl text-sm shadow-lg hover:opacity-90"
+              className="flex items-center gap-2 px-5 py-3 text-white font-bold rounded-xl text-sm shadow-lg hover:opacity-90"
               style={{ backgroundColor: AMBER }}
             >
               <ExternalLink size={16} />
@@ -176,9 +179,7 @@ export default function MobileImmersiveComponent({
             <p className="text-white/40 text-xs">외부 플랫폼에서 라이브가 진행됩니다</p>
           </div>
         ) : (
-          <div className="absolute inset-0 bg-gradient-to-b from-gray-900 to-black flex items-center justify-center">
-            <Radio size={48} className="text-gray-700" />
-          </div>
+          isLive ? <WaitingForVideo /> : null
         )}
 
         {/* 그라디언트 오버레이 */}
@@ -211,14 +212,9 @@ export default function MobileImmersiveComponent({
               <ArrowLeft size={17} />
             </button>
             <Link href={`/shop/${seller?.slug}`} className="flex min-w-0 flex-1 items-center gap-1.5">
-              <img
-                src={seller?.shopLogo && !sellerImgErr ? getImageUrl(seller.shopLogo) : pickSellerAvatar(seller?.slug || seller?.shopName || "seller")}
-                alt=""
-                className="h-8 w-8 shrink-0 rounded-full object-cover ring-1 ring-white/40"
-                onError={() => setSellerImgErr(true)}
-              />
+              <LiveSellerAvatar seller={seller} className="h-8 w-8 shrink-0 ring-1 ring-white/40" />
               <div className="min-w-0 leading-tight drop-shadow">
-                <span className="block truncate text-[13px] font-bold">{seller?.shopName}</span>
+                <span className="block truncate text-[13px] font-bold" title={liveStream?.siteTitle || seller?.shopName}>{liveStream?.siteTitle || seller?.shopName}</span>
                 <span className="block text-[10px] text-white/85">팔로워 {fmt(seller?._count?.followers ?? 0)}명</span>
                 <AppearSellerChip appear={(liveStream as any)?.appearSeller ?? (channel as any)?.appearSeller} tone="overlay" className="mt-0.5" />
               </div>
@@ -236,14 +232,15 @@ export default function MobileImmersiveComponent({
               </button>
             </div>
           </div>
-          <div className="mt-1.5 flex items-center gap-2">
+          <div className="mt-2 flex min-w-0 items-center gap-2">
             {isLive && (
-              <div className="flex items-center overflow-hidden rounded-full text-[10px] font-semibold text-white">
+              <div className="flex min-w-0 items-center overflow-hidden rounded-full text-[10px] font-semibold text-white">
                 <span className="bg-[#dd2448] px-2 py-0.5">LIVE</span>
-                <span className="bg-black/55 px-2 py-0.5" aria-label={`시청자 ${fmt(liveStream?.viewerCount ?? 0)}명`}>{fmt(liveStream?.viewerCount ?? 0)}</span>
+                <span className="truncate bg-black/55 px-2 py-0.5" aria-label={`시청자 ${fmt(liveStream?.viewerCount ?? 0)}명`}>{fmt(liveStream?.viewerCount ?? 0)}</span>
               </div>
             )}
-            <div className="flex items-center gap-1">
+            <div className="ml-auto flex shrink-0 items-center gap-1">
+              {playbackReady && <PlaybackControls paused={isPaused} muted={muted} onPause={onPauseToggle} onMute={onMuteToggle} />}
               <button type="button" onClick={toggleOverlay} className={headerIconClass} aria-label="화면 정리" title="화면 정리 (메뉴·채팅 숨기기)">
                 <EyeOff size={16} />
               </button>
@@ -280,51 +277,37 @@ export default function MobileImmersiveComponent({
         )}
 
         {/* ── 우측 세로 아이콘 ────────────────────────────────── */}
-        <div className={`absolute right-3 top-[16%] flex flex-col items-center gap-3 z-20 ${hideOverlay ? "hidden" : ""}`}>
+        <div aria-label="방송 참여 메뉴" role="group"
+          className={`absolute bottom-3 right-2 z-20 flex flex-col items-center gap-2 overflow-y-auto overscroll-contain px-1 [scrollbar-width:none] [&>button]:shrink-0 ${hideOverlay ? "hidden" : ""}`}
+          style={{ top: `max(${productControls ? 132 : 92}px, calc(env(safe-area-inset-top) + ${productControls ? 124 : 84}px))` }}>
+          {isLive && <LiveHeart count={fmt(liveStream?.likeCount ?? 0)} liked={liked} animations={likeAnim} onLike={onLike} />}
           {/* 쿠폰 */}
           <button onClick={() => onOpenMobileInfoSheet?.("coupon")} className="flex flex-col items-center gap-0.5">
             <div className="w-10 h-10 rounded-full bg-black/35 backdrop-blur-sm flex items-center justify-center text-white">
               <Ticket size={18} />
             </div>
-            <span className="text-white/65 text-[9px] font-medium">쿠폰</span>
+            <span className="text-white/90 text-[10px] font-medium">쿠폰</span>
           </button>
           {/* 소개 */}
           <button onClick={() => onOpenMobileInfoSheet?.("intro")} className="flex flex-col items-center gap-0.5">
             <div className="w-10 h-10 rounded-full bg-black/35 backdrop-blur-sm flex items-center justify-center text-white">
               <Info size={18} />
             </div>
-            <span className="text-white/65 text-[9px] font-medium">소개</span>
+            <span className="text-white/90 text-[10px] font-medium">소개</span>
           </button>
           {/* 혜택 */}
           <button onClick={() => onOpenMobileInfoSheet?.("benefits")} className="flex flex-col items-center gap-0.5">
             <div className="w-10 h-10 rounded-full bg-black/35 backdrop-blur-sm flex items-center justify-center text-white">
               <Gift size={18} />
             </div>
-            <span className="text-white/65 text-[9px] font-medium">혜택</span>
-          </button>
-          {/* 음소거 */}
-          <button onClick={onMuteToggle} className="flex flex-col items-center gap-0.5">
-            <div className="w-10 h-10 rounded-full bg-black/35 backdrop-blur-sm flex items-center justify-center text-white">
-              {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
-            </div>
-            <span className="text-white/65 text-[9px] font-medium">{muted ? "소리끔" : "소리켬"}</span>
-          </button>
-          {/* 장바구니 */}
-          <button onClick={onOpenCart} className="relative flex flex-col items-center gap-0.5">
-            <div className="w-10 h-10 rounded-full bg-black/35 backdrop-blur-sm flex items-center justify-center text-white relative">
-              <ShoppingCart size={18} />
-              {cartCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 w-4 h-4 bg-red-500 text-white text-[8px] font-bold rounded-full flex items-center justify-center leading-none">{cartCount > 9 ? "9+" : cartCount}</span>
-              )}
-            </div>
-            <span className="text-white/65 text-[9px] font-medium">장바구니</span>
+            <span className="text-white/90 text-[10px] font-medium">혜택</span>
           </button>
           {/* 공유 */}
           <button onClick={onShare} className="flex flex-col items-center gap-0.5">
             <div className="w-10 h-10 rounded-full bg-black/35 backdrop-blur-sm flex items-center justify-center text-white">
               <Share2 size={18} />
             </div>
-            <span className="text-white/65 text-[9px] font-medium">공유</span>
+            <span className="text-white/90 text-[10px] font-medium">공유</span>
           </button>
         </div>
 
@@ -391,7 +374,7 @@ export default function MobileImmersiveComponent({
               <span className="absolute -top-1 -right-1 min-w-5 px-1 h-5 text-white text-[10px] font-bold rounded-full flex items-center justify-center" style={{ backgroundColor: AMBER }}>#{exposedProduct.sortOrder + 1}</span>
             </div>
             <div className="flex-1 min-w-0">
-              <p className="line-clamp-2 break-all text-xs font-medium leading-snug text-gray-800">{exposedProduct.product.name}</p>
+              <p className="line-clamp-2 break-keep [overflow-wrap:anywhere] text-balance text-xs font-medium leading-snug text-gray-800">{exposedProduct.product.name}</p>
               <div className="flex flex-wrap items-center gap-x-1.5 mt-0.5">
                 {discountPct > 0 && <span className="text-[13px] font-bold" style={{ color: "#ff3b5c" }}>{discountPct}%</span>}
                 <span className="whitespace-nowrap text-[13px] font-bold text-gray-900">{displayPrice.toLocaleString()}원</span>
@@ -446,7 +429,7 @@ export default function MobileImmersiveComponent({
             style={{ backgroundColor: AMBER }}
           >
             <ShoppingBag size={15} />
-            <span className="text-[11px] font-bold whitespace-nowrap text-black">라이브상품</span>
+            <span className="text-[11px] font-bold whitespace-nowrap text-white">라이브상품</span>
             {products.length > 0 && (
               <span className="absolute -top-1 -right-1 w-4 h-4 bg-white text-[7px] font-bold rounded-full flex items-center justify-center" style={{ color: AMBER }}>{products.length}</span>
             )}
@@ -457,13 +440,13 @@ export default function MobileImmersiveComponent({
             value={chatInput}
             onChange={e => setChatInput(e.target.value)}
             onKeyDown={e => e.key === "Enter" && !e.nativeEvent.isComposing && handleChat()}
-            placeholder="채팅을 입력해주세요"
-            className="flex-1 rounded-full px-4 py-2 text-[12px] text-white placeholder-white/60 caret-white outline-none"
+            aria-label="채팅 메시지" placeholder="채팅을 입력해주세요"
+            className="min-w-0 flex-1 rounded-full px-4 py-2 text-[12px] text-white placeholder-white/60 caret-white focus-visible:ring-2 focus-visible:ring-blue-400"
             style={{ position: "relative", zIndex: 60, backgroundColor: "rgba(0,0,0,0.6)", border: "1px solid rgba(255,255,255,0.2)", color: "white" }}
           />
           {/* 보내기 */}
           <button
-            onClick={handleChat}
+            onClick={handleChat} aria-label="채팅 보내기" disabled={!chatInput.trim()}
             className="w-10 h-10 rounded-full flex items-center justify-center text-white flex-shrink-0 shadow-lg bg-white/15 backdrop-blur-sm border border-white/15"
           >
             <Send size={16} />

@@ -554,6 +554,7 @@ function LoginForm() {
                   <button
                     type="button"
                     className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 active:text-gray-600"
+                    aria-label={showPassword ? "비밀번호 숨기기" : "비밀번호 보기"}
                     onClick={() => setShowPassword(!showPassword)}
                   >
                     {showPassword ? (

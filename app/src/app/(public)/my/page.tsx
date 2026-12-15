@@ -167,7 +167,7 @@ export default async function MyPage() {
               <p className="text-xs text-gray-800/70">{user.email}</p>
             )}
           </div>
-          <Link href="/my/settings" className="p-2 text-gray-700 hover:text-gray-900">
+          <Link href="/my/settings" aria-label="마이페이지 설정" className="p-2 text-gray-700 hover:text-gray-900">
             <Icon name="Settings" size={20} strokeWidth={1.5} />
           </Link>
         </div>

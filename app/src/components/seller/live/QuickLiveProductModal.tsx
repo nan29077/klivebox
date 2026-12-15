@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import ImageUploader from "@/components/shared/ImageUploader";
@@ -51,10 +51,12 @@ export default function QuickLiveProductModal({
   const [uploading, setUploading] = useState(false);
   const [feature, setFeature] = useState(true);
   const featured = isLive && feature;
+  const request = useRef<{ payload: string; key: string } | null>(null);
 
   // 열 때마다 빈 칸으로 시작한다
   useEffect(() => {
     if (!open) return;
+    request.current = null;
     setName("");
     setPrice("");
     setLivePrice("");
@@ -80,10 +82,16 @@ export default function QuickLiveProductModal({
     setError("");
     setSaving(true);
     try {
+      const payload = JSON.stringify([cleanName, p, stock, shippingFee, image, liveId, lp, featured]);
+      if (request.current?.payload !== payload) {
+        const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
+        request.current = { payload, key };
+      }
       const res = await fetch("/api/products/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          quickRequestId: request.current.key,
           name: cleanName,
           basePrice: p,
           stock: Number(stock),
@@ -139,6 +147,10 @@ export default function QuickLiveProductModal({
       }
     >
       <fieldset disabled={saving} className="min-w-0 space-y-3" data-testid="quick-live-product">
+        <p className="text-xs leading-relaxed text-gray-600">
+          기본 재고는 {DEFAULT_STOCK}개이며 배송비를 비우면 무료배송입니다.
+          {!liveId && " 등록한 상품은 방송 만들기를 취소해도 내 상품에 남습니다."}
+        </p>
         <label className="block text-xs font-bold text-gray-700">
           상품명 <span className="text-red-500">*</span>
           <input className={field} value={name} maxLength={100} onChange={(e) => setName(e.target.value)} placeholder="예: 블랙 니트 가디건" />
