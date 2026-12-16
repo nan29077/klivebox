@@ -71,6 +71,11 @@ export async function ensureSellerIvsChannel(sellerId: string): Promise<SellerIv
     where: { sellerId, platform: "IVS", status: { in: ["SCHEDULED", "LIVE"] }, OR: [{ streamKey: null }, { streamKey: { not: ch.streamKey } }] },
     data: { streamKey: ch.streamKey, rtmpUrl: ch.ingestUrl },
   });
+  // 포인트 부족으로 회수된 뒤 처음 발급된 키면 셀러에게 "새 키를 다시 넣어 주세요" 알림(2026-12-16)
+  if (ch.streamKey) {
+    const { alertStreamKeyReissued } = await import("@/lib/live/pointAlerts");
+    await alertStreamKeyReissued(sellerId).catch(() => {});
+  }
   return ch;
 }
 

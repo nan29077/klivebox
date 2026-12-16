@@ -1,0 +1,45 @@
+import { prisma } from "@/lib/prisma";
+import { IVS_PLATFORM } from "@/lib/ivsRatesShared";
+import { recordingPlaybackUrl, collectLiveUsage } from "@/lib/ivsUsage";
+import { stopSimulcast } from "@/lib/simulcast";
+import { clearLiveViewers } from "@/lib/liveViewers";
+import { lockLiveProducts } from "@/lib/live/productLock";
+import { invalidateHotCache } from "@/lib/hotCache";
+import { notifyLiveProducts } from "@/lib/live/productEvents";
+
+// 방송 종료 공통 처리(2026-12-16) — 셀러의 [라이브 종료]와 자동 종료 크론이 같은 규칙을 쓴다.
+export const endFields = { id: true, platform: true, ivsRecordPrefix: true, externalUrl: true } as const;
+
+export function endedData(live: { platform: string | null; ivsRecordPrefix: string | null; externalUrl: string | null }) {
+  const isIvs = live.platform === IVS_PLATFORM;
+  const vodUrl = isIvs && live.ivsRecordPrefix ? recordingPlaybackUrl(live.ivsRecordPrefix) : null;
+  return {
+    status: "ENDED" as const, endedAt: new Date(), viewerCount: 0, vodUrl,
+    isVodSaved: isIvs ? Boolean(vodUrl) : Boolean(live.externalUrl),
+    // 끝나면 일시정지 상태도 푼다
+    isPaused: false,
+  };
+}
+
+export function afterLiveEnd(live: { id: string; platform: string | null }) {
+  clearLiveViewers(live.id);
+  if (live.platform === IVS_PLATFORM) {
+    void stopSimulcast(live.id);
+    collectLiveUsage(live.id).catch(e => console.error("[live:end] IVS 사용량 집계 실패:", e?.message || e));
+  }
+}
+
+/** 진행 중인 방송 하나를 끝낸다. 이미 끝났거나 상태가 바뀌었으면 null. */
+export async function endRunningLive(liveId: string, sellerId: string) {
+  const live = await prisma.$transaction(async tx => {
+    if (await lockLiveProducts(tx, liveId, sellerId) !== "LIVE") return null;
+    const before = await tx.liveStream.findUniqueOrThrow({ where: { id: liveId }, select: endFields });
+    return tx.liveStream.update({ where: { id: liveId }, data: endedData(before) });
+  });
+  if (!live) return null;
+  afterLiveEnd(live);
+  invalidateHotCache("live-detail:");
+  // 열린 시청 화면이 바로 다시 읽어 종료 화면으로 바뀌게 한다
+  notifyLiveProducts(live.id);
+  return live;
+}

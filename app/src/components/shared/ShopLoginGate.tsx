@@ -17,9 +17,12 @@ import { Loader2 } from "lucide-react";
 export default function ShopLoginGate({
   sellerName,
   sellerSlug,
+  callbackPath,
 }: {
   sellerName?: string;
   sellerSlug?: string;
+  /** 로그인 뒤 돌아갈 내부 경로(없으면 지금 화면). 시청 링크로 왔다가 대문으로 온 경우 시청 화면으로 돌려보낸다(2026-12-16) */
+  callbackPath?: string;
 }) {
   const { status } = useSession();
   const [providers, setProviders] = useState<Record<string, unknown> | null>(null);
@@ -43,13 +46,14 @@ export default function ShopLoginGate({
   // 로그인 확인 중이거나 이미 로그인한 경우에는 아무것도 막지 않는다.
   if (status !== "unauthenticated") return null;
 
-  const callbackUrl = typeof window !== "undefined" ? window.location.href : "/";
+  const safePath = callbackPath && callbackPath.startsWith("/") && !callbackPath.startsWith("//") ? callbackPath : null;
+  const callbackUrl = typeof window !== "undefined" ? (safePath ? `${window.location.origin}${safePath}` : window.location.href) : "/";
   // /auth/login 은 절대 URL 형태의 callbackUrl 을 무시하므로(내부 경로만 허용)
   // 이메일 로그인 링크에는 경로 형태로 넘긴다.
-  const internalCallbackUrl =
-    typeof window !== "undefined"
+  const internalCallbackUrl = safePath ??
+    (typeof window !== "undefined"
       ? `${window.location.pathname}${window.location.search}`
-      : "/";
+      : "/");
   const loginHref = `/auth/login?for=buyer&callbackUrl=${encodeURIComponent(internalCallbackUrl)}`;
   const registerHref = sellerSlug
     ? `/auth/register?for=buyer&ref=${encodeURIComponent(sellerSlug)}`

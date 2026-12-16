@@ -220,6 +220,14 @@ export default function CheckoutClient({
   const [couponDiscountAmount, setCouponDiscountAmount] = useState(0);
   const [couponError, setCouponError] = useState<string | null>(null);
   const [couponLoading, setCouponLoading] = useState(false);
+  // 보유 쿠폰 자동 적용(2026-12-16, 인수인계 B8) — 받은 쿠폰 중 이 결제에 가장 많이 깎이는 쿠폰을 먼저 적용해 둔다.
+  // 구매자가 쿠폰을 직접 빼면(X) 다시 자동으로 넣지 않는다. 수량이 바뀌면 할인액을 다시 계산한다.
+  type OwnedCoupon = { code: string; label: string; valid: boolean; discountAmount: number; error: string | null };
+  const [ownedCoupons, setOwnedCoupons] = useState<OwnedCoupon[]>([]);
+  const [couponAuto, setCouponAuto] = useState(false);
+  const couponClearedRef = useRef(false);
+  const appliedCouponRef = useRef<string | null>(null);
+  appliedCouponRef.current = appliedCouponCode;
   // SNS 계정 (선택사항)
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([]);
   const [snsHandles, setSnsHandles] = useState<Record<string, string>>({});
@@ -352,6 +360,7 @@ export default function CheckoutClient({
       const res = await fetch(`/api/coupons/validate?code=${encodeURIComponent(couponInput.trim())}&totalAmount=${totalPrice}&sellerId=${encodeURIComponent(item.sellerId)}&lines=${encodeURIComponent(linesParam)}`);
       const data = await res.json();
       if (data.valid) {
+        setCouponAuto(false);
         setAppliedCouponCode(couponInput.trim().toUpperCase());
         setCouponDiscountAmount(data.discountAmount);
         setCouponError(null);
@@ -367,7 +376,53 @@ export default function CheckoutClient({
     }
   };
 
+  const applyOwnedCoupon = (c: OwnedCoupon) => {
+    setAppliedCouponCode(c.code);
+    setCouponDiscountAmount(c.discountAmount);
+    setCouponInput("");
+    setCouponError(null);
+    setCouponAuto(false);
+  };
+
+  const couponLinesKey = lines.map((l) => `${l.productId}:${Math.round(l.price)}:${l.quantity}`).join(",");
+  useEffect(() => {
+    if (isGuest) return;
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/coupons/owned?totalAmount=${totalPrice}&sellerId=${encodeURIComponent(item.sellerId)}&lines=${encodeURIComponent(couponLinesKey)}`, { cache: "no-store" });
+        if (!res.ok || cancelled) return;
+        const data = await res.json();
+        if (cancelled) return;
+        const list: OwnedCoupon[] = Array.isArray(data.coupons) ? data.coupons : [];
+        setOwnedCoupons(list);
+        const applied = appliedCouponRef.current;
+        if (applied) {
+          const mine = list.find((c) => c.code === applied);
+          if (mine?.valid) setCouponDiscountAmount(mine.discountAmount);
+          else if (mine && !mine.valid) {
+            // 수량을 줄여 최소 주문금액 아래로 내려가는 등 더는 쓸 수 없게 되면 빼고 알려 준다
+            setAppliedCouponCode(null);
+            setCouponDiscountAmount(0);
+            setCouponAuto(false);
+            setCouponError(mine.error || "이 쿠폰은 지금 주문에 쓸 수 없어요.");
+          }
+          return;
+        }
+        if (!couponClearedRef.current && data.best?.valid) {
+          setAppliedCouponCode(data.best.code);
+          setCouponDiscountAmount(data.best.discountAmount);
+          setCouponAuto(true);
+          setCouponError(null);
+        }
+      } catch { /* 쿠폰 목록은 없어도 결제는 된다 */ }
+    }, 350);
+    return () => { cancelled = true; clearTimeout(t); };
+  }, [isGuest, totalPrice, item.sellerId, couponLinesKey]);
+
   const handleRemoveCoupon = () => {
+    couponClearedRef.current = true;
+    setCouponAuto(false);
     setAppliedCouponCode(null);
     setCouponDiscountAmount(0);
     setCouponInput("");
@@ -717,8 +772,8 @@ export default function CheckoutClient({
             <div className="flex items-center gap-2 bg-brand-50 border border-brand-100 rounded-lg px-3 py-2.5">
               <Icon name="Check" size={15} className="text-brand-500 flex-shrink-0" />
               <div className="flex-1 min-w-0">
-                <p className="text-[12px] font-bold text-brand-700">{appliedCouponCode}</p>
-                <p className="text-[11px] text-brand-500">-{formatPrice(appliedDiscount)} 할인 적용</p>
+                <p className="text-[12px] font-bold text-brand-700">{ownedCoupons.find((c) => c.code === appliedCouponCode)?.label ?? appliedCouponCode}</p>
+                <p className="text-[11px] text-brand-500">-{formatPrice(appliedDiscount)} 할인 적용{couponAuto ? " · 보유 쿠폰 중 할인이 가장 큰 쿠폰을 자동으로 적용했어요" : ""}</p>
               </div>
               <button onClick={handleRemoveCoupon} className="text-gray-400 hover:text-gray-600 flex-shrink-0">
                 <X size={16} />
@@ -746,6 +801,19 @@ export default function CheckoutClient({
               {couponError && (
                 <p className="text-[11px] text-red-500">{couponError}</p>
               )}
+            </div>
+          )}
+          {ownedCoupons.some((c) => c.valid && c.code !== appliedCouponCode) && (
+            <div className="mt-2.5 space-y-1.5" data-testid="owned-coupons">
+              <p className="text-[11px] font-semibold text-gray-500">{appliedCouponCode ? "다른 보유 쿠폰" : "보유 쿠폰"}</p>
+              {ownedCoupons.filter((c) => c.valid && c.code !== appliedCouponCode).map((c) => (
+                <button key={c.code} type="button" onClick={() => applyOwnedCoupon(c)}
+                  className="flex w-full items-center gap-2 rounded-lg border border-gray-200 px-3 py-2 text-left hover:border-brand-300 hover:bg-brand-50/40">
+                  <Icon name="Coupon" size={13} className="flex-shrink-0 text-brand-500" />
+                  <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-gray-800">{c.label}</span>
+                  <span className="flex-shrink-0 text-[12px] font-bold text-brand-600">-{formatPrice(c.discountAmount)}</span>
+                </button>
+              ))}
             </div>
           )}
         </div>

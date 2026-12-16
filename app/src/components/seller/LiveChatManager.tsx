@@ -1,0 +1,439 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Ban, EyeOff, Eye, Loader2, MessageSquareReply, Pin, PinOff, Search, Send, Snowflake, Sparkles, Timer, UserX, X } from "lucide-react";
+import ChatAvatar from "@/components/live/ChatAvatar";
+import LiveChatEffect, { type PlayingEffect } from "@/components/live/LiveChatEffect";
+import { useAppDialog } from "@/components/shared/AppDialog";
+import { useToast } from "@/components/ui/Toast";
+import {
+  BANNED_MAX, FLOOD_OPTIONS, MUTE_OPTIONS, PIN_MAX, QUICK_MAX, QUICK_TEXT_MAX, SLOW_OPTIONS, type MuteOptionId,
+} from "@/lib/live/chatShared";
+import { CHAT_EFFECTS, EFFECT_COOLDOWN_MS, EFFECT_GROUPS, EFFECT_TEXT_MAX, effectStickerSrc } from "@/lib/live/chatEffects";
+
+// 진행자 [채팅 관리] 창(2026-12-16) — 채팅·효과·설정·통계 탭.
+
+type Msg = {
+  id: string; userId: string | null; nickname: string; message: string; createdAt: string;
+  isManager: boolean; isSystem: boolean; isBot: boolean; isYoutube: boolean; isSms: boolean; isFacebook: boolean; isHidden: boolean;
+  avatar: string | null; avatarFallback: string | null; isOwner: boolean; intent: "question" | "purchase" | null;
+};
+type AdminState = {
+  live: { id: string; status: string };
+  room: { pin: { text: string; at: number } | null; frozen: boolean; slowSeconds: number; mutes: { userId: string; nickname: string; until: number }[] };
+  channel: { quickPhrases: string[]; floodSeconds: number; blocked: { userId: string; nickname: string; at: number }[] };
+  bannedWords: string[];
+  messages: Msg[];
+  stats: { total: number; hidden: number; participants: number; top: { userId: string | null; nickname: string; count: number }[] };
+};
+type Tab = "chat" | "effect" | "settings" | "stats";
+type Filter = "all" | "intent" | "host" | "hidden";
+
+const DEFAULT_QUICK = ["환영합니다!", "잠시 후 시작합니다", "지금 주문하시면 특별 혜택!", "상품 교체 중입니다", "질문은 채팅으로 남겨주세요"];
+const timeText = (iso: string) => new Date(iso).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
+
+export default function LiveChatManager({ liveId }: { liveId: string }) {
+  const { appConfirm, appAlert } = useAppDialog();
+  const toast = useToast();
+  const [tab, setTab] = useState<Tab>("chat");
+  const [state, setState] = useState<AdminState | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/live/chat-admin?liveId=${encodeURIComponent(liveId)}`, { cache: "no-store" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setLoadError(data.error || "채팅을 불러오지 못했어요."); return; }
+      setState(data);
+      setLoadError("");
+    } catch { setLoadError("채팅을 불러오지 못했어요. 연결을 확인해 주세요."); }
+  }, [liveId]);
+  useEffect(() => {
+    void load();
+    const t = setInterval(() => { if (!document.hidden) void load(); }, 4000);
+    return () => clearInterval(t);
+  }, [load]);
+
+  const call = useCallback(async (action: string, payload: Record<string, unknown> = {}, okText?: string) => {
+    setBusy(action);
+    try {
+      const res = await fetch("/api/live/chat-admin", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, liveId, ...payload }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { appAlert({ message: data.error || "잠시 후 다시 시도해 주세요.", type: "warning" }); return null; }
+      if (okText) toast.success(okText);
+      void load();
+      return data;
+    } catch {
+      appAlert({ message: "연결을 확인한 뒤 다시 시도해 주세요.", type: "warning" });
+      return null;
+    } finally { setBusy(null); }
+  }, [liveId, load, appAlert, toast]);
+
+  return (
+    <div className="flex flex-col" style={{ height: "72vh" }} data-testid="live-chat-manager">
+      <div role="tablist" aria-label="채팅 관리" className="flex shrink-0 border-b border-gray-100 px-2">
+        {([["chat", "채팅"], ["effect", "효과"], ["settings", "설정"], ["stats", "통계"]] as const).map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+            className={`flex-1 py-2.5 text-[13px] font-bold transition-colors ${tab === id ? "border-b-2 border-brand-600 text-brand-700" : "text-gray-500 hover:text-gray-700"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {loadError && !state && <p role="alert" className="p-4 text-[13px] text-red-600">{loadError}</p>}
+      {!state && !loadError && <div className="flex flex-1 items-center justify-center"><Loader2 className="animate-spin text-gray-300" /></div>}
+      {state && tab === "chat" && <ChatTab liveId={liveId} state={state} busy={busy} call={call} confirm={appConfirm} reload={load} />}
+      {state && tab === "effect" && <EffectTab state={state} call={call} />}
+      {state && tab === "settings" && <SettingsTab state={state} busy={busy} call={call} />}
+      {state && tab === "stats" && <StatsTab state={state} />}
+    </div>
+  );
+}
+
+function ChatTab({ liveId, state, busy, call, confirm, reload }: {
+  liveId: string; state: AdminState; busy: string | null;
+  call: (action: string, payload?: Record<string, unknown>, okText?: string) => Promise<any>;
+  confirm: (o: any) => Promise<boolean>; reload: () => void;
+}) {
+  const [filter, setFilter] = useState<Filter>("all");
+  const [q, setQ] = useState("");
+  const [picked, setPicked] = useState<Msg | null>(null);
+  const [text, setText] = useState("");
+  const [asNotice, setAsNotice] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const [pinDraft, setPinDraft] = useState("");
+  const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const isLive = state.live.status === "LIVE";
+
+  const shown = useMemo(() => {
+    const words = q.trim().toLowerCase();
+    return [...state.messages].reverse().filter(m => {
+      if (filter === "intent" && !m.intent) return false;
+      if (filter === "host" && !(m.isManager || m.isOwner || m.isSystem || m.isBot)) return false;
+      if (filter === "hidden" && !m.isHidden) return false;
+      if (filter !== "hidden" && m.isHidden && filter !== "all") return false;
+      if (words && !(`${m.nickname} ${m.message}`.toLowerCase().includes(words))) return false;
+      return true;
+    });
+  }, [state.messages, filter, q]);
+  const lastId = shown[shown.length - 1]?.id;
+  useEffect(() => {
+    const el = listRef.current;
+    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 120) el.scrollTop = el.scrollHeight;
+  }, [lastId]);
+
+  const send = async () => {
+    const msg = text.trim();
+    if (!msg || sending) return;
+    if (msg.length > 300) { setError("메시지는 300자까지 보낼 수 있어요."); return; }
+    setSending(true); setError("");
+    try {
+      const res = await fetch("/api/live", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "chat", liveId, message: msg, nickname: asNotice ? "공지사항" : "매니저", isManager: !asNotice, isSystem: asNotice }),
+      });
+      if (!res.ok) { setError((await res.json().catch(() => ({}))).error || "전송에 실패했어요."); return; }
+      setText(v => v === text ? "" : v);
+      reload();
+    } catch { setError("전송에 실패했어요. 연결을 확인해 주세요."); }
+    finally { setSending(false); }
+  };
+
+  const quick = state.channel.quickPhrases.length ? state.channel.quickPhrases : DEFAULT_QUICK;
+  const member = picked && picked.userId && !picked.isYoutube && !picked.isFacebook && !picked.isSms && !picked.isOwner;
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* 고정 공지·얼리기·느린 채팅 */}
+      <div className="shrink-0 space-y-2 border-b border-gray-100 p-3">
+        {state.room.pin ? (
+          <div className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-[12px] text-amber-900">
+            <Pin size={13} className="mt-0.5 shrink-0" />
+            <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{state.room.pin.text}</p>
+            <button onClick={() => call("unpin", {}, "고정 공지를 내렸어요.")} className="shrink-0 rounded p-0.5 hover:bg-amber-100" aria-label="고정 공지 내리기"><PinOff size={13} /></button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <input value={pinDraft} onChange={e => setPinDraft(e.target.value.slice(0, PIN_MAX))} placeholder={`고정 공지 (최대 ${PIN_MAX}자)`} aria-label="고정 공지"
+              className="min-w-0 flex-1 rounded-lg border border-gray-200 px-3 py-1.5 text-[12px]" />
+            <button disabled={!pinDraft.trim() || busy === "pin"} onClick={async () => { if (await call("pin", { text: pinDraft }, "공지를 고정했어요.")) setPinDraft(""); }}
+              className="shrink-0 rounded-lg bg-gray-900 px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-40">고정</button>
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-2 text-[12px]">
+          <button onClick={() => call("freeze", { frozen: !state.room.frozen }, state.room.frozen ? "채팅 얼리기를 풀었어요." : "이제 진행자만 채팅할 수 있어요.")}
+            aria-pressed={state.room.frozen} disabled={!isLive}
+            className={`inline-flex items-center gap-1 rounded-full px-3 py-1 font-bold ${state.room.frozen ? "bg-sky-600 text-white" : "bg-gray-100 text-gray-600"} disabled:opacity-40`}>
+            <Snowflake size={12} /> 채팅 얼리기 {state.room.frozen ? "ON" : "OFF"}
+          </button>
+          <label className="inline-flex items-center gap-1 text-gray-600">
+            <Timer size={12} /> 느린 채팅
+            <select value={state.room.slowSeconds} onChange={e => call("slow", { seconds: Number(e.target.value) })} disabled={!isLive}
+              className="rounded border border-gray-200 px-1.5 py-0.5 text-[12px]">
+              {SLOW_OPTIONS.map(s => <option key={s} value={s}>{s === 0 ? "끔" : `${s}초`}</option>)}
+            </select>
+          </label>
+        </div>
+      </div>
+
+      {/* 보기·검색 */}
+      <div className="flex shrink-0 flex-wrap items-center gap-1.5 px-3 py-2">
+        {([["all", "전체"], ["intent", "질문·구매"], ["host", "진행자"], ["hidden", "가려짐"]] as const).map(([id, label]) => (
+          <button key={id} onClick={() => setFilter(id)} aria-pressed={filter === id}
+            className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${filter === id ? "bg-brand-600 text-white" : "bg-gray-100 text-gray-600"}`}>{label}</button>
+        ))}
+        <label className="ml-auto flex min-w-[120px] flex-1 items-center gap-1 rounded-full border border-gray-200 px-2 py-1">
+          <Search size={12} className="text-gray-400" />
+          <input value={q} onChange={e => setQ(e.target.value)} placeholder="검색" aria-label="채팅 검색" className="min-w-0 flex-1 text-[12px] outline-none" />
+        </label>
+      </div>
+
+      {/* 목록 — 한 줄을 누르면 답글·고정·가리기·채팅 금지·차단 */}
+      <div ref={listRef} className="min-h-0 flex-1 space-y-1 overflow-y-auto bg-gray-50 px-3 py-2">
+        {shown.length === 0 && <p className="py-8 text-center text-xs text-gray-400">채팅이 없습니다</p>}
+        {shown.map(m => (
+          <button key={m.id} onClick={() => setPicked(m)} data-testid="chat-admin-row"
+            className={`flex w-full items-start gap-1.5 rounded-lg border px-2.5 py-1.5 text-left text-[12px] ${m.isHidden ? "border-gray-100 bg-gray-50 opacity-60" : m.isSystem || m.isManager || m.isBot ? "border-brand-100 bg-brand-50" : "border-gray-100 bg-white hover:border-brand-200"}`}>
+            {m.isYoutube ? <span className="mt-0.5 rounded bg-[#FF0000] px-1 text-[8px] font-bold text-white">YT</span>
+              : m.isFacebook ? <span className="mt-0.5 rounded bg-[#1877F2] px-1 text-[8px] font-bold text-white">FB</span>
+              : m.isSms ? <span className="mt-0.5 rounded bg-brand-600 px-1 text-[8px] font-bold text-white">문자</span>
+              : (m.avatar || m.avatarFallback) ? <ChatAvatar avatar={m.avatar} fallback={m.avatarFallback} size={18} owner={m.isOwner} /> : null}
+            <span className="min-w-0 flex-1">
+              <span className={`font-bold ${m.isOwner ? "text-amber-700" : "text-gray-800"}`}>{m.nickname}</span>
+              {m.intent && <span className={`ml-1 rounded px-1 text-[9px] font-bold ${m.intent === "purchase" ? "bg-rose-100 text-rose-700" : "bg-sky-100 text-sky-700"}`}>{m.intent === "purchase" ? "구매" : "질문"}</span>}
+              {m.isHidden && <span className="ml-1 text-[10px] text-red-500">[가려짐]</span>}
+              <span className="ml-1 break-words text-gray-700">{m.message}</span>
+            </span>
+            <span className="shrink-0 text-[10px] text-gray-400">{timeText(m.createdAt)}</span>
+          </button>
+        ))}
+      </div>
+
+      {/* 한 줄 조작 */}
+      {picked && (
+        <div className="shrink-0 border-t border-gray-100 bg-white p-3" data-testid="chat-admin-actions">
+          <div className="mb-2 flex items-center gap-2">
+            <p className="min-w-0 flex-1 truncate text-[12px] text-gray-600"><b>{picked.nickname}</b> · {picked.message}</p>
+            <button onClick={() => setPicked(null)} aria-label="닫기" className="rounded p-1 hover:bg-gray-100"><X size={14} /></button>
+          </div>
+          <div className="flex flex-wrap gap-1.5 text-[12px]">
+            <button onClick={() => { setText(`@${picked.nickname} `); setAsNotice(false); setPicked(null); setTimeout(() => inputRef.current?.focus(), 0); }}
+              className="inline-flex items-center gap-1 rounded-lg bg-gray-100 px-2.5 py-1.5 font-semibold"><MessageSquareReply size={12} /> 답글</button>
+            <button onClick={async () => { await call("pin", { text: picked.message.slice(0, PIN_MAX) }, "공지로 고정했어요."); setPicked(null); }}
+              className="inline-flex items-center gap-1 rounded-lg bg-gray-100 px-2.5 py-1.5 font-semibold"><Pin size={12} /> 고정</button>
+            <button onClick={async () => { await call(picked.isHidden ? "unhide" : "hide", { messageId: picked.id }, picked.isHidden ? "다시 보이게 했어요." : "채팅을 가렸어요."); setPicked(null); }}
+              className="inline-flex items-center gap-1 rounded-lg bg-gray-100 px-2.5 py-1.5 font-semibold">{picked.isHidden ? <Eye size={12} /> : <EyeOff size={12} />} {picked.isHidden ? "보이기" : "가리기"}</button>
+            {member && MUTE_OPTIONS.map(o => (
+              <button key={o.id} onClick={async () => { await call("mute", { userId: picked.userId, nickname: picked.nickname, duration: o.id as MuteOptionId }, `${picked.nickname} 님을 채팅 금지했어요 (${o.label}).`); setPicked(null); }}
+                className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1.5 font-semibold text-amber-800"><UserX size={12} /> 금지 {o.label}</button>
+            ))}
+            {member && (
+              <button onClick={async () => {
+                const ok = await confirm({ title: `${picked.nickname} 님을 차단할까요?`, message: "이 셀러의 모든 방송에서 채팅할 수 없게 돼요.", type: "warning", confirmText: "차단" });
+                if (!ok) return;
+                const hideAll = await confirm({ title: "이 사람의 채팅을 모두 가릴까요?", message: "이 방송에 남긴 채팅을 다른 사람에게 보이지 않게 해요.", type: "confirm", confirmText: "모두 가리기", cancelText: "그대로 두기" });
+                await call("block", { userId: picked.userId, nickname: picked.nickname, hideAll }, `${picked.nickname} 님을 차단했어요.`);
+                setPicked(null);
+              }} className="inline-flex items-center gap-1 rounded-lg bg-red-50 px-2.5 py-1.5 font-semibold text-red-700"><Ban size={12} /> 차단</button>
+            )}
+          </div>
+          {!member && !picked.isOwner && <p className="mt-1.5 text-[11px] text-gray-400">채팅 금지·차단은 사이트 회원 채팅에만 쓸 수 있어요.</p>}
+        </div>
+      )}
+
+      {/* 보내기 */}
+      <div className="shrink-0 space-y-2 border-t border-gray-100 p-3">
+        <div className="flex items-center gap-2">
+          <button onClick={() => setAsNotice(v => !v)} aria-pressed={asNotice}
+            className={`shrink-0 rounded px-2 py-1 text-[10px] font-bold ${asNotice ? "bg-gray-900 text-white" : "bg-brand-50 text-brand-700"}`}>{asNotice ? "공지사항" : "매니저"}</button>
+          <input ref={inputRef} value={text} onChange={e => { setError(""); setText(e.target.value); }}
+            onKeyDown={e => { if (!e.nativeEvent.isComposing && e.key === "Enter") void send(); }}
+            placeholder={asNotice ? "공지사항 입력..." : "매니저 메시지 입력..."} aria-label="진행자 메시지"
+            className="min-w-0 flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+          <button disabled={sending || !text.trim()} onClick={() => void send()} aria-label="보내기" className="shrink-0 rounded-lg bg-brand-600 p-2 text-white disabled:opacity-40"><Send size={14} /></button>
+        </div>
+        {error && <p role="alert" className="text-xs text-red-700">{error}</p>}
+        <div className="flex flex-wrap gap-1.5">
+          {quick.map(p => (
+            <button key={p} onClick={() => setText(p)} className="rounded-full bg-gray-100 px-2.5 py-1 text-[10px] text-gray-600 hover:bg-gray-200">{p}</button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function EffectTab({ state, call }: { state: AdminState; call: (action: string, payload?: Record<string, unknown>, okText?: string) => Promise<any> }) {
+  const [group, setGroup] = useState<string>(EFFECT_GROUPS[0]);
+  const [effect, setEffect] = useState<string>("clap");
+  const [text, setText] = useState("");
+  const [soft, setSoft] = useState(false);
+  const [preview, setPreview] = useState<PlayingEffect | null>(null);
+  const [coolUntil, setCoolUntil] = useState(0);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (coolUntil <= Date.now()) return;
+    const t = setInterval(() => tick(n => n + 1), 250);
+    return () => clearInterval(t);
+  }, [coolUntil]);
+  const def = CHAT_EFFECTS.find(d => d.id === effect)!;
+  const isLive = state.live.status === "LIVE";
+  const coolLeft = Math.max(0, Math.ceil((coolUntil - Date.now()) / 1000));
+  const needText = !!def.requiresText && !text.trim();
+  const showPreview = () => setPreview({ key: `p${Date.now()}`, effect, text: text.trim(), intensity: soft ? "soft" : "normal" });
+
+  return (
+    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
+      <div className="flex flex-wrap gap-1.5">
+        {EFFECT_GROUPS.map(g => (
+          <button key={g} onClick={() => setGroup(g)} aria-pressed={group === g}
+            className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${group === g ? "bg-brand-600 text-white" : "bg-gray-100 text-gray-600"}`}>{g}</button>
+        ))}
+      </div>
+      <div className="grid grid-cols-5 gap-2">
+        {CHAT_EFFECTS.filter(d => d.group === group).map(d => (
+          <button key={d.id} onClick={() => setEffect(d.id)} aria-pressed={effect === d.id} data-testid={`effect-${d.id}`}
+            className={`flex flex-col items-center gap-1 rounded-xl border p-1.5 text-[10px] font-semibold ${effect === d.id ? "border-brand-500 bg-brand-50 text-brand-800" : "border-gray-100 bg-white text-gray-600"}`}>
+            <StickerThumb id={d.id} emoji={d.emoji} />
+            {d.label}
+          </button>
+        ))}
+      </div>
+      <div className="space-y-1">
+        <input value={text} onChange={e => setText(e.target.value.slice(0, EFFECT_TEXT_MAX))}
+          placeholder={def.requiresText ? `문구를 넣어 주세요 (최대 ${EFFECT_TEXT_MAX}자)` : `문구 (비우면 "${def.text}")`} aria-label="효과 문구"
+          className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+        <p className="text-right text-[11px] text-gray-400">{text.length}/{EFFECT_TEXT_MAX}</p>
+      </div>
+      <label className="flex items-center gap-2 text-[12px] text-gray-700">
+        <input type="checkbox" checked={soft} onChange={e => setSoft(e.target.checked)} /> 연출 약하게
+      </label>
+      <div className="relative h-56 overflow-hidden rounded-xl bg-gradient-to-b from-slate-800 to-slate-950" aria-label="효과 미리보기">
+        <LiveChatEffect play={preview} />
+        {!preview && <p className="absolute inset-0 flex items-center justify-center text-[12px] text-white/50">[미리보기]를 누르면 여기서 먼저 볼 수 있어요</p>}
+      </div>
+      <div className="flex gap-2">
+        <button onClick={showPreview} disabled={needText} className="h-11 flex-1 rounded-xl border border-gray-200 text-[13px] font-bold text-gray-700 disabled:opacity-40">미리보기</button>
+        <button disabled={!isLive || needText || coolLeft > 0} data-testid="effect-send"
+          onClick={async () => {
+            const r = await call("effect", { effect, text: text.trim(), intensity: soft ? "soft" : "normal" }, "효과를 보냈어요.");
+            if (r) setCoolUntil(Date.now() + EFFECT_COOLDOWN_MS);
+          }}
+          className="inline-flex h-11 flex-1 items-center justify-center gap-1 rounded-xl bg-brand-600 text-[13px] font-bold text-white disabled:opacity-40">
+          <Sparkles size={14} /> {coolLeft > 0 ? `${coolLeft}초 뒤 보내기` : "시청 화면에 보내기"}
+        </button>
+      </div>
+      {!isLive && <p className="text-[11px] text-gray-500">효과는 방송 중에만 보낼 수 있어요.</p>}
+      <p className="text-[11px] text-gray-400">효과는 3.6초 동안 재생되고, 4초에 한 번 보낼 수 있어요. 화면 터치는 막지 않아요.</p>
+    </div>
+  );
+}
+
+function StickerThumb({ id, emoji }: { id: string; emoji: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <span className="text-[26px] leading-[40px]">{emoji}</span>;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={effectStickerSrc(id)} alt="" className="h-10 w-10 object-contain" loading="lazy" onError={() => setFailed(true)} />;
+}
+
+function SettingsTab({ state, busy, call }: { state: AdminState; busy: string | null; call: (action: string, payload?: Record<string, unknown>, okText?: string) => Promise<any> }) {
+  const [banned, setBanned] = useState(state.bannedWords.join("\n"));
+  const [quick, setQuick] = useState<string[]>(state.channel.quickPhrases);
+  const [quickDraft, setQuickDraft] = useState("");
+  const [flood, setFlood] = useState(state.channel.floodSeconds);
+  const bannedCount = banned.split("\n").map(w => w.trim()).filter(Boolean).length;
+  const now = Date.now();
+  return (
+    <div className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4 text-[13px]">
+      <section className="space-y-1.5">
+        <h3 className="font-bold text-gray-900">금칙어 <span className="text-[11px] font-normal text-gray-400">({bannedCount}/{BANNED_MAX})</span></h3>
+        <p className="text-[11px] text-gray-500">한 줄에 하나씩. 띄어쓰기·문장부호를 끼워 넣어도 잡아요. 걸린 채팅은 저장은 하되 다른 사람에게는 가려요. AI 챗봇의 금지어와 같은 목록이에요.</p>
+        <textarea value={banned} onChange={e => setBanned(e.target.value)} rows={5} aria-label="금칙어"
+          className="w-full rounded-lg border border-gray-200 px-3 py-2 text-[13px]" />
+      </section>
+      <section className="space-y-1.5">
+        <h3 className="font-bold text-gray-900">자주 쓰는 문구 <span className="text-[11px] font-normal text-gray-400">({quick.length}/{QUICK_MAX})</span></h3>
+        <div className="flex flex-wrap gap-1.5">
+          {quick.map(p => (
+            <span key={p} className="inline-flex items-center gap-1 rounded-full bg-gray-100 px-2.5 py-1 text-[12px]">
+              {p}<button onClick={() => setQuick(q => q.filter(x => x !== p))} aria-label={`${p} 지우기`}><X size={11} /></button>
+            </span>
+          ))}
+        </div>
+        <div className="flex gap-2">
+          <input value={quickDraft} onChange={e => setQuickDraft(e.target.value.slice(0, QUICK_TEXT_MAX))} placeholder="문구 추가" aria-label="자주 쓰는 문구 추가"
+            className="min-w-0 flex-1 rounded-lg border border-gray-200 px-3 py-1.5" />
+          <button disabled={!quickDraft.trim() || quick.length >= QUICK_MAX}
+            onClick={() => { setQuick(q => Array.from(new Set([...q, quickDraft.trim()]))); setQuickDraft(""); }}
+            className="shrink-0 rounded-lg bg-gray-900 px-3 text-white disabled:opacity-40">추가</button>
+        </div>
+      </section>
+      <section className="space-y-1.5">
+        <h3 className="font-bold text-gray-900">도배 방지</h3>
+        <label className="flex items-center gap-2 text-gray-700">
+          같은 사람이 연달아 보낼 수 있는 간격
+          <select value={flood} onChange={e => setFlood(Number(e.target.value))} className="rounded border border-gray-200 px-1.5 py-0.5">
+            {FLOOD_OPTIONS.map(s => <option key={s} value={s}>{s === 0 ? "끔" : `${s}초`}</option>)}
+          </select>
+        </label>
+        <p className="text-[11px] text-gray-500">같은 내용은 30초 안에 다시 보낼 수 없어요.</p>
+      </section>
+      <button disabled={busy === "settings"} onClick={() => call("settings", { bannedWords: banned.split("\n"), quickPhrases: quick, floodSeconds: flood }, "설정을 저장했어요.")}
+        className="h-11 w-full rounded-xl bg-brand-600 font-bold text-white disabled:opacity-40">설정 저장</button>
+
+      <section className="space-y-1.5">
+        <h3 className="font-bold text-gray-900">채팅 금지 중 <span className="text-[11px] font-normal text-gray-400">(이 방송)</span></h3>
+        {state.room.mutes.length === 0 ? <p className="text-[12px] text-gray-400">없어요</p> : state.room.mutes.map(m => (
+          <div key={m.userId} className="flex items-center gap-2 text-[12px]">
+            <span className="flex-1">{m.nickname} · {m.until === 0 ? "방송 끝까지" : `${Math.max(1, Math.ceil((m.until - now) / 60000))}분 남음`}</span>
+            <button onClick={() => call("unmute", { userId: m.userId }, "채팅 금지를 풀었어요.")} className="rounded bg-gray-100 px-2 py-0.5">풀기</button>
+          </div>
+        ))}
+      </section>
+      <section className="space-y-1.5">
+        <h3 className="font-bold text-gray-900">차단 목록 <span className="text-[11px] font-normal text-gray-400">({state.channel.blocked.length}/500, 모든 방송)</span></h3>
+        {state.channel.blocked.length === 0 ? <p className="text-[12px] text-gray-400">없어요</p> : state.channel.blocked.map(b => (
+          <div key={b.userId} className="flex items-center gap-2 text-[12px]">
+            <span className="flex-1">{b.nickname}</span>
+            <button onClick={() => call("unblock", { userId: b.userId }, "차단을 풀었어요.")} className="rounded bg-gray-100 px-2 py-0.5">풀기</button>
+          </div>
+        ))}
+      </section>
+    </div>
+  );
+}
+
+function StatsTab({ state }: { state: AdminState }) {
+  const s = state.stats;
+  return (
+    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+      <div className="grid grid-cols-3 gap-2">
+        {[["채팅 수", s.total], ["참여자 수", s.participants], ["가려진 수", s.hidden]].map(([label, value]) => (
+          <div key={label as string} className="rounded-xl bg-gray-50 p-3 text-center">
+            <p className="text-[20px] font-extrabold text-gray-900">{Number(value).toLocaleString()}</p>
+            <p className="text-[11px] text-gray-500">{label}</p>
+          </div>
+        ))}
+      </div>
+      <div>
+        <h3 className="mb-2 text-[13px] font-bold text-gray-900">많이 쓴 시청자</h3>
+        {s.top.length === 0 ? <p className="text-[12px] text-gray-400">아직 없어요</p> : (
+          <ol className="space-y-1">
+            {s.top.map((t, i) => (
+              <li key={`${t.userId}-${t.nickname}`} className="flex items-center gap-2 rounded-lg bg-white px-3 py-1.5 text-[12px] ring-1 ring-gray-100">
+                <span className="w-4 font-bold text-brand-700">{i + 1}</span>
+                <span className="flex-1 truncate">{t.nickname}</span>
+                <span className="text-gray-500">{t.count}개</span>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </div>
+  );
+}

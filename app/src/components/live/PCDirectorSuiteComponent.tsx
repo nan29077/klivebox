@@ -21,6 +21,12 @@ import {
 import { LiveHeart, PlaybackControls, WaitingForVideo } from "./WatchControls";
 import NoSignalScreen from "./NoSignalScreen";
 import { useChatAutoScroll } from "@/lib/useChatAutoScroll";
+import ChatAvatar from "./ChatAvatar";
+import ChatPinBar from "./ChatPinBar";
+import { FROZEN_NOTICE, type PublicChatState } from "@/lib/live/chatShared";
+
+/** 방송 주인 대화명 색 — 어두운 화면에서 잘 보이는 밝은 노랑(2026-12-16) */
+export const OWNER_NAME_COLOR = "#FFD84D";
 
 // ── 색상 상수 ──────────────────────────────────────────────────────
 const AMBER = "#0050C8";
@@ -66,6 +72,12 @@ export interface PCDirectorSuiteProps {
   muted?: boolean;
   isPaused?: boolean;
   iframeRef?: RefObject<HTMLIFrameElement | null>;
+  /** 고정 공지·얼리기·느린 채팅(2026-12-16) */
+  chatState?: PublicChatState | null;
+  /** 진행자 본인인지 — 얼리기 중에도 입력할 수 있다 */
+  isHost?: boolean;
+  /** 영상 위에 겹치는 연출(방송 효과·좋아요 하트) — 화면 터치를 막지 않는다 */
+  stageOverlay?: ReactNode;
 }
 
 // "chat" 탭 제거
@@ -105,6 +117,9 @@ export default function PCDirectorSuiteComponent({
   muted = false,
   isPaused = false,
   iframeRef,
+  chatState,
+  isHost = false,
+  stageOverlay,
 }: PCDirectorSuiteProps) {
   const [rightTab, setRightTab] = useState<RailTab>("products");
   const [chatInput, setChatInput] = useState("");
@@ -140,6 +155,8 @@ export default function PCDirectorSuiteComponent({
   const exposedProduct = products.find((p: any) => p.isActive) ?? null;
 
   const externalLinkUrl = !youtubeUrl && !videoNode && !noSignal && liveStream?.externalUrl ? liveStream.externalUrl : null;
+  // 채팅 얼리기 중에는 진행자만 입력할 수 있다(2026-12-16)
+  const chatFrozen = isLive && !!chatState?.frozen && !isHost;
 
   // 채팅 자동 스크롤 — 위로 올려 지난 채팅을 읽는 중이면 끌어내리지 않는다
   const chatScrollRef = useRef<HTMLDivElement>(null);
@@ -439,9 +456,13 @@ export default function PCDirectorSuiteComponent({
         <header aria-label="방송 정보 및 재생" className="flex min-h-16 shrink-0 items-center gap-4 border-b border-white/10 bg-[#101218] px-5 py-2 text-white">
           {isLive ? (
             <div className="inline-flex shrink-0 items-center gap-2.5">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#dc2347] px-2.5 py-1 text-[11px] font-bold">
-                <span className="h-1.5 w-1.5 rounded-full bg-white" />LIVE
-              </span>
+              {liveStream?.isPaused ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500 px-2.5 py-1 text-[11px] font-bold text-black">휴식 중</span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-[#dc2347] px-2.5 py-1 text-[11px] font-bold">
+                  <span className="h-1.5 w-1.5 rounded-full bg-white" />LIVE
+                </span>
+              )}
               <span className="inline-flex items-center gap-1.5 text-xs font-medium tabular-nums text-white/80">
                 <Eye size={15} aria-hidden />{fmt(liveStream?.viewerCount ?? 0)}명
               </span>
@@ -505,6 +526,7 @@ export default function PCDirectorSuiteComponent({
                 )}
               </div>
             )}
+            {stageOverlay}
           </div>
         </div>
 
@@ -618,6 +640,11 @@ export default function PCDirectorSuiteComponent({
 
         {/* 채팅 섹션 (flex-1, 남은 공간 채우기) */}
         <div className="flex-1 min-h-0 flex flex-col border-t border-white/[0.07]">
+          {isLive && chatState?.pin && (
+            <div className="flex-shrink-0 px-3 pt-2">
+              <ChatPinBar pin={chatState.pin} tone="dark" />
+            </div>
+          )}
           {/* 채팅 메시지 목록 */}
           <div
             ref={chatScrollRef}
@@ -633,8 +660,9 @@ export default function PCDirectorSuiteComponent({
                 {msg.isSystem ? (
                   <span className="text-white/60 text-[11px]">{msg.message}</span>
                 ) : msg.isManager ? (
-                  <div className="inline-block px-2.5 py-1 rounded-md" style={{ backgroundColor: AMBER_BG }}>
-                    <span className="font-bold text-[10px]" style={{ color: AMBER }}>매니저</span>
+                  <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md" style={{ backgroundColor: AMBER_BG }}>
+                    {msg.isOwner && <ChatAvatar avatar={msg.avatar} fallback={msg.avatarFallback} size={16} owner />}
+                    <span className="font-bold text-[10px]" style={{ color: msg.isOwner ? OWNER_NAME_COLOR : AMBER }}>{msg.isOwner ? msg.nickname : "매니저"}</span>
                     <span className="text-white/90 ml-1">{msg.message}</span>
                   </div>
                 ) : (
@@ -646,11 +674,13 @@ export default function PCDirectorSuiteComponent({
                       <span title="YouTube 채팅" className="inline-flex items-center justify-center h-[15px] px-1 rounded bg-[#FF0000] flex-shrink-0 mt-[1px]">
                         <Youtube size={10} className="text-white" />
                       </span>
+                    ) : msg.avatar || msg.avatarFallback ? (
+                      <ChatAvatar avatar={msg.avatar} fallback={msg.avatarFallback} size={18} owner={msg.isOwner} className="mt-[1px]" />
                     ) : (
                       <img src="/klivebox/mark.svg" alt="K LIVE BOX" title="K LIVE BOX 채팅" className="w-[15px] h-[15px] object-contain flex-shrink-0 mt-[1px]" />
                     )}
                     <div className="min-w-0">
-                      <span className="font-semibold text-white/60">{msg.nickname}</span>
+                      <span className={msg.isOwner ? "font-bold" : "font-semibold text-white/60"} style={msg.isOwner ? { color: OWNER_NAME_COLOR } : undefined}>{msg.nickname}</span>
                       <span className="text-white/80 ml-1">{msg.message}</span>
                     </div>
                   </div>
@@ -683,12 +713,13 @@ export default function PCDirectorSuiteComponent({
             value={chatInput}
             onChange={e => setChatInput(e.target.value)}
             onKeyDown={e => e.key === "Enter" && !e.nativeEvent.isComposing && handleChat()}
-            aria-label="채팅 메시지" placeholder="채팅 입력..."
-            className="min-w-0 flex-1 text-[13px] rounded-full px-4 py-2 text-white placeholder-white/60 focus-visible:ring-2 focus-visible:ring-blue-400"
+            aria-label="채팅 메시지" placeholder={chatFrozen ? FROZEN_NOTICE : chatState?.slowSeconds ? `느린 채팅 · ${chatState.slowSeconds}초에 한 번` : "채팅 입력..."}
+            disabled={chatFrozen}
+            className="min-w-0 flex-1 text-[13px] rounded-full px-4 py-2 text-white placeholder-white/60 focus-visible:ring-2 focus-visible:ring-blue-400 disabled:cursor-not-allowed"
             style={{ backgroundColor: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.12)" }}
           />
           <button
-            onClick={handleChat} aria-label="채팅 보내기" disabled={!chatInput.trim()}
+            onClick={handleChat} aria-label="채팅 보내기" disabled={!chatInput.trim() || chatFrozen}
             className="w-9 h-9 rounded-full text-white flex items-center justify-center flex-shrink-0 hover:opacity-90 disabled:opacity-50"
             style={{ backgroundColor: AMBER }}
           >

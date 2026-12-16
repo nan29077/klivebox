@@ -7,6 +7,7 @@ import { getIvsRates } from "@/lib/ivsUsage";
 import { effectiveMarginPct, pointsPerHourGuide } from "@/lib/ivsRatesShared";
 import { canIssueSellerStreamKey, walletBalance } from "@/lib/livePoints";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
+import { dismissNewKeyNotice, readPointAlert } from "@/lib/live/pointAlerts";
 
 function keyBlockedMessage(r: { balance: number; pending: number; minStartPoints: number }) {
   const pendingNote = r.pending > 0 ? `, 정산 대기 중인 사용분 약 ${Math.ceil(r.pending).toLocaleString()}P` : "";
@@ -61,6 +62,8 @@ export async function GET(req: NextRequest) {
   const marginPct = effectiveMarginPct(seller!.livePointMarginPct == null ? null : Number(seller!.livePointMarginPct), rates);
   const points = {
     balance,
+    // 포인트 알림 상태(2026-12-16): 새 키 발급 안내·남은 송출 시간 경고
+    alert: await readPointAlert(seller!.id).catch(() => null),
     minStartPoints: rates.minStartPoints,
     guide: pointsPerHourGuide(rates, marginPct),
     recent: recent.map((r) => ({ ...r, amount: Number(r.amount), balanceAfter: Number(r.balanceAfter) })),
@@ -98,6 +101,10 @@ export async function POST(req: NextRequest) {
   const { error, seller } = await requireSeller();
   if (error) return error;
   const body = await req.json().catch(() => ({}));
+  if (body?.action === "dismiss_new_key") {
+    await dismissNewKeyNotice(seller!.id);
+    return NextResponse.json({ ok: true });
+  }
   if (body?.action === "rotate_key") {
     if (!isIvsConfigured()) return integrationNotReady("ivs", "SELLER");
     const issuable = await canIssueSellerStreamKey(seller!.id);

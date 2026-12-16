@@ -169,3 +169,20 @@
   0 6 * * *   CLEANUP_URL=http://127.0.0.1:3000/api/cron/aws-cost-sync bash /home/ubuntu/klivebox/scripts/cleanup-pending.sh >> /home/ubuntu/klivebox/logs/aws-cost-sync.log 2>&1
   ```
 - ⚠️ 스키마 드리프트 때문에 `prisma db push` 금지. 컬럼 추가는 additive SQL을 `prisma db execute`로 수동 적용.
+
+## 11. 라이브 커머스 추가 크론·DB (2026-12-16)
+
+| 크론 | 주기 | 하는 일 |
+|---|---|---|
+| `/api/cron/live-auto-end` | 5분 | 자체 송출은 송출 신호가 1시간 끊기면, 외부 방송(YouTube 등)은 시작 12시간 뒤 방송 종료 (`app/src/lib/live/autoEnd.ts`) |
+| `/api/cron/live-notices` | 1분 | 라이브 시작 알림톡 대기열을 100명(잔액 이내)씩 이어서 발송, 보내기 직전 방송 상태·수신 동의 재확인 (`app/src/lib/live/noticeQueue.ts`) |
+
+```
+*/5 * * * * CLEANUP_URL=http://127.0.0.1:3000/api/cron/live-auto-end bash /home/ubuntu/klivebox/scripts/cleanup-pending.sh >> /home/ubuntu/klivebox/logs/live-auto-end.log 2>&1
+* * * * *   CLEANUP_URL=http://127.0.0.1:3000/api/cron/live-notices bash /home/ubuntu/klivebox/scripts/cleanup-pending.sh >> /home/ubuntu/klivebox/logs/live-notices.log 2>&1
+```
+
+- **DB 변경**: `app/prisma/klivebox-live-commerce.sql` — `live_streams.isPaused` 칸 추가 + `klivebox_live_notice_targets` 표 추가(기존 데이터 변경 없음).
+  운영 반영: 백업 → `npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --script` 결과가 이 파일과 같은지 확인 → `npx prisma db execute --file prisma/klivebox-live-commerce.sql --schema prisma/schema.prisma`.
+  로컬(`npm run db:local`)은 승인 파일의 문장만으로 된 차이면 자동 적용한다.
+- **설정 키**(Setting): `live.notice.{liveId}`(알림톡 진행 상태), `live.signalSeen.{liveId}`(자체 송출 마지막 신호), `live.chat.{liveId}`·`liveChat.channel.{sellerId}`(채팅 관리), `livePoints.alert.{sellerId}`(포인트 알림).

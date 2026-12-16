@@ -203,8 +203,8 @@ export default async function ProductDetailPage({
 
   const detailBody = (
     <>
-      {/* ── Seller Info ── */}
-      {sellerProducts.length > 0 && (
+      {/* ── Seller Info ── 라이브 시청 화면에서 연 상세(from=live·끼워 넣은 창)에서는 다른 판매 셀러 목록을 숨긴다(2026-12-16) */}
+      {sellerProducts.length > 0 && !hideChrome && (
         <>
           <div className="px-4 py-4">
             <h2 className="text-[15px] font-bold text-gray-900 mb-3">판매 라이브 셀러</h2>

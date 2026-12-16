@@ -1,3 +1,4 @@
+import { sanitizeBannedWords } from "@/lib/live/chatShared";
 import { syncChannelOf } from "@/lib/liveChannel";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
@@ -136,9 +137,8 @@ export async function PUT(req: NextRequest) {
         .filter((k: KeywordRule) => k.keyword && k.response)
         .slice(0, 50)
     : [];
-  const bannedWords: string[] = Array.isArray(body.bannedWords)
-    ? body.bannedWords.map((w: any) => String(w ?? "").trim()).filter(Boolean).slice(0, 100)
-    : [];
+  // 금지어는 [채팅 관리]의 금칙어와 같은 목록(2026-12-16) — 같은 규칙으로 정리, 최대 200개
+  const bannedWords: string[] = sanitizeBannedWords(body.bannedWords);
   const faqs: FaqRule[] = Array.isArray(body.faqs)
     ? body.faqs
         .map((f: any) => ({ question: String(f?.question ?? "").trim(), answer: String(f?.answer ?? "").trim() }))

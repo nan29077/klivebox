@@ -5,9 +5,9 @@ import { liveProductProblemMessage, liveSaleStates } from "@/lib/productAccess";
 import { parseLiveSiteSettings } from "@/lib/liveSiteSettings";
 import { shownLivePrice } from "@/lib/live/price";
 import { lockLiveProducts } from "@/lib/live/productLock";
-import { liveProductEvents, notifyLiveProducts } from "@/lib/live/productEvents";
+import { liveProductEvents, notifyLiveProducts, publishLivePause, recentChatEffects } from "@/lib/live/productEvents";
 import { livePriceInputProblem, livePriceToSave, hasLivePriceInput, viewerLivePrices } from "@/lib/live/priceServer";
-import { startSimulcast, stopSimulcast } from "@/lib/simulcast";
+import { startSimulcast } from "@/lib/simulcast";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { notifyLiveStartToFollowers, type LiveNotifyResult } from "@/lib/liveNotify";
@@ -18,15 +18,18 @@ import { facebookForwardFlags, forwardSiteChatToFacebook, resetFacebookSync, set
 import { sellerProfileImage } from "@/lib/sellerLive";
 import { getYoutubeVideoId, isYoutubeVideoAvailable } from "@/lib/youtubeAvailability";
 import { getYoutubeActualStart } from "@/lib/youtubeLiveTiming";
-import { countLiveViewers, clearLiveViewers } from "@/lib/liveViewers";
+import { countLiveViewers } from "@/lib/liveViewers";
+import { endFields, endedData, afterLiveEnd, endRunningLive } from "@/lib/liveEnd";
 import { ensureSellerIvsChannel, isIvsConfigured } from "@/lib/ivs";
-import { collectLiveUsage, getIvsRates, recordingPlaybackUrl } from "@/lib/ivsUsage";
+import { getIvsRates } from "@/lib/ivsUsage";
 import { IVS_PLATFORM } from "@/lib/ivsRatesShared";
 import { canIssueSellerStreamKey, walletBalance } from "@/lib/livePoints";
 import { channelLiveInfo, type ChannelLiveInfo, slotOf, walletMembers, appearanceOfLive, checkAppearSeller, LiveChannelError, personalLiveBlock, setAppearance, startLiveProblem, syncChannelOf } from "@/lib/liveChannel";
 import { hotCached, invalidateHotCache } from "@/lib/hotCache";
 import { canViewOriginalVod } from "@/lib/vodAccess";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
+import { checkViewerChat, publicChatState } from "@/lib/live/chatControl";
+import { attachChatProfiles } from "@/lib/live/chatProfiles";
 
 // 공개 시청 페이지 라이브 상세 캐시 (공유코드별)
 const LIVE_DETAIL_CACHE = "live-detail:";
@@ -36,7 +39,7 @@ const LIVE_DETAIL_TTL_MS = 2000;
 const publicLiveFields = {
   id: true, sellerId: true, shareCode: true, title: true, description: true, thumbnailImage: true,
   status: true, scheduledAt: true, startedAt: true, endedAt: true, platform: true,
-  viewerCount: true, peakViewerCount: true, likeCount: true, createdAt: true,
+  viewerCount: true, peakViewerCount: true, likeCount: true, createdAt: true, isPaused: true,
 } as const;
 
 // 공개 시청 페이지용 라이브 상세 — 모든 시청자에게 같은 값(사용자별 데이터 없음). 시청자 수는 호출부에서 실시간으로 채운다.
@@ -46,7 +49,7 @@ async function loadLiveDetail(code: string) {
     select: {
       ...publicLiveFields, externalUrl: true, isVodSaved: true, vodUrl: true,
       offThumbnailUrl: true, offLinkUrl: true, offLinkText: true,
-      seller: { select: { id: true, shopName: true, shopLogo: true, user: { select: { avatar: true } }, slug: true, totalFans: true, liveSiteSettings: true, ivsPlaybackUrl: true, _count: { select: { followers: true, liveStreams: true } } } },
+      seller: { select: { id: true, userId: true, shopName: true, shopLogo: true, user: { select: { avatar: true } }, slug: true, totalFans: true, liveSiteSettings: true, ivsPlaybackUrl: true, _count: { select: { followers: true, liveStreams: true } } } },
       // 셀러가 노출을 끈 상품은 시청 화면에 내려보내지 않는다(2026-12-03)
       products: {
         where: { isVisible: true },
@@ -62,13 +65,15 @@ async function loadLiveDetail(code: string) {
   });
   if (!live || live.status === "CANCELLED") return null;
   const { vodUrl, ...liveSafe } = live;
-  const { user: _sellerUser, ivsPlaybackUrl, liveSiteSettings, ...sellerRest } = live.seller;
+  const { user: _sellerUser, ivsPlaybackUrl, liveSiteSettings, userId: sellerUserId, ...sellerRest } = live.seller;
   const { siteTitle } = parseLiveSiteSettings(liveSiteSettings);
   // 지난 방송: 유튜브에서 영상을 내렸으면(삭제·비공개) 시청 페이지가 노시그널 화면을 띄운다
   const ytVideoId = live.status === "ENDED" ? getYoutubeVideoId(live.externalUrl) : null;
   const ytUnavailable = ytVideoId ? !(await isYoutubeVideoAvailable(ytVideoId)) : false;
   // 자체 송출(IVS): 진행 중·예정이면 채널 HLS, 종료면 녹화 다시보기(있을 때만)
-  const playbackUrl = live.platform === IVS_PLATFORM
+  // 일시정지 중(2026-12-16)에는 영상 주소(외부 방송·자체 송출 재생 주소)를 내려 주지 않는다 — 시청 화면은 휴식 화면을 보여 준다
+  const paused = live.status === "LIVE" && live.isPaused;
+  const playbackUrl = live.platform === IVS_PLATFORM && !paused
     ? (live.status === "ENDED" ? (vodUrl && /^https?:\/\//.test(vodUrl) ? vodUrl : null) : ivsPlaybackUrl)
     : null;
   // 방송 특가(2026-12-02) — 시청자에게는 "방송 중이고 결제에도 실제로 적용되는 값"만 내려준다.
@@ -82,17 +87,29 @@ async function loadLiveDetail(code: string) {
   // 채널 방송실 방송이면 채널(방송실 1) 이름·사진으로 보여 준다. seller.id(주문 기준)는 방송실 그대로
   const chInfo = (await channelLiveInfo([{ id: live.id, sellerId: live.sellerId }]).catch(() => new Map<string, ChannelLiveInfo>())).get(live.id) ?? null;
   const chRoot = chInfo && chInfo.root.id !== live.sellerId
-    ? await prisma.sellerProfile.findUnique({ where: { id: chInfo.root.id }, select: { shopName: true, slug: true, totalFans: true, shopLogo: true, user: { select: { avatar: true } }, _count: { select: { followers: true, liveStreams: true } } } }).catch(() => null)
+    ? await prisma.sellerProfile.findUnique({ where: { id: chInfo.root.id }, select: { userId: true, shopName: true, slug: true, totalFans: true, shopLogo: true, user: { select: { avatar: true } }, _count: { select: { followers: true, liveStreams: true } } } }).catch(() => null)
     : null;
+  // 채팅 프로필·방송 주인 표시(2026-12-16) — 주인은 그 방송의 셀러 계정(채널 방송이면 채널 대표 계정도)
+  const shownShopName = chRoot?.shopName ?? live.seller.shopName;
+  const shownShopImage = chRoot ? sellerProfileImage(chRoot as any) : sellerProfileImage(live.seller);
+  const chatRows = live.chatMessages.map(m => ({
+    id: m.id, userId: m.userId, nickname: m.nickname, message: m.message, createdAt: m.createdAt,
+    isManager: m.isManager, isSystem: m.isSystem, isBot: m.isBot, isYoutube: m.isYoutube,
+    isSms: m.isSms, isFacebook: isFacebookMessage(m),
+  }));
+  const chatMessages = await attachChatProfiles(chatRows, {
+    userIds: [sellerUserId, chRoot?.userId ?? ""], shopName: shownShopName, image: shownShopImage,
+  }).catch(() => chatRows.map(m => ({ ...m, avatar: null, avatarFallback: null, isOwner: false })));
+  const chatState = live.status === "LIVE" ? await publicChatState(live.id) : null;
   return {
     ...liveSafe,
+    externalUrl: paused ? null : liveSafe.externalUrl,
+    isPaused: paused,
     siteTitle,
-    // Facebook 댓글에서 온 채팅 표시(FB 배지) — 2026-11-30
-    chatMessages: live.chatMessages.map(m => ({
-      id: m.id, nickname: m.nickname, message: m.message, createdAt: m.createdAt,
-      isManager: m.isManager, isSystem: m.isSystem, isBot: m.isBot, isYoutube: m.isYoutube,
-      isSms: m.isSms, isFacebook: isFacebookMessage(m),
-    })),
+    // Facebook 댓글에서 온 채팅 표시(FB 배지) — 2026-11-30 / 프로필·방송 주인 — 2026-12-16
+    chatMessages,
+    // 고정 공지·얼리기·느린 채팅(방송 중일 때만)
+    chatState,
     ytUnavailable,
     playbackUrl,
     seller: chRoot
@@ -160,24 +177,6 @@ async function requireLiveOwner(
     return { error: NextResponse.json({ error: "권한 없음" }, { status: 403 }), sellerId: null };
   }
   return { error: null, sellerId: seller.id };
-}
-
-const endFields = { id: true, platform: true, ivsRecordPrefix: true, externalUrl: true } as const;
-function endedData(live: { platform: string | null; ivsRecordPrefix: string | null; externalUrl: string | null }) {
-  const isIvs = live.platform === IVS_PLATFORM;
-  const vodUrl = isIvs && live.ivsRecordPrefix ? recordingPlaybackUrl(live.ivsRecordPrefix) : null;
-  return {
-    status: "ENDED" as const, endedAt: new Date(), viewerCount: 0, vodUrl,
-    isVodSaved: isIvs ? Boolean(vodUrl) : Boolean(live.externalUrl),
-  };
-}
-
-function afterLiveEnd(live: { id: string; platform: string | null }) {
-  clearLiveViewers(live.id);
-  if (live.platform === IVS_PLATFORM) {
-    void stopSimulcast(live.id);
-    collectLiveUsage(live.id).catch(e => console.error("[live:end] IVS 사용량 집계 실패:", e?.message || e));
-  }
 }
 
 // GET: 셀러의 라이브 목록 또는 라이브 검색
@@ -293,7 +292,12 @@ export async function GET(req: NextRequest) {
       });
     }
     return NextResponse.json({
-      live: { ...result, viewerCount: result.status === "LIVE" ? countLiveViewers(result.id) : result.viewerCount },
+      live: {
+        ...result,
+        viewerCount: result.status === "LIVE" ? countLiveViewers(result.id) : result.viewerCount,
+        // 실시간 연결이 끊긴 시청 화면도 받을 수 있게 최근 20초의 방송 효과(최대 4개)를 함께 내려 준다(2026-12-16)
+        chatEffects: result.status === "LIVE" ? recentChatEffects(result.id) : [],
+      },
     });
   }
 
@@ -439,8 +443,9 @@ async function handlePost(req: NextRequest) {
       : null;
 
     // 자체 송출(IVS): 포인트가 있는 셀러만. 셀러 채널(1개 재사용)의 RTMPS 주소·스트림 키를 라이브에 복사해 송출 설정에 보여 준다.
-    let rtmpUrl = isYoutube ? YOUTUBE_RTMP_URL : (process.env.KLIVEBOX_RTMP_URL || "");
-    let streamKey: string | null = isYoutube ? youtubeStreamKey : `sk_${seller.id}_${Date.now()}`;
+    // 2026-12-16: 자체 송출·유튜브 키 방식이 아닌 외부 방송(Facebook 등)에는 쓰지 않는 송출 주소·가짜 키를 저장하지 않는다
+    let rtmpUrl: string | null = isYoutube ? YOUTUBE_RTMP_URL : null;
+    let streamKey: string | null = isYoutube ? youtubeStreamKey : null;
     if (isIvs) {
       if (!isIvsConfigured()) return integrationNotReady("ivs", "SELLER");
       const issuable = await canIssueSellerStreamKey(seller.id);
@@ -584,7 +589,7 @@ async function handlePost(req: NextRequest) {
       if (previous) await tx.liveStream.update({ where: { id: previous.id }, data: endedData(previous) });
       const live = await tx.liveStream.update({
         where: { id: body.liveId, status: "SCHEDULED", platform: target?.platform },
-        data: { status: "LIVE", startedAt: new Date() },
+        data: { status: "LIVE", startedAt: new Date(), isPaused: false },
       });
       await tx.sellerProfile.update({
         where: { id: live.sellerId }, data: { isManualLive: false, purchaseOverlayResetAt: new Date() },
@@ -611,13 +616,8 @@ async function handlePost(req: NextRequest) {
   if (action === "end") {
     const owned = await requireLiveOwner(session.user!.id, session.user?.role, body.liveId);
     if (owned.error) return owned.error;
-    const live = await prisma.$transaction(async tx => {
-      if (await lockLiveProducts(tx, body.liveId, owned.sellerId!) !== "LIVE") return null;
-      const before = await tx.liveStream.findUniqueOrThrow({ where: { id: body.liveId }, select: endFields });
-      return tx.liveStream.update({ where: { id: body.liveId }, data: endedData(before) });
-    });
+    const live = await endRunningLive(body.liveId, owned.sellerId!);
     if (!live) return NextResponse.json({ error: "진행 중인 방송만 종료할 수 있어요." }, { status: 409 });
-    afterLiveEnd(live);
     return NextResponse.json({ live });
   }
 
@@ -859,6 +859,13 @@ async function handlePost(req: NextRequest) {
       isOwner = !!seller && seller.id === target.sellerId;
     }
 
+    // 채팅 관리(2026-12-16): 차단·채팅 금지·얼리기·느린 채팅·도배 방지·같은 내용 반복·금칙어 확인. 진행자·최고관리자는 거치지 않는다.
+    const check = await checkViewerChat({
+      liveId: target.id, sellerId: target.sellerId, userId: session.user!.id, text: body.message,
+      isHost: isOwner || session.user?.role === "SUPER_ADMIN",
+    });
+    if (!check.ok) return NextResponse.json({ error: check.error }, { status: check.status });
+
     const msg = await prisma.liveChatMessage.create({
       data: {
         liveStreamId: body.liveId,
@@ -867,8 +874,11 @@ async function handlePost(req: NextRequest) {
         message: body.message,
         isManager: isOwner ? Boolean(body.isManager) : false,
         isSystem: isOwner ? Boolean(body.isSystem) : false,
+        // 금칙어에 걸린 채팅은 저장은 하되 다른 사람에게는 가린다
+        isHidden: check.hidden,
       },
     });
+    if (check.hidden) return NextResponse.json({ message: msg, hidden: true });
     // 사이트 채팅 → YouTube 라이브 채팅 전달 (시스템 메시지 제외, 실패해도 채팅 저장에 영향 없음)
     if (!msg.isSystem) {
       if (target.platform === "FACEBOOK") {
@@ -935,7 +945,9 @@ async function handlePost(req: NextRequest) {
     }
     return NextResponse.json({
       success: true,
-      message: `알림톡 발송 요청 완료 (접수 ${result.successCount}/${result.attempted}건)`,
+      message: (result.queued ?? 0) > 0
+        ? `알림톡 ${result.successCount}명 먼저 보냈어요. 남은 ${result.queued}명은 ${result.waitingBalance ? "충전하면" : "1분마다"} 이어서 보내요.`
+        : `알림톡 발송 요청 완료 (접수 ${result.successCount}/${result.attempted}건)`,
       result,
     });
   }
@@ -1018,13 +1030,43 @@ async function handlePost(req: NextRequest) {
     return NextResponse.json({ success: true });
   }
 
+  // 일시정지·재개(2026-12-16) — 시청 화면의 영상·소리만 멈추고 휴식 화면을 보여 준다. 채팅·구매·쿠폰은 계속 된다.
+  // 실제 송출(OBS·외부 플랫폼)과 녹화는 멈추지 않는다. 두 기기에서 동시에 눌러도 한 번만 바뀌게 조건부로 저장한다.
+  if (action === "pause" || action === "resume") {
+    const owned = await requireLiveOwner(session.user!.id, session.user?.role, body.liveId);
+    if (owned.error) return owned.error;
+    const pause = action === "pause";
+    const changed = await prisma.liveStream.updateMany({
+      where: { id: body.liveId, sellerId: owned.sellerId!, status: "LIVE", isPaused: !pause },
+      data: { isPaused: pause },
+    });
+    if (changed.count === 0) {
+      return NextResponse.json({ error: "방송 상태가 바뀌었어요. 목록을 다시 확인해 주세요." }, { status: 409 });
+    }
+    publishLivePause(body.liveId);
+    return NextResponse.json({ success: true, isPaused: pause });
+  }
+
   if (action === "update") {
     const owned = await requireLiveOwner(session.user!.id, session.user?.role, body.liveId);
     if (owned.error) return owned.error;
+    // 2026-12-16: 끝났거나 취소된 방송은 고칠 수 없다. 제목은 앞뒤 공백을 빼고 1~100자
+    const current = await prisma.liveStream.findUnique({ where: { id: body.liveId }, select: { status: true } });
+    if (current?.status === "ENDED" || current?.status === "CANCELLED") {
+      return NextResponse.json({ error: "끝났거나 취소된 방송은 수정할 수 없어요." }, { status: 400 });
+    }
+    let title: string | undefined;
+    if (body.title !== undefined) {
+      const trimmed = typeof body.title === "string" ? body.title.trim() : "";
+      title = trimmed;
+      if (trimmed.length < 1 || trimmed.length > 100) {
+        return NextResponse.json({ error: "방송 제목은 1~100자로 넣어 주세요." }, { status: 400 });
+      }
+    }
     const live = await prisma.liveStream.update({
-      where: { id: body.liveId },
+      where: { id: body.liveId, status: { notIn: ["ENDED", "CANCELLED"] } },
       data: {
-        title: body.title,
+        title,
         description: body.description,
         thumbnailImage: body.thumbnailImage,
         scheduledAt: body.scheduledAt ? parseKstDateTime(body.scheduledAt) : undefined,

@@ -66,6 +66,16 @@ export async function middleware(req: NextRequest) {
     return NextResponse.next({ request: { headers } });
   }
 
+  // 비로그인 시청 링크 → 대문 로그인(2026-12-16, 인수인계 B11). 로그인 쿠키가 아예 없으면 화면을 그리기 전에 바로 보낸다.
+  // 쿠키가 있어도 만료된 경우는 시청 화면 layout 이 한 번 더 확인한다.
+  const watchMatch = pathname.match(/^\/live\/([^\/?#]+)\/watch$/);
+  if (watchMatch && !req.cookies.getAll().some((c) => c.name.includes("klivebox.session"))) {
+    const url = req.nextUrl.clone();
+    url.pathname = `/live/${watchMatch[1]}`;
+    url.search = "?login=watch";
+    return NextResponse.redirect(url, 307);
+  }
+
   const isSellerPage = pathname === "/seller" || pathname.startsWith("/seller/");
   if (isSellerPage || pathname.startsWith("/api/seller/") || pathname.startsWith("/api/shortform/studio") || pathname === "/api/auth/change-password") {
     const ch = await channelSession(req);

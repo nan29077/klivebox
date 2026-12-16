@@ -18,6 +18,10 @@ import { PCDirectorSuiteProps } from "./PCDirectorSuiteComponent";
 import { LiveHeart, PlaybackControls, WaitingForVideo } from "./WatchControls";
 import NoSignalScreen from "./NoSignalScreen";
 import { useChatAutoScroll } from "@/lib/useChatAutoScroll";
+import ChatAvatar from "./ChatAvatar";
+import ChatPinBar from "./ChatPinBar";
+import { OWNER_NAME_COLOR } from "./PCDirectorSuiteComponent";
+import { FROZEN_NOTICE } from "@/lib/live/chatShared";
 
 const headerIconClass = "relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/25 bg-black/45 text-white backdrop-blur-sm";
 
@@ -74,6 +78,9 @@ export default function MobileImmersiveComponent({
   productControls,
   muted = false,
   iframeRef,
+  chatState,
+  isHost = false,
+  stageOverlay,
 }: MobileImmersiveProps) {
   const [chatInput, setChatInput] = useState("");
   const [productImgErr, setProductImgErr] = useState(false);
@@ -134,6 +141,12 @@ export default function MobileImmersiveComponent({
   const displayPrice = exposedProduct ? (Number(exposedProduct.livePrice) || exposedProduct.product.basePrice) : 0;
 
   const externalLinkUrl = !youtubeUrl && !videoNode && !noSignal && liveStream?.externalUrl ? liveStream.externalUrl : null;
+  // 2026-12-16: 영상 아래쪽에 재생 막대가 있는 경우(유튜브·페이스북·다시보기)만 채팅을 막대 위로 띄운다.
+  // 자체 송출 방송 중이거나 영상이 없으면 상품 카드 바로 위(바닥 10px)부터 쌓는다.
+  const hasPlayerBar = !noSignal && !liveStream?.isPaused && (!!youtubeUrl || (!!videoNode && (liveStream?.platform === "FACEBOOK" || isEnded)));
+  const lowChat = !hasPlayerBar;
+  // 채팅 얼리기 중에는 진행자만 입력할 수 있다(2026-12-16)
+  const chatFrozen = isLive && !!chatState?.frozen && !isHost;
 
   const sending = useRef(false);
   const handleChat = async () => {
@@ -235,7 +248,9 @@ export default function MobileImmersiveComponent({
           <div className="mt-2 flex min-w-0 items-center gap-2">
             {isLive && (
               <div className="flex min-w-0 items-center overflow-hidden rounded-full text-[10px] font-semibold text-white">
-                <span className="bg-[#dd2448] px-2 py-0.5">LIVE</span>
+                {liveStream?.isPaused
+                  ? <span className="bg-amber-500 px-2 py-0.5 text-black">휴식 중</span>
+                  : <span className="bg-[#dd2448] px-2 py-0.5">LIVE</span>}
                 <span className="truncate bg-black/55 px-2 py-0.5" aria-label={`시청자 ${fmt(liveStream?.viewerCount ?? 0)}명`}>{fmt(liveStream?.viewerCount ?? 0)}</span>
               </div>
             )}
@@ -276,6 +291,9 @@ export default function MobileImmersiveComponent({
           </div>
         )}
 
+        {/* 방송 효과·좋아요 하트 — 화면 터치를 막지 않는다 */}
+        {stageOverlay}
+
         {/* ── 우측 세로 아이콘 ────────────────────────────────── */}
         <div aria-label="방송 참여 메뉴" role="group"
           className={`absolute bottom-3 right-2 z-20 flex flex-col items-center gap-2 overflow-y-auto overscroll-contain px-1 [scrollbar-width:none] [&>button]:shrink-0 ${hideOverlay ? "hidden" : ""}`}
@@ -313,19 +331,29 @@ export default function MobileImmersiveComponent({
 
         {/* ── 채팅 메시지 (영상 위 오버레이) ──────────────────────
              YouTube 시크바(영상 하단에서 약 75px 위)와 그 위 재생시간·전체화면 줄(약 106px 위)을 가리지 않도록 그 위로 띄움 */}
-        <div className={`absolute bottom-[124px] left-0 right-14 z-50 pl-3 pointer-events-none ${chatVisible ? "" : "hidden"}`}>
+        <div className={`absolute ${lowChat ? "bottom-[10px]" : "bottom-[124px]"} left-0 right-14 z-50 pl-3 pointer-events-none ${chatVisible ? "" : "hidden"}`}>
+          {isLive && chatState?.pin && <ChatPinBar pin={chatState.pin} className="mb-1.5 max-w-[92%]" />}
           {/* 채팅 영역만 터치를 받아 위아래 드래그 스크롤 (바깥은 영상 조작이 되도록 pointer-events-none 유지) */}
           <div
             ref={chatScrollRef}
-            className="space-y-0.5 max-h-[120px] overflow-y-auto overscroll-contain pointer-events-auto"
-            style={{ scrollbarWidth: "none", touchAction: "pan-y", WebkitOverflowScrolling: "touch" }}
+            className={`space-y-0.5 overflow-y-auto overscroll-contain pointer-events-auto ${lowChat ? "" : "max-h-[120px]"}`}
+            style={{
+              scrollbarWidth: "none", touchAction: "pan-y", WebkitOverflowScrolling: "touch",
+              // 낮게 쌓을 때는 지난 채팅이 위로 갈수록 흐려지게(위쪽 16px 투명 처리)
+              ...(lowChat ? {
+                maxHeight: "min(168px, 34vh)",
+                WebkitMaskImage: "linear-gradient(to bottom, transparent 0, #000 16px)",
+                maskImage: "linear-gradient(to bottom, transparent 0, #000 16px)",
+              } : {}),
+            }}
           >
             {/* chatMessages 는 최신순(desc) — 최신 50개를 시간순으로 표시 */}
             {[...chatMessages].slice(0, 50).reverse().map((msg: any) => (
               <div key={msg.id} className="text-[11px] leading-snug animate-fade-in">
                 {msg.isManager ? (
-                  <span className="inline-block backdrop-blur-sm text-white px-2 py-0.5 rounded-md" style={{ backgroundColor: `${AMBER}CC` }}>
-                    <span className="font-bold">{msg.nickname}</span>
+                  <span className="inline-flex items-center gap-1 backdrop-blur-sm text-white px-2 py-0.5 rounded-md" style={{ backgroundColor: `${AMBER}CC` }}>
+                    {msg.isOwner && <ChatAvatar avatar={msg.avatar} fallback={msg.avatarFallback} size={16} owner />}
+                    <span className="font-bold" style={msg.isOwner ? { color: OWNER_NAME_COLOR } : undefined}>{msg.nickname}</span>
                     <span className="ml-1">{msg.message}</span>
                   </span>
                 ) : msg.isSystem ? (
@@ -339,10 +367,12 @@ export default function MobileImmersiveComponent({
                       <span title="YouTube 채팅" className="inline-flex items-center justify-center h-[13px] px-0.5 rounded bg-[#FF0000] flex-shrink-0 self-center">
                         <Youtube size={9} className="text-white" />
                       </span>
+                    ) : msg.avatar || msg.avatarFallback ? (
+                      <ChatAvatar avatar={msg.avatar} fallback={msg.avatarFallback} size={16} owner={msg.isOwner} className="self-center" />
                     ) : (
                       <img src="/klivebox/mark.svg" alt="K LIVE BOX" title="K LIVE BOX 채팅" className="w-[13px] h-[13px] object-contain flex-shrink-0 self-center" />
                     )}
-                    <span className="font-semibold text-white/70">{msg.nickname}</span>
+                    <span className={msg.isOwner ? "font-bold drop-shadow" : "font-semibold text-white/70"} style={msg.isOwner ? { color: OWNER_NAME_COLOR } : undefined}>{msg.nickname}</span>
                     <span className="text-white/50">{msg.message}</span>
                   </span>
                 )}
@@ -440,13 +470,14 @@ export default function MobileImmersiveComponent({
             value={chatInput}
             onChange={e => setChatInput(e.target.value)}
             onKeyDown={e => e.key === "Enter" && !e.nativeEvent.isComposing && handleChat()}
-            aria-label="채팅 메시지" placeholder="채팅을 입력해주세요"
+            aria-label="채팅 메시지" placeholder={chatFrozen ? FROZEN_NOTICE : chatState?.slowSeconds ? `느린 채팅 · ${chatState.slowSeconds}초에 한 번` : "채팅을 입력해주세요"}
+            disabled={chatFrozen}
             className="min-w-0 flex-1 rounded-full px-4 py-2 text-[12px] text-white placeholder-white/60 caret-white focus-visible:ring-2 focus-visible:ring-blue-400"
             style={{ position: "relative", zIndex: 60, backgroundColor: "rgba(0,0,0,0.6)", border: "1px solid rgba(255,255,255,0.2)", color: "white" }}
           />
           {/* 보내기 */}
           <button
-            onClick={handleChat} aria-label="채팅 보내기" disabled={!chatInput.trim()}
+            onClick={handleChat} aria-label="채팅 보내기" disabled={!chatInput.trim() || chatFrozen}
             className="w-10 h-10 rounded-full flex items-center justify-center text-white flex-shrink-0 shadow-lg bg-white/15 backdrop-blur-sm border border-white/15"
           >
             <Send size={16} />

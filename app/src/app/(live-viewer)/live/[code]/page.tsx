@@ -15,7 +15,7 @@ import { facebookEmbedUrl, isFacebookUrl } from "@/lib/livePlatform";
 
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -26,6 +26,9 @@ import {
 } from "lucide-react";
 import ShopLoginGate from "@/components/shared/ShopLoginGate";
 import ShopAddressPopup from "@/components/shared/ShopAddressPopup";
+import LiveBreakScreen from "@/components/live/LiveBreakScreen";
+import LiveEntrancePreview from "@/components/live/LiveEntrancePreview";
+import { useLiveScreenWakeLock } from "@/lib/live/useLiveScreenWakeLock";
 
 // ─── YouTube 미리보기 URL 파싱 (음소거 자동재생) ───
 function getYoutubePreviewUrl(url: string): string | null {
@@ -88,6 +91,11 @@ interface ChannelData {
   likeCount: number;
   isVodSaved: boolean;
   externalUrl: string | null;
+  /** 일시정지 중(2026-12-16) */
+  isPaused?: boolean;
+  /** 자체 송출 미리보기 주소(방송 중·일시정지 아님일 때만) */
+  previewPlaybackUrl?: string | null;
+  platform?: string | null;
   offThumbnailUrl: string | null;
   offLinkUrl: string | null;
   offLinkText: string | null;
@@ -152,6 +160,9 @@ export default function LiveChannelPage() {
   const params = useParams();
   const router = useRouter();
   const code = (params?.code as string) ?? "";
+  // 비로그인으로 시청 링크에 왔다가 대문으로 온 경우(?login=watch) 로그인하면 시청 화면으로 돌려보낸다(2026-12-16)
+  const searchParams = useSearchParams();
+  const fromWatchLink = searchParams?.get("login") === "watch";
 
   const [channel, setChannel] = useState<ChannelData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -243,6 +254,9 @@ export default function LiveChannelPage() {
     void fetchChannel();
     return () => channelRequest.current?.abort();
   }, [fetchChannel]);
+
+  // 대문 미리보기 중 휴대폰 화면이 꺼지지 않게(2026-12-16)
+  useLiveScreenWakeLock(channel?.status === "LIVE");
 
   useEffect(() => {
     if (channel?.status !== "LIVE" && channel?.status !== "SCHEDULED") return;
@@ -434,7 +448,7 @@ export default function LiveChannelPage() {
     >
       <LiveMarginBackdrop designId={siteSettings.marginDesign} />
       {/* 비로그인 사용자: 소셜 로그인 유도 */}
-      <ShopLoginGate sellerName={channel.seller.shopName} sellerSlug={channel.seller.slug} />
+      <ShopLoginGate sellerName={channel.seller.shopName} sellerSlug={channel.seller.slug} callbackPath={fromWatchLink ? `/live/${code}/watch` : undefined} />
       {/* 배송지 미등록 사용자: 배송지 입력 팝업 (1회, DB에 저장된 사용자는 표시 안 함) */}
       <ShopAddressPopup sellerSlug={channel.seller.slug} />
       <div className="max-w-[480px] mx-auto min-h-screen flex flex-col bg-white/60 shadow-[0_0_24px_rgba(212,160,23,0.08)]">
@@ -455,7 +469,7 @@ export default function LiveChannelPage() {
                 </span>
               )}
               {isOff && (
-                <span className="flex-shrink-0 text-[9px] font-bold px-2 py-0.5 rounded-full bg-gray-100 text-gray-400">• OFF</span>
+                <span className="flex-shrink-0 text-[9px] font-bold px-2 py-0.5 rounded-full bg-gray-700 text-white">• OFF</span>
               )}
             </div>
             {/* 구독(1명 = 셀러) — 2026-11-23 */}
@@ -540,15 +554,16 @@ export default function LiveChannelPage() {
                       }}
                     />
                     {/* 대기 텍스트 */}
-                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5" style={{ zIndex: 3 }}>
-                      <div
-                        className="font-mono text-[12px] font-bold tracking-[0.4em]"
-                        style={{ color: "#1F66D6", animation: "tvBlink 1.4s step-end infinite" }}
-                      >
-                        ● 방송 대기 중
-                      </div>
-                      <div className="font-mono text-[9px] tracking-[0.5em] opacity-50" style={{ color: "#1F66D6" }}>
-                        STANDBY
+                    {/* 2026-12-16: 노이즈 위에서도 읽히도록 깜빡임 없이 어두운 반투명 카드에 큰 글씨로. 예정 방송은 아래 안내와 겹치지 않게 조금 위로 */}
+                    <div className={`absolute inset-0 flex flex-col items-center ${isScheduled ? "justify-start pt-[24%]" : "justify-center"}`} style={{ zIndex: 3 }}>
+                      <div className="flex flex-col items-center gap-1 rounded-2xl bg-black/70 px-6 py-3.5 shadow-[0_6px_24px_rgba(0,0,0,0.45)] ring-1 ring-white/15 backdrop-blur-sm">
+                        <div className="flex items-center gap-2 text-[18px] font-extrabold tracking-[0.08em] text-white">
+                          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "#4D8EFF" }} />
+                          방송 대기 중
+                        </div>
+                        <div className="font-mono text-[11px] font-bold tracking-[0.4em] text-[#9CC0FF]">
+                          STANDBY
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -572,8 +587,24 @@ export default function LiveChannelPage() {
                 ) : null;
               })()}
 
+              {/* 자체 송출 미리보기(2026-12-16) — 소리 없이, 480p 이하, 터치를 받지 않는다 */}
+              {isLive && !channel.isPaused && channel.previewPlaybackUrl && (
+                <LiveEntrancePreview src={channel.previewPlaybackUrl} title={channel.title} />
+              )}
+
+              {/* 일시정지 중 — 휴식 화면 + 방송 입장하기 */}
+              {isLive && channel.isPaused && (
+                <div className="absolute inset-0">
+                  <LiveBreakScreen compact>
+                    <button onClick={() => router.push(watchUrl)} className="mt-2 inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-[13px] font-extrabold shadow-xl" style={{ backgroundColor: THEME, color: readableTextOn(THEME) }}>
+                      <Play size={14} fill="currentColor" /> 방송 입장하기
+                    </button>
+                  </LiveBreakScreen>
+                </div>
+              )}
+
               {/* LIVE 방송 중 */}
-              {isLive && (
+              {isLive && !channel.isPaused && (
                 <button onClick={() => router.push(watchUrl)} className="absolute inset-0 text-left">
                   <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/30" />
                   <div className="absolute top-3 left-3 flex items-center rounded-full overflow-hidden shadow-lg">
@@ -617,7 +648,7 @@ export default function LiveChannelPage() {
               {isOff && (
                 <div className="absolute inset-0">
                   <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-black/20" />
-                  <span className="absolute top-3 left-3 text-[10px] font-bold px-2.5 py-1 rounded-full bg-black/50 text-white/80 backdrop-blur">• OFF</span>
+                  <span className="absolute top-3 left-3 text-[10px] font-bold px-2.5 py-1 rounded-full bg-black/85 text-white ring-1 ring-white/20">• OFF</span>
                   <div className="absolute inset-x-0 bottom-0 p-3 space-y-2">
                     {channel.isVodSaved && (
                       <button

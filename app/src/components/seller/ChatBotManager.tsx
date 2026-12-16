@@ -549,7 +549,7 @@ export default function ChatBotManager({ onConfigSaved, onGoChannels }: { onConf
           num={4}
           icon="ChatBlock_icon"
           title="스팸/욕설 감지 및 필터링"
-          desc="금지어가 포함된 앱 채팅을 자동 숨김 처리하고 경고 메시지를 발송해요."
+          desc="금지어가 포함된 앱 채팅을 자동 숨김 처리하고 경고 메시지를 발송해요. 방송실 [채팅 관리]의 금칙어와 같은 목록이에요."
           on={config.spamFilterEnabled}
           onToggle={() => patch({ spamFilterEnabled: !config.spamFilterEnabled })}
         >

@@ -1,0 +1,39 @@
+/* 방송 효과·좋아요 하트(2026-12-16) — 화면 터치를 막지 않도록 모두 pointer-events: none */
+.klb-fx { position: absolute; inset: 0; z-index: 45; pointer-events: none; overflow: hidden; }
+.klb-fx * { pointer-events: none; }
+.klb-fx__flash { position: absolute; inset: 0; animation: klb-fx-flash 3.6s ease-out forwards; }
+.klb-fx__center { position: absolute; left: 50%; top: 40%; display: flex; flex-direction: column; align-items: center; gap: 8px; transform: translate(-50%, -50%); }
+.klb-fx__sticker { width: 132px; height: 132px; object-fit: contain; filter: drop-shadow(0 8px 18px rgba(0,0,0,.35)); animation: klb-fx-pop 3.6s cubic-bezier(.2,.9,.3,1.2) forwards; }
+.klb-fx__emoji { font-size: 92px; line-height: 1; filter: drop-shadow(0 8px 18px rgba(0,0,0,.35)); animation: klb-fx-pop 3.6s cubic-bezier(.2,.9,.3,1.2) forwards; }
+.klb-fx__text { max-width: 86vw; padding: 7px 16px; border-radius: 999px; background: rgba(0, 40, 120, .82); color: #fff; font-size: 17px; font-weight: 800; letter-spacing: -.01em; text-align: center; white-space: pre-wrap; word-break: keep-all; box-shadow: 0 6px 18px rgba(0,0,0,.3); animation: klb-fx-text 3.6s ease-out forwards; }
+.klb-fx__bit { position: absolute; font-size: 26px; line-height: 1; opacity: 0; }
+.klb-fx--shake .klb-fx__center { animation: klb-fx-shake .5s ease-in-out 3; }
+.klb-fx--glow .klb-fx__flash { background: radial-gradient(circle at 50% 40%, rgba(255,240,170,.42), transparent 62%); }
+.klb-fx--burst .klb-fx__flash { background: radial-gradient(circle at 50% 40%, rgba(255,255,255,.28), transparent 55%); }
+.klb-fx--soft .klb-fx__sticker, .klb-fx--soft .klb-fx__emoji { transform: scale(.82); }
+.klb-fx--soft .klb-fx__flash { opacity: .45; }
+.klb-fx__bit--rain { top: -40px; animation: klb-fx-rain 3.2s linear forwards; }
+.klb-fx__bit--rise { bottom: -30px; animation: klb-fx-rise 3.2s ease-out forwards; }
+.klb-fx__bit--burst { left: 50%; top: 40%; animation: klb-fx-burst 1.6s ease-out forwards; }
+@keyframes klb-fx-flash { 0% { opacity: 0; } 12% { opacity: 1; } 75% { opacity: .8; } 100% { opacity: 0; } }
+@keyframes klb-fx-pop { 0% { opacity: 0; transform: scale(.3); } 12% { opacity: 1; transform: scale(1.12); } 22% { transform: scale(1); } 82% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(.92) translateY(-10px); } }
+@keyframes klb-fx-text { 0%, 10% { opacity: 0; transform: translateY(10px); } 22% { opacity: 1; transform: translateY(0); } 82% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes klb-fx-shake { 0%, 100% { transform: translate(-50%, -50%) rotate(0); } 25% { transform: translate(-52%, -50%) rotate(-4deg); } 75% { transform: translate(-48%, -50%) rotate(4deg); } }
+@keyframes klb-fx-rain { 0% { opacity: 0; transform: translateY(0) rotate(0); } 10% { opacity: 1; } 90% { opacity: 1; } 100% { opacity: 0; transform: translateY(110vh) rotate(160deg); } }
+@keyframes klb-fx-rise { 0% { opacity: 0; transform: translateY(0) scale(.7); } 15% { opacity: 1; } 100% { opacity: 0; transform: translateY(-85vh) scale(1.1); } }
+@keyframes klb-fx-burst { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.4); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1); } }
+
+/* 좋아요 하트 — 화면 아래에서 피어오른다(동시에 최대 6개, 2.6초) */
+.klb-plume { position: absolute; inset: 0; z-index: 44; pointer-events: none; overflow: hidden; }
+.klb-plume__heart { position: absolute; bottom: 72px; right: 28px; width: 30px; height: 30px; opacity: 0; animation: klb-plume 2.6s cubic-bezier(.25,.6,.35,1) forwards; }
+@keyframes klb-plume {
+  0% { opacity: 0; transform: translate(0, 0) scale(.5); }
+  12% { opacity: 1; transform: translate(calc(var(--sway) * .3), -30px) scale(1); }
+  55% { transform: translate(var(--sway), -150px) scale(1.05) rotate(var(--tilt)); }
+  100% { opacity: 0; transform: translate(calc(var(--sway) * -.4), -300px) scale(.9) rotate(calc(var(--tilt) * -1)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .klb-fx__bit { display: none; }
+  .klb-fx__center, .klb-fx__sticker, .klb-fx__emoji { animation-duration: 3.6s !important; }
+  .klb-plume__heart { animation-duration: 1.2s; }
+}

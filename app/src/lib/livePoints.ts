@@ -17,6 +17,7 @@ import { IVS_PLATFORM, LIVE_POINT_TYPES, canIssueStreamKey, costUsdToPoints,effe
 // 2026-12-08 K 라이브 박스: 파트너·에이전시 채널 방송실은 채널 지갑(방송실 1) 하나의 포인트를 함께 쓴다.
 //   원장(LivePointLedger)은 방송실별로 남기고(구간 유니크 때문), 잔액은 지갑 셀러 행에서 더하고 뺀다.
 import { walletMembers, walletSellerId } from "@/lib/liveChannel";
+import { alertKeyRevokedForPoints, updateLowBalanceAlert } from "@/lib/live/pointAlerts";
 
 type Tx = Prisma.TransactionClient;
 
@@ -214,18 +215,27 @@ export async function meterSellerLivePoints(sellerId: string, opts: { now?: Date
   if (s?.ivsChannelArn && s.ivsStreamKey) {
     const balance = walletId === sellerId ? num(s.livePointBalance) : await walletBalance(sellerId);
     let shouldRevoke = balance <= 0;
+    let minutesLeft: number | null = null;
     if (!shouldRevoke) {
       const state = await getIvsStreamState(s.ivsChannelArn).catch(() => null);
       if (state?.live) {
         const unmeteredSec = Math.max(0, (now.getTime() - (s.ivsMeteredUntil?.getTime() ?? now.getTime())) / 1000);
         const marginPct = effectiveMarginPct(s.livePointMarginPct == null ? null : Number(s.livePointMarginPct), rates);
-        const projectedUsd = (unmeteredSec / 3600) * (rates.inputPerHour + state.viewerCount * rates.outputPerViewerHour);
-        shouldRevoke = balance - costUsdToPoints(projectedUsd, marginPct, rates.usdKrw) <= 0;
+        const usdPerHour = rates.inputPerHour + state.viewerCount * rates.outputPerViewerHour;
+        const projectedUsd = (unmeteredSec / 3600) * usdPerHour;
+        const pending = costUsdToPoints(projectedUsd, marginPct, rates.usdKrw);
+        shouldRevoke = balance - pending <= 0;
+        // 송출 중 남은 시간(분) — 30분 분량보다 적으면 미리 알린다(2026-12-16)
+        const perMinute = costUsdToPoints(usdPerHour / 60, marginPct, rates.usdKrw);
+        if (perMinute > 0) minutesLeft = Math.max(0, (balance - pending) / perMinute);
       }
     }
     if (shouldRevoke) {
       await revokeSellerIvsStreamKey(sellerId);
       out.revoked = true;
+      await alertKeyRevokedForPoints(sellerId).catch(() => {});
+    } else {
+      await updateLowBalanceAlert(sellerId, minutesLeft).catch(() => {});
     }
   }
   return out;

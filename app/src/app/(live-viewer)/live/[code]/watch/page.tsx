@@ -32,9 +32,18 @@ import MallWatchNavigation from "@/components/mall/MallWatchNavigation";
 import WatchMyPageSheet from "@/components/live/WatchMyPageSheet";
 import PickSellerButton from "@/components/shared/PickSellerButton";
 import { useStaggeredChat } from "@/lib/useStaggeredChat";
+import LiveBreakScreen from "@/components/live/LiveBreakScreen";
+import LiveChatEffect from "@/components/live/LiveChatEffect";
+import { LikePlumeLayer, LIKE_PLUME_MAX, LIKE_PLUME_MS } from "@/components/live/WatchActions";
+import { useLiveChatEffects } from "@/lib/live/useLiveChatEffects";
+import { useLiveScreenWakeLock } from "@/lib/live/useLiveScreenWakeLock";
+import type { LiveChatEffectEvent } from "@/lib/live/productEvents";
+import type { PublicChatState } from "@/lib/live/chatShared";
 
 // useStaggeredChat 에 매 렌더마다 새 배열([])을 넘기지 않기 위한 고정 참조
 const EMPTY_CHAT: never[] = [];
+// 좋아요 하트는 영상 위 LikePlumeLayer 로 보여 주므로 버튼 자체의 작은 하트는 쓰지 않는다
+const EMPTY_LIKES: number[] = [];
 const LiveProductControls = dynamic(() => import("@/components/seller/live/LiveProductControls"), { ssr: false });
 
 // ── 앱 테마 (amber) ───────────────────────────────────────────
@@ -68,9 +77,20 @@ interface LiveData {
   playbackUrl?: string | null; // 자체 송출(IVS): 진행 중이면 채널 HLS, 종료면 녹화 다시보기 URL
   seller: { id: string; shopName: string; shopLogo: string | null; slug: string; totalFans: number; _count: { followers: number; liveStreams: number } };
   products: { id: string; product: { id: string; name: string; thumbnail: string | null; basePrice: number; comparePrice: number | null; badges: any; hasVariants: boolean; shippingFee: number; freeShipping: boolean; freeShippingThreshold: number | null; description?: string }; livePrice: number | null; upcomingLivePrice?: number | null; sortOrder: number; isActive: boolean; saleState?: "ON" | "SOLD_OUT" | "ENDED" }[];
-  chatMessages: { id: string; nickname: string; message: string; isManager: boolean; isSystem: boolean; isBot?: boolean; isYoutube?: boolean; isFacebook?: boolean; isSms?: boolean; createdAt: string }[];
+  chatMessages: { id: string; nickname: string; message: string; isManager: boolean; isSystem: boolean; isBot?: boolean; isYoutube?: boolean; isFacebook?: boolean; isSms?: boolean; createdAt: string; userId?: string | null; avatar?: string | null; avatarFallback?: string | null; isOwner?: boolean }[];
   coupons: LiveCoupon[];
+  /** 일시정지 중(2026-12-16) — 영상 주소가 비어 오고 휴식 화면을 보여 준다 */
+  isPaused?: boolean;
+  /** 고정 공지·얼리기·느린 채팅(2026-12-16) */
+  chatState?: PublicChatState | null;
+  /** 최근 20초의 방송 효과(2026-12-16) */
+  chatEffects?: LiveChatEffectEvent[];
 }
+
+/** 입장 이후 채팅만 보여 줄 때 들어오기 직전 여유 */
+const CHAT_FROM_GRACE_MS = 30_000;
+/** 같은 탭에서 이 시간 안에 새로고침하면 처음 들어온 시각을 이어 쓴다 */
+const CHAT_FROM_KEEP_MS = 120_000;
 
 interface Notice {
   id: string; title: string; content: string; isPinned: boolean; createdAt: string;
@@ -300,7 +320,15 @@ export default function LiveWatchPage() {
     liveRequest.current = null;
     void fetchLive();
   }, [fetchLive]);
-  useLiveProductEvents(runningId ? code : undefined, refreshProducts);
+  // 방송 효과(2026-12-16): 실시간 연결로 받은 효과와 주기 조회로 받은 최근 효과를 한 번씩만 재생
+  const { playing: playingEffect, receive: receiveEffects } = useLiveChatEffects(runningId);
+  useEffect(() => { receiveEffects(live?.chatEffects, "poll"); }, [live?.chatEffects, receiveEffects]);
+  // 일시정지 신호를 받으면 다시 읽기 전에 영상·소리부터 바로 끈다
+  const stopPlayersNow = useRef<() => void>(() => {});
+  useLiveProductEvents(runningId ? code : undefined, refreshProducts, {
+    onPause: () => stopPlayersNow.current(),
+    onChatEffect: (effect) => receiveEffects([effect], "live"),
+  });
   useEffect(() => {
     if (live?.status !== "LIVE" && live?.status !== "SCHEDULED") return;
     const refresh = () => { if (!document.hidden) void fetchLive(); };
@@ -394,7 +422,37 @@ export default function LiveWatchPage() {
       })
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }, [chatReplay, chatReplayIds, playbackSecond, live?.chatMessages]);
-  const displayChatMessages = syncedChatMessages ?? staggeredChatMessages;
+  // 입장 이후 채팅만(2026-12-16): 방송 중에 들어온 시청자는 들어온 순간(직전 30초 여유) 이후 채팅만 본다.
+  // 같은 탭에서 2분 안에 새로고침하면 처음 들어온 시각을 이어 쓴다. 끝난 방송(다시보기)은 전체 채팅.
+  const [chatFrom, setChatFrom] = useState<number | null>(null);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const key = `liveWatch.chatFrom.${code}`;
+    const now = Date.now();
+    let from = now - CHAT_FROM_GRACE_MS;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(key) || "null");
+      if (saved && typeof saved.from === "number" && typeof saved.seen === "number" && now - saved.seen < CHAT_FROM_KEEP_MS) from = saved.from;
+    } catch {}
+    setChatFrom(from);
+    const save = () => { try { sessionStorage.setItem(key, JSON.stringify({ from, seen: Date.now() })); } catch {} };
+    save();
+    const t = setInterval(save, 15_000);
+    window.addEventListener("pagehide", save);
+    return () => { clearInterval(t); window.removeEventListener("pagehide", save); save(); };
+  }, [code]);
+  // 금칙어에 걸려 다른 사람에게 가려진 내 채팅은 내 화면에만 남긴다
+  const [myHiddenChats, setMyHiddenChats] = useState<LiveData["chatMessages"]>([]);
+  const mergedChatMessages = syncedChatMessages ?? staggeredChatMessages;
+  const displayChatMessages = useMemo(() => {
+    let list = mergedChatMessages;
+    if (myHiddenChats.length) {
+      list = [...list, ...myHiddenChats.filter(h => !list.some(m => m.id === h.id))]
+        .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    }
+    if (live?.status !== "LIVE" || chatFrom === null) return list;
+    return list.filter(m => new Date(m.createdAt).getTime() >= chatFrom);
+  }, [mergedChatMessages, myHiddenChats, live?.status, chatFrom]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -549,6 +607,13 @@ export default function LiveWatchPage() {
         showToast(response.status === 401 ? "로그인 후 채팅을 보낼 수 있어요." : data.error || "채팅을 보내지 못했어요.");
         return false;
       }
+      const sent = await response.json().catch(() => null);
+      if (sent?.hidden && sent.message) {
+        setMyHiddenChats(prev => [...prev.slice(-19), {
+          id: sent.message.id, nickname: sent.message.nickname, message: sent.message.message,
+          createdAt: sent.message.createdAt, isManager: false, isSystem: false, userId: sent.message.userId,
+        }]);
+      }
       void fetchLive();
       return true;
     } catch {
@@ -657,8 +722,18 @@ export default function LiveWatchPage() {
     }
   }, [isPaused, sendYouTubeCommand, muted]);
 
+  // 일시정지 신호(2026-12-16): 다시 읽기 전에 영상·소리를 바로 끈다
+  stopPlayersNow.current = () => {
+    sendYouTubeCommand("pauseVideo");
+    sendYouTubeCommand("mute");
+    ivsPlayerRef.current?.pause();
+    ivsPlayerRef.current?.setMuted(true);
+  };
+
   // ── 실시간 시청자 수: 방송 중이면 20초마다 "보는 중" 신호를 보내고, 떠날 때 알린다 ──
   const isLiveNow = live?.status === "LIVE";
+  // 방송 중 휴대폰 화면이 꺼지지 않게(2026-12-16) — 버튼 없이 자동, 방송이 끝나면 푼다
+  useLiveScreenWakeLock(isLiveNow);
   useEffect(() => {
     if (!isLiveNow) return;
     // 같은 브라우저의 여러 탭은 한 명으로 센다 (저장소를 못 쓰면 이 페이지에서만 쓰는 키)
@@ -724,9 +799,10 @@ export default function LiveWatchPage() {
       if (pendingLikesRef.current && !likeTimerRef.current) likeTimerRef.current = setTimeout(flushLikes, 1500);
     }
     setLiked(true);
-    const id = Date.now();
-    setLikeAnim(prev => [...prev, id]);
-    setTimeout(() => setLikeAnim(prev => prev.filter(a => a !== id)), 1500);
+    // 좋아요 하트: 화면 아래에서 피어오른다(동시에 최대 6개, 2.6초)
+    const id = Date.now() + Math.random();
+    setLikeAnim(prev => [...prev, id].slice(-LIKE_PLUME_MAX));
+    setTimeout(() => setLikeAnim(prev => prev.filter(a => a !== id)), LIKE_PLUME_MS);
   };
 
   // ── PICK 토글 (서버 API 호출) ─────────────────────────────────
@@ -840,6 +916,9 @@ export default function LiveWatchPage() {
   ) : null;
   const isEnded = live.status === "ENDED";
   const isScheduled = live.status === "SCHEDULED";
+  // 일시정지 중(2026-12-16): 서버가 영상 주소를 비워 보내고, 영상 자리에 휴식 화면을 둔다(채팅·구매·쿠폰은 그대로)
+  const livePaused = isLive && !!live.isPaused;
+  const isHost = isLive && productAccess?.liveId === live.id && productAccess.userId === sellerUserId;
   const youtubeVideoUrl = live.externalUrl ? getYoutubeEmbedUrl(live.externalUrl) : null;
   // 지난 방송인데 유튜브 영상이 내려갔으면 플레이어 대신 노시그널 화면
   const noSignal = isEnded && !!youtubeVideoUrl && (!!live.ytUnavailable || ytPlayerError);
@@ -862,7 +941,16 @@ export default function LiveWatchPage() {
   ) : null;
   // Facebook 방송: 공식 삽입 플레이어. IVS 처럼 레이아웃이 정해진 뒤 한쪽에만 마운트한다(소리 겹침 방지). 같은 ref 로 소리·일시정지 제어.
   const fbUrl = !ivsNode && live.platform === "FACEBOOK" && live.externalUrl && isFacebookUrl(live.externalUrl) ? live.externalUrl : null;
-  const videoPlayerNode = ivsNode ?? (fbUrl ? <div className="absolute inset-0" data-mall-live-video><FacebookPlayer onControlReady={setPlayerReady} ref={ivsPlayerRef} url={fbUrl} muted={muted} title={live.title} /></div> : null);
+  const videoPlayerNode = livePaused
+    ? <LiveBreakScreen />
+    : ivsNode ?? (fbUrl ? <div className="absolute inset-0" data-mall-live-video><FacebookPlayer onControlReady={setPlayerReady} ref={ivsPlayerRef} url={fbUrl} muted={muted} title={live.title} /></div> : null);
+  // 방송 효과·좋아요 하트 — 영상 위에 겹치고 화면 터치를 막지 않는다
+  const stageOverlay = (
+    <>
+      <LiveChatEffect play={isLive ? playingEffect : null} />
+      <LikePlumeLayer plumes={likeAnim} />
+    </>
+  );
   const selectedLp = selectedProductId ? live.products.find(p => p.product.id === selectedProductId) : null;
   const pcSelectedLp = pcSelectedProductId ? live.products.find(p => p.product.id === pcSelectedProductId) : null;
   const pcSubtotal = pcSelectedLp ? Number(pcSelectedLp.livePrice ?? pcSelectedLp.product.basePrice) * pcPurchaseQty : 0;
@@ -1340,12 +1428,15 @@ export default function LiveWatchPage() {
             couponClaimLoading={couponClaimLoading}
             chatMessages={displayChatMessages}
             liked={liked}
-            likeAnim={likeAnim}
+            likeAnim={EMPTY_LIKES}
             followed={followed}
             subscribeSlot={live.seller?.id ? <PickSellerButton sellerId={live.seller.id} sellerName={live.seller.shopName} variant="subscribe-chip" className="!px-2.5 !py-1 !text-[10px] !shadow-none" /> : null}
             muted={muted}
             isPaused={isPaused}
             iframeRef={pcIframeRef}
+            chatState={live.chatState}
+            isHost={isHost}
+            stageOverlay={stageOverlay}
           />
         </div>
       )}
@@ -1384,11 +1475,14 @@ export default function LiveWatchPage() {
             cartLoading={cartLoading}
             chatMessages={displayChatMessages}
             liked={liked}
-            likeAnim={likeAnim}
+            likeAnim={EMPTY_LIKES}
             followed={followed}
             subscribeSlot={live.seller?.id ? <PickSellerButton sellerId={live.seller.id} sellerName={live.seller.shopName} variant="subscribe-chip" className="!px-2.5 !py-1 !text-[10px] !shadow-none" /> : null}
             muted={muted}
             iframeRef={mobileIframeRef}
+            chatState={live.chatState}
+            isHost={isHost}
+            stageOverlay={stageOverlay}
           />
         </div>
       )}
@@ -1756,104 +1850,102 @@ export default function LiveWatchPage() {
         <div className="hidden lg:flex fixed inset-0 z-[85] items-center justify-center">
           <div className="absolute inset-0 bg-black/80" onClick={() => setPcSelectedProductId(null)} />
           <div className="relative z-10 bg-[#0E0F15] rounded-2xl border border-white/10 overflow-hidden shadow-2xl max-w-2xl w-full" style={{ maxHeight: "85vh" }}>
-            {/* 헤더 */}
+            {/* 헤더 — 상품 이름은 본문에 한 번만 보여 준다(2026-12-16) */}
             <div className="flex items-center justify-between px-5 py-4 border-b border-white/[0.07] flex-shrink-0">
-              <p className="text-white font-bold text-[15px] truncate pr-4">{pcSelectedLp.product.name}</p>
+              <p className="text-white font-bold text-[15px]">상품 구매</p>
               <button
                 onClick={() => setPcSelectedProductId(null)}
+                aria-label="닫기"
                 className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/60 hover:text-white flex-shrink-0 transition-colors"
               >
                 <X size={16} />
               </button>
             </div>
             {/* 콘텐츠 */}
-            <div className="overflow-y-auto" style={{ maxHeight: "calc(80vh - 64px)" }}>
+            <div className="overflow-y-auto" style={{ maxHeight: "calc(85vh - 64px)" }}>
               <div className="flex gap-6 p-6">
-                {/* 좌: 상품 이미지 */}
-                {/* 투명 PNG 가시성 확보를 위해 밝은 배경 (상품 목록 썸네일과 동일) */}
-                <div className="flex-shrink-0 w-80 h-80 rounded-xl bg-gray-100 border border-white/10 overflow-hidden flex items-center justify-center">
+                {/* 좌: 상품 이미지 — 투명 PNG 가시성 확보를 위해 밝은 배경 (상품 목록 썸네일과 동일) */}
+                <div className="flex-shrink-0 w-72 h-72 rounded-xl bg-gray-100 border border-white/10 overflow-hidden flex items-center justify-center">
                   {pcSelectedLp.product.thumbnail
                     ? <img
                         src={pcSelectedLp.product.thumbnail}
                         alt=""
                         className="w-full h-full object-cover"
-                        style={{ filter: 'none', opacity: 1 }}
                         onError={e => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
                       />
                     : <Package size={48} className="text-white/20" />
                   }
                 </div>
-                {/* 우: 상품 정보 */}
+                {/* 우: 상품 정보 + 아래쪽 수량·예상 금액·버튼 */}
                 <div className="flex-1 min-w-0 flex flex-col">
-                  <div>
-                    <p className="text-white text-[18px] font-bold leading-snug mb-4">{pcSelectedLp.product.name}</p>
-                    {/* 가격 */}
-                    <div className="flex items-baseline gap-3 mb-1">
-                      {pcSelectedLp.livePrice && Number(pcSelectedLp.livePrice) !== pcSelectedLp.product.basePrice && (
-                        <span className="text-red-400 text-[18px] font-bold">
-                          {Math.round(((pcSelectedLp.product.basePrice - Number(pcSelectedLp.livePrice)) / pcSelectedLp.product.basePrice) * 100)}%
-                        </span>
-                      )}
-                      <span className="text-2xl font-bold text-brand-400">
-                        {(Number(pcSelectedLp.livePrice) || pcSelectedLp.product.basePrice).toLocaleString()}원
-                      </span>
-                    </div>
-                    {pcSelectedLp.livePrice && Number(pcSelectedLp.livePrice) !== pcSelectedLp.product.basePrice && (
-                      <p className="text-white/30 text-[13px] line-through mb-4">{pcSelectedLp.product.basePrice.toLocaleString()}원</p>
-                    )}
-                    <div className="flex items-center gap-1.5 mb-4">
-                      <span className="text-[11px] text-emerald-400 bg-emerald-900/30 px-2 py-1 rounded font-medium flex items-center gap-1">
-                        <Truck size={10} /> {shippingLabel(pcSelectedLp.product, pcSubtotal)}
-                      </span>
-                    </div>
-                    {/* 상품 설명 */}
-                    {pcSelectedLp.product.description && (
-                      <div className="mb-4">
-                        <p className="text-white/50 text-[13px] leading-relaxed line-clamp-4">{pcSelectedLp.product.description}</p>
+                  <p className="text-white text-[18px] font-bold leading-snug line-clamp-2 break-keep [overflow-wrap:anywhere]">{pcSelectedLp.product.name}</p>
+                  {(() => {
+                    const base = pcSelectedLp.product.basePrice;
+                    const price = Number(pcSelectedLp.livePrice) || base;
+                    const off = price < base ? Math.round(((base - price) / base) * 100) : 0;
+                    return (
+                      <div className="mt-3 flex items-baseline gap-2 whitespace-nowrap overflow-hidden">
+                        {off > 0 && <span className="text-red-400 text-[18px] font-bold">{off}%</span>}
+                        <span className="text-[22px] font-bold text-brand-400">{price.toLocaleString()}원</span>
+                        {off > 0 && <span className="text-white/35 text-[13px] line-through">{base.toLocaleString()}원</span>}
                       </div>
-                    )}
-                    {/* 수량 선택 */}
-                    <div className="flex items-center gap-3 mb-4">
+                    );
+                  })()}
+                  <div className="mt-2 flex items-center gap-1.5">
+                    <span className="text-[11px] text-emerald-400 bg-emerald-900/30 px-2 py-1 rounded font-medium flex items-center gap-1">
+                      <Truck size={10} /> {shippingLabel(pcSelectedLp.product, pcSubtotal)}
+                    </span>
+                  </div>
+                  {pcSelectedLp.product.description && (
+                    <p className="mt-3 text-white/50 text-[13px] leading-relaxed line-clamp-3">{pcSelectedLp.product.description}</p>
+                  )}
+                  <div className="mt-auto pt-5 space-y-3">
+                    {/* 수량 */}
+                    <div className="flex items-center justify-between">
                       <span className="text-white/60 text-[13px]">수량</span>
-                      <div className="flex items-center gap-2 bg-white/10 rounded-lg px-3 py-2">
+                      <div className="flex items-center gap-1 bg-white/10 rounded-xl p-1">
                         <button
                           onClick={() => setPcPurchaseQty(q => Math.max(1, q - 1))}
-                          className="w-6 h-6 flex items-center justify-center text-white/60 hover:text-white"
-                        ><Minus size={14} /></button>
-                        <span className="text-white font-bold text-[15px] min-w-[24px] text-center">{pcPurchaseQty}</span>
+                          aria-label="수량 줄이기"
+                          disabled={pcPurchaseQty <= 1}
+                          className="w-10 h-10 rounded-lg flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10 disabled:opacity-30"
+                        ><Minus size={16} /></button>
+                        <span className="text-white font-bold text-[16px] min-w-[36px] text-center">{pcPurchaseQty}</span>
                         <button
                           onClick={() => setPcPurchaseQty(q => Math.min(99, q + 1))}
-                          className="w-6 h-6 flex items-center justify-center text-white/60 hover:text-white"
-                        ><Plus size={14} /></button>
+                          aria-label="수량 늘리기"
+                          disabled={pcPurchaseQty >= 99}
+                          className="w-10 h-10 rounded-lg flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10 disabled:opacity-30"
+                        ><Plus size={16} /></button>
                       </div>
                     </div>
-                    {/* 총 결제 금액 */}
-                    <div className="flex items-center justify-between p-3 bg-white/5 rounded-xl mb-2">
-                      <span className="text-white/50 text-[13px]">배송비 포함 예상 금액</span>
-                      <span className="text-brand-400 text-[18px] font-bold">
+                    {/* 예상 금액 */}
+                    <div className="flex items-center justify-between gap-3 px-3 py-2.5 bg-white/5 rounded-xl">
+                      <span className="text-white/50 text-[13px] whitespace-nowrap">배송비 포함 예상 금액</span>
+                      <span className="text-brand-400 text-[18px] font-bold whitespace-nowrap">
                         {(pcSubtotal + computeProductShipping(pcSelectedLp.product, pcSubtotal)).toLocaleString()}원
                       </span>
                     </div>
-                  </div>
-                  {/* 버튼 */}
-                  <div className="flex gap-3">
-                    {LIVE_CART_ENABLED && (
-                    <button
-                      onClick={() => { handleAddToCart(pcSelectedLp.product.id, pcPurchaseQty); }}
-                      disabled={cartLoading === pcSelectedLp.product.id}
-                      className="flex-1 py-3 px-8 rounded-xl border border-brand-400 text-brand-400 font-bold text-[14px] hover:bg-brand-400/10 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
-                    >
-                      {cartLoading === pcSelectedLp.product.id ? <Loader2 size={15} className="animate-spin" /> : <ShoppingCart size={16} />}
-                      장바구니
-                    </button>
-                    )}
-                    <button
-                      onClick={() => handlePcBuyNow(pcSelectedLp.product.id)}
-                      className="flex-1 py-3 px-8 rounded-xl text-black font-bold text-[14px] hover:opacity-90 transition-opacity flex items-center justify-center"
-                      style={{ backgroundColor: PRIMARY }}
-                    >
-                      바로 구매
-                    </button>
+                    {/* 버튼 — 같은 높이(48px), 줄바꿈 없음 */}
+                    <div className="flex gap-2.5">
+                      {LIVE_CART_ENABLED && (
+                      <button
+                        onClick={() => { handleAddToCart(pcSelectedLp.product.id, pcPurchaseQty); }}
+                        disabled={cartLoading === pcSelectedLp.product.id}
+                        className="flex-1 h-12 px-4 rounded-xl border border-brand-400 text-brand-400 font-bold text-[14px] whitespace-nowrap hover:bg-brand-400/10 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                      >
+                        {cartLoading === pcSelectedLp.product.id ? <Loader2 size={15} className="animate-spin" /> : <ShoppingCart size={16} />}
+                        장바구니
+                      </button>
+                      )}
+                      <button
+                        onClick={() => handlePcBuyNow(pcSelectedLp.product.id)}
+                        className="flex-1 h-12 px-4 rounded-xl text-white font-bold text-[14px] whitespace-nowrap hover:opacity-90 transition-opacity flex items-center justify-center"
+                        style={{ backgroundColor: PRIMARY }}
+                      >
+                        바로 구매
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>

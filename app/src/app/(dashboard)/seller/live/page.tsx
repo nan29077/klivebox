@@ -15,13 +15,13 @@ import {Radio, Play, Square, X, Loader2, Clock, CheckCircle, MonitorPlay, Image 
 import { GAME_TYPE_META, usesParticipants, type GameTypeId } from "@/lib/gameTypes";
 import ImageUploader from "@/components/shared/ImageUploader";
 import ChatBotManager from "@/components/seller/ChatBotManager";
+import LiveChatManager from "@/components/seller/LiveChatManager";
 import PurchaseOverlayPanel from "@/components/seller/PurchaseOverlayPanel";
 import HexNumBadge from "@/components/shared/HexNumBadge";
 import ScheduledTimePicker, { formatScheduled } from "@/components/shared/ScheduledTimePicker";
 import { useAppDialog } from "@/components/shared/AppDialog";
 import { useFeatureFlags } from "@/components/shared/FeatureFlagsProvider";
 import Pagination, { usePagination } from "@/components/shared/Pagination";
-import { useStaggeredChat } from "@/lib/useStaggeredChat";
 import { copyText } from "@/lib/clipboard";
 import { Button, buttonClass } from "@/components/ui/Button";
 import { Modal as UiModal, ModalActions } from "@/components/ui/Modal";
@@ -37,7 +37,10 @@ import { detectLivePlatform, PLATFORM_COLOR, PLATFORM_LABEL } from "@/lib/livePl
 import ChannelLinkPanel from "@/components/seller/live/ChannelLinkPanel";
 import QuickLiveProductModal, { type QuickCreatedProduct } from "@/components/seller/live/QuickLiveProductModal";
 import LiveProductControls from "@/components/seller/live/LiveProductControls";
+import LivePauseControls from "@/components/seller/live/LivePauseControls";
+import LiveNoticePanel from "@/components/seller/live/LiveNoticePanel";
 import { useLiveProductEvents } from "@/lib/live/useLiveProductEvents";
+import { useLiveScreenWakeLock } from "@/lib/live/useLiveScreenWakeLock";
 
 interface LiveStream {
   id: string; title: string; description: string | null; thumbnailImage: string | null;
@@ -45,6 +48,7 @@ interface LiveStream {
   scheduledAt: string | null; startedAt: string | null; endedAt: string | null;
   vodUrl: string | null; shareCode: string; viewerCount: number; peakViewerCount: number;
   likeCount: number; isVodSaved: boolean; kakaoNotified: boolean;
+  isPaused?: boolean;
   showPastInShop?: boolean;
   ytChatForward?: boolean;
   fbChatForward?: boolean; fbLastError?: string | null;
@@ -77,6 +81,7 @@ type IvsInfo = {
 };
 type IvsPoints = {
   balance: number;
+  alert?: { revokedAt: number | null; newKeyAt: number | null; lowWarnedAt: number | null; minutesLeft: number | null } | null;
   minStartPoints: number;
   guide: { inputPerHour: number; perViewerHour: number };
   recent: { id: string; type: string; amount: number; balanceAfter: number; periodStart: string | null; periodEnd: string | null; inputSeconds: number; deliveredSeconds: number; createdAt: string }[];
@@ -124,7 +129,6 @@ interface Product {
   isOwn?: boolean;
 }
 
-interface ChatMsg { id: string; nickname: string; message: string; isManager: boolean; isSystem: boolean; isBot?: boolean; isHidden?: boolean; isYoutube?: boolean; isFacebook?: boolean; isSms?: boolean; createdAt: string; }
 
 type PendingCoupon = { code: string; discountType: "PERCENT" | "AMOUNT"; discountValue: string; minOrderAmount: string; validDays: string; maxCount: string };
 
@@ -204,21 +208,6 @@ export default function SellerLivePage() {
 
   const [quickCreate, setQuickCreate] = useState(false);
 
-  // Chat management
-  const [chatMessages, setChatMessages] = useState<ChatMsg[]>([]);
-  // 폴링 배치로 몰려온 YouTube 채팅을 순차 표시 (앱 채팅·매니저 메시지는 즉시 표시)
-  const displayChatMessages = useStaggeredChat(chatMessages, {
-    shouldStagger: (m) => Boolean(m.isYoutube || m.isFacebook),
-  });
-  const [managerMsg, setManagerMsg] = useState("");
-  const [systemMsg, setSystemMsg] = useState("");
-  const chatEndRef = useRef<HTMLDivElement>(null);
-
-  // 새 채팅(순차 표시 포함)이 나타날 때마다 목록 하단으로 스크롤
-  useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [displayChatMessages.length]);
-
   // Expose product (노출 상품 관리)
   const [exposedProductId, setExposedProductId] = useState<string | null>(null);
   const [exposingLoading, setExposingLoading] = useState(false);
@@ -229,10 +218,13 @@ export default function SellerLivePage() {
   const [ivsInfo, setIvsInfo] = useState<IvsInfo | null>(null);
   // 2026-12-08 첫 화면 속도: 라이브 목록(/api/live)을 먼저 받고, 설정·연동 상태 조회는 목록이 뜬 뒤에 보낸다.
   //   (예전에는 11개 요청이 한꺼번에 나가 서버에서 서로 기다리느라 목록이 늦게 떴다)
+  const loadIvsInfo = useCallback(() => {
+    fetch("/api/seller/live/ivs").then(r => r.json()).then(d => setIvsInfo(d)).catch(() => setIvsInfo(null));
+  }, []);
   useEffect(() => {
     if (loading) return;
-    fetch("/api/seller/live/ivs").then(r => r.json()).then(d => setIvsInfo(d)).catch(() => setIvsInfo(null));
-  }, [loading]);
+    loadIvsInfo();
+  }, [loading, loadIvsInfo]);
   const ivsEnabled = Boolean(ivsInfo?.enabled);
   // 방송 방식: 둘 다 쓸 수 있으면 셀러가 고른 값, 하나만 되면 그것
   const liveModeEff: "link" | "ivs" = enableSnsLive && ivsEnabled ? form.liveMode : enableSnsLive ? "link" : ivsEnabled ? "ivs" : "link";
@@ -294,6 +286,8 @@ export default function SellerLivePage() {
   // 목록(lives)만 바꾸므로 열려 있는 모달의 입력값(폼·상품관리·채팅 입력)에는 영향이 없다.
   const runningLive = lives.find(l => l.status === "LIVE");
   useLiveProductEvents(runningLive?.shareCode, fetchLives);
+  // 방송 중에는 셀러 방송실 휴대폰 화면도 꺼지지 않게(2026-12-16)
+  useLiveScreenWakeLock(!!runningLive);
   const hasLiveNow = !!runningLive;
   useEffect(() => {
     if (!hasLiveNow) return;
@@ -565,21 +559,7 @@ export default function SellerLivePage() {
     setExposedProductId(activeP?.product?.id || activeP?.productId || null);
   }, [lives]);
 
-  const fetchChat = useCallback(async (liveId: string) => {
-    try {
-      const res = await fetch(`/api/live?mode=detail&liveId=${liveId}`);
-      const data = await res.json();
-      setChatMessages(data.live?.chatMessages || []);
-    } catch {}
-  }, []);
-
-  useEffect(() => {
-    if (showChatManager) {
-      fetchChat(showChatManager);
-      const interval = setInterval(() => fetchChat(showChatManager), 5000);
-      return () => clearInterval(interval);
-    }
-  }, [showChatManager, fetchChat]);
+  // 채팅 관리 창은 LiveChatManager 가 스스로 불러온다(2026-12-16)
 
   // 노출 상품 전환
   const handleExposeProduct = async (liveId: string, productId: string) => {
@@ -794,7 +774,12 @@ export default function SellerLivePage() {
         if (action === "start") {
           const data = await res.json().catch(() => ({}));
           const n = data?.notify;
-          if (n?.notified) toast.success(`알림톡 발송 요청 완료 (접수 ${n.successCount}/${n.attempted}건)`);
+          if (n?.notified) {
+            toast.success(n.queued > 0
+              ? `알림톡 ${n.successCount}명 먼저 보냈어요. 남은 ${n.queued}명은 이어서 보내요.`
+              : `알림톡 발송 요청 완료 (접수 ${n.successCount}/${n.attempted}건)`);
+            if (n.waitingBalance) setAlimtalkWarnMsg(`알림톡 잔액이 부족해 ${n.queued}명에게 아직 못 보냈어요.\n알림톡을 충전하면 이어서 보내요.`);
+          } else if (n?.waitingBalance) setAlimtalkWarnMsg(`알림톡 잔액이 없어 아직 보내지 못했어요(대상 ${n.queued ?? 0}명).\n알림톡을 충전하면 이어서 보내요.`);
           else if (n?.reason && n.reason !== "이미 발송됨") setAlimtalkWarnMsg(`알림톡이 연동되지 않아 알림톡 발송이 안됩니다.\n(${n.reason})`);
         }
         fetchLives();
@@ -841,31 +826,6 @@ export default function SellerLivePage() {
     if (product) rememberProduct(product);
     toast.success(message);
     void fetchLives();
-  };
-
-  const [chatSending, setChatSending] = useState(false);
-  const [chatError, setChatError] = useState("");
-  const sendManagerChat = async (liveId: string, isSystem = false) => {
-    const msg = isSystem ? systemMsg : managerMsg;
-    if (!msg.trim() || chatSending) return;
-    if (msg.trim().length > 300) return setChatError("메시지는 300자까지 보낼 수 있어요.");
-    setChatSending(true);
-    setChatError("");
-    try {
-      const res = await fetch("/api/live", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "chat", liveId, message: msg, nickname: isSystem ? "공지사항" : "매니저", isManager: !isSystem, isSystem }),
-      });
-      if (!res.ok) {
-        setChatError((await res.json()).error || "전송에 실패했어요. 다시 시도해 주세요.");
-        return;
-      }
-      const clear = isSystem ? setSystemMsg : setManagerMsg;
-      clear(value => value === msg ? "" : value);
-      fetchChat(liveId);
-    } catch { setChatError("전송에 실패했어요. 연결을 확인해 주세요."); }
-    finally { setChatSending(false); }
   };
 
   const copyToClipboard = async (text: string) => {
@@ -940,6 +900,9 @@ export default function SellerLivePage() {
       {/* 2026-12-08 K 라이브 박스: 소속 파트너·에이전시가 개인 방송을 꺼 두었으면 안내 */}
       <PersonalLiveNotice />
 
+      {/* 자체 송출 포인트 알림(2026-12-16): 새 키 발급 안내·남은 송출 시간 경고 */}
+      <LivePointAlertBanner points={ivsInfo?.points ?? null} selfStreaming={runningLive?.platform === "IVS"} onRefresh={loadIvsInfo} />
+
       {/* Tab: Live / VOD / AI Bot / Site Settings */}
       <Tabs
         className="mb-5"
@@ -996,7 +959,8 @@ export default function SellerLivePage() {
                         setExposedProductId(activeP ? (activeP.product?.id || activeP.productId) : null);
                       }}
                       productControls={<LiveProductControls liveId={live.id} isLive={live.status === "LIVE"} canRegister={channelRoomNo === 0} onChanged={onProductsChanged} />}
-                      onChatManage={() => { setChatError(""); setShowChatManager(live.id); }}
+                      onPauseChanged={() => { void fetchLives(); }}
+                      onChatManage={() => setShowChatManager(live.id)}
                       onGameManage={() => setShowGameManager(live.id)}
                       onCouponManage={() => setShowCoupon(live.id)}
                       onExposeProduct={handleExposeProduct}
@@ -1829,81 +1793,9 @@ export default function SellerLivePage() {
 
       {/* ============ Chat Manager Modal ============ */}
       {showChatManager && (
-        <Modal title="채팅 관리" onClose={() => setShowChatManager(null)}>
-          <div className="flex flex-col" style={{ height: "60vh" }}>
-            {/* 채팅 메시지 목록 */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-1.5 bg-gray-50 min-h-0">
-              {displayChatMessages.length === 0 && <p className="text-xs text-gray-400 text-center py-8">채팅이 없습니다</p>}
-              {[...displayChatMessages].reverse().map(msg => (
-                <div key={msg.id} className={`px-3 py-1.5 rounded-lg text-[12px] animate-fade-in ${
-                  msg.isBot ? "bg-brand-50 text-brand-800 border border-brand-100" :
-                  msg.isSystem ? "bg-brand-50 text-brand-700 border border-brand-100 text-center" :
-                  msg.isManager ? "bg-brand-50 text-brand-700 border border-brand-100" :
-                  msg.isHidden ? "bg-gray-50 border border-gray-100 opacity-50 line-through" : "bg-white border border-gray-100"
-                }`}>
-                  <span className="font-bold inline-flex items-center gap-1 align-middle">
-                    {/* 출처 배지: YouTube 실시간 채팅 vs K 라이브 박스 앱 채팅 */}
-                    {msg.isSms ? (
-                      <span title="평생번호 문자" className="inline-flex items-center gap-0.5 px-1 py-[1px] rounded bg-brand-600 text-white text-[8px] font-bold leading-none">
-                        <img src="/favicon.png?v=20261120-ci7" alt="" className="w-2.5 h-2.5 rounded-[2px]" />문자
-                      </span>
-                    ) : msg.isFacebook ? (
-                      <span title="Facebook 댓글" className="inline-flex items-center px-1 py-[1px] rounded bg-[#1877F2] text-white text-[8px] font-bold leading-none">FB</span>
-                    ) : msg.isYoutube ? (
-                      <span title="YouTube 채팅" className="inline-flex items-center px-1 py-[1px] rounded bg-[#FF0000] text-white text-[8px] font-bold leading-none">YT</span>
-                    ) : (!msg.isBot && !msg.isManager && !msg.isSystem) ? (
-                      <img src="/favicon.png?v=20261120-ci7" alt="K LIVE BOX" title="K LIVE BOX 채팅" className="w-3.5 h-3.5 rounded-[3px]" />
-                    ) : null}
-                    <span className="inline-flex items-center gap-1">
-                      {msg.isBot || msg.isManager || msg.isSystem ? (
-                        <Icon name={msg.isBot ? "Bot" : msg.isManager ? "Megaphone" : "Pin"} size={12} />
-                      ) : null}
-                      {msg.nickname}
-                    </span>
-                  </span>
-                  {msg.isHidden && <span className="text-[10px] text-red-400 ml-1">[숨김]</span>}
-                  <span className="text-gray-400 mx-1">·</span>
-                  <span>{msg.message}</span>
-                  <span className="text-[10px] text-gray-300 ml-2">{fmtTime(msg.createdAt)}</span>
-                </div>
-              ))}
-              <div ref={chatEndRef} />
-            </div>
-
-            {/* ── 입력 영역 ── */}
-            <div className="p-4 border-t border-gray-100 space-y-3">
-              <div className="flex items-center gap-2">
-                <div className="flex-shrink-0 text-[10px] font-bold text-brand-700 bg-brand-50 px-2 py-1 rounded">매니저</div>
-                <input type="text" aria-label="매니저 메시지" value={managerMsg} onChange={e => { setChatError(""); setManagerMsg(e.target.value); }}
-                  onKeyDown={e => { if (e.nativeEvent.isComposing) return; if (e.key === "Enter") sendManagerChat(showChatManager); }}
-                  placeholder="매니저 메시지 입력..."
-                  className="min-w-0 flex-1 text-sm border border-gray-200 rounded-lg px-3 py-2 focus:ring-1 focus:ring-brand-200" />
-                <button disabled={chatSending} onClick={() => sendManagerChat(showChatManager)} aria-label="매니저 메시지 보내기" className="shrink-0 p-2 bg-brand-600 text-white rounded-lg hover:bg-brand-700">
-                  <Icon name="Share" size={14} />
-                </button>
-              </div>
-              <div className="flex items-center gap-2">
-                <div className="flex-shrink-0 text-[10px] font-bold text-brand-700 bg-brand-50 px-2 py-1 rounded">공지사항</div>
-                <input type="text" aria-label="공지사항" value={systemMsg} onChange={e => { setChatError(""); setSystemMsg(e.target.value); }}
-                  onKeyDown={e => { if (e.nativeEvent.isComposing) return; if (e.key === "Enter") sendManagerChat(showChatManager, true); }}
-                  placeholder="공지사항 입력..."
-                  className="min-w-0 flex-1 text-sm border border-gray-200 rounded-lg px-3 py-2 focus:ring-1 focus:ring-brand-200" />
-                <button disabled={chatSending} onClick={() => sendManagerChat(showChatManager, true)} aria-label="공지사항 보내기" className="shrink-0 p-2 bg-brand-600 text-white rounded-lg hover:bg-brand-700">
-                  <Icon name="Megaphone" size={14} />
-                </button>
-              </div>
-              <p className="text-right text-xs text-gray-600">매니저 {managerMsg.trim().length}/300 · 공지 {systemMsg.trim().length}/300</p>
-              {chatError && <p role="alert" className="text-xs text-red-700">{chatError}</p>}
-              <div className="flex gap-1.5 flex-wrap">
-                {["환영합니다!", "잠시 후 시작합니다", "지금 주문하시면 특별 혜택!", "상품 교체 중입니다", "질문은 채팅으로 남겨주세요"].map(msg => (
-                  <button key={msg} onClick={() => setManagerMsg(msg)}
-                    className="text-[10px] px-2.5 py-1 bg-gray-100 text-gray-500 rounded-full hover:bg-gray-200">
-                    {msg}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
+        <Modal title="채팅 관리" onClose={() => setShowChatManager(null)} wide>
+          {/* 채팅·효과·설정·통계(2026-12-16) */}
+          <LiveChatManager liveId={showChatManager} />
         </Modal>
       )}
 
@@ -2379,10 +2271,10 @@ function GameManagerModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-function LiveCard({ live, onAction, actionLoading, onDetail, productControls, onChatManage, onGameManage, copyToClipboard, onExposeProduct, exposedProductId, exposingLoading, onUpdateExternalUrl, onTogglePastInShop, pastToggleLoading, onStart, onCouponManage, onStreamSetup, onToggleVisible, visibleLoading }: {
+function LiveCard({ live, onAction, actionLoading, onDetail, productControls, onPauseChanged, onChatManage, onGameManage, copyToClipboard, onExposeProduct, exposedProductId, exposingLoading, onUpdateExternalUrl, onTogglePastInShop, pastToggleLoading, onStart, onCouponManage, onStreamSetup, onToggleVisible, visibleLoading }: {
   onToggleVisible?: (liveId: string, productId: string, visible: boolean) => void; visibleLoading?: string | null;
   live: LiveStream; onAction: any; actionLoading: string | null;
-  onDetail: () => void; productControls?: React.ReactNode; onChatManage?: () => void; onGameManage?: () => void; copyToClipboard: (t: string) => void;
+  onDetail: () => void; productControls?: React.ReactNode; onPauseChanged?: () => void; onChatManage?: () => void; onGameManage?: () => void; copyToClipboard: (t: string) => void;
   onExposeProduct?: (liveId: string, productId: string) => void; exposedProductId?: string | null; exposingLoading?: boolean;
   onUpdateExternalUrl?: (liveId: string, url: string) => Promise<boolean | undefined>;
   onTogglePastInShop?: (liveId: string, show: boolean) => void; pastToggleLoading?: boolean;
@@ -2688,13 +2580,26 @@ function LiveCard({ live, onAction, actionLoading, onDetail, productControls, on
           </button>
         )}
 
-        {/* 라이브 종료 — 다른 버튼과 떨어뜨려 행 끝에 배치 (누르면 확인 팝업) */}
+        {/* 일시정지 + 라이브 종료 — 다른 버튼과 떨어뜨려 행 끝에 배치 (누르면 확인 팝업) */}
         {live.status === "LIVE" && (
-          <button onClick={() => onAction("end", live.id)} disabled={isLoading} className={buttonClass("dark", "sm", { className: "ml-auto h-9 px-4 text-[12px] gap-1" })}>
-            {isLoading ? <Loader2 size={12} className="animate-spin" /> : <Square size={12} />} 라이브 종료
-          </button>
+          <div className="ml-auto flex items-center gap-1.5">
+            {onPauseChanged && (
+              <LivePauseControls liveId={live.id} isPaused={!!live.isPaused} isSelfStream={live.platform === "IVS"} onChanged={onPauseChanged} />
+            )}
+            <button onClick={() => onAction("end", live.id)} disabled={isLoading} className={buttonClass("dark", "sm", { className: "h-9 px-4 text-[12px] gap-1" })}>
+              {isLoading ? <Loader2 size={12} className="animate-spin" /> : <Square size={12} />} 라이브 종료
+            </button>
+          </div>
         )}
       </div>
+      {(live.status === "LIVE" || live.status === "SCHEDULED") && (
+        <LiveNoticePanel key={`${live.id}-${live.status}-${live.kakaoNotified ? 1 : 0}`} liveId={live.id} status={live.status} />
+      )}
+      {live.status === "LIVE" && live.isPaused && (
+        <p className="mt-1.5 rounded-lg bg-amber-50 px-3 py-2 text-[11px] font-semibold leading-relaxed text-amber-800" role="status">
+          일시정지 중이에요. 시청자에게는 휴식 화면이 보이고, 채팅·구매·쿠폰은 계속 돼요. [방송 재개]를 누르면 현재 방송으로 돌아가요.
+        </p>
+      )}
       {live.status === "LIVE" && live.platform === "YOUTUBE" && (
         <p className="mt-1.5 text-[11px] text-gray-400 leading-relaxed">
           YT채팅전달: K LIVE BOX 채팅을 연결된 YouTube 계정 이름으로 YouTube 라이브 채팅에도 올립니다.
@@ -3695,6 +3600,41 @@ function LiveSiteSettingsPanel() {
 }
 
 // 라이브 목록 자리 표시(2026-12-08) — 글자 대신 카드 모양으로 보여 줘 화면이 덜 흔들린다
+// 자체 송출 포인트 알림 띠(2026-12-16)
+//  - 충전으로 새 스트림 키가 발급되면: OBS·PRISM에 새 키를 다시 넣어 달라는 안내([확인]으로 닫기)
+//  - 자체 송출 중 잔액이 30분 분량보다 적으면: 남은 시간 경고 + 충전 버튼(1분마다 다시 확인)
+function LivePointAlertBanner({ points, selfStreaming, onRefresh }: { points: IvsPoints | null; selfStreaming: boolean; onRefresh: () => void }) {
+  useEffect(() => {
+    if (!selfStreaming) return;
+    const t = setInterval(() => { if (!document.hidden) onRefresh(); }, 60_000);
+    return () => clearInterval(t);
+  }, [selfStreaming, onRefresh]);
+  const alert = points?.alert;
+  if (!alert) return null;
+  const low = selfStreaming && alert.minutesLeft != null && alert.minutesLeft < 30;
+  if (!alert.newKeyAt && !low) return null;
+  return (
+    <div className="mb-4 space-y-2" data-testid="live-point-alert">
+      {alert.newKeyAt && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-[13px] text-brand-900" role="status">
+          <Icon name="Warning" size={15} />
+          <p className="min-w-0 flex-1 leading-relaxed"><b>새 스트림 키가 발급됐어요.</b> 예전 키로는 송출이 안 돼요. [송출 설정]에서 새 키를 복사해 OBS·PRISM에 다시 넣어 주세요.</p>
+          <button
+            onClick={async () => { await fetch("/api/seller/live/ivs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "dismiss_new_key" }) }).catch(() => {}); onRefresh(); }}
+            className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-[12px] font-bold text-brand-700 ring-1 ring-brand-200">확인</button>
+        </div>
+      )}
+      {low && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-800" role="alert">
+          <Icon name="Warning" size={15} />
+          <p className="min-w-0 flex-1 leading-relaxed"><b>자체 송출 포인트가 약 {Math.max(0, alert.minutesLeft ?? 0)}분 분량 남았어요.</b> 다 떨어지면 송출이 끊겨요. 미리 충전해 주세요. (현재 {fmtPoint(points!.balance)})</p>
+          <a href="/support/contact" target="_blank" rel="noopener noreferrer" className="shrink-0 rounded-lg bg-red-600 px-3 py-1.5 text-[12px] font-bold text-white">충전하기</a>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function LiveListSkeleton() {
   return (
     <div className="space-y-3" role="status" aria-label="라이브 목록을 불러오는 중">

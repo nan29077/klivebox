@@ -31,6 +31,7 @@ export async function GET(
             representativeName: true,
             businessRegistrationNo: true,
             telecomSalesLicenseNo: true,
+            ivsPlaybackUrl: true,
             businessAddress: true,
             businessCategory: true,
             csHours: true,
@@ -144,6 +145,7 @@ export async function GET(
       }
     }
 
+    const paused = live.status === "LIVE" && live.isPaused;
     // 지난 방송 원본(녹화·유튜브 다시보기)은 셀러 본인·최고관리자만 (2026-11-22)
     const vodOpen = live.status !== "ENDED" || (await canViewOriginalVod(live.sellerId));
     // 방송 특가(2026-12-02) — 방송 중이고 결제에 실제로 적용되는 값만 내려준다.
@@ -168,7 +170,12 @@ export async function GET(
         peakViewerCount: live.peakViewerCount,
         likeCount: live.likeCount,
         isVodSaved: vodOpen ? live.isVodSaved : false,
-        externalUrl: vodOpen ? live.externalUrl : null,
+        // 일시정지 중(2026-12-16)에는 영상 주소를 내려 주지 않고 휴식 화면을 보여 준다
+        isPaused: paused,
+        externalUrl: vodOpen && !paused ? live.externalUrl : null,
+        // 대문 자체 송출 미리보기(2026-12-16) — 방송 중이고 일시정지가 아닐 때만
+        previewPlaybackUrl: live.status === "LIVE" && !paused && live.platform === "IVS" ? (live.seller.ivsPlaybackUrl ?? null) : null,
+        platform: live.platform,
         offThumbnailUrl: live.offThumbnailUrl,
         offLinkUrl: live.offLinkUrl,
         offLinkText: live.offLinkText,

@@ -30,7 +30,35 @@ type Props = {
   onTimeUpdate?: (seconds: number) => void;
   onPlayingChange?: (playing: boolean) => void;
   onControlReady?: (ready: boolean) => void;
+  /** 대문 미리보기(2026-12-16): 화질을 480p 이하로 제한하고, 잠금화면 재생 정보는 넣지 않는다 */
+  preview?: boolean;
 };
+
+/** 휴대폰 잠금화면·재생 알림에 보여 줄 정사각형 로고(2026-12-16) */
+const MEDIA_ARTWORK = "/media-artwork-512.png";
+
+function setMediaSession(title: string | undefined) {
+  if (typeof navigator === "undefined" || !("mediaSession" in navigator) || typeof MediaMetadata === "undefined") return;
+  try {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: title || "라이브 방송",
+      artist: "K LIVE BOX",
+      artwork: [{ src: MEDIA_ARTWORK, sizes: "512x512", type: "image/png" }],
+    });
+  } catch {}
+}
+
+/** 미리보기 화질 제한 — 480p 이하 중 가장 좋은 화질로 고정한다 */
+function capQuality(player: any) {
+  try {
+    const qualities: { height?: number }[] = player.getQualities?.() ?? [];
+    const allowed = qualities.filter(q => (q.height ?? 0) > 0 && (q.height ?? 0) <= 480).sort((a, b) => (b.height ?? 0) - (a.height ?? 0));
+    if (allowed[0]) {
+      player.setAutoQualityMode?.(false);
+      player.setQuality?.(allowed[0]);
+    }
+  } catch {}
+}
 
 let sdkPromise: Promise<any> | null = null;
 function loadIvsSdk(): Promise<any> {
@@ -50,7 +78,7 @@ function loadIvsSdk(): Promise<any> {
 }
 
 const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
-  { src, isVod = false, muted = false, title, className = "", bufferingIndicator, onTimeUpdate, onPlayingChange, onControlReady },
+  { src, isVod = false, muted = false, title, className = "", bufferingIndicator, onTimeUpdate, onPlayingChange, onControlReady, preview = false },
   ref,
 ) {
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -63,6 +91,8 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
   }, [offline, mode, onControlReady]);
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
+  const titleRef = useRef(title);
+  titleRef.current = title;
 
   // ── 초기화 ────────────────────────────────────────────────
   useEffect(() => {
@@ -94,7 +124,11 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
         player.setMuted(mutedRef.current);
         player.setLiveLowLatencyEnabled(true);
         const { PlayerState, PlayerEventType } = IVSPlayer;
-        player.addEventListener(PlayerState.PLAYING, () => { setOffline(false); setBuffering(false); onPlayingChange?.(true); });
+        player.addEventListener(PlayerState.PLAYING, () => {
+          setOffline(false); setBuffering(false); onPlayingChange?.(true);
+          if (preview) capQuality(player); else setMediaSession(titleRef.current);
+        });
+        if (preview) player.addEventListener(PlayerState.READY, () => capQuality(player));
         player.addEventListener(PlayerState.BUFFERING, () => setBuffering(true));
         player.addEventListener(PlayerState.IDLE, () => onPlayingChange?.(false));
         player.addEventListener(PlayerState.ENDED, () => { onPlayingChange?.(false); if (!isVod) setOffline(true); });
@@ -164,7 +198,7 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
         ref={videoRef}
         className="w-full h-full object-contain"
         onCanPlay={() => onControlReady?.(true)}
-        onPlaying={() => onControlReady?.(true)}
+        onPlaying={() => { onControlReady?.(true); if (!preview) setMediaSession(titleRef.current); }}
         playsInline
         autoPlay
         muted={muted}

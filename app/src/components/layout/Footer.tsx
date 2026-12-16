@@ -5,8 +5,8 @@ import BrandLogo from "@/components/shared/BrandLogo";
 
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { Instagram, Youtube, Mail } from "lucide-react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Instagram, Youtube, Mail, ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { FeatureFlags, SocialLinks } from "@/lib/featureFlags";
 import { FOOTER_DEFAULTS, type FooterSettings } from "@/lib/footerDefaults";
@@ -25,9 +25,55 @@ export default function Footer({
   const pathname = usePathname() ?? "";
   const { subpageActive } = useShopChrome();
   const [inquiryOpen, setInquiryOpen] = useState(false);
+  // 라이브에서 연 구매 화면(?from=live · 끼워 넣은 창)은 큰 회사 정보 대신 접힌 한 줄로(2026-12-16, 인수인계 B10)
+  const search = useSearchParams();
+  const liveBuy = search?.get("from") === "live" || search?.get("embedded") === "true";
+  const [bizOpen, setBizOpen] = useState(false);
   if (/^\/shop\/[^\/]+/.test(pathname) || subpageActive) return null;
 
   const footer = footerSettings ?? FOOTER_DEFAULTS;
+
+  if (liveBuy) {
+    // 상품 상세는 아래에 구매 버튼 막대가 붙어 있어, 펼친 정보가 막대에 가리지 않게 그만큼 띄운다
+    const underBuyBar = /^\/products\/[^/]+$/.test(pathname);
+    return (
+      <footer className="bg-gray-950 text-gray-400" data-testid="live-compact-footer">
+        <div className="px-4 py-3">
+          <button
+            type="button"
+            onClick={() => setBizOpen((v) => !v)}
+            aria-expanded={bizOpen}
+            className="flex w-full items-center justify-between gap-2 text-left text-[11px] font-semibold text-gray-300"
+          >
+            <span className="truncate">{footer.companyName ? `${footer.companyName} 사업자 정보` : "사업자 정보"}</span>
+            <ChevronDown size={14} className={`flex-shrink-0 transition-transform ${bizOpen ? "rotate-180" : ""}`} />
+          </button>
+          {bizOpen && (
+            <div className="mt-2 space-y-2 text-[10px] leading-relaxed text-gray-500">
+              <div className="space-y-0.5">
+                <BizInfoLines
+                  labelClass="text-gray-400"
+                  sepClass="text-gray-700"
+                  lines={[
+                    [["상호", footer.companyName], ["대표", footer.ceoName]],
+                    [["사업자등록번호", footer.bizNum], ["통신판매신고번호", footer.mailOrderNum]],
+                    [["대표번호", footer.phone]],
+                    [["주소", footer.address]],
+                  ]}
+                />
+              </div>
+              <div className="flex gap-3">
+                <Link href="/support/terms" className="hover:text-gray-300">이용약관</Link>
+                <Link href="/support/privacy" className="hover:text-gray-300">개인정보처리방침</Link>
+              </div>
+              <p>&copy; {footer.copyright}</p>
+            </div>
+          )}
+        </div>
+        <div className={underBuyBar ? "h-[calc(10rem+env(safe-area-inset-bottom))]" : "h-[env(safe-area-inset-bottom)]"} />
+      </footer>
+    );
+  }
 
   // 활성화된 소셜 링크만 렌더
   const activeSocials: { href: string; icon: typeof Instagram; label: string }[] = [];
