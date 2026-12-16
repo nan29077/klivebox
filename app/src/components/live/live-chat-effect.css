@@ -1,27 +1,155 @@
-/* 방송 효과·좋아요 하트(2026-12-16) — 화면 터치를 막지 않도록 모두 pointer-events: none */
-.klb-fx { position: absolute; inset: 0; z-index: 45; pointer-events: none; overflow: hidden; }
+/* 셀러 미리보기와 PC·모바일 영상의 실제 크기를 기준으로 연출한다. */
+.klb-fx {
+  position: absolute;
+  inset: 0;
+  z-index: 45;
+  container-type: size;
+  overflow: hidden;
+  pointer-events: none;
+  animation: klb-fx-fade ease-out forwards;
+}
 .klb-fx * { pointer-events: none; }
-.klb-fx__flash { position: absolute; inset: 0; animation: klb-fx-flash 3.6s ease-out forwards; }
-.klb-fx__center { position: absolute; left: 50%; top: 40%; display: flex; flex-direction: column; align-items: center; gap: 8px; transform: translate(-50%, -50%); }
-.klb-fx__sticker { width: 132px; height: 132px; object-fit: contain; filter: drop-shadow(0 8px 18px rgba(0,0,0,.35)); animation: klb-fx-pop 3.6s cubic-bezier(.2,.9,.3,1.2) forwards; }
-.klb-fx__emoji { font-size: 92px; line-height: 1; filter: drop-shadow(0 8px 18px rgba(0,0,0,.35)); animation: klb-fx-pop 3.6s cubic-bezier(.2,.9,.3,1.2) forwards; }
-.klb-fx__text { max-width: 86vw; padding: 7px 16px; border-radius: 999px; background: rgba(0, 40, 120, .82); color: #fff; font-size: 17px; font-weight: 800; letter-spacing: -.01em; text-align: center; white-space: pre-wrap; word-break: keep-all; box-shadow: 0 6px 18px rgba(0,0,0,.3); animation: klb-fx-text 3.6s ease-out forwards; }
-.klb-fx__bit { position: absolute; font-size: 26px; line-height: 1; opacity: 0; }
-.klb-fx--shake .klb-fx__center { animation: klb-fx-shake .5s ease-in-out 3; }
-.klb-fx--glow .klb-fx__flash { background: radial-gradient(circle at 50% 40%, rgba(255,240,170,.42), transparent 62%); }
-.klb-fx--burst .klb-fx__flash { background: radial-gradient(circle at 50% 40%, rgba(255,255,255,.28), transparent 55%); }
-.klb-fx--soft .klb-fx__sticker, .klb-fx--soft .klb-fx__emoji { transform: scale(.82); }
-.klb-fx--soft .klb-fx__flash { opacity: .45; }
-.klb-fx__bit--rain { top: -40px; animation: klb-fx-rain 3.2s linear forwards; }
-.klb-fx__bit--rise { bottom: -30px; animation: klb-fx-rise 3.2s ease-out forwards; }
-.klb-fx__bit--burst { left: 50%; top: 40%; animation: klb-fx-burst 1.6s ease-out forwards; }
-@keyframes klb-fx-flash { 0% { opacity: 0; } 12% { opacity: 1; } 75% { opacity: .8; } 100% { opacity: 0; } }
-@keyframes klb-fx-pop { 0% { opacity: 0; transform: scale(.3); } 12% { opacity: 1; transform: scale(1.12); } 22% { transform: scale(1); } 82% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(.92) translateY(-10px); } }
-@keyframes klb-fx-text { 0%, 10% { opacity: 0; transform: translateY(10px); } 22% { opacity: 1; transform: translateY(0); } 82% { opacity: 1; } 100% { opacity: 0; } }
-@keyframes klb-fx-shake { 0%, 100% { transform: translate(-50%, -50%) rotate(0); } 25% { transform: translate(-52%, -50%) rotate(-4deg); } 75% { transform: translate(-48%, -50%) rotate(4deg); } }
-@keyframes klb-fx-rain { 0% { opacity: 0; transform: translateY(0) rotate(0); } 10% { opacity: 1; } 90% { opacity: 1; } 100% { opacity: 0; transform: translateY(110vh) rotate(160deg); } }
-@keyframes klb-fx-rise { 0% { opacity: 0; transform: translateY(0) scale(.7); } 15% { opacity: 1; } 100% { opacity: 0; transform: translateY(-85vh) scale(1.1); } }
-@keyframes klb-fx-burst { 0% { opacity: 0; transform: translate(-50%, -50%) scale(.4); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1); } }
+.klb-fx--preview { animation: none; }
+/* 영상이 연결되기 전에 효과를 보낼 때도 안내와 문구를 겹쳐 표시하지 않는다. */
+.klb-waiting-for-video:has(~ .klb-fx) { opacity: 0; }
+.klb-fx__center {
+  position: absolute;
+  inset: 44% 0 auto;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: min(8px, 2cqh);
+}
+.klb-fx--preview .klb-fx__center { top: 50%; }
+.klb-fx__sticker {
+  width: min(158px, 42cqw, 46cqh);
+  height: min(158px, 42cqw, 46cqh);
+  object-fit: contain;
+  filter: drop-shadow(0 6px 9px #04163755);
+  animation: klb-fx-pop .65s cubic-bezier(.18,.87,.32,1.2) both;
+}
+.klb-fx--soft .klb-fx__sticker { width: min(120px, 32cqw, 36cqh); height: min(120px, 32cqw, 36cqh); }
+.klb-fx__text {
+  max-width: 88%;
+  padding: .4em 1em;
+  border: 1px solid #ffffff80;
+  border-radius: 1.4em;
+  background: linear-gradient(115deg, #0061e8, #063886);
+  color: white;
+  font-size: clamp(13px, 7cqh, 18px);
+  font-weight: 800;
+  line-height: 1.32;
+  letter-spacing: -.02em;
+  text-align: center;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  box-shadow: 0 4px 12px #0416374d;
+  animation: klb-fx-caption .4s .18s ease-out backwards;
+}
+.klb-fx__light, .klb-fx__ring {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  translate: -50% -50%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.klb-fx__light {
+  width: min(130cqmin, 620px);
+  background: radial-gradient(#8fd6ff88, transparent 68%);
+  animation: klb-fx-light 3.2s ease-out forwards;
+}
+.klb-fx--soft .klb-fx__light { display: none; }
+.klb-fx__ring { display: none; }
+.klb-fx--pop .klb-fx__ring, .klb-fx--burst .klb-fx__ring, .klb-fx--shake .klb-fx__ring {
+  display: block;
+  width: min(55cqmin, 260px);
+  border: 3px solid #fff;
+  box-shadow: 0 0 0 7px #70cfff80, 0 0 20px #ffbada;
+  animation: klb-fx-ring 1s .1s both;
+}
+.klb-fx--shake .klb-fx__ring { animation-iteration-count: 3; animation-duration: .65s; }
+.klb-fx--burst .klb-fx__light, .klb-fx--glow .klb-fx__light {
+  background: radial-gradient(#fff1a8c9, transparent 62%),
+    repeating-conic-gradient(#fff8b947 0deg 8deg, transparent 8deg 22.5deg);
+  mask-image: radial-gradient(black 20%, transparent 70%);
+  animation: klb-fx-light 3.3s linear forwards;
+}
+.klb-fx__bit {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 1em;
+  height: 1em;
+  opacity: 0;
+  filter: drop-shadow(0 1px 2px #04163740);
+}
+.klb-fx__bit i { width: .4em; height: .75em; background: currentColor; border-radius: 2px; }
+.klb-fx__bit--burst, .klb-fx__bit--pop, .klb-fx__bit--glow { left: 50%; top: 42%; translate: -50% -50%; }
+.klb-fx__bit--burst { animation: klb-fx-burst 2.65s ease-out forwards; }
+.klb-fx__bit--pop { animation: klb-fx-orbit 1.8s ease-out forwards; }
+.klb-fx__bit--glow { animation: klb-fx-twinkle 1.1s ease-in-out 2; }
+.klb-fx__bit--rain { top: -34px; animation: klb-fx-rain 2.25s linear forwards; }
+.klb-fx__bit--rise { bottom: -34px; animation: klb-fx-rise 2.25s ease-out forwards; }
+.klb-fx__bit--dash { right: -36px; animation: klb-fx-streak 1.06s ease-in 2; }
+.klb-fx__bit--dash i { width: 14cqw; height: 4px; border-radius: 4px; }
+.klb-fx--shake .klb-fx__sticker { animation: klb-fx-pop .45s ease-out both, klb-fx-wiggle .48s .45s ease-in-out 4; }
+.klb-fx--dash .klb-fx__sticker { animation: klb-fx-dash .92s ease-out both; }
+.klb-fx--rise .klb-fx__sticker, .klb-fx--float .klb-fx__sticker {
+  animation: klb-fx-pop .52s ease-out both, klb-fx-float 1.42s .52s ease-in-out 2;
+}
+.klb-fx--soft .klb-fx__sticker { animation: klb-fx-caption .4s ease-out both; }
+@keyframes klb-fx-fade { 0%, 83% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes klb-fx-pop {
+  0% { opacity: 0; transform: scale(.3) rotate(-12deg); }
+  60% { transform: scale(1.12) rotate(4deg); }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes klb-fx-caption { from { opacity: 0; transform: translateY(9px); } }
+@keyframes klb-fx-wiggle { 25% { rotate: -7deg; } 75% { rotate: 7deg; } }
+@keyframes klb-fx-float { 50% { translate: 0 -7%; rotate: 4deg; } }
+@keyframes klb-fx-dash {
+  0% { opacity: 0; transform: translateX(-55cqw) rotate(-12deg); }
+  60% { transform: translateX(12%) rotate(6deg); }
+  80% { transform: translateX(-4%) rotate(-2deg); }
+}
+@keyframes klb-fx-light {
+  0% { opacity: 0; }
+  15% { opacity: 1; }
+  70% { opacity: .65; }
+  100% { opacity: 0; rotate: 50deg; }
+}
+@keyframes klb-fx-ring { from { opacity: .8; scale: .32; } to { opacity: 0; scale: 1.7; } }
+@keyframes klb-fx-orbit {
+  0% { transform: scale(.4); }
+  25%, 65% { opacity: 1; }
+  100% { transform: translate(var(--dx), var(--dy)) rotate(35deg); opacity: 0; }
+}
+@keyframes klb-fx-twinkle {
+  0%, 100% { transform: translate(var(--dx), var(--dy)) scale(.1); opacity: 0; }
+  50% { transform: translate(var(--dx), var(--dy)) scale(1.18) rotate(22deg); opacity: 1; }
+}
+@keyframes klb-fx-burst {
+  0% { transform: scale(.4); }
+  12%, 60% { opacity: 1; }
+  35% { transform: translate(var(--dx), var(--dy)) rotate(calc(var(--spin) * .5)); }
+  100% { opacity: 0; transform: translate(calc(var(--dx) * 1.3), calc(var(--dy) + 60cqh)) rotate(var(--spin)); }
+}
+@keyframes klb-fx-rain {
+  12%, 77% { opacity: 1; }
+  50% { transform: translate(calc(var(--dx) * .16), 55cqh) rotate(45deg); }
+  100% { transform: translate(0, calc(100cqh + 52px)) rotate(105deg); }
+}
+@keyframes klb-fx-rise {
+  15%, 60% { opacity: 1; }
+  50% { transform: translate(calc(var(--dx) * .2), -55cqh) rotate(-16deg); }
+  100% { transform: translate(0, calc(-100cqh - 48px)) scale(.8); }
+}
+@keyframes klb-fx-streak {
+  10%, 75% { opacity: .85; }
+  100% { transform: translateX(calc(-115cqw - 56px)); }
+}
 
 /* 좋아요 하트 — 화면 아래에서 피어오른다(동시에 최대 6개, 2.6초) */
 .klb-plume { position: absolute; inset: 0; z-index: 44; pointer-events: none; overflow: hidden; }
@@ -33,7 +161,7 @@
   100% { opacity: 0; transform: translate(calc(var(--sway) * -.4), -300px) scale(.9) rotate(calc(var(--tilt) * -1)); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .klb-fx__bit { display: none; }
-  .klb-fx__center, .klb-fx__sticker, .klb-fx__emoji { animation-duration: 3.6s !important; }
+  .klb-fx__light, .klb-fx__ring, .klb-fx__bit { display: none; }
+  .klb-fx .klb-fx__center > * { animation: none; }
   .klb-plume__heart { animation-duration: 1.2s; }
 }

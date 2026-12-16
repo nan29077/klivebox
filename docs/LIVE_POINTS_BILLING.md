@@ -1,4 +1,4 @@
-# 자체 송출(K 라이브 박스 송출) 포인트 과금 메뉴얼
+# 자체 송출(K 라이브 박스 송출) 포인트 과금 매뉴얼
 
 > 대상: 운영·영업·CS 담당자 (비개발자) + 마지막에 개발 참고
 > 기준일: 2026-11-12 (커밋 492f419 배포 기준)
@@ -11,7 +11,7 @@
 **1포인트 = 1원**이고, 차감액은 **AWS 원가 + 우리 마진**입니다.
 
 - 무료 셀러: 기존처럼 유튜브 임베드 사용 → 과금 없음
-- 유료 셀러: 관리자가 "자체 송출" 플랜을 켜 준 셀러만 K 라이브 박스 송출(Amazon IVS) 사용 → 포인트 차감
+- K 라이브 박스 자체 송출(Amazon IVS)은 라이브 셀러의 보유 포인트로 시작 가능 여부를 판단하고 사용량에 따라 차감합니다.
 
 ---
 
@@ -163,26 +163,54 @@
 - **DB**: `seller_profiles.livePointBalance / livePointMarginPct / ivsMeteredUntil`, `live_point_ledger` (type: `GRANT` / `ADJUST` / `USAGE`)
 - **계량 방식**: 셀러 채널 단위로 `[ivsMeteredUntil, 현재−10분)` 구간을 분 단위로 정렬해 CloudWatch(AWS/IVS) 지표로 계산. `(sellerId, type, periodStart)` 유니크 + 셀러 행 `FOR UPDATE` 잠금으로 중복 차감 방지.
 - **자격증명**: 운영 EC2는 IAM 역할(`AWS_USE_INSTANCE_ROLE=true`), 로컬은 `app/.env.local` 키.
-- **크론 등록**(운영 서버 crontab, `CRON_TZ=Asia/Seoul`):
-  ```
-  */5 * * * * CLEANUP_URL=http://127.0.0.1:3000/api/cron/live-points bash /home/ubuntu/klivebox/scripts/cleanup-pending.sh >> /home/ubuntu/klivebox/logs/live-points.log 2>&1
-  0 6 * * *   CLEANUP_URL=http://127.0.0.1:3000/api/cron/aws-cost-sync bash /home/ubuntu/klivebox/scripts/cleanup-pending.sh >> /home/ubuntu/klivebox/logs/aws-cost-sync.log 2>&1
-  ```
-- ⚠️ 스키마 드리프트 때문에 `prisma db push` 금지. 컬럼 추가는 additive SQL을 `prisma db execute`로 수동 적용.
+- **운영 준비 상태** — 루트의 `scripts/cleanup-pending.sh`는 현재 종료 코드 1로 끝나는 자리표시자다. 계량과 비용 동기화도 이 파일로 등록하지 않는다. 11절의 실행기는 자동 종료와 알림톡 전용이다.
+- 운영 DB 변경에는 검토한 추가 SQL만 사용한다. `prisma db push`는 사용하지 않는다.
 
-## 11. 라이브 커머스 추가 크론·DB (2026-12-16)
+## 11. 라이브 커머스 DB와 예약 작업
 
-| 크론 | 주기 | 하는 일 |
+**적용 범위** — GitHub에 코드를 올려도 운영 DB와 예약 작업은 변경되지 않는다. 현재 저장소의 `app/src/lib/prisma.ts`와 `app/scripts/klivebox-next.cjs`는 전용 로컬 DB만 허용한다. 운영용 앱과 DB 연결, 백업 및 복구 절차가 준비된 뒤에만 아래 운영 절차를 진행한다. 로컬 보호 설정은 그대로 유지한다.
+
+### PC 개발 환경
+
+1. `main`에서 `git pull --ff-only origin main`을 실행하고 `app` 폴더로 이동한다.
+2. 기존 개발 서버를 종료한 뒤 `npm run db:local`로 전용 DB(`127.0.0.1:43861/klivebox_dev`)에 승인된 변경만 반영한다. 차이가 승인 범위를 벗어나면 중단하고 `.klivebox/schema-diff.sql`을 검토한다.
+3. `npm run db:generate` 후 `npm run dev`로 새 클라이언트를 읽는다. 로컬에는 아래 운영 예약 작업을 등록하지 않는다.
+
+### 운영 DB 반영 순서
+
+1. K 라이브 박스 운영용 `KLIVEBOX_DATABASE_URL`의 대상과 백업 시점을 확인한다. 운영 DB 전체를 백업하고 복구 가능 여부를 확인한다. 저장소 루트의 `scripts/backup-db.sh`는 아직 백업을 수행하지 않는다.
+2. 운영용 배포본의 `app` 폴더에서 아래 명령으로 차이를 확인한다.
+
+   ```sh
+   npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --script
+   ```
+
+3. 차이가 없으면 적용을 건너뛴다. 차이가 [승인 SQL](../app/prisma/klivebox-live-commerce.sql)과 일치할 때만 다음 명령을 **한 번** 실행한다. 추가 대상은 `live_streams.isPaused` 열(기본값 false)과 `klivebox_live_notice_targets` 테이블, 해당 인덱스와 외래 키다. 일부만 반영됐거나 다른 차이 또는 데이터 손실 경고가 있으면 중단한다.
+
+   ```sh
+   npx prisma db execute --file prisma/klivebox-live-commerce.sql --schema prisma/schema.prisma
+   ```
+
+4. 2번 명령으로 남은 차이가 없는지 확인한다. 변경된 Prisma 클라이언트가 포함된 앱을 배포하고 방송 상세와 알림 대기열 조회가 정상인지 확인한다.
+
+### 운영 서버 예약 작업 2개
+
+| 호출 경로 | 주기 | 동작 |
 |---|---|---|
-| `/api/cron/live-auto-end` | 5분 | 자체 송출은 송출 신호가 1시간 끊기면, 외부 방송(YouTube 등)은 시작 12시간 뒤 방송 종료 (`app/src/lib/live/autoEnd.ts`) |
-| `/api/cron/live-notices` | 1분 | 라이브 시작 알림톡 대기열을 100명(잔액 이내)씩 이어서 발송, 보내기 직전 방송 상태·수신 동의 재확인 (`app/src/lib/live/noticeQueue.ts`) |
+| `/api/cron/live-auto-end` | 5분 | 자체 송출 신호 단절 1시간 또는 외부 방송 시작 12시간 후 종료. 자체 송출 신호를 확인할 수 없으면 종료를 보류한다. |
+| `/api/cron/live-notices` | 1분 | 방송 상태와 수신 동의를 다시 확인하고 방송별 잔액 범위에서 최대 100명씩 이어서 발송한다. |
 
-```
-*/5 * * * * CLEANUP_URL=http://127.0.0.1:3000/api/cron/live-auto-end bash /home/ubuntu/klivebox/scripts/cleanup-pending.sh >> /home/ubuntu/klivebox/logs/live-auto-end.log 2>&1
-* * * * *   CLEANUP_URL=http://127.0.0.1:3000/api/cron/live-notices bash /home/ubuntu/klivebox/scripts/cleanup-pending.sh >> /home/ubuntu/klivebox/logs/live-notices.log 2>&1
-```
+앱과 같은 Linux 서버 한 대에서 서비스 계정으로 등록한다. 아래 예시는 배포 폴더가 `$HOME/klivebox`이고 Node.js 22 이상과 `flock`이 설치된 경우다. 실제 설치 경로는 `command -v node`와 `command -v flock`으로 확인한다.
 
-- **DB 변경**: `app/prisma/klivebox-live-commerce.sql` — `live_streams.isPaused` 칸 추가 + `klivebox_live_notice_targets` 표 추가(기존 데이터 변경 없음).
-  운영 반영: 백업 → `npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --script` 결과가 이 파일과 같은지 확인 → `npx prisma db execute --file prisma/klivebox-live-commerce.sql --schema prisma/schema.prisma`.
-  로컬(`npm run db:local`)은 승인 파일의 문장만으로 된 차이면 자동 적용한다.
+1. 앱 환경에 전용 `CRON_SECRET`을 설정한다. 서비스 계정의 `$HOME/.klivebox-live.env`에 앱과 같은 `CRON_SECRET`과 실제 앱 수신 포트 `KLIVEBOX_CRON_PORT`를 저장한다. 파일 권한은 600으로 설정하고 저장소나 crontab에 비밀값을 적지 않는다.
+2. `mkdir -p "$HOME/klivebox/logs"`로 로그 폴더를 준비한다. `crontab -l`로 중복 여부를 확인한 뒤 `crontab -e`에서 기존 작업을 유지한 채 아래 두 줄을 등록한다.
+
+   ```cron
+   */5 * * * * cd "$HOME/klivebox/app" && /usr/bin/flock -n ../logs/live-auto-end.lock /usr/bin/node --env-file="$HOME/.klivebox-live.env" scripts/klivebox-live-cron.cjs live-auto-end >> ../logs/live-auto-end.log 2>&1
+   * * * * * cd "$HOME/klivebox/app" && /usr/bin/flock -n ../logs/live-notices.lock /usr/bin/node --env-file="$HOME/.klivebox-live.env" scripts/klivebox-live-cron.cjs live-notices >> ../logs/live-notices.log 2>&1
+   ```
+
+3. 등록 후 `crontab -l`과 두 로그의 기록 시간, 처리 건수를 확인한다. 실행기는 `127.0.0.1`의 앱에 인증 헤더로 요청한다. HTTP 401이면 양쪽 비밀값 일치 여부를, 503이면 앱의 비밀값 설정을 확인한다. 일부 방송만 처리에 실패해도 실행기가 오류를 기록한다. 실제 호출은 방송을 종료하거나 알림톡을 발송할 수 있다.
+4. 중지할 때는 등록한 두 줄만 주석 처리한다. 등록 중지는 이미 종료된 방송이나 발송된 알림을 되돌리지 않는다.
+
 - **설정 키**(Setting): `live.notice.{liveId}`(알림톡 진행 상태), `live.signalSeen.{liveId}`(자체 송출 마지막 신호), `live.chat.{liveId}`·`liveChat.channel.{sellerId}`(채팅 관리), `livePoints.alert.{sellerId}`(포인트 알림).

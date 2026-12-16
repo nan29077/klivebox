@@ -42,7 +42,7 @@ export function LiveHeart({ count, liked, onLike, animations }: {
 
 export function WaitingForVideo() {
   return (
-    <div role="status" className="absolute inset-0 flex flex-col items-center justify-center gap-4 text-center text-white">
+    <div role="status" className="klb-waiting-for-video absolute inset-0 flex flex-col items-center justify-center gap-4 text-center text-white">
       <div className="flex h-16 w-16 items-center justify-center rounded-full bg-blue-400/10 text-blue-300 ring-1 ring-blue-300/20">
         <Radio aria-hidden size={30} strokeWidth={1.6} />
       </div>

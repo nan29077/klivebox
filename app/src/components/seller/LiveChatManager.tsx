@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Ban, EyeOff, Eye, Loader2, MessageSquareReply, Pin, PinOff, Search, Send, Snowflake, Sparkles, Timer, UserX, X } from "lucide-react";
 import ChatAvatar from "@/components/live/ChatAvatar";
-import LiveChatEffect, { type PlayingEffect } from "@/components/live/LiveChatEffect";
+import LiveChatEffect, { EffectSticker, type PlayingEffect } from "@/components/live/LiveChatEffect";
 import { useAppDialog } from "@/components/shared/AppDialog";
 import { useToast } from "@/components/ui/Toast";
 import {
   BANNED_MAX, FLOOD_OPTIONS, MUTE_OPTIONS, PIN_MAX, QUICK_MAX, QUICK_TEXT_MAX, SLOW_OPTIONS, type MuteOptionId,
 } from "@/lib/live/chatShared";
-import { CHAT_EFFECTS, EFFECT_COOLDOWN_MS, EFFECT_GROUPS, EFFECT_TEXT_MAX, effectStickerSrc } from "@/lib/live/chatEffects";
+import { CHAT_EFFECTS, EFFECT_COOLDOWN_MS, EFFECT_GROUPS, EFFECT_TEXT_MAX } from "@/lib/live/chatEffects";
 
 // 진행자 [채팅 관리] 창(2026-12-16) — 채팅·효과·설정·통계 탭.
 
@@ -86,7 +86,7 @@ export default function LiveChatManager({ liveId }: { liveId: string }) {
       {loadError && !state && <p role="alert" className="p-4 text-[13px] text-red-600">{loadError}</p>}
       {!state && !loadError && <div className="flex flex-1 items-center justify-center"><Loader2 className="animate-spin text-gray-300" /></div>}
       {state && tab === "chat" && <ChatTab liveId={liveId} state={state} busy={busy} call={call} confirm={appConfirm} reload={load} />}
-      {state && tab === "effect" && <EffectTab state={state} call={call} />}
+      {state && tab === "effect" && <EffectTab state={state} call={call} sending={busy === "effect"} />}
       {state && tab === "settings" && <SettingsTab state={state} busy={busy} call={call} />}
       {state && tab === "stats" && <StatsTab state={state} />}
     </div>
@@ -268,77 +268,86 @@ function ChatTab({ liveId, state, busy, call, confirm, reload }: {
   );
 }
 
-function EffectTab({ state, call }: { state: AdminState; call: (action: string, payload?: Record<string, unknown>, okText?: string) => Promise<any> }) {
-  const [group, setGroup] = useState<string>(EFFECT_GROUPS[0]);
-  const [effect, setEffect] = useState<string>("clap");
+const motionNames = {
+  burst: "폭죽", pop: "팝업", rain: "흩날림", rise: "떠오름",
+  shake: "흔들림", glow: "빛 번짐", dash: "질주", float: "둥실둥실",
+};
+
+function EffectTab({ state, call, sending }: {
+  state: AdminState;
+  call: (action: string, payload?: Record<string, unknown>, okText?: string) => Promise<any>;
+  sending: boolean;
+}) {
+  const [def, setDef] = useState(CHAT_EFFECTS[0]);
   const [text, setText] = useState("");
   const [soft, setSoft] = useState(false);
-  const [preview, setPreview] = useState<PlayingEffect | null>(null);
+  const [replay, setReplay] = useState(0);
   const [coolUntil, setCoolUntil] = useState(0);
   const [, tick] = useState(0);
   useEffect(() => {
     if (coolUntil <= Date.now()) return;
-    const t = setInterval(() => tick(n => n + 1), 250);
+    const t = setInterval(() => {
+      tick(n => n + 1);
+      if (Date.now() >= coolUntil) clearInterval(t);
+    }, 250);
     return () => clearInterval(t);
   }, [coolUntil]);
-  const def = CHAT_EFFECTS.find(d => d.id === effect)!;
   const isLive = state.live.status === "LIVE";
   const coolLeft = Math.max(0, Math.ceil((coolUntil - Date.now()) / 1000));
   const needText = !!def.requiresText && !text.trim();
-  const showPreview = () => setPreview({ key: `p${Date.now()}`, effect, text: text.trim(), intensity: soft ? "soft" : "normal" });
+  const selection: Omit<PlayingEffect, "key"> = { effect: def.id, text: text.trim(), intensity: soft ? "soft" : "normal" };
+  const showPreview = () => setReplay(n => n + 1);
 
   return (
-    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
-      <div className="flex flex-wrap gap-1.5">
+    <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 sm:p-4">
+      <div role="group" aria-label="효과 종류" className="flex flex-wrap gap-1 min-[365px]:grid min-[365px]:grid-cols-5 sm:gap-1.5">
         {EFFECT_GROUPS.map(g => (
-          <button key={g} onClick={() => setGroup(g)} aria-pressed={group === g}
-            className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${group === g ? "bg-brand-600 text-white" : "bg-gray-100 text-gray-600"}`}>{g}</button>
+          <button key={g} onClick={() => {
+            if (g !== def.group) setDef(CHAT_EFFECTS.find(d => d.group === g)!);
+          }} aria-pressed={def.group === g}
+            className={`rounded-full px-2.5 py-1.5 text-[11px] font-bold transition-colors min-[365px]:px-0 sm:text-xs ${def.group === g ? "bg-brand-600 text-white" : "bg-gray-100 text-gray-600 hover:bg-brand-50 hover:text-brand-700"}`}>{g}</button>
         ))}
       </div>
-      <div className="grid grid-cols-5 gap-2">
-        {CHAT_EFFECTS.filter(d => d.group === group).map(d => (
-          <button key={d.id} onClick={() => setEffect(d.id)} aria-pressed={effect === d.id} data-testid={`effect-${d.id}`}
-            className={`flex flex-col items-center gap-1 rounded-xl border p-1.5 text-[10px] font-semibold ${effect === d.id ? "border-brand-500 bg-brand-50 text-brand-800" : "border-gray-100 bg-white text-gray-600"}`}>
-            <StickerThumb id={d.id} emoji={d.emoji} />
-            {d.label}
+      <div role="group" aria-label={def.group} className="grid grid-cols-5 gap-1 sm:gap-2">
+        {CHAT_EFFECTS.filter(d => d.group === def.group).map(d => (
+          <button key={d.id} onClick={() => { setDef(d); showPreview(); }} aria-pressed={def.id === d.id} data-testid={`effect-${d.id}`}
+            className={`flex min-w-0 flex-col items-center gap-1.5 rounded-xl border px-0.5 py-2 text-[10px] font-bold transition-colors sm:text-xs ${def.id === d.id ? "border-brand-500 bg-brand-50 text-brand-800 ring-1 ring-inset ring-brand-500" : "border-gray-200 bg-white text-gray-600 hover:border-brand-300"}`}>
+            <EffectSticker def={d} className="aspect-square w-full max-w-[66px] object-contain drop-shadow-sm" />
+            <span className="my-auto break-keep leading-tight">{d.label}</span>
           </button>
         ))}
       </div>
-      <div className="space-y-1">
-        <input value={text} onChange={e => setText(e.target.value.slice(0, EFFECT_TEXT_MAX))}
-          placeholder={def.requiresText ? `문구를 넣어 주세요 (최대 ${EFFECT_TEXT_MAX}자)` : `문구 (비우면 "${def.text}")`} aria-label="효과 문구"
-          className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
-        <p className="text-right text-[11px] text-gray-400">{text.length}/{EFFECT_TEXT_MAX}</p>
+      <div className="relative h-48 overflow-hidden rounded-2xl bg-[radial-gradient(ellipse_at_top,#2452a1,#0a204d_72%)] sm:h-52" aria-label="효과 미리보기">
+        <span className="absolute left-2 top-2 z-[46] rounded-full bg-brand-950/75 px-2 py-1 text-[10px] font-semibold text-white">{motionNames[def.motion]}</span>
+        <LiveChatEffect preview play={{ ...selection, key: `${def.id}-${soft}-${replay}` }} />
       </div>
-      <label className="flex items-center gap-2 text-[12px] text-gray-700">
-        <input type="checkbox" checked={soft} onChange={e => setSoft(e.target.checked)} /> 연출 약하게
-      </label>
-      <div className="relative h-56 overflow-hidden rounded-xl bg-gradient-to-b from-slate-800 to-slate-950" aria-label="효과 미리보기">
-        <LiveChatEffect play={preview} />
-        {!preview && <p className="absolute inset-0 flex items-center justify-center text-[12px] text-white/50">[미리보기]를 누르면 여기서 먼저 볼 수 있어요</p>}
+      <div className="space-y-2">
+        <input value={text} onChange={e => setText(e.target.value)} maxLength={EFFECT_TEXT_MAX}
+          placeholder={def.requiresText ? "시청자에게 보여 줄 문구를 입력하세요" : `문구를 비우면 ‘${def.text}’로 보여요`} aria-label="효과 문구"
+          className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
+        <div className="flex items-center justify-between">
+          <label className="flex items-center gap-2 text-xs text-gray-700">
+            <input type="checkbox" className="accent-brand-600" checked={soft} onChange={e => setSoft(e.target.checked)} /> 연출 약하게
+          </label>
+          <span className="text-[11px] text-gray-500">{text.length}/{EFFECT_TEXT_MAX}</span>
+        </div>
       </div>
       <div className="flex gap-2">
         <button onClick={showPreview} disabled={needText} className="h-11 flex-1 rounded-xl border border-gray-200 text-[13px] font-bold text-gray-700 disabled:opacity-40">미리보기</button>
-        <button disabled={!isLive || needText || coolLeft > 0} data-testid="effect-send"
+        <button disabled={sending || !isLive || needText || coolLeft > 0} data-testid="effect-send" data-strong
           onClick={async () => {
-            const r = await call("effect", { effect, text: text.trim(), intensity: soft ? "soft" : "normal" }, "효과를 보냈어요.");
+            const r = await call("effect", selection, "효과를 보냈어요.");
             if (r) setCoolUntil(Date.now() + EFFECT_COOLDOWN_MS);
           }}
-          className="inline-flex h-11 flex-1 items-center justify-center gap-1 rounded-xl bg-brand-600 text-[13px] font-bold text-white disabled:opacity-40">
+          className="inline-flex h-11 flex-[1.5] items-center justify-center gap-1 rounded-xl bg-brand-600 text-[13px] font-bold text-white disabled:opacity-40">
           <Sparkles size={14} /> {coolLeft > 0 ? `${coolLeft}초 뒤 보내기` : "시청 화면에 보내기"}
         </button>
       </div>
-      {!isLive && <p className="text-[11px] text-gray-500">효과는 방송 중에만 보낼 수 있어요.</p>}
-      <p className="text-[11px] text-gray-400">효과는 3.6초 동안 재생되고, 4초에 한 번 보낼 수 있어요. 화면 터치는 막지 않아요.</p>
+      <p className="text-[11px] text-gray-500">
+        {isLive ? "효과는 3.6초 동안 재생되고, 4초마다 한 번 보낼 수 있어요." : "효과는 방송 중에만 보낼 수 있어요."}
+      </p>
     </div>
   );
-}
-
-function StickerThumb({ id, emoji }: { id: string; emoji: string }) {
-  const [failed, setFailed] = useState(false);
-  if (failed) return <span className="text-[26px] leading-[40px]">{emoji}</span>;
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={effectStickerSrc(id)} alt="" className="h-10 w-10 object-contain" loading="lazy" onError={() => setFailed(true)} />;
 }
 
 function SettingsTab({ state, busy, call }: { state: AdminState; busy: string | null; call: (action: string, payload?: Record<string, unknown>, okText?: string) => Promise<any> }) {
