@@ -159,6 +159,7 @@ export async function GET(
       channel: {
         id: live.id,
         title: live.title,
+        shareSlogan: live.shareSlogan,
         description: live.description,
         thumbnailImage: live.thumbnailImage,
         status: live.status,

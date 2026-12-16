@@ -3,12 +3,17 @@
 import styles from "./SellerLiveCodeCard.module.css";
 import { Icon } from '@/components/shared/Icon';
 import { useEffect, useState } from "react";
+import { LIVE_SHARE_CARDS, shareLiveChannelOnKakao } from "@/lib/live/share";
 import { copyText } from "@/lib/clipboard";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 
 // 셀러 대시보드: 내 라이브 코드 + 내 라이브 링크 + 공유(카카오톡/링크).
-export default function SellerLiveCodeCard({ code, shopName }: { code: string; shopName: string }) {
+export default function SellerLiveCodeCard({ code, shopName, linkedLive }: {
+  code: string;
+  shopName: string;
+  linkedLive?: { shareCode: string; shareSlogan: string | null };
+}) {
   const [copied, setCopied] = useState<string | null>(null);
   const toast = useToast();
 
@@ -19,7 +24,7 @@ export default function SellerLiveCodeCard({ code, shopName }: { code: string; s
   const [origin, setOrigin] = useState("");
   useEffect(() => setOrigin(window.location.origin), []);
   const liveEntryUrl = `${origin}/live-code/${code}`;
-  const message = `[${shopName}] 라이브 코드: ${code}\n아래 링크를 열면 방송 중일 때 라이브로, 방송 전이면 셀러샵으로 바로 이동해요!\n${liveEntryUrl}`;
+  const message = `라이브 코드 ${code}\n${linkedLive?.shareSlogan || LIVE_SHARE_CARDS.channel.slogan}`;
 
   const copy = async (text: string, key: string) => {
     const ok = await copyText(text);
@@ -33,21 +38,12 @@ export default function SellerLiveCodeCard({ code, shopName }: { code: string; s
 
   // 통합 공유: 카카오 SDK 로드 시 카카오톡 공유 → 없으면 Web Share API → 둘 다 없으면 클립보드 복사
   const share = (text: string, url: string, title: string, fallbackKey: string) => {
-    const w = window as any;
-    if (w.Kakao?.Share?.sendDefault) {
-      try {
-        w.Kakao.Share.sendDefault({
-          objectType: "feed",
-          content: { title, description: text, link: { webUrl: url, mobileWebUrl: url } },
-        });
-        return;
-      } catch {}
-    }
+    if (shareLiveChannelOnKakao(title, url, linkedLive?.shareCode ?? code, linkedLive?.shareSlogan)) return;
     if (navigator.share) {
       navigator.share({ title, text, url }).catch(() => {});
       return;
     }
-    copy(text + "\n" + url, fallbackKey);
+    copy([title, text, url].join("\n"), fallbackKey);
   };
 
   return (

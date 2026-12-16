@@ -72,8 +72,14 @@ async function main() {
     const normalize = sqlText => sqlText.replace(/^--.*$/gm, "").replace(/\s+/g, " ").trim();
     // 승인된 변경 파일의 문장만으로 이루어진 차이면 적용한다(파일 여러 개가 한꺼번에 밀려 있어도 됨).
     // 승인 목록에 없는 문장이 하나라도 섞이면 적용하지 않고 멈춘다.
-    const statements = sqlText => normalize(sqlText).split(";").map(x => x.trim()).filter(Boolean);
-    const allowed = new Set(["klivebox-group-start.sql", "klivebox-live-tools.sql", "klivebox-live-commerce.sql"]
+    // 두 변경을 함께 받을 때 Prisma가 isPaused와 shareSlogan을 한 ALTER에 묶는다.
+    // 비교할 때만 분리해 두 열 모두 승인 SQL과 각각 일치하는지 확인한다.
+    const liveAlter = "ALTER TABLE `live_streams` ADD COLUMN ";
+    const statements = sqlText => normalize(sqlText).split(";").map(x => x.trim()).filter(Boolean)
+      .flatMap(x => x.startsWith(liveAlter)
+        ? x.slice(liveAlter.length).split(", ADD COLUMN ").map(column => liveAlter + column)
+        : [x]);
+    const allowed = new Set(["klivebox-group-start.sql", "klivebox-live-tools.sql", "klivebox-live-commerce.sql", "klivebox-live-share.sql"]
       .flatMap(file => statements(fs.readFileSync(path.join(app, "prisma", file), "utf8"))));
     const diffStatements = statements(diff);
     const approved = diffStatements.length && diffStatements.every(x => allowed.has(x)) ? diff : null;

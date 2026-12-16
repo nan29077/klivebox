@@ -1,5 +1,7 @@
 "use client";
 
+import { liveShareCard, liveSharePath, liveShareTitle } from "@/lib/live/share";
+
 import { shippingLabel, computeProductShipping } from "@/lib/shipping";
 import AppearSellerChip from "@/components/live/AppearSellerChip";
 import LiveSellerAvatar from "@/components/live/LiveSellerAvatar";
@@ -67,6 +69,7 @@ interface CartItem {
 }
 
 interface LiveData {
+  shareSlogan: string | null; siteTitle?: string;
   id: string; title: string; description: string | null; thumbnailImage: string | null;
   status: string; shareCode: string; viewerCount: number; peakViewerCount: number;
   likeCount: number; isVodSaved: boolean; startedAt: string | null; endedAt: string | null;
@@ -825,17 +828,19 @@ export default function LiveWatchPage() {
     }
   };
 
+  const shareUrl = typeof window !== "undefined" ? window.location.origin + liveSharePath(code, "watch") : "";
   const handleCopyUrl = () => {
-    const url = typeof window !== "undefined" ? window.location.href.replace("/watch", "") : "";
-    navigator.clipboard.writeText(url)
+    navigator.clipboard.writeText(shareUrl)
       .then(() => { setShowSharePopup(false); showToast("링크가 복사되었습니다."); })
       .catch(() => { setShowSharePopup(false); showToast("링크 복사에 실패했습니다."); });
   };
 
   const handleNativeShare = () => {
-    if (navigator.share) {
-      const url = typeof window !== "undefined" ? window.location.href.replace("/watch", "") : "";
-      navigator.share({ title: live?.title, url }).catch(() => {});
+    if (navigator.share && live) {
+      navigator.share({
+        title: liveShareTitle("watch", live.siteTitle || live.seller.shopName, live.title),
+        text: liveShareCard("watch", code, live.shareSlogan).slogan, url: shareUrl,
+      }).catch(() => {});
     }
     setShowSharePopup(false);
   };
@@ -1798,7 +1803,7 @@ export default function LiveWatchPage() {
             <div className="px-5 pb-2">
               <div className="bg-gray-50 rounded-xl p-3 flex items-center gap-2">
                 <span className="flex-1 text-[11px] text-gray-500 truncate">
-                  {typeof window !== "undefined" ? window.location.href.replace("/watch", "") : ""}
+                  {shareUrl}
                 </span>
                 <button onClick={handleCopyUrl}
                   className="flex-shrink-0 px-3 py-1.5 text-white text-[11px] font-bold rounded-lg flex items-center gap-1"

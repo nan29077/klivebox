@@ -173,7 +173,7 @@
 ### PC 개발 환경
 
 1. `main`에서 `git pull --ff-only origin main`을 실행하고 `app` 폴더로 이동한다.
-2. 기존 개발 서버를 종료한 뒤 `npm run db:local`로 전용 DB(`127.0.0.1:43861/klivebox_dev`)에 승인된 변경만 반영한다. 차이가 승인 범위를 벗어나면 중단하고 `.klivebox/schema-diff.sql`을 검토한다.
+2. 기존 개발 서버를 종료하고 `npm ci`로 공유 카드 생성 모듈을 설치한다. `npm run db:local`로 전용 DB(`127.0.0.1:43861/klivebox_dev`)에 승인된 변경만 반영한다. 차이가 승인 범위를 벗어나면 중단하고 `.klivebox/schema-diff.sql`을 검토한다.
 3. `npm run db:generate` 후 `npm run dev`로 새 클라이언트를 읽는다. 로컬에는 아래 운영 예약 작업을 등록하지 않는다.
 
 ### 운영 DB 반영 순서
@@ -185,13 +185,22 @@
    npx prisma migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --script
    ```
 
-3. 차이가 없으면 적용을 건너뛴다. 차이가 [승인 SQL](../app/prisma/klivebox-live-commerce.sql)과 일치할 때만 다음 명령을 **한 번** 실행한다. 추가 대상은 `live_streams.isPaused` 열(기본값 false)과 `klivebox_live_notice_targets` 테이블, 해당 인덱스와 외래 키다. 일부만 반영됐거나 다른 차이 또는 데이터 손실 경고가 있으면 중단한다.
+3. 차이가 없으면 SQL 실행을 건너뛴다. 아래 두 파일 중 **아직 적용되지 않은 파일**과 변경 내용이 일치할 때만 해당 명령을 한 번씩 실행한다. 두 변경이 모두 필요하면 Prisma가 두 열을 한 문장에 표시할 수 있다. 파일 하나가 부분 적용됐거나 다른 차이 또는 데이터 손실 경고가 있으면 중단한다.
+
+   [라이브 커머스 SQL](../app/prisma/klivebox-live-commerce.sql)은 `live_streams.isPaused` 열(기본값 false)과 `klivebox_live_notice_targets` 테이블, 인덱스와 외래 키를 추가한다.
 
    ```sh
    npx prisma db execute --file prisma/klivebox-live-commerce.sql --schema prisma/schema.prisma
    ```
 
-4. 2번 명령으로 남은 차이가 없는지 확인한다. 변경된 Prisma 클라이언트가 포함된 앱을 배포하고 방송 상세와 알림 대기열 조회가 정상인지 확인한다.
+   [공유 카드 SQL](../app/prisma/klivebox-live-share.sql)은 `live_streams.shareSlogan` 열 하나를 추가한다. 기존 방송은 값이 비어 있어 카드별 기본 문구를 사용한다.
+
+   ```sh
+   npx prisma db execute --file prisma/klivebox-live-share.sql --schema prisma/schema.prisma
+   ```
+
+4. 2번 명령으로 남은 차이가 없는지 확인한다. 배포 환경에서 `npm ci`로 의존성을 설치하고 새 Prisma 클라이언트와 함께 빌드한다. `app/assets/live-share`의 글꼴과 `app/public/klivebox/site-imagery`의 두 라이브 공유 이미지를 배포본에 포함한다. `NEXT_PUBLIC_APP_URL`은 외부에서 열 수 있는 실제 HTTPS 주소로 지정한다.
+5. 방송 상세와 알림 대기열 조회를 확인한다. 새 라이브의 제목 아래에 슬로건을 입력하고 대문과 시청 화면 미리보기를 확인한다. 로그인하지 않은 상태에서 `/live/{방송코드}`와 `/live/{방송코드}/watch`의 공유 이미지 주소가 각각 열리는지 확인한다. 시청 링크는 로그인 안내로 이동한 후에도 시청 카드가 나와야 한다. 슬로건이 있는 방송은 `/api/live/{방송코드}/share-card/channel.png`와 `watch.png`를 사용한다.
 
 ### 운영 서버 예약 작업 2개
 

@@ -1,4 +1,5 @@
 import { liveCouponExpired } from "@/lib/live/couponExpiry";
+import { LIVE_SLOGAN_MAX, normalizeLiveSlogan } from "@/lib/live/share";
 import { NextRequest, NextResponse } from "next/server";
 import { integrationNotReady } from "@/lib/integrations";
 import { liveProductProblemMessage, liveSaleStates } from "@/lib/productAccess";
@@ -37,7 +38,7 @@ const LIVE_DETAIL_TTL_MS = 2000;
 
 // 공개 목록과 상세의 공통 허용 필드. 송출·녹화·연동 정보는 자동으로 포함하지 않는다.
 const publicLiveFields = {
-  id: true, sellerId: true, shareCode: true, title: true, description: true, thumbnailImage: true,
+  id: true, sellerId: true, shareCode: true, title: true, shareSlogan: true, description: true, thumbnailImage: true,
   status: true, scheduledAt: true, startedAt: true, endedAt: true, platform: true,
   viewerCount: true, peakViewerCount: true, likeCount: true, createdAt: true, isPaused: true,
 } as const;
@@ -412,6 +413,13 @@ async function handlePost(req: NextRequest) {
     // 방송 제목 길이(2026-12-03 — 너무 길면 이유 없이 실패하던 문제)
     const titleText = typeof body.title === "string" ? body.title.trim() : "";
     if (titleText.length > 100) return NextResponse.json({ error: "방송 제목은 100자까지 넣을 수 있어요." }, { status: 400 });
+    if (body.shareSlogan != null && typeof body.shareSlogan !== "string") {
+      return NextResponse.json({ error: "공유 카드 슬로건을 글자로 입력해 주세요." }, { status: 400 });
+    }
+    const shareSlogan = normalizeLiveSlogan(body.shareSlogan);
+    if (shareSlogan.length > LIVE_SLOGAN_MAX) {
+      return NextResponse.json({ error: `공유 카드 슬로건은 ${LIVE_SLOGAN_MAX}자까지 넣을 수 있어요.` }, { status: 400 });
+    }
     // 같은 상품이 두 번 와도 한 번만 올린다
     if (Array.isArray(body.productIds)) body.productIds = Array.from(new Set(body.productIds.map((x: unknown) => String(x)).filter(Boolean)));
 
@@ -486,6 +494,7 @@ async function handlePost(req: NextRequest) {
       data: {
         sellerId: seller.id,
         title: titleText || "새 라이브",
+        shareSlogan: shareSlogan || null,
         description: body.description || null,
         thumbnailImage: body.thumbnailImage || null,
         scheduledAt: parseKstDateTime(body.scheduledAt),

@@ -11,6 +11,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
+import { mallShareOrigin } from "@/lib/mall/share";
 import {
   SELLER_REF_COOKIE,
   SELLER_REF_COOKIE_OPTIONS,
@@ -70,9 +71,15 @@ export async function middleware(req: NextRequest) {
   // 쿠키가 있어도 만료된 경우는 시청 화면 layout 이 한 번 더 확인한다.
   const watchMatch = pathname.match(/^\/live\/([^\/?#]+)\/watch$/);
   if (watchMatch && !req.cookies.getAll().some((c) => c.name.includes("klivebox.session"))) {
-    const url = req.nextUrl.clone();
-    url.pathname = `/live/${watchMatch[1]}`;
-    url.search = "?login=watch";
+    // 프록시 뒤에서도 공유한 공개 주소에서 대문 카드와 로그인 안내를 읽는다.
+    const origin = mallShareOrigin({
+      host: req.headers.get("host"),
+      forwardedHost: req.headers.get("x-forwarded-host"),
+      forwardedProto: req.headers.get("x-forwarded-proto"),
+      configuredUrl: process.env.NEXT_PUBLIC_APP_URL,
+      production: process.env.NODE_ENV === "production",
+    });
+    const url = new URL(`/live/${watchMatch[1]}?login=watch`, origin);
     return NextResponse.redirect(url, 307);
   }
 

@@ -1,5 +1,8 @@
 "use client";
 
+import LiveShareSloganField from "@/components/seller/live/LiveShareSloganField";
+import { liveShareCard, normalizeLiveSlogan, shareLiveChannelOnKakao } from "@/lib/live/share";
+
 import ChannelAppearancePicker, { PersonalLiveNotice } from "@/components/live/ChannelAppearancePicker";
 import LiveMarginDesignPicker from "@/components/seller/LiveMarginDesignPicker";
 import { LIVE_SITE_DEFAULTS, readableTextOn, type LiveSiteSettings } from "@/lib/liveSiteSettings";
@@ -43,7 +46,7 @@ import { useLiveProductEvents } from "@/lib/live/useLiveProductEvents";
 import { useLiveScreenWakeLock } from "@/lib/live/useLiveScreenWakeLock";
 
 interface LiveStream {
-  id: string; title: string; description: string | null; thumbnailImage: string | null;
+  id: string; title: string; shareSlogan: string | null; description: string | null; thumbnailImage: string | null;
   status: "SCHEDULED" | "LIVE" | "ENDED" | "CANCELLED";
   scheduledAt: string | null; startedAt: string | null; endedAt: string | null;
   vodUrl: string | null; shareCode: string; viewerCount: number; peakViewerCount: number;
@@ -163,7 +166,7 @@ export default function SellerLivePage() {
 
   // Create form
   const [form, setForm] = useState({
-    title: "", description: "", thumbnailImage: "", scheduledAt: "",
+    title: "", shareSlogan: "", description: "", thumbnailImage: "", scheduledAt: "",
     selectedProducts: [] as string[], livePrices: {} as Record<string, string>,
     // 방송 방식(2026-11-30): link = 링크로 연결(YouTube·Facebook 등, 링크로 자동 구분) / ivs = 자체 송출
     liveMode: "link" as "link" | "ivs",
@@ -632,6 +635,7 @@ export default function SellerLivePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "create", title: form.title, description: form.description || null,
+          shareSlogan: normalizeLiveSlogan(form.shareSlogan) || null,
           thumbnailImage: form.thumbnailImage || null,
           scheduledAt: scheduleMode === "reserve" ? form.scheduledAt || null : null,
           // 링크로 서비스를 정한다(YouTube·Facebook 등). 링크 없이 만들면 고른 방송 장소, 자체 송출은 IVS
@@ -839,7 +843,7 @@ export default function SellerLivePage() {
     setAppearSellerId("");
     setCreateStep(1);
     setScheduleMode("now");
-    setForm({ title: "", description: "", thumbnailImage: "", scheduledAt: "", selectedProducts: [], livePrices: {}, liveMode: "link", waitPlatform: null, externalUrl: "", youtubeMode: "url", youtubeChannelInput: "", youtubeStreamKey: "" });
+    setForm({ title: "", shareSlogan: "", description: "", thumbnailImage: "", scheduledAt: "", selectedProducts: [], livePrices: {}, liveMode: "link", waitPlatform: null, externalUrl: "", youtubeMode: "url", youtubeChannelInput: "", youtubeStreamKey: "" });
     setYtDetectError("");
     setFbDetectError("");
     setPendingCoupons([]);
@@ -852,7 +856,7 @@ export default function SellerLivePage() {
   const openCreate = () => {
     setCreateStep(1);
     setScheduleMode("now");
-    setForm({ title: "", description: "", thumbnailImage: "", scheduledAt: "", selectedProducts: [], livePrices: {}, liveMode: "link", waitPlatform: null, externalUrl: "", youtubeMode: "url", youtubeChannelInput: "", youtubeStreamKey: "" });
+    setForm({ title: "", shareSlogan: "", description: "", thumbnailImage: "", scheduledAt: "", selectedProducts: [], livePrices: {}, liveMode: "link", waitPlatform: null, externalUrl: "", youtubeMode: "url", youtubeChannelInput: "", youtubeStreamKey: "" });
     setYtDetectError("");
     setFbDetectError("");
     setPendingCoupons([]);
@@ -1125,6 +1129,7 @@ export default function SellerLivePage() {
                   <label className="text-xs font-bold text-gray-700 flex items-center gap-1"><Icon name="ProductName_icon" size={14} /> 라이브 제목 <span className="text-red-500">*</span></label>
                   <input type="text" className="input-field mt-1.5" placeholder="예: 봄 신상품 특가 라이브" value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} />
                 </div>
+                <LiveShareSloganField value={form.shareSlogan} onChange={shareSlogan => setForm({ ...form, shareSlogan })} />
                 <div>
                   <label className="text-xs font-bold text-gray-700 flex items-center gap-1"><Icon name="ShortDescription_icon" size={14} /> 설명</label>
                   <textarea className="input-field mt-1.5 h-20 resize-none" placeholder="라이브 방송 소개글" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} />
@@ -1672,6 +1677,7 @@ export default function SellerLivePage() {
                   <p className="text-xs font-bold text-gray-700 flex items-center gap-1"><Icon name="ProductDetailPage_icon" size={14} /> 라이브 정보 확인</p>
                   <div className="text-xs text-gray-600 space-y-1">
                     <p>제목: <span className="font-medium text-gray-900">{form.title || "-"}</span></p>
+                    <p className="break-words">공유 카드 슬로건 · {normalizeLiveSlogan(form.shareSlogan) || "기본 문구 사용"}</p>
                     <p>설명: {form.description || "-"}</p>
                     <p>방송 방식: {scheduleMode === "reserve" && form.scheduledAt
                       ? <span className="font-medium text-gray-900">예약 방송 · {formatScheduled(form.scheduledAt.slice(0, 10), Number(form.scheduledAt.slice(11, 13)), Number(form.scheduledAt.slice(14, 16)))}</span>
@@ -2453,15 +2459,17 @@ function LiveCard({ live, onAction, actionLoading, onDetail, productControls, on
           <button onClick={() => copyToClipboard(shareUrl)} className="text-[10px] text-brand-700 bg-brand-50 flex items-center gap-1 font-medium px-2.5 py-1.5 rounded-lg hover:bg-brand-100 transition-colors">
             URL 복사
           </button>
-          {/* 카카오톡 공유("지금 바로 시청하세요!")는 진행/예정 라이브에서만 */}
+          {/* 카카오톡 공유는 진행·예정 라이브에서만 */}
           {(live.status === "LIVE" || live.status === "SCHEDULED") && (
           <button
             onClick={async () => {
-              const kakaoMsg = `🔴 라이브 방송 안내\n\n${live.title}\n\n지금 바로 시청하세요!\n${shareUrl}`;
+              if (shareLiveChannelOnKakao(live.title, shareUrl, live.shareCode, live.shareSlogan)) return;
+              const { slogan } = liveShareCard("channel", live.shareCode, live.shareSlogan);
+              const text = [live.title, slogan].join("\n");
               if (navigator.share) {
-                navigator.share({ title: live.title, text: kakaoMsg, url: shareUrl }).catch(() => {});
+                navigator.share({ title: live.title, text, url: shareUrl }).catch(() => {});
               } else {
-                const ok = await copyText(kakaoMsg);
+                const ok = await copyText(text + "\n" + shareUrl);
                 if (ok) toast.success("카카오톡 공유 메시지가 복사되었습니다. 카카오톡에 붙여넣기 하세요.");
                 else appAlert({ message: "공유 메시지를 복사하지 못했습니다. 링크를 직접 복사해 주세요.", type: "warning" });
               }

@@ -52,6 +52,7 @@ const nextConfig = {
   compress: true,
   reactStrictMode: false,
   experimental: {
+    serverComponentsExternalPackages: ["@resvg/resvg-js"],
     ...(process.env.KLIVEBOX_BUILD_LOW_MEMORY === "1" ? { cpus: 1, webpackBuildWorker: true } : {}),
     optimizePackageImports: ["date-fns", "@prisma/client"],
     // Windows에서 사용자 홈 디렉터리까지 추적해 EPERM이 나는 Prisma 생성 파일을 제외한다.
