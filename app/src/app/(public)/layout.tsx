@@ -8,6 +8,7 @@ import MobileNav from "@/components/layout/MobileNav";
 import FloatingButtons from "@/components/shared/FloatingButtons";
 import MainLiveFab from "@/components/shared/MainLiveFab";
 import HideOnShop from "@/components/shared/HideOnShop";
+import HideWhenEmbedded from "@/components/shared/HideWhenEmbedded";
 import ShopChromeProvider from "@/components/shared/ShopChromeProvider";
 import {
   ShopSubpageHeader,
@@ -65,9 +66,13 @@ export default async function PublicLayout({
         legacyOutside={
           <>
             <HideOnShop>
-              <FloatingButtons />
-              {/* 라이브 버튼(2026-11-23 폐쇄몰에서 본 사이트로 이동) */}
-              <MainLiveFab placement="legacy" />
+              <Suspense fallback={null}>
+                <HideWhenEmbedded>
+                  <FloatingButtons />
+                  {/* 라이브 버튼(2026-11-23 폐쇄몰에서 본 사이트로 이동) */}
+                  <MainLiveFab placement="legacy" />
+                </HideWhenEmbedded>
+              </Suspense>
             </HideOnShop>
             <Suspense fallback={null}>
               <MobileNav />

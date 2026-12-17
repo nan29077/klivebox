@@ -42,6 +42,7 @@ import QuickLiveProductModal, { type QuickCreatedProduct } from "@/components/se
 import LiveProductControls from "@/components/seller/live/LiveProductControls";
 import LivePauseControls from "@/components/seller/live/LivePauseControls";
 import LiveNoticePanel from "@/components/seller/live/LiveNoticePanel";
+import LiveInfoEditModal from "@/components/seller/live/LiveInfoEditModal";
 import { useLiveProductEvents } from "@/lib/live/useLiveProductEvents";
 import { useLiveScreenWakeLock } from "@/lib/live/useLiveScreenWakeLock";
 
@@ -153,6 +154,8 @@ export default function SellerLivePage() {
   const [showChatManager, setShowChatManager] = useState<string | null>(null);
   // OBS/PRISM 송출 설정 모달 (B방식 — YouTube 라이브)
   const [showStreamSetup, setShowStreamSetup] = useState<string | null>(null);
+  // 방송 정보 수정(제목·소개·슬로건·예약 시간, 2026-12-17)
+  const [showEditInfo, setShowEditInfo] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<"live" | "vod" | "channels" | "bot" | "overlay" | "settings">("live");
   // 2026-12-08 2차: 채널 방송실 번호(방송실 1 = 채널 스튜디오). 2번 이후 방송실은 채널 연동·챗봇·사이트 설정을 스튜디오에서 한 번에 한다
   const [channelRoomNo, setChannelRoomNo] = useState<number>(0);
@@ -974,6 +977,7 @@ export default function SellerLivePage() {
                       visibleLoading={visibleLoading}
                       onUpdateExternalUrl={handleUpdateExternalUrl}
                       onStreamSetup={() => setShowStreamSetup(live.id)}
+                      onEditInfo={() => setShowEditInfo(live.id)}
                       copyToClipboard={copyToClipboard} />
                   ))}
                   <Pagination currentPage={activeLivesPg.page} totalPages={activeLivesPg.totalPages} onPageChange={activeLivesPg.setPage} />
@@ -991,6 +995,7 @@ export default function SellerLivePage() {
                       onStart={() => requestStart(live.id)}
                       onUpdateExternalUrl={handleUpdateExternalUrl}
                       onStreamSetup={() => setShowStreamSetup(live.id)}
+                      onEditInfo={() => setShowEditInfo(live.id)}
                       copyToClipboard={copyToClipboard} />
                   ))}
                   <Pagination currentPage={scheduledLivesPg.page} totalPages={scheduledLivesPg.totalPages} onPageChange={scheduledLivesPg.setPage} />
@@ -1992,6 +1997,14 @@ export default function SellerLivePage() {
         <GameManagerModal onClose={() => setShowGameManager(null)} />
       )}
 
+      {/* ============ 방송 정보 수정 모달 ============ */}
+      {(() => {
+        const target = showEditInfo ? lives.find(l => l.id === showEditInfo) : null;
+        return target && (target.status === "SCHEDULED" || target.status === "LIVE")
+          ? <LiveInfoEditModal live={target} onClose={() => setShowEditInfo(null)} onSaved={() => { void fetchLives(); toast.success("방송 정보를 저장했어요."); }} />
+          : null;
+      })()}
+
       {/* ============ OBS/PRISM 송출 설정 모달 ============ */}
       {streamSetupLive && streamSetupLive.platform === "IVS" && (
         <IvsStreamSetupModal
@@ -2277,7 +2290,8 @@ function GameManagerModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-function LiveCard({ live, onAction, actionLoading, onDetail, productControls, onPauseChanged, onChatManage, onGameManage, copyToClipboard, onExposeProduct, exposedProductId, exposingLoading, onUpdateExternalUrl, onTogglePastInShop, pastToggleLoading, onStart, onCouponManage, onStreamSetup, onToggleVisible, visibleLoading }: {
+function LiveCard({ live, onAction, actionLoading, onDetail, productControls, onPauseChanged, onChatManage, onGameManage, copyToClipboard, onExposeProduct, exposedProductId, exposingLoading, onUpdateExternalUrl, onTogglePastInShop, pastToggleLoading, onStart, onCouponManage, onStreamSetup, onToggleVisible, visibleLoading, onEditInfo }: {
+  onEditInfo?: () => void;
   onToggleVisible?: (liveId: string, productId: string, visible: boolean) => void; visibleLoading?: string | null;
   live: LiveStream; onAction: any; actionLoading: string | null;
   onDetail: () => void; productControls?: React.ReactNode; onPauseChanged?: () => void; onChatManage?: () => void; onGameManage?: () => void; copyToClipboard: (t: string) => void;
@@ -2510,6 +2524,13 @@ function LiveCard({ live, onAction, actionLoading, onDetail, productControls, on
         <button onClick={onDetail} className={buttonClass("secondary", "sm", { className: "h-9 text-[12px] gap-1" })}>
           <Icon name="Eye" size={12} /> 상세
         </button>
+
+        {/* 방송 정보 수정(제목·소개·슬로건·예약 시간) — 방송 전·중만 */}
+        {(live.status === "SCHEDULED" || live.status === "LIVE") && onEditInfo && (
+          <button onClick={onEditInfo} className={buttonClass("secondary", "sm", { className: "h-9 text-[12px] gap-1" })}>
+            <Icon name="Edit" size={12} /> 정보 수정
+          </button>
+        )}
 
         {/* OBS/PRISM 송출 설정 (YouTube B방식·자체 송출 — 방송 전/중) */}
         {(live.status === "SCHEDULED" || live.status === "LIVE") && (live.platform === "YOUTUBE" || live.platform === "IVS") && onStreamSetup && (

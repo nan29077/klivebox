@@ -2,8 +2,8 @@
 // 방송 특가 시뮬레이션: 규칙 계산 → 서버 함수 → 실제 Next 서버(HTTP)로
 //   셀러 특가 저장·상품 교체 → 시청 화면 데이터 → 상품 상세 → 결제 화면 → 주문 → 결제 준비 금액 → 정산 기준
 // 별도 로컬 DB에서만 실행한다(운영 DB 주소면 바로 멈춤). 실행:
-//   1) 로컬 DB 를 가리키는 Next 서버를 띄운다:  KLIVEBOX_DATABASE_URL=mysql://…@127.0.0.1/… npx next dev -p 3200
-//   2) KLIVEBOX_DATABASE_URL=mysql://…@127.0.0.1/… SIM_BASE=http://localhost:3200 AUTH_SECRET=<서버와 같은 값> \
+//   1) 로컬 DB 를 가리키는 Next 서버를 띄운다:  KLIVEBOX_DATABASE_URL=mysql://…@127.0.0.1/… npm run dev  (127.0.0.1:3099)
+//   2) KLIVEBOX_DATABASE_URL=mysql://…@127.0.0.1/… SIM_BASE=http://localhost:3099 AUTH_SECRET=<서버와 같은 값> \
 //      npx tsx --tsconfig tsconfig.json scripts/live-tests/live-price-sim.ts
 //   SIM_NO_TABLE=1 을 주면 live_price_orders 표가 없는 DB 에서 "표가 없어도 주문·결제는 된다"만 확인한다.
 import "../klivebox-sim-guard.cjs";
@@ -35,7 +35,7 @@ async function loadApp() {
 
 const dbUrl = new URL(process.env.KLIVEBOX_DATABASE_URL || "mysql://x/x");
 if (!["127.0.0.1", "localhost"].includes(dbUrl.hostname)) throw new Error("시뮬레이션은 로컬 DB에서만 실행합니다.");
-const BASE = process.env.SIM_BASE || "http://localhost:3200";
+const BASE = process.env.SIM_BASE || "http://localhost:3099";
 const SECRET = process.env.AUTH_SECRET || "";
 const NO_TABLE = process.env.SIM_NO_TABLE === "1";
 const db = new PrismaClient();
@@ -49,8 +49,8 @@ const ok = (cond: boolean, label: string, detail?: unknown) => {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function cookieFor(sub: string, role: string, name: string, email: string, sellerSlug: string | null = null) {
-  const token = await encode({ token: { sub, role, name, email, mfaVerified: true, sellerSlug }, secret: SECRET, salt: "authjs.session-token" });
-  return `authjs.session-token=${token}`;
+  const token = await encode({ token: { sub, role, name, email, mfaVerified: true, sellerSlug }, secret: SECRET, salt: "klivebox.session" });
+  return `klivebox.session=${token}`;
 }
 async function call(who: string | null, method: string, path: string, body?: unknown) {
   const r = await fetch(BASE + path, {
@@ -338,15 +338,16 @@ async function main() {
   const snap = await dbOrder(oSup.id);
   ok(Number(snap!.items[0].supplyPriceSnap) === 20000 && snap!.items[0].recipientRole != null, "공급가·수취인 기록(정산 스냅샷)은 그대로 저장");
 
-  console.log("\n[11] 방송 종료 — 화면은 정가, 결제 단계만 30분 인정");
+  console.log("\n[11] 방송 종료 — 30분 동안은 방송 화면·구매 창·결제 모두 특가, 그 뒤 정가");
   r = await call(A, "POST", "/api/live", { action: "end", liveId });
   ok(r.status === 200, "방송 종료", r.json);
   d = await detail();
-  ok(d?.status === "ENDED" && dp(d, s.own.id).livePrice === null, "지난 방송: 시청자에게 특가를 내려주지 않음");
+  // 2026-12-17: 결제는 끝난 뒤 30분까지 특가라서, 방송 화면·구매 창도 같은 금액을 보여 준다(표시와 결제 금액 일치)
+  ok(d?.status === "ENDED" && dp(d, s.own.id).livePrice === 25000 && !!d?.priceGraceUntil, "종료 직후(30분 안) 방송 화면: 결제와 같은 특가 25,000원", dp(d, s.own.id));
   ch = await channel();
   ok(dp(ch, s.own.id).livePrice === null, "지난 방송: 방송 안내 데이터도 특가 없음");
   txt = await productPage(s.own.id, liveQ);
-  ok(!txt.includes("방송 특가") && txt.includes("30,000원"), "종료 후 상품 상세: 정가 30,000원");
+  ok(txt.includes("방송 특가") && txt.includes("25,000원"), "종료 직후(30분 안) 방송에서 연 상품 상세: 특가 25,000원");
   txt = await checkoutPage(`productId=${s.own.id}&sellerId=${s.sellerA.id}&quantity=1&live=${liveId}`);
   ok(txt.includes("방송 특가") && txt.includes("25,000원"), "종료 직후(30분 안) 결제 화면에 있던 구매자: 특가 25,000원 유지");
   r = await order(BUYER, s.sellerA.id, [{ productId: s.own.id, quantity: 1, liveStreamId: liveId, livePrice: 25000 }]);
@@ -354,6 +355,10 @@ async function main() {
   await db.liveStream.update({ where: { id: liveId }, data: { endedAt: new Date(Date.now() - 31 * 60_000) } });
   txt = await checkoutPage(`productId=${s.own.id}&sellerId=${s.sellerA.id}&quantity=1&live=${liveId}`);
   ok(!txt.includes("방송 특가") && txt.includes("30,000원"), "종료 31분 뒤 결제 화면: 정가 30,000원");
+  d = await detail();
+  ok(dp(d, s.own.id).livePrice === null && !d?.priceGraceUntil, "종료 31분 뒤 방송 화면: 특가 없음");
+  txt = await productPage(s.own.id, liveQ);
+  ok(!txt.includes("방송 특가") && txt.includes("30,000원"), "종료 31분 뒤 상품 상세: 정가 30,000원");
   r = await order(BUYER, s.sellerA.id, [{ productId: s.own.id, quantity: 1, liveStreamId: liveId, livePrice: 25000 }]);
   ok(r.status === 409 && r.json?.code === "LIVE_PRICE_ENDED" && String(r.json?.error).includes("30,000원"), "종료 31분 뒤 예전 화면(25,000)에서 주문 → \"30,000원으로 바뀌었어요\" 다시 확인", r.json);
   r = await order(BUYER, s.sellerA.id, [{ productId: s.own.id, quantity: 1 }]);

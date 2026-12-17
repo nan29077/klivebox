@@ -53,6 +53,8 @@ async function run() {
         buyerProfile: { create: { id, liveAlimtalkOptIn: i !== 2 } },
       } });
     }
+    // A6: 알림톡은 셀러 잔액만큼만 보내므로 시험용 잔액을 넣어 둔다
+    await db.alimtalkAccount.create({ data: { sellerId: tag, balance: 50 } });
     const first = (await register("첫상품")).data.product.id;
     const { id, shareCode } = (await act("create", null, {
       title: tag, productIds: [first], livePrices: { [first]: 9000 },
@@ -208,6 +210,9 @@ async function run() {
     await db.livePriceOrder.deleteMany({ where: { sellerId: tag } });
     await db.order.deleteMany({ where: { sellerId: tag, userId: { in: userIds } } });
     await db.cartItem.deleteMany({ where: { userId: { in: userIds } } });
+    await db.liveNoticeTarget.deleteMany({ where: { liveStream: { sellerId: tag } } });
+    await db.alimtalkLog.deleteMany({ where: { account: { sellerId: tag } } });
+    await db.alimtalkAccount.deleteMany({ where: { sellerId: tag } });
     await db.liveStream.deleteMany({ where: { sellerId: tag } });
     await db.product.deleteMany({ where: { sellerId: tag } });
     await db.user.deleteMany({ where: { id: { in: userIds } } });

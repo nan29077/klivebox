@@ -1,5 +1,6 @@
 "use client";
 
+import { liveScheduleText } from "@/lib/live/scheduleText";
 import LiveSellerAvatar from "./LiveSellerAvatar";
 import AppearSellerChip from "@/components/live/AppearSellerChip";
 import { useState, useRef, useEffect, useCallback, RefObject } from "react";
@@ -133,6 +134,8 @@ export default function MobileImmersiveComponent({
   const isLive = liveStream?.status === "LIVE";
   const isEnded = liveStream?.status === "ENDED";
   const isScheduled = liveStream?.status === "SCHEDULED";
+  // 예약 방송 시각(2026-12-17)
+  const scheduleText = isScheduled ? liveScheduleText(liveStream?.scheduledAt) : null;
 
   const exposedProduct = products.find((p: any) => p.isActive) ?? null;
   const discountPct = exposedProduct?.livePrice && exposedProduct?.product?.basePrice
@@ -280,6 +283,7 @@ export default function MobileImmersiveComponent({
               <div className="text-center bg-black/50 backdrop-blur-md rounded-2xl px-8 py-6">
                 <Clock size={36} className="text-white/70 mx-auto mb-2" />
                 <p className="text-white text-lg font-bold">방송 예정</p>
+                {scheduleText && <p className="text-white/80 text-sm font-semibold mt-1">{scheduleText} 시작</p>}
               </div>
             )}
             {isEnded && !noSignal && !youtubeUrl && !videoNode && (
@@ -464,6 +468,14 @@ export default function MobileImmersiveComponent({
               <span className="absolute -top-1 -right-1 w-4 h-4 bg-white text-[7px] font-bold rounded-full flex items-center justify-center" style={{ color: AMBER }}>{products.length}</span>
             )}
           </button>
+          {isEnded ? (
+            /* 끝난 방송은 채팅을 보낼 수 없어 입력창 대신 안내만(2026-12-17) */
+            <p className="min-w-0 flex-1 rounded-full px-4 py-2.5 text-[12px] text-white/70 text-center"
+              style={{ backgroundColor: "rgba(0,0,0,0.45)", border: "1px solid rgba(255,255,255,0.12)" }}>
+              방송이 끝나 채팅은 닫혔어요
+            </p>
+          ) : (
+          <>
           {/* 채팅 입력 */}
           <input
             type="text"
@@ -482,6 +494,8 @@ export default function MobileImmersiveComponent({
           >
             <Send size={16} />
           </button>
+          </>
+          )}
         </div>
       </div>
     </div>

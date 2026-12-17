@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { integrationNotReady } from "@/lib/integrations";
 import { liveProductProblemMessage, liveSaleStates } from "@/lib/productAccess";
 import { parseLiveSiteSettings } from "@/lib/liveSiteSettings";
-import { shownLivePrice } from "@/lib/live/price";
+import { LIVE_PRICE_GRACE_MINUTES, livePriceWindowOpen, shownLivePrice } from "@/lib/live/price";
 import { lockLiveProducts } from "@/lib/live/productLock";
 import { liveProductEvents, notifyLiveProducts, publishLivePause, recentChatEffects } from "@/lib/live/productEvents";
 import { livePriceInputProblem, livePriceToSave, hasLivePriceInput, viewerLivePrices } from "@/lib/live/priceServer";
@@ -80,9 +80,13 @@ async function loadLiveDetail(code: string) {
   // 방송 특가(2026-12-02) — 시청자에게는 "방송 중이고 결제에도 실제로 적용되는 값"만 내려준다.
   // 예정 방송은 정가로 팔고 upcomingLivePrice(방송 중 특가 예정)로만 알린다.
   // 끝난 방송은 예전 그대로 둔다(아래 GET 에서 셀러 본인·최고관리자가 아니면 비운다).
-  const viewerPrices = live.status === "ENDED"
+  // 2026-12-17: 끝난 지 30분 안(결제 유예 시간)이면 결제 화면과 같은 특가를 보여 준다 — 보이는 값 = 결제 값
+  const priceGraceUntil = live.status === "ENDED" && live.endedAt && livePriceWindowOpen({ status: live.status, endedAt: live.endedAt }, "order")
+    ? new Date(live.endedAt.getTime() + LIVE_PRICE_GRACE_MINUTES * 60_000)
+    : null;
+  const viewerPrices = live.status === "ENDED" && !priceGraceUntil
     ? null
-    : await viewerLivePrices({ sellerId: live.sellerId, status: live.status }, live.products.map((p) => ({ productId: p.productId, livePrice: p.livePrice })));
+    : await viewerLivePrices({ sellerId: live.sellerId, status: priceGraceUntil ? "LIVE" : live.status }, live.products.map((p) => ({ productId: p.productId, livePrice: p.livePrice })));
   // 판매 상태(품절·판매 종료) — 끝난 방송은 표시하지 않는다(2026-12-03)
   const saleStates = live.status === "ENDED" ? null : await liveSaleStates(live.sellerId, live.products.map((p) => p.productId));
   // 채널 방송실 방송이면 채널(방송실 1) 이름·사진으로 보여 준다. seller.id(주문 기준)는 방송실 그대로
@@ -113,6 +117,7 @@ async function loadLiveDetail(code: string) {
     chatState,
     ytUnavailable,
     playbackUrl,
+    priceGraceUntil,
     seller: chRoot
       ? { ...sellerRest, shopName: chRoot.shopName, slug: chRoot.slug, totalFans: chRoot.totalFans, _count: chRoot._count, shopLogo: sellerProfileImage(chRoot as any) }
       : { ...sellerRest, shopLogo: sellerProfileImage(live.seller) },
@@ -288,7 +293,8 @@ export async function GET(req: NextRequest) {
           externalUrl: null,
           isVodSaved: false,
           vodPrivate: true,
-          products: result.products.map((p) => ({ ...p, livePrice: null })),
+          // 끝난 지 30분 안이면 결제 화면과 같은 유예 특가는 보여 준다(2026-12-17)
+          products: result.products.map((p) => ({ ...p, livePrice: result.priceGraceUntil && result.priceGraceUntil.getTime() > Date.now() ? p.livePrice : null })),
         },
       });
     }
@@ -297,8 +303,10 @@ export async function GET(req: NextRequest) {
         ...result,
         viewerCount: result.status === "LIVE" ? countLiveViewers(result.id) : result.viewerCount,
         // 실시간 연결이 끊긴 시청 화면도 받을 수 있게 최근 20초의 방송 효과(최대 4개)를 함께 내려 준다(2026-12-16)
-        chatEffects: result.status === "LIVE" ? recentChatEffects(result.id) : [],
+        chatEffects: result.status === "LIVE" ? await recentChatEffects(result.id) : [],
       },
+      // 시청 화면이 '입장 후 채팅' 기준 시각을 서버 시계로 맞출 때 쓴다(2026-12-17)
+      serverTime: Date.now(),
     });
   }
 
@@ -771,7 +779,12 @@ async function handlePost(req: NextRequest) {
       if (detected) data.platform = detected;
     }
 
-    const updated = await prisma.liveStream.update({ where: { id: body.liveId }, data });
+    // 2026-12-17: 유튜브가 아닌 외부 방송으로 바뀌면 예전 유튜브 송출 주소·키를 지운다(자체 송출은 그대로)
+    const nextPlatform = data.platform !== undefined ? data.platform : target.platform;
+    const extra = target.platform !== "IVS" && nextPlatform !== "YOUTUBE" && (target.streamKey || target.rtmpUrl)
+      ? { streamKey: null, rtmpUrl: null }
+      : {};
+    const updated = await prisma.liveStream.update({ where: { id: body.liveId }, data: { ...data, ...extra } });
     // 링크가 바뀌면 Facebook 댓글 읽기 위치를 처음부터 다시 잡는다
     if (data.externalUrl !== undefined && data.externalUrl !== target.externalUrl) await resetFacebookSync(body.liveId);
     return NextResponse.json({ live: updated });
@@ -1072,16 +1085,39 @@ async function handlePost(req: NextRequest) {
         return NextResponse.json({ error: "방송 제목은 1~100자로 넣어 주세요." }, { status: 400 });
       }
     }
-    const live = await prisma.liveStream.update({
+    // 2026-12-17: 공유 카드 슬로건도 고칠 수 있다(빈 값 = 기본 문구). 소개는 빈 값이면 지운다
+    let shareSlogan: string | null | undefined;
+    if (body.shareSlogan !== undefined) {
+      if (body.shareSlogan !== null && typeof body.shareSlogan !== "string") {
+        return NextResponse.json({ error: "공유 카드 슬로건을 글자로 입력해 주세요." }, { status: 400 });
+      }
+      const normalized = normalizeLiveSlogan(body.shareSlogan);
+      if (normalized.length > LIVE_SLOGAN_MAX) {
+        return NextResponse.json({ error: `공유 카드 슬로건은 ${LIVE_SLOGAN_MAX}자까지 넣을 수 있어요.` }, { status: 400 });
+      }
+      shareSlogan = normalized || null;
+    }
+    let description: string | null | undefined;
+    if (body.description !== undefined) {
+      if (body.description !== null && typeof body.description !== "string") return NextResponse.json({ error: "방송 소개를 글자로 입력해 주세요." }, { status: 400 });
+      const d = typeof body.description === "string" ? body.description.trim() : "";
+      if (d.length > 2000) return NextResponse.json({ error: "방송 소개는 2,000자까지 넣을 수 있어요." }, { status: 400 });
+      description = d || null;
+    }
+    // 예약 시간은 아직 시작하지 않은 방송만 바꾼다
+    if (body.scheduledAt && current?.status !== "SCHEDULED") {
+      return NextResponse.json({ error: "예약 시간은 시작 전 방송만 바꿀 수 있어요." }, { status: 400 });
+    }
+    const scheduledAt = body.scheduledAt ? parseKstDateTime(body.scheduledAt) : undefined;
+    if (scheduledAt && !Number.isFinite(scheduledAt.getTime())) return NextResponse.json({ error: "예약 시간을 다시 골라 주세요." }, { status: 400 });
+    const changed = await prisma.liveStream.updateMany({
       where: { id: body.liveId, status: { notIn: ["ENDED", "CANCELLED"] } },
-      data: {
-        title,
-        description: body.description,
-        thumbnailImage: body.thumbnailImage,
-        scheduledAt: body.scheduledAt ? parseKstDateTime(body.scheduledAt) : undefined,
-      },
+      data: { title, description, shareSlogan, thumbnailImage: body.thumbnailImage, scheduledAt },
     });
-    return NextResponse.json({ live });
+    if (changed.count === 0) return NextResponse.json({ error: "끝났거나 취소된 방송은 수정할 수 없어요." }, { status: 400 });
+    const live = await prisma.liveStream.findUnique({ where: { id: body.liveId } });
+    const { streamKey: _sk, ...liveSafe } = live ?? ({} as any);
+    return NextResponse.json({ live: live ? liveSafe : null });
   }
 
   return NextResponse.json({ error: "알 수 없는 액션" }, { status: 400 });

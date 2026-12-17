@@ -10,6 +10,7 @@ import ShareButton from "@/components/shared/ShareButton";
 import SafeImage from "@/components/shared/SafeImage";
 import ProductBuySection from "@/components/shared/ProductBuySection";
 import { liveUnitPrice } from "@/lib/live/priceServer";
+import { LIVE_PRICE_GRACE_MINUTES } from "@/lib/live/price";
 import ProductImageGallery from "@/components/shared/ProductImageGallery";
 import ProductDetailTabs from "@/components/shared/ProductDetailTabs";
 import { auth } from "@/lib/auth";
@@ -171,8 +172,17 @@ export default async function ProductDetailPage({
   const myPrice = catalog ? (catalog.kind === "public" ? catalog.listPrice ?? 0 : catalog.salePrice) : displayPrice;
   // 방송 특가(2026-12-02) — 방송에서 들어온 경우만, 방송 중일 때만. 결제 화면·주문 API 와 같은 함수라 "보이는 가격 = 결제 가격".
   // 조건이 맞지 않으면 null(평소 가격 그대로). 브랜드 계정(공급가 화면)에는 적용하지 않는다.
+  // 2026-12-17: 방송 화면의 구매 창(from=live·끼워 넣은 창)은 결제 화면과 같이 방송 종료 후 30분까지 특가를 보여 준다
+  //  (예전에는 창에는 정가, 결제 화면에는 특가가 보여 금액이 달랐다)
+  const livePricePhase = fromLive || embedded ? "order" as const : "display" as const;
   const liveDeal = liveIdFromUrl && defaultSellerId && !isBrandAdmin
-    ? await liveUnitPrice({ sellerId: defaultSellerId, productId: product.id, unitPrice: basePrice, liveStreamId: liveIdFromUrl, phase: "display" })
+    ? await liveUnitPrice({ sellerId: defaultSellerId, productId: product.id, unitPrice: basePrice, liveStreamId: liveIdFromUrl, phase: livePricePhase })
+    : null;
+  // 끝난 방송의 유예 특가면 언제까지인지 알려 준다
+  const liveDealUntil = liveDeal && livePricePhase === "order"
+    ? await prisma.liveStream.findUnique({ where: { id: liveDeal.liveStreamId }, select: { status: true, endedAt: true } })
+        .then(l => (l?.status === "ENDED" && l.endedAt ? new Date(l.endedAt.getTime() + LIVE_PRICE_GRACE_MINUTES * 60_000) : null))
+        .catch(() => null)
     : null;
   const market = isBrandAdmin
     ? null
@@ -335,7 +345,11 @@ export default async function ProductDetailPage({
               <span className="text-sm text-gray-400 line-through">{formatPrice(liveDeal.listPrice)}</span>
               <span className="text-[10px] bg-rose-50 text-rose-600 px-1.5 py-0.5 rounded-full font-bold">방송 특가</span>
             </div>
-            <p className="mt-1 text-[11px] text-gray-500">방송 중에만 이 가격으로 살 수 있어요. 방송이 끝나면 {formatPrice(liveDeal.listPrice)}으로 돌아가요.</p>
+            <p className="mt-1 text-[11px] text-gray-500">
+              {liveDealUntil
+                ? `방송은 끝났지만 ${liveDealUntil.toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "numeric", minute: "2-digit" })}까지 이 가격으로 살 수 있어요. 그 뒤에는 ${formatPrice(liveDeal.listPrice)}으로 돌아가요.`
+                : `방송 중에만 이 가격으로 살 수 있어요. 방송이 끝나면 ${formatPrice(liveDeal.listPrice)}으로 돌아가요.`}
+            </p>
           </div>
         ) : (
         <div className="flex items-baseline gap-2">

@@ -1,5 +1,6 @@
 "use client";
 
+import { liveScheduleText } from "@/lib/live/scheduleText";
 import { shippingLabel } from "@/lib/shipping";
 import AppearSellerChip from "@/components/live/AppearSellerChip";
 import LiveSellerAvatar from "@/components/live/LiveSellerAvatar";
@@ -151,6 +152,8 @@ export default function PCDirectorSuiteComponent({
   const isLive = liveStream?.status === "LIVE";
   const isEnded = liveStream?.status === "ENDED";
   const isScheduled = liveStream?.status === "SCHEDULED";
+  // 예약 방송 시각(2026-12-17)
+  const scheduleText = isScheduled ? liveScheduleText(liveStream?.scheduledAt) : null;
 
   const exposedProduct = products.find((p: any) => p.isActive) ?? null;
 
@@ -515,7 +518,7 @@ export default function PCDirectorSuiteComponent({
                   <div className="text-center glass-dark rounded-2xl p-6">
                     <Clock size={40} className="text-white/60 mx-auto mb-2" />
                     <p className="text-white text-lg font-bold">방송 예정</p>
-                    <p className="text-white/60 text-xs mt-1">곧 라이브가 시작됩니다</p>
+                    <p className="text-white/70 text-xs mt-1">{scheduleText ? `${scheduleText} 시작` : "곧 라이브가 시작됩니다"}</p>
                   </div>
                 )}
                 {isEnded && !noSignal && !youtubeUrl && !videoNode && (
@@ -708,6 +711,14 @@ export default function PCDirectorSuiteComponent({
 
           {/* 채팅 입력창 (항상 하단 고정) */}
           <div className="border-t border-white/[0.07] flex-shrink-0 px-4 py-3 flex items-center gap-2">
+          {isEnded ? (
+            /* 끝난 방송은 채팅을 보낼 수 없어 입력창 대신 안내만(2026-12-17) */
+            <p className="min-w-0 flex-1 text-[13px] rounded-full px-4 py-2 text-white/60 text-center"
+              style={{ backgroundColor: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)" }}>
+              방송이 끝나 채팅은 닫혔어요
+            </p>
+          ) : (
+          <>
           <input
             type="text"
             value={chatInput}
@@ -725,6 +736,8 @@ export default function PCDirectorSuiteComponent({
           >
             <Send size={14} />
           </button>
+          </>
+          )}
           </div>
         </div>
       </div>

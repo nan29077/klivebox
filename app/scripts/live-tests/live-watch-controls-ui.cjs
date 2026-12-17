@@ -49,6 +49,17 @@ async function run() {
       if (url.origin === origin || ["data:", "blob:"].includes(url.protocol)) return req.continue();
       return req.abort();
     });
+    // B11(2026-12-16): 비로그인 시청은 대문으로 보내므로 구매자 시험 계정으로 로그인한 뒤 본다.
+    await page.goto(origin + "/api/auth/csrf", { waitUntil: "domcontentloaded" });
+    const signedIn = await page.evaluate(async userId => {
+      const { csrfToken } = await (await fetch("/api/auth/csrf")).json();
+      await fetch("/api/auth/callback/test-login", {
+        method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "X-Auth-Return-Redirect": "1" },
+        body: new URLSearchParams({ userId, csrfToken, callbackUrl: "/" }),
+      });
+      return (await (await fetch("/api/auth/session")).json())?.user?.id;
+    }, "klb-dev-buyer");
+    assert.equal(signedIn, "klb-dev-buyer", "전용 개발 서버의 테스트 계정 로그인을 확인해 주세요.");
     const go = () => page.goto(origin + "/live/" + tag + "/watch", { waitUntil: "domcontentloaded" });
     const like = '[aria-label^="좋아요 보내기"]';
     const group = '[aria-label="영상 재생 조작"]';
@@ -69,7 +80,7 @@ async function run() {
     assert.equal(await page.$(group), null);
     assert.equal(await page.$('[data-testid="live-product-controls"]'), null);
     await snap("waiting");
-    console.log("통과 · 영상 대기 중 조작 숨김, 비회원에게 관리 버튼 숨김");
+    console.log("통과 · 영상 대기 중 조작 숨김, 구매자에게 관리 버튼 숨김");
     await db.liveStream.update({ where: { id: live.id }, data: { externalUrl: "https://youtu.be/local_test1", platform: "YOUTUBE" } });
     await pause(2200);
     for (const [width, height] of [[2560, 950], [1280, 800], [1024, 600], [430, 900], [375, 812], [320, 568]]) {

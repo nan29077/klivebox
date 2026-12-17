@@ -283,6 +283,8 @@ export default function LiveWatchPage() {
 
   // ── 라이브 데이터 패치 ────────────────────────────────────────
   const liveRequest = useRef<AbortController | null>(null);
+  // 서버 시각 − 기기 시각(ms). 처음 받은 값으로 고정한다(null = 아직 모름)
+  const [clockOffset, setClockOffset] = useState<number | null>(null);
   const fetchLive = useCallback(async () => {
     if (liveRequest.current) return;
     const request = new AbortController();
@@ -297,6 +299,8 @@ export default function LiveWatchPage() {
         return;
       }
       setLive(data.live);
+      // 서버 시계와 이 기기 시계의 차이(2026-12-17) — 입장 후 채팅 기준 시각을 서버 시계로 맞춘다
+      if (typeof data.serverTime === "number") setClockOffset(prev => prev ?? data.serverTime - Date.now());
       setError("");
     } catch {
       if (!request.signal.aborted) setError("라이브 정보를 불러올 수 없습니다.");
@@ -427,12 +431,14 @@ export default function LiveWatchPage() {
   }, [chatReplay, chatReplayIds, playbackSecond, live?.chatMessages]);
   // 입장 이후 채팅만(2026-12-16): 방송 중에 들어온 시청자는 들어온 순간(직전 30초 여유) 이후 채팅만 본다.
   // 같은 탭에서 2분 안에 새로고침하면 처음 들어온 시각을 이어 쓴다. 끝난 방송(다시보기)은 전체 채팅.
+  // 2026-12-17: 기준 시각은 서버 시계로 잡는다(기기 시계가 빠르거나 느려도 새 채팅이 가려지지 않게).
   const [chatFrom, setChatFrom] = useState<number | null>(null);
+  const clockKnown = clockOffset !== null;
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    const key = `liveWatch.chatFrom.${code}`;
+    if (typeof window === "undefined" || !clockKnown) return;
+    const key = `liveWatch.chatFrom.v2.${code}`;
     const now = Date.now();
-    let from = now - CHAT_FROM_GRACE_MS;
+    let from = now + (clockOffset ?? 0) - CHAT_FROM_GRACE_MS;
     try {
       const saved = JSON.parse(sessionStorage.getItem(key) || "null");
       if (saved && typeof saved.from === "number" && typeof saved.seen === "number" && now - saved.seen < CHAT_FROM_KEEP_MS) from = saved.from;
@@ -443,7 +449,7 @@ export default function LiveWatchPage() {
     const t = setInterval(save, 15_000);
     window.addEventListener("pagehide", save);
     return () => { clearInterval(t); window.removeEventListener("pagehide", save); save(); };
-  }, [code]);
+  }, [code, clockKnown]);
   // 금칙어에 걸려 다른 사람에게 가려진 내 채팅은 내 화면에만 남긴다
   const [myHiddenChats, setMyHiddenChats] = useState<LiveData["chatMessages"]>([]);
   const mergedChatMessages = syncedChatMessages ?? staggeredChatMessages;
@@ -453,7 +459,9 @@ export default function LiveWatchPage() {
       list = [...list, ...myHiddenChats.filter(h => !list.some(m => m.id === h.id))]
         .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
     }
-    if (live?.status !== "LIVE" || chatFrom === null) return list;
+    if (live?.status !== "LIVE") return list;
+    // 입장 기준 시각을 정하기 전에는 예전 채팅이 잠깐 보였다 사라지지 않게 비워 둔다
+    if (chatFrom === null) return [];
     return list.filter(m => new Date(m.createdAt).getTime() >= chatFrom);
   }, [mergedChatMessages, myHiddenChats, live?.status, chatFrom]);
 

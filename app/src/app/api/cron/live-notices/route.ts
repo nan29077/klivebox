@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { cronAuthError } from "@/lib/cronAuth";
 import { runLiveNoticeQueue } from "@/lib/live/noticeQueue";
 
 export const dynamic = "force-dynamic";
@@ -9,12 +10,9 @@ export const maxDuration = 120;
 // EC2 crontab 예)
 //   * * * * * curl -s -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3099/api/cron/live-notices
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return NextResponse.json({ error: "CRON_SECRET 미설정" }, { status: 503 });
-  const auth = request.headers.get("authorization");
-  const url = new URL(request.url);
-  const provided = auth?.replace(/^Bearer\s+/i, "") || url.searchParams.get("key");
-  if (provided !== secret) return NextResponse.json({ error: "인증 실패" }, { status: 401 });
+  // 비밀번호는 머리글로만 받는다(2026-12-17, lib/cronAuth.ts)
+  const denied = cronAuthError(request);
+  if (denied) return denied;
   try {
     return NextResponse.json({ ok: true, ...(await runLiveNoticeQueue()) });
   } catch (e: any) {

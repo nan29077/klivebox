@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { cronAuthError } from "@/lib/cronAuth";
 import { isIvsConfigured } from "@/lib/ivs";
 import { meterAllLivePoints } from "@/lib/livePoints";
 import { recordLivePointsHeartbeat } from "@/lib/livePointsWatchdog";
@@ -12,12 +13,9 @@ export const maxDuration = 120;
 // EC2 crontab 예)
 //   */5 * * * * curl -s -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3099/api/cron/live-points
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (!secret) return NextResponse.json({ error: "CRON_SECRET 미설정" }, { status: 503 });
-  const auth = request.headers.get("authorization");
-  const url = new URL(request.url);
-  const provided = auth?.replace(/^Bearer\s+/i, "") || url.searchParams.get("key");
-  if (provided !== secret) return NextResponse.json({ error: "인증 실패" }, { status: 401 });
+  // 비밀번호는 머리글로만 받는다(2026-12-17, lib/cronAuth.ts)
+  const denied = cronAuthError(request);
+  if (denied) return denied;
   if (!isIvsConfigured()) return NextResponse.json({ error: "AWS 자격증명 미설정" }, { status: 503 });
   // 실행할 때마다 하트비트를 남긴다 — 감시 크론(cleanup-pending)이 이걸 보고 멈춤·오류를 관리자에게 알린다
   try {

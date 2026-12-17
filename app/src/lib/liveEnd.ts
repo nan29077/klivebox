@@ -5,7 +5,7 @@ import { stopSimulcast } from "@/lib/simulcast";
 import { clearLiveViewers } from "@/lib/liveViewers";
 import { lockLiveProducts } from "@/lib/live/productLock";
 import { invalidateHotCache } from "@/lib/hotCache";
-import { notifyLiveProducts } from "@/lib/live/productEvents";
+import { clearChatEffects, notifyLiveProducts } from "@/lib/live/productEvents";
 
 // 방송 종료 공통 처리(2026-12-16) — 셀러의 [라이브 종료]와 자동 종료 크론이 같은 규칙을 쓴다.
 export const endFields = { id: true, platform: true, ivsRecordPrefix: true, externalUrl: true } as const;
@@ -23,6 +23,7 @@ export function endedData(live: { platform: string | null; ivsRecordPrefix: stri
 
 export function afterLiveEnd(live: { id: string; platform: string | null }) {
   clearLiveViewers(live.id);
+  clearChatEffects(live.id);
   if (live.platform === IVS_PLATFORM) {
     void stopSimulcast(live.id);
     collectLiveUsage(live.id).catch(e => console.error("[live:end] IVS 사용량 집계 실패:", e?.message || e));

@@ -1,7 +1,7 @@
 // 방송 특가 화면 점검(실제 브라우저) — 방송 화면 → 상품 상세 → 결제 화면까지 같은 값이 보이는지,
 // 방송 화면에서 장바구니 담기와, PC 구매창의 수량·바로 구매가 이어지는지 확인한다.
 // 별도 로컬 DB + 로컬 Next 서버에서만 실행한다(운영 DB 주소면 바로 멈춤). 실행:
-//   KLIVEBOX_DATABASE_URL=mysql://…@127.0.0.1/… SIM_BASE=http://localhost:3200 AUTH_SECRET=<서버와 같은 값> \
+//   KLIVEBOX_DATABASE_URL=mysql://…@127.0.0.1/… SIM_BASE=http://localhost:3099 AUTH_SECRET=<서버와 같은 값> \
 //   CHROME_PATH=/usr/bin/google-chrome node scripts/live-tests/live-price-ui.cjs
 require("../klivebox-sim-guard.cjs");
 const { randomUUID } = require("node:crypto");
@@ -10,7 +10,7 @@ const { PrismaClient } = require("../../src/generated/prisma");
 
 const dbUrl = new URL(process.env.KLIVEBOX_DATABASE_URL || "mysql://x/x");
 if (!["127.0.0.1", "localhost"].includes(dbUrl.hostname)) throw new Error("화면 점검은 로컬 DB에서만 실행합니다.");
-const BASE = process.env.SIM_BASE || "http://localhost:3200";
+const BASE = process.env.SIM_BASE || "http://localhost:3099";
 const SECRET = process.env.AUTH_SECRET || "";
 const CHROME = process.env.CHROME_PATH || "/usr/bin/google-chrome";
 const db = new PrismaClient();
@@ -72,13 +72,13 @@ async function seed() {
 
 async function buyerCookie(user) {
   const { encode } = await import("next-auth/jwt");
-  return encode({ token: { sub: user.id, role: "BUYER", name: "구매자", email: user.email, mfaVerified: true, sellerSlug: null }, secret: SECRET, salt: "authjs.session-token" });
+  return encode({ token: { sub: user.id, role: "BUYER", name: "구매자", email: user.email, mfaVerified: true, sellerSlug: null }, secret: SECRET, salt: "klivebox.session" });
 }
 
 async function checkLiveRecovery(browser, s, token) {
   const page = await browser.newPage();
   try {
-    await page.setCookie({ name: "authjs.session-token", value: token, url: BASE });
+    await page.setCookie({ name: "klivebox.session", value: token, url: BASE });
     await page.setRequestInterception(true);
     let reads = 0;
     page.on("request", (req) => {
@@ -112,7 +112,7 @@ async function openWatch(browser, token, s, viewport, ua) {
   // 외부 주소(유튜브·글꼴 등)는 막는다 — 이 점검은 우리 화면만 본다
   await page.setRequestInterception(true);
   page.on("request", (req) => (req.url().startsWith(BASE) || req.url().startsWith("data:") || req.url().startsWith("blob:") ? req.continue() : req.abort()));
-  await page.setCookie({ name: "authjs.session-token", value: token, url: BASE, httpOnly: true });
+  await page.setCookie({ name: "klivebox.session", value: token, url: BASE, httpOnly: true });
   await page.goto(`${BASE}/live/${s.code}/watch`, { waitUntil: "domcontentloaded", timeout: 120000 });
   const loaded = await waitText(page, s.product.name, 120000);
   return { page, loaded };
@@ -227,13 +227,14 @@ async function main() {
       await page.setViewport({ width: 390, height: 844, isMobile: true });
       await page.setRequestInterception(true);
       page.on("request", (req) => (req.url().startsWith(BASE) || req.url().startsWith("data:") ? req.continue() : req.abort()));
-      await page.setCookie({ name: "authjs.session-token", value: token, url: BASE, httpOnly: true });
+      await page.setCookie({ name: "klivebox.session", value: token, url: BASE, httpOnly: true });
       await page.goto(`${BASE}/live/${s.code}`, { waitUntil: "domcontentloaded", timeout: 120000 });
       ok(await waitText(page, s.product.name, 120000), "방송 안내 화면이 열림");
       const hrefs = await page.evaluate(() => [...document.querySelectorAll('a[href*="/products/"]')].map((a) => a.getAttribute("href")));
       const special = hrefs.filter((h) => h.includes(`/products/`) && h.includes("live="));
       ok(special.length > 0 && special.every((h) => h.includes(`live=${s.live.id}`) && h.includes(`sellerId=${s.seller.id}`)), "방송 안내: 특가 상품 링크에 방송 ID·셀러 ID 포함", hrefs);
-      ok(hrefs.some((h) => h === `/products/${s.plain.id}`), "방송 안내: 특가 없는 상품 링크는 예전 그대로", hrefs);
+      // K 라이브 박스는 방송 중이면 특가 없는 상품 링크에도 방송 출처(from=live·live=)를 붙인다(주문 출처 집계용). 가격은 정가 그대로.
+      ok(hrefs.some((h) => h.startsWith(`/products/${s.plain.id}?sellerId=${s.seller.id}`)), "방송 안내: 특가 없는 상품도 셀러 링크로 연결", hrefs);
       await page.goto(`${BASE}/shop/${s.seller.slug}`, { waitUntil: "domcontentloaded", timeout: 120000 });
       const shopLoaded = await waitText(page, s.seller.shopName, 120000);
       await clickButton(page, "현재 라이브 중 상품");
@@ -244,7 +245,7 @@ async function main() {
       await page.close();
     }
 
-    console.log("\n[방송 종료 후] 방송 화면은 정가");
+    console.log("\n[방송 종료 후] 30분 특가 유예, 그 뒤 정가");
     {
       // 구매 창을 열어 둔 채 방송이 끝나는 경우 — 열려 있던 창(결제 중일 수 있음)은 그대로여야 한다
       const MOBILE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
@@ -260,8 +261,15 @@ async function main() {
       const { page, loaded } = await openWatch(browser, token, s, { width: 390, height: 844, isMobile: true, hasTouch: true },
         "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1");
       const t = loaded ? await textOf(page) : "";
-      ok(loaded && t.includes("30,000원") && !t.includes("25,000원"), "지난 방송 화면: 정가 30,000원만 보임", t.slice(0, 300));
+      // 끝난 뒤 30분은 특가로 살 수 있다(LIVE_PRICE_GRACE_MINUTES) — 방송 화면도 특가를 보여 준다
+      ok(loaded && t.includes("25,000원"), "끝난 지 30분 안: 방송 화면에 특가 25,000원 유지", t.slice(0, 300));
       await page.close();
+      await db.liveStream.update({ where: { id: s.live.id }, data: { endedAt: new Date(Date.now() - 31 * 60_000) } });
+      await sleep(2500); // 방송 정보 짧은 캐시(2초)가 지나도록
+      const late = await openWatch(browser, token, s, { width: 390, height: 844, isMobile: true, hasTouch: true }, MOBILE_UA);
+      const t2 = late.loaded ? await textOf(late.page) : "";
+      ok(late.loaded && t2.includes("30,000원") && !t2.includes("25,000원"), "끝난 지 30분 뒤: 정가 30,000원만 보임", t2.slice(0, 300));
+      await late.page.close();
     }
   } finally {
     await browser.close();

@@ -1,6 +1,7 @@
 import { invalidateHotCache } from "@/lib/hotCache";
+import { prisma } from "@/lib/prisma";
 
-// 단일 서버의 시청 화면에 방송 변경 사실을 알린다. 상품·가격은 기존 공개 조회에서 다시 받는다.
+// 같은 서버의 시청 화면에 방송 변경 사실을 바로 알린다(다른 서버의 시청 화면은 8초 주기 조회로 받는다). 상품·가격은 기존 공개 조회에서 다시 받는다.
 //  - data: products  → 상품·방송 정보가 바뀜(다시 읽기)
 //  - data: pause     → 일시정지·재개(다시 읽고 영상·소리를 바로 끈다/켠다) — 2026-12-16
 //  - event: chat-effect → 진행자가 고른 방송 효과(내용을 함께 보낸다) — 2026-12-16
@@ -40,21 +41,74 @@ export function publishLivePause(liveId: string) {
   broadcast(liveId, "data: pause\n\n");
 }
 
-export function publishChatEffect(liveId: string, effect: LiveChatEffectEvent) {
-  const now = Date.now();
-  const list = (recentEffects.get(liveId) ?? []).filter(e => now - e.at < RECENT_EFFECT_MS);
-  list.push(effect);
-  recentEffects.set(liveId, list.slice(-RECENT_EFFECT_MAX));
-  broadcast(liveId, `event: chat-effect\ndata: ${JSON.stringify(effect)}\n\n`);
+// 2026-12-17: 최근 효과와 "4초에 한 번" 제한을 DB 설정 표(settings, live.effects.{방송 id})에 둔다.
+//  서버를 여러 대로 늘려도 다른 서버에 붙은 시청 화면이 주기 조회(8초)로 같은 효과를 받는다.
+//  실시간 연결(같은 서버)은 예전처럼 바로 보낸다.
+const effectKey = (liveId: string) => `live.effects.${liveId}`;
+const EFFECT_READ_TTL_MS = 1000;
+
+function parseEffects(text: string | null | undefined, now: number): LiveChatEffectEvent[] {
+  if (!text) return [];
+  try {
+    const list = JSON.parse(text);
+    return Array.isArray(list) ? list.filter(e => e && typeof e.id === "string" && typeof e.at === "number" && now - e.at < RECENT_EFFECT_MS) : [];
+  } catch { return []; }
 }
 
-/** 최근 20초 안의 효과(최대 4개) — 공개 상세 응답에 함께 내려 준다 */
-export function recentChatEffects(liveId: string): LiveChatEffectEvent[] {
+/**
+ * 효과 하나를 보낸다. 같은 방송에서 cooldownMs 안에 이미 보냈으면 보내지 않고 남은 시간을 돌려준다.
+ * 두 기기·두 서버에서 동시에 눌러도 한 번만 나가게 설정 줄을 잠그고 확인한다.
+ */
+export async function sendChatEffect(
+  liveId: string, make: () => LiveChatEffectEvent, cooldownMs: number,
+): Promise<{ effect: LiveChatEffectEvent; waitMs: 0 } | { effect: null; waitMs: number }> {
+  const key = effectKey(liveId);
+  const result = await prisma.$transaction(async tx => {
+    await tx.setting.upsert({ where: { key }, update: {}, create: { key, value: "[]" } });
+    const [row] = await tx.$queryRaw<{ value: string }[]>`SELECT value FROM settings WHERE \`key\` = ${key} FOR UPDATE`;
+    const now = Date.now();
+    const list = parseEffects(row?.value, now);
+    const last = list.reduce((m, e) => Math.max(m, e.at), 0);
+    const waitMs = last + cooldownMs - now;
+    if (waitMs > 0) return { effect: null, waitMs };
+    const effect = make();
+    await tx.setting.update({ where: { key }, data: { value: JSON.stringify([...list, effect].slice(-RECENT_EFFECT_MAX)) } });
+    return { effect, waitMs: 0 as const };
+  });
+  if (result.effect) {
+    const now = Date.now();
+    const local = (recentEffects.get(liveId) ?? []).filter(e => now - e.at < RECENT_EFFECT_MS);
+    recentEffects.set(liveId, [...local, result.effect].slice(-RECENT_EFFECT_MAX));
+    effectReadCache.delete(liveId);
+    broadcast(liveId, `event: chat-effect\ndata: ${JSON.stringify(result.effect)}\n\n`);
+  }
+  return result;
+}
+
+const effectReadCache = new Map<string, { at: number; list: LiveChatEffectEvent[] }>();
+
+/** 최근 20초 안의 효과(최대 4개) — 공개 상세 응답에 함께 내려 준다(DB 기준, 1초 기억) */
+export async function recentChatEffects(liveId: string): Promise<LiveChatEffectEvent[]> {
   const now = Date.now();
-  const list = (recentEffects.get(liveId) ?? []).filter(e => now - e.at < RECENT_EFFECT_MS);
-  if (list.length === 0) recentEffects.delete(liveId);
-  else recentEffects.set(liveId, list);
+  const hit = effectReadCache.get(liveId);
+  if (hit && now - hit.at < EFFECT_READ_TTL_MS) return hit.list.filter(e => now - e.at < RECENT_EFFECT_MS);
+  let list: LiveChatEffectEvent[];
+  try {
+    const row = await prisma.setting.findUnique({ where: { key: effectKey(liveId) } });
+    list = parseEffects(row?.value, now);
+  } catch {
+    list = (recentEffects.get(liveId) ?? []).filter(e => now - e.at < RECENT_EFFECT_MS);
+  }
+  effectReadCache.set(liveId, { at: now, list });
+  if (effectReadCache.size > 500) effectReadCache.forEach((v, k) => { if (now - v.at > RECENT_EFFECT_MS) effectReadCache.delete(k); });
   return list;
+}
+
+/** 방송이 끝나면 효과 기록을 지운다 */
+export function clearChatEffects(liveId: string) {
+  recentEffects.delete(liveId);
+  effectReadCache.delete(liveId);
+  void prisma.setting.deleteMany({ where: { key: effectKey(liveId) } }).catch(() => {});
 }
 
 export function liveProductEvents(liveId: string, signal: AbortSignal) {

@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 import { invalidateHotCache } from "@/lib/hotCache";
 import { isFacebookMessage } from "@/lib/livePlatform";
-import { publishChatEffect } from "@/lib/live/productEvents";
+import { sendChatEffect } from "@/lib/live/productEvents";
 import { activeMute, readBannedWords, readChannel, readRoom, saveBannedWords, updateChannel, updateRoom } from "@/lib/live/chatControl";
 import { attachChatProfiles } from "@/lib/live/chatProfiles";
 import {
@@ -41,6 +41,11 @@ export async function GET(req: NextRequest) {
   const host = await requireHost(liveId);
   if ("error" in host) return host.error;
   const { live } = host;
+  // 참여자 수·많이 쓴 사람에는 방송 주인(셀러 본인) 채팅을 넣지 않는다(2026-12-17). 사이트 밖(YouTube 등) 채팅은 회원 id 가 없어 그대로 센다.
+  const viewerOnly = {
+    liveStreamId: live.id, isSystem: false, isBot: false, isManager: false,
+    OR: [{ userId: null }, { userId: { not: live.seller.userId } }],
+  };
   const [room, channel, bannedWords, rows, total, hiddenCount, participants, top] = await Promise.all([
     readRoom(live.id),
     readChannel(live.sellerId),
@@ -48,10 +53,10 @@ export async function GET(req: NextRequest) {
     prisma.liveChatMessage.findMany({ where: { liveStreamId: live.id }, orderBy: { createdAt: "desc" }, take: 200 }),
     prisma.liveChatMessage.count({ where: { liveStreamId: live.id, isSystem: false, isBot: false } }),
     prisma.liveChatMessage.count({ where: { liveStreamId: live.id, isHidden: true } }),
-    prisma.liveChatMessage.groupBy({ by: ["nickname"], where: { liveStreamId: live.id, isSystem: false, isBot: false, isManager: false } }),
+    prisma.liveChatMessage.groupBy({ by: ["nickname"], where: viewerOnly }),
     prisma.liveChatMessage.groupBy({
       by: ["userId", "nickname"],
-      where: { liveStreamId: live.id, isSystem: false, isBot: false, isManager: false },
+      where: viewerOnly,
       _count: { _all: true },
       orderBy: { _count: { id: "desc" } },
       take: 5,
@@ -82,10 +87,6 @@ export async function GET(req: NextRequest) {
     serverTime: now,
   }, { headers: { "Cache-Control": "private, no-store" } });
 }
-
-// 같은 방송 효과는 4초에 한 번
-const scope = globalThis as typeof globalThis & { liveEffectLastAt?: Map<string, number> };
-const effectLastAt = scope.liveEffectLastAt ??= new Map<string, number>();
 
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
@@ -193,18 +194,16 @@ export async function POST(req: NextRequest) {
       if (live.status !== "LIVE") return bad("방송 중에만 효과를 보낼 수 있어요.");
       const problem = effectInputProblem(body.effect, body.text);
       if (problem) return bad(problem);
-      const last = effectLastAt.get(live.id) ?? 0;
-      const wait = last + EFFECT_COOLDOWN_MS - Date.now();
-      if (wait > 0) return bad(`효과는 4초에 한 번 보낼 수 있어요. ${Math.ceil(wait / 1000)}초 뒤에 다시 보내 주세요.`, 429);
-      effectLastAt.set(live.id, Date.now());
-      const effect = {
+      // 같은 방송 효과는 4초에 한 번(2026-12-17: 서버 여러 대에서도 지켜지게 DB 기준)
+      const sent = await sendChatEffect(live.id, () => ({
         id: `${live.id.slice(-6)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
         effect: String(body.effect),
         text: typeof body.text === "string" ? body.text.trim() : "",
         intensity: body.intensity === "soft" ? "soft" as const : "normal" as const,
         at: Date.now(),
-      };
-      publishChatEffect(live.id, effect);
+      }), EFFECT_COOLDOWN_MS);
+      if (!sent.effect) return bad(`효과는 4초에 한 번 보낼 수 있어요. ${Math.ceil(sent.waitMs / 1000)}초 뒤에 다시 보내 주세요.`, 429);
+      const effect = sent.effect;
       return done({ effect });
     }
     default:
