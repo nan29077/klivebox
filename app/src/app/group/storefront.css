@@ -80,7 +80,7 @@
 .kg-admin > section { border:1px solid #e5e7eb; border-radius:16px; background:white; padding:clamp(13px,3vw,26px); }
 .kg-admin h2 { font-size:19px; font-weight:750; margin-bottom:8px; }
 .kg-admin label { display:grid; gap:5px; font-size:13px; font-weight:650; margin:12px 0; }
-.kg-admin :is(input:not([type=radio]),textarea,select) { border:1px solid #b9bfd0; border-radius:8px; padding:9px; min-width:0; max-width:100%; }
+.kg-admin :is(input:not([type=radio]):not([type=checkbox]),textarea,select) { border:1px solid #b9bfd0; border-radius:8px; padding:9px; min-width:0; max-width:100%; }
 .kg-admin .kg-row button {white-space:nowrap;}
 /* 몰인몰 첫 화면 구획 (현황·혜택·카테고리·진행 방법·셀러 소개·FAQ) */
 .ks-highlights { display:grid; gap:14px; margin-top:-46px; position:relative; z-index:2; }

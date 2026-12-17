@@ -20,8 +20,8 @@ export async function POST(request:NextRequest,{params}:{params:{slug:string}}) 
   const cookie=request.cookies.get(groupTestCookie)?.value;
   const browser=cookie && /^[0-9a-f-]{36}$/i.test(cookie) ? cookie : randomUUID();
   const id="klb-shop-test-"+createHash("sha256").update(store.sellerId+":"+browser).digest("hex").slice(0,36);
-  await prisma.user.createMany({data:{id,email:id+"@klivebox.test",name:"분양몰 테스트 구매자",role:"BUYER"},skipDuplicates:true});
-  await prisma.testAccount.createMany({data:{userId:id,label:"분양몰 테스트 구매자"},skipDuplicates:true});
+  await prisma.user.createMany({data:{id,email:id+"@klivebox.test",name:"공동구매 몰 테스트 구매자",role:"BUYER"},skipDuplicates:true});
+  await prisma.testAccount.createMany({data:{userId:id,label:"공동구매 몰 테스트 구매자"},skipDuplicates:true});
   const member=await joinGroupStore(store.sellerId,id,invited);
   const location=member.blocked ? groupLoginPath(params.slug,invited,next,product)+"&error=blocked" : groupLoginDestination(params.slug,invited,next,product);
   const response=new NextResponse(null,{status:303,headers:{Location:location,"Cache-Control":"no-store"}});

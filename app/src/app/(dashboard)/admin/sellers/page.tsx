@@ -14,7 +14,7 @@ export const dynamic = "force-dynamic";
 // 외부(손님·셀러 화면)에서는 둘 다 '셀러'로만 보인다 — 이 구분은 최고관리자 화면에서만.
 const TABS = [
   { key: "live", label: "라이브 셀러", sub: `${SELLER_SERVICE_NAME} 가입` },
-  { key: "group", label: "공동구매 셀러", sub: "공동구매 분양몰" },
+  { key: "group", label: "공동구매 셀러", sub: "공동구매 몰" },
   { key: "influencer", label: "인플루언서 셀러", sub: `${MALL_NAME} 가입` },
 ] as const;
 

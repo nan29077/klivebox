@@ -74,7 +74,7 @@ export async function loadLivePriceFacts(sellerId: string, productIds: string[])
 
 function checkWithFacts(livePrice: unknown, facts: LivePriceFacts | undefined): LivePriceCheck {
   if (!facts) return { ok: false, reason: "상품을 찾을 수 없어요." };
-  if (facts.mallCeiling !== undefined && Number(livePrice) >= facts.mallCeiling) return { ok: false, reason: "방송 특가는 K 브랜드몰·분양몰 회원가보다 낮아야 합니다. 본사의 인터넷 최저가와 회원가를 확인해 주세요." };
+  if (facts.mallCeiling !== undefined && Number(livePrice) >= facts.mallCeiling) return { ok: false, reason: "방송 특가는 K 브랜드몰·공동구매 몰 회원가보다 낮아야 합니다. 본사의 인터넷 최저가와 회원가를 확인해 주세요." };
   return checkLivePrice({ livePrice, basePrice: facts.basePrice, variantPrices: facts.variantPrices, basis: facts.basis });
 }
 

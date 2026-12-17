@@ -22,7 +22,7 @@ export const viewport: Viewport = { width: "device-width", initialScale: 1 };
 const defaultMetadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_APP_URL || "http://127.0.0.1:3099"),
   title: { default: "K 라이브 박스 | 라이브 커머스와 공동구매 셀러 플랫폼", template: "%s | K 라이브 박스" },
-  description: "라이브 방송과 셀러 전용 공동구매 분양몰을 한곳에서 운영하세요.",
+  description: "라이브 방송과 셀러 전용 공동구매 몰을 한곳에서 운영하세요.",
   icons: { icon: "/klivebox/mark.svg?v=3", apple: "/apple-touch-icon.png?v=3" },
   robots: { index: false, follow: false }
 };

@@ -34,8 +34,11 @@ export default async function Page({params,searchParams}:{
   const store=await publicStore(params.slug);
   if (!store) notFound();
   const path=shopPath(params.slug);
-  const invited=buyerCoupon(searchParams.via==="invite")===store.coupon;
-  const [catalog, viewer, featuredId]=await Promise.all([loadGroupCatalog(store.sellerId,invited),groupViewer(store,invited),getGroupFeatured(store.sellerId)]);
+  const entered=buyerCoupon(searchParams.via==="invite")===store.coupon;
+  const viewer=await groupViewer(store,entered);
+  // 쿠폰을 쓴 회원은 쿠폰 입력 없이도 공동구매가로 본다.
+  const invited=entered || Boolean(viewer?.coupon);
+  const [catalog, featuredId]=await Promise.all([loadGroupCatalog(store.sellerId,invited),getGroupFeatured(store.sellerId)]);
   const {products, now, rates}=catalog;
   const member=Boolean(viewer?.member && !viewer.member.blocked);
   const count=member ? await prisma.groupCartItem.count({where:{sellerId:store.sellerId,userId:viewer!.user.id}}) : 0;

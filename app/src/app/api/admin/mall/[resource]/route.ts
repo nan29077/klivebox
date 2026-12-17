@@ -11,7 +11,7 @@ import { effectiveDiscountRate, type MallEntry } from "@/lib/mall/pricing";
 import { worstCaseMargin } from "@/lib/mall/pricing";
 import { getMallRates, mallErrorResponse, requireSuperAdmin } from "@/lib/mall/server";
 import { serializeOrder } from "@/lib/mall/orderView";
-import { adminOrderWhere } from "@/lib/mall/adminOrders";
+import { adminOrderWhere, groupShopNames } from "@/lib/mall/adminOrders";
 import { mallPayoutReady, mallSellerBalance } from "@/lib/mall/payout";
 import { discountedUnitPrice, livePriceProblem } from "@/lib/mall/pricing";
 import { marketMap, marketPriceIssue } from "@/lib/mall/marketPrice";
@@ -167,10 +167,11 @@ export async function GET(req: NextRequest, { params }: Ctx) {
         ]);
         const users = await prisma.user.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.userId))] } }, select: { id: true, name: true, email: true } });
         const um = new Map(users.map((u) => [u.id, u]));
+        const shops = await groupShopNames(prisma, rows);
         return NextResponse.json({
           total, page, take,
           counts: Object.fromEntries(counts.map((c) => [c.status, c._count])),
-          orders: rows.map((o) => ({ ...serializeOrder(o), buyer: um.get(o.userId) ?? null, pgTid: o.pgTid, pgProvider: o.pgProvider })),
+          orders: rows.map((o) => ({ ...serializeOrder(o), buyer: um.get(o.userId) ?? null, pgTid: o.pgTid, pgProvider: o.pgProvider, groupShop: o.groupSellerId ? shops.get(o.groupSellerId) ?? null : null })),
         });
       }
       case "cs": {

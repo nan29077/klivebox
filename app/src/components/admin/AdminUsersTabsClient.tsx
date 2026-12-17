@@ -41,7 +41,7 @@ const ALL_TABS: { key: TabKey; label: string; sub?: string; icon: string }[] = [
   { key: "BUYER", label: "구매자", sub: SELLER_SERVICE_NAME, icon: "SnsProfile_icon" },
   { key: "CREW", label: CREW_LABEL, sub: MALL_NAME, icon: "SnsProfile_icon" },
   { key: "SELLER", label: "라이브 셀러", sub: SELLER_SERVICE_NAME, icon: "Store" },
-  { key: "GROUP_SELLER", label: "공동구매 셀러", sub: "공동구매 분양몰", icon: "Store" },
+  { key: "GROUP_SELLER", label: "공동구매 셀러", sub: "공동구매 몰", icon: "Store" },
   { key: "INFLUENCER", label: "인플루언서 셀러", sub: MALL_NAME, icon: "Store" },
   { key: "MIDDLE_ADMIN", label: "파트너", icon: "SnsVerified_icon" },
   { key: "AGENCY", label: AGENCY_LABEL, icon: "Certified" },

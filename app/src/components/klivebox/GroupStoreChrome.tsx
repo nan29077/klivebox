@@ -38,7 +38,7 @@ export function StoreHeader(props: StoreNavProps) {
   return <header className="ks-header">
     <div className="ks-header-inner">
       <StoreBrand seller={props.seller} href={links.home}/>
-      <nav aria-label="분양몰 메뉴">
+      <nav aria-label="공동구매 몰 메뉴">
         <Link href={links.account}><UserRound size={19} aria-hidden="true"/>{props.member ? "마이페이지" : "로그인"}</Link>
         <Link href={links.cart}><ShoppingBag size={19} aria-hidden="true"/>장바구니{props.count > 0 && <b className="ks-bag-count">{props.count}</b>}</Link>
       </nav>

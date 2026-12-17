@@ -45,7 +45,7 @@ export default async function GroupLogin({params,searchParams}:{params:{slug:str
         <input type="hidden" name="via" value={invited?"invite":""}/><input type="hidden" name="next" value={next}/><input type="hidden" name="product" value={product}/>
         <button className="ks-test">구매자 테스트 로그인</button>
       </form>}
-      <Link href={path}>몰 홈으로 돌아가기</Link>
+      <Link href={path+(invited?"?via=invite":"")}>몰 홈으로 돌아가기</Link>
     </div>
   </section>;
 }

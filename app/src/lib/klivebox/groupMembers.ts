@@ -8,7 +8,8 @@ export async function groupViewer(store: { sellerId: string; coupon: string }, i
   const member=await prisma.groupMember.findUnique({where:{sellerId_userId:{sellerId:store.sellerId,userId:id}},
     include:{user:{select:{id:true,name:true,isActive:true,role:true}}}});
   if (!member?.user.isActive || member.user.role!=="BUYER") return null;
-  return {user:member.user,member,coupon:buyerCoupon(invited)===store.coupon};
+  // 한 번 셀러 쿠폰·초대 링크로 들어온 회원은 다음 방문에도 공동구매가를 받는다(2026-12-17 구영 님 결정).
+  return {user:member.user,member,coupon:buyerCoupon(invited)===store.coupon || Boolean(member.couponUsedAt && !member.blocked)};
 }
 
 export async function joinGroupStore(sellerId: string, userId: string, coupon: boolean) {

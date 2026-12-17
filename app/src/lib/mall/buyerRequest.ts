@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { confirmOrder,markOrderPaid } from "@/lib/mall/core";
 import { cancelWithPg } from "@/lib/mall/pgCancel";
 import { serializeOrder } from "@/lib/mall/orderView";
-import { writeAdminNotifications } from "@/lib/notifications";
+import { writeAdminNotifications, writeNotifications } from "@/lib/notifications";
 import { isSafeTestDatabase } from "@/lib/testLogin";
 
 export async function applyBuyerOrderAction(req:NextRequest,id:string,userId:string) {
@@ -31,6 +31,12 @@ export async function applyBuyerCsRequest(req:NextRequest,userId:string,order:{i
     const created=await tx.mallCsRequest.create({data:{orderId:order?.id ?? null,userId,type,
       title:String(body.title ?? "").trim().slice(0,100) || (order?.orderNumber ?? "일반")+" 요청",content}});
     await writeAdminNotifications(tx,{title:"몰 CS 요청",message:(order?"주문 "+order.orderNumber+" ":"")+"고객 요청이 들어왔어요.",type:"system",linkUrl:"/admin/mall?tab=cs"});
+    // 공동구매 몰 주문이면 그 몰 셀러에게도 알린다(문의는 셀러가 답변, 취소·반품·교환은 본사 처리 상태 확인용, 2026-12-17)
+    const groupSellerId=order ? (await tx.mallOrder.findUnique({where:{id:order.id},select:{groupSellerId:true}}))?.groupSellerId : null;
+    const owner=groupSellerId ? await tx.sellerProfile.findUnique({where:{id:groupSellerId},select:{userId:true}}) : null;
+    if (owner) await writeNotifications(tx,[{userId:owner.userId,type:"system",
+      title:type==="INQUIRY"?"고객 문의가 들어왔어요":"고객 요청이 들어왔어요",
+      message:"주문 "+order!.orderNumber+(type==="INQUIRY"?" 문의에 답변해 주세요.":" 요청은 본사가 처리해요."),linkUrl:"/group-seller/inquiries"}]);
     return created;
   });
   return NextResponse.json({id:result.id});

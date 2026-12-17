@@ -7,6 +7,7 @@ import { orderAgencySnapshot } from "@/lib/agency";
 import { partnerAgencyFee, partnerAgencySnapshotForSeller } from "@/lib/partnerAgency";
 import { releaseLinkedStockInTx, reserveLinkedStockInTx } from "@/lib/mall/linkedStock";
 import { mallCardAmounts } from "@/lib/cardFee";
+import { createHash } from "node:crypto";
 import { brandSplitSnapshot } from "./brandSplit";
 import { AGENCY_MODE, PARTNER_ENABLED, PARTNER_PRODUCTS_PRIVATE } from "@/lib/accountLabels";
 // K 라이브 박스(본사) K 브랜드몰 배분 — partnerSplit.PARTNER_SPLIT_ENABLED 와 같은 조건
@@ -376,6 +377,19 @@ export type PlaceOrderInput = {
   payMethod?: string;
 };
 
+/** 공동구매 주문번호: 같은 주문서(requestId)는 항상 같은 번호라 다시 눌러도 주문이 두 번 생기지 않는다. G + 10자리(2026-12-17, 예전 33자리에서 단축) */
+function groupOrderNumber(requestId: string) {
+  const digest = createHash("sha256").update("group-order:" + requestId).digest();
+  const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+  let code = "", buffer = 0, size = 0, index = 0;
+  while (code.length < 10) {
+    if (size < 5) { buffer = ((buffer << 8) | digest[index++]) & 0xffff; size += 8; }
+    code += alphabet[(buffer >> (size - 5)) & 31];
+    size -= 5;
+  }
+  return "G" + code;
+}
+
 function orderNumber() {
   // 한국 시간 기준(서버 시간대와 무관하게) — 2026-11-24
   const d = new Date(Date.now() + 9 * 3600_000);
@@ -516,7 +530,7 @@ export async function placeOrder(db: Db, input: PlaceOrderInput) {
   if (input.items.length > 50) throw new MallError("한 번에 50개 상품까지 주문할 수 있습니다.");
   const order = await db.$transaction(async (tx) => {
     await lockMallUser(tx, input.userId);
-    const groupNumber = input.group ? "G" + input.group.requestId.replace(/-/g, "") : null;
+    const groupNumber = input.group ? groupOrderNumber(input.group.requestId) : null;
     if (groupNumber) {
       const existing = await tx.mallOrder.findUnique({ where: { orderNumber: groupNumber } });
       if (existing && existing.userId === input.userId) return existing;
@@ -526,14 +540,16 @@ export async function placeOrder(db: Db, input: PlaceOrderInput) {
       where: { seller: { slug: input.group.slug, isApproved: true, user: { isActive: true } } },
       select: { sellerId: true, coupon: true }
     }) : null;
-    if (input.group && !group) throw new MallError("분양몰 주문 정보를 확인해 주세요.");
-    const invited = !!group && group.coupon === input.group?.coupon;
+    if (input.group && !group) throw new MallError("공동구매 몰 주문 정보를 확인해 주세요.");
+    let invited = !!group && group.coupon === input.group?.coupon;
     if (group) {
       const membership = await tx.groupMember.findUnique({ where:{sellerId_userId:{sellerId:group.sellerId,userId:input.userId}} });
       if (membership?.blocked || (input.group?.clearCart && !membership)) throw new MallError("이 몰에서 주문할 수 없는 계정입니다.",403);
+      // 한 번 셀러 쿠폰·초대 링크로 들어온 회원은 다음 주문도 공동구매가·셀러 적립 대상(2026-12-17)
+      if (membership?.couponUsedAt) invited = true;
       const productIds = [...new Set(input.items.map(item => item.productId))];
       const count = await tx.groupListing.count({ where:{sellerId:group.sellerId,productId:{in:productIds}} });
-      if (count !== productIds.length) throw new MallError("이 분양몰에 진열된 상품만 주문할 수 있어요.");
+      if (count !== productIds.length) throw new MallError("이 공동구매 몰에 진열된 상품만 주문할 수 있어요.");
       if (input.group?.clearCart) {
         const cart = await tx.groupCartItem.findMany({ where:{sellerId:group.sellerId,userId:input.userId} });
         if (cart.length !== input.items.length || input.items.some(item=>!cart.some(row=>

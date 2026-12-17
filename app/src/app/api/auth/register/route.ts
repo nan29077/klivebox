@@ -39,7 +39,7 @@ export async function POST(request: NextRequest) {
       partnerCode: partnerCodeRaw,
     } = await request.json();
     const initialDesign = findDesign(groupDesign ?? storeDesigns[0].id);
-    if (!initialDesign) return NextResponse.json({error:"분양몰 디자인을 확인해 주세요."},{status:400});
+    if (!initialDesign) return NextResponse.json({error:"공동구매 몰 디자인을 확인해 주세요."},{status:400});
 
     // 셀러 귀속은 URL ?ref= 에서 전달된 body 값만 신뢰한다.
     const sellerRef: string | null =

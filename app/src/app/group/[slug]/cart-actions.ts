@@ -44,7 +44,7 @@ export async function changeCart(slug:string, via:boolean, productId:string, mod
 type PurchaseItem = {productId:string; quantity:number; optionLabel?:string|null; unit:number};
 export async function submitGroupOrder(slug:string, via:boolean, requestId:string, basket:PurchaseItem[] | string, _last:string, fields:FormData) {
   const store=await publicStore(slug);
-  if (!store) return "분양몰을 찾을 수 없습니다.";
+  if (!store) return "공동구매 몰을 찾을 수 없습니다.";
   const viewer=await groupViewer(store,via);
   if (!viewer?.member || viewer.member.blocked) return "이 몰의 구매 회원으로 로그인해 주세요.";
   const receiverName=String(fields.get("receiver") || "").trim().slice(0,40);

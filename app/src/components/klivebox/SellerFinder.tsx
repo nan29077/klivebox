@@ -83,7 +83,7 @@ export default function SellerFinder({ data, path, keep = {}, showTabs = true, t
     {!isGroup && <div className={css.filters}><Link href={nav({ on: "0" })} aria-current={!onAir ? "page" : undefined}>전체 셀러</Link><Link href={nav({ on: "1" })} aria-current={onAir ? "page" : undefined}><Radio size={17}/> 방송 중</Link></div>}
     <div className={css.resultsHead}>
       <h2>{query ? `‘${query}’ 검색 결과` : onAir ? "지금 방송 중인 셀러" : isGroup ? "공동구매 셀러 목록" : "라이브 셀러 목록"}</h2>
-      <p>{isGroup ? "셀러를 누르면 그 셀러의 공동구매 샵으로 바로 이동해요." : "방송 중이면 라이브 입구로, 아니면 셀러샵에서 상품을 볼 수 있어요."}</p>
+      <p>{isGroup ? "셀러를 누르면 그 셀러의 공동구매 몰으로 바로 이동해요." : "방송 중이면 라이브 입구로, 아니면 셀러샵에서 상품을 볼 수 있어요."}</p>
     </div>
     {rows.length === 0 && <p className={css.empty}>{query ? "검색 결과가 없습니다. 이름이나 상품 검색어를 바꿔 보세요." : onAir ? "현재 방송 중인 셀러가 없습니다." : "등록된 셀러가 없습니다."}</p>}
     <div className={css.grid}>{rows.slice(0, size).map(s => {
@@ -103,10 +103,10 @@ export default function SellerFinder({ data, path, keep = {}, showTabs = true, t
             <span><strong>{s.shopName}</strong>{s.category && <small>{s.category}</small>}</span>
           </span>
           <span className={css.description}>{live ? `지금 방송 중 · ${live.title}` : s.shopDescription || (isGroup ? "셀러가 고른 공동구매 상품을 공구가로 만나보세요." : "셀러가 고른 상품과 다음 방송을 셀러샵에서 확인하세요.")}</span>
-          {isGroup && <span className={css.cta}>공동구매 샵 입장<ArrowRight size={16}/></span>}
+          {isGroup && <span className={css.cta}>공동구매 몰 입장<ArrowRight size={16}/></span>}
         </span>
       </>;
-      if (isGroup) return <Link className={css.card} key={s.slug} href={shopPath(s.slug)} aria-label={s.shopName + " 공동구매 샵 입장"}>{body}</Link>;
+      if (isGroup) return <Link className={css.card} key={s.slug} href={shopPath(s.slug)} aria-label={s.shopName + " 공동구매 몰 입장"}>{body}</Link>;
       return <div className={css.card} key={s.slug} data-live={live ? "1" : undefined}>
         <Link className={css.cardMain} href={live && liveHref ? liveHref : shop} aria-label={s.shopName + (live ? " 라이브 입장" : " 셀러샵 보기")}>{body}</Link>
         <span className={css.cardActions}>

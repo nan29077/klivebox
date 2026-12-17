@@ -42,8 +42,8 @@ export default async function Page({params,searchParams}:{params:{slug:string};s
     <nav className="ks-mytabs" aria-label="마이페이지 메뉴">{tabs.map(({id,name,icon:Icon})=><Link key={id} aria-current={id===tab?"page":undefined} href={path+"/my?tab="+id+query}><Icon size={21}/>{name}</Link>)}</nav>
     {tab==="coupons" ? <section className="ks-box"><h2>공동구매 쿠폰</h2>
       {viewer.member.couponUsedAt ? <p>{dateText(viewer.member.couponUsedAt)} · 셀러 쿠폰 또는 초대 링크로 입장했습니다.</p> : <p>사용한 셀러 쿠폰이 없습니다.</p>}
-      <p>{viewer.coupon ? "현재 방문에 공동구매가가 적용되어 있습니다." : "몰 홈에서 셀러 쿠폰을 입력할 수 있습니다."}</p>
-      <Link href={path}>쿠폰 입력하러 가기 →</Link>
+      <p>{viewer.member.couponUsedAt ? "이 몰에서는 다음 방문에도 쿠폰 입력 없이 공동구매가가 적용돼요." : viewer.coupon ? "현재 방문에 공동구매가가 적용되어 있습니다." : "몰 홈에서 셀러 쿠폰을 입력하면 공동구매가가 적용돼요."}</p>
+      {viewer.coupon ? <Link href={path+"?via=invite"}>공동구매 상품 보러 가기 →</Link> : <Link href={path+"#store-coupon"}>쿠폰 입력하러 가기 →</Link>}
     </section> : <section className="ks-box">
       <h2>{tab==="shipping"?"배송 조회":"구매 내역"}</h2>
       {(tab==="shipping"?shipments:orders).length===0 && <p className="ks-empty">표시할 {tab==="shipping"?"배송":"주문"} 내역이 없습니다.</p>}

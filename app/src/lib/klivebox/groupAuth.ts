@@ -28,7 +28,7 @@ export function hasGroupIntent(slug:string) { return cookies().get(groupLoginInt
 const realmName=(sellerId:string)=>"klb.shop."+createHmac("sha256","klb-shop-cookie").update(sellerId).digest("hex").slice(0,20);
 function signature(sellerId:string, payload:string) {
   const secret=process.env.AUTH_SECRET;
-  if (!secret) throw new Error("분양몰 세션 서명 키가 필요합니다.");
+  if (!secret) throw new Error("공동구매 몰 세션 서명 키가 필요합니다.");
   return createHmac("sha256",secret).update("shop-session:"+sellerId+":"+payload).digest();
 }
 export function groupSessionCookie(sellerId:string, slug:string, userId:string|null) {

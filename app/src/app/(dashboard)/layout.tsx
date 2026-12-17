@@ -118,7 +118,7 @@ export default async function DashboardLayout({
       { href: groupRoutes.home, iconName: "Dashboard_icon", label: "대시보드", group: "메인" },
       { href: groupRoutes.products, iconName: "ProductManagement_icon", label: "상품 관리", group: "판매 관리" },
       { href: groupRoutes.orders, iconName: "OrderManagement_icon", label: "주문 관리", group: "판매 관리" },
-      { href: groupRoutes.shipping, iconName: "Shipping", label: "배송·송장 관리", group: "판매 관리" },
+      { href: groupRoutes.shipping, iconName: "Shipping", label: "배송 현황", group: "판매 관리" },
       { href: groupRoutes.settlements, iconName: "Settlement_icon", label: "정산·출금", group: "판매 관리" },
       { href: groupRoutes.studio, iconName: "ShopManagement_icon", label: "공동구매 스튜디오", group: "공동구매" },
       { href: groupRoutes.share, iconName: "Discount", label: "쿠폰·추천 링크", group: "공동구매" },
@@ -344,6 +344,21 @@ export default async function DashboardLayout({
     }
     if (personalLiveBlocked && sdPath && underPath(sdPath, PERSONAL_LIVE_HREFS)) redirect("/seller");
   }
+  // 공동구매 셀러: 새 주문(결제 완료)·답변 대기 문의 수를 메뉴 옆 숫자로 보여 준다(2026-12-17 구영 님 승인)
+  const groupBadges = new Map<string, number>();
+  if (role === "GROUP_SELLER") {
+    try {
+      const me = await prisma.sellerProfile.findUnique({ where: { userId: session.user.id }, select: { id: true } });
+      if (me) {
+        const [paid, inquiries] = await Promise.all([
+          prisma.mallOrder.count({ where: { groupSellerId: me.id, status: "PAID" } }),
+          prisma.mallCsRequest.count({ where: { type: "INQUIRY", status: "RECEIVED", order: { groupSellerId: me.id } } }),
+        ]);
+        if (paid) groupBadges.set(groupRoutes.orders, paid);
+        if (inquiries) groupBadges.set(groupRoutes.inquiries, inquiries);
+      }
+    } catch {}
+  }
   const items = (channelBack ? CHANNEL_MENUS : mallSellerMenu ? MALL_SELLER_MENUS : navItems[role] || navItems.BUYER).map((item) =>
     // 2026-11-24: 왼쪽 메뉴에는 빨간 숫자를 달지 않는다(알림은 오른쪽 위 알림에만). 처리할 탭으로 바로 가는 링크만 유지
     item.href === "/admin/inquiries" && (newConsultCount + mallPendingCount) > 0
@@ -352,7 +367,9 @@ export default async function DashboardLayout({
         ? { ...item, linkHref: "/admin/accounts?tab=pending" }
         : item.href === "/admin/middle-admins" && partnerPendingCount > 0
           ? { ...item, badge: partnerPendingCount, linkHref: "/admin/middle-admins?filter=pending" }
-          : item,
+          : groupBadges.has(item.href)
+            ? { ...item, badge: groupBadges.get(item.href), linkHref: item.href === groupRoutes.orders ? item.href + "?status=PAID" : item.href }
+            : item,
   ).filter((item) => {
     if (HIDDEN_MENU_HREFS.includes(item.href)) return false;
     if (channelBack) return true;

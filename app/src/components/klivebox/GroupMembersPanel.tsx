@@ -25,7 +25,7 @@ export default async function GroupMembersPanel({ sellerId, admin = false, query
   } });
   return <section className="rounded-2xl border border-gray-100 bg-white p-4 sm:p-6">
     <form className="mb-4 flex flex-wrap gap-2"><input className="input-field max-w-72" name="q" defaultValue={term} maxLength={80} placeholder="이름·이메일로 검색"/><button className="rounded-lg border px-4">검색</button></form>
-    {members.length === 0 && <p className="text-sm text-gray-500">조회된 분양몰 회원이 없습니다.</p>}
+    {members.length === 0 && <p className="text-sm text-gray-500">조회된 공동구매 몰 회원이 없습니다.</p>}
     <div className="grid gap-3 md:grid-cols-2">{members.map(m=><article key={m.sellerId + m.userId} className="min-w-0 rounded-xl border border-gray-200 p-4">
       {admin && <p className="text-xs font-medium text-indigo-700">{m.store.seller.shopName}</p>}
       <div className="flex flex-wrap justify-between gap-1"><b>{m.user.name || "구매 회원"}</b><span className="text-xs">{m.blocked ? "이용 제한" : "정상"}</span></div>
