@@ -43,7 +43,8 @@ export default function LiveInfoEditModal({ live, onClose, onSaved }: { live: Ed
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "update", liveId: live.id, title: titleText, description, shareSlogan: slogan,
-          ...(scheduled && scheduledAt ? { scheduledAt } : {}),
+          // 예약 시간은 바꿨을 때만 보낸다(2026-12-17)
+          ...(scheduled && scheduledAt && scheduledAt !== toKstInput(live.scheduledAt) ? { scheduledAt } : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));

@@ -158,6 +158,12 @@ function parseKstDateTime(value: string | null | undefined): Date | null {
   return new Date(`${withSeconds}+09:00`);
 }
 
+// 예약 시간이 이미 지났는가(기기 시계 차이를 생각해 5분 여유) — 2026-12-17
+const SCHEDULE_PAST_SLACK_MS = 5 * 60_000;
+function scheduledInPast(at: Date): boolean {
+  return at.getTime() < Date.now() - SCHEDULE_PAST_SLACK_MS;
+}
+
 // 요청자가 해당 라이브의 소유 셀러인지 검증한다.
 // 통과하면 error 가 null, 실패하면 error 에 그대로 반환할 응답이 담긴다.
 async function requireLiveOwner(
@@ -498,6 +504,13 @@ async function handlePost(req: NextRequest) {
       if (dupCode) return NextResponse.json({ error: "이미 사용 중인 쿠폰 코드입니다. 다른 코드를 넣어 주세요." }, { status: 409 });
     }
 
+    // 2026-12-17: 이미 지난 예약 시간은 받지 않는다(화면 선택기와 같은 규칙, 몇 분 여유)
+    const createScheduledAt = parseKstDateTime(body.scheduledAt);
+    if (createScheduledAt) {
+      if (!Number.isFinite(createScheduledAt.getTime())) return NextResponse.json({ error: "예약 시간을 다시 골라 주세요." }, { status: 400 });
+      if (scheduledInPast(createScheduledAt)) return NextResponse.json({ error: "이미 지난 시간이에요. 예약 시간을 다시 골라 주세요." }, { status: 400 });
+    }
+
     const live = await prisma.liveStream.create({
       data: {
         sellerId: seller.id,
@@ -505,7 +518,7 @@ async function handlePost(req: NextRequest) {
         shareSlogan: shareSlogan || null,
         description: body.description || null,
         thumbnailImage: body.thumbnailImage || null,
-        scheduledAt: parseKstDateTime(body.scheduledAt),
+        scheduledAt: createScheduledAt,
         platform,
         externalUrl,
         shareCode,
@@ -1073,7 +1086,7 @@ async function handlePost(req: NextRequest) {
     const owned = await requireLiveOwner(session.user!.id, session.user?.role, body.liveId);
     if (owned.error) return owned.error;
     // 2026-12-16: 끝났거나 취소된 방송은 고칠 수 없다. 제목은 앞뒤 공백을 빼고 1~100자
-    const current = await prisma.liveStream.findUnique({ where: { id: body.liveId }, select: { status: true } });
+    const current = await prisma.liveStream.findUnique({ where: { id: body.liveId }, select: { status: true, scheduledAt: true } });
     if (current?.status === "ENDED" || current?.status === "CANCELLED") {
       return NextResponse.json({ error: "끝났거나 취소된 방송은 수정할 수 없어요." }, { status: 400 });
     }
@@ -1110,6 +1123,8 @@ async function handlePost(req: NextRequest) {
     }
     const scheduledAt = body.scheduledAt ? parseKstDateTime(body.scheduledAt) : undefined;
     if (scheduledAt && !Number.isFinite(scheduledAt.getTime())) return NextResponse.json({ error: "예약 시간을 다시 골라 주세요." }, { status: 400 });
+    // 바꾸지 않은 예약 시간(이미 지난 채로 남은 값)은 그대로 둔다 — 제목만 고칠 때 막히지 않게
+    if (scheduledAt && scheduledAt.getTime() !== current?.scheduledAt?.getTime() && scheduledInPast(scheduledAt)) return NextResponse.json({ error: "이미 지난 시간이에요. 예약 시간을 다시 골라 주세요." }, { status: 400 });
     const changed = await prisma.liveStream.updateMany({
       where: { id: body.liveId, status: { notIn: ["ENDED", "CANCELLED"] } },
       data: { title, description, shareSlogan, thumbnailImage: body.thumbnailImage, scheduledAt },
