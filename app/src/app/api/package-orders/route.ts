@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
+class PackageStockError extends Error {}
+
 // 패키지 상품 주문 생성 (결제 전 주문 생성 단계)
 export async function POST(request: Request) {
   const session = await auth();
@@ -16,6 +18,10 @@ export async function POST(request: Request) {
 
   if (!packageId || !quantity) {
     return NextResponse.json({ error: "필수 정보가 누락됐습니다." }, { status: 400 });
+  }
+  // 2026-12-17 재점검: 수량은 1~999 정수만(음수·소수면 재고가 늘거나 발주 금액이 음수가 됐다)
+  if (typeof packageId !== "string" || !Number.isInteger(quantity) || quantity < 1 || quantity > 999) {
+    return NextResponse.json({ error: "수량은 1~999개로 선택해 주세요." }, { status: 400 });
   }
 
   const pkg = await prisma.packageProduct.findUnique({
@@ -49,7 +55,9 @@ export async function POST(request: Request) {
   }
 
   // 주문 생성 및 발주서 자동 생성 (트랜잭션)
-  const result = await prisma.$transaction(async (tx) => {
+  let result;
+  try {
+  result = await prisma.$transaction(async (tx) => {
     // 1. 패키지 주문 아이템 생성
     const orderItem = await tx.packageOrderItem.create({
       data: {
@@ -66,10 +74,12 @@ export async function POST(request: Request) {
     });
 
     // 2. 재고 차감
-    await tx.packageProduct.update({
-      where: { id: packageId },
+    // 동시에 마지막 재고를 사도 음수가 되지 않게 조건부로 줄인다
+    const taken = await tx.packageProduct.updateMany({
+      where: { id: packageId, stock: { gte: quantity } },
       data: { stock: { decrement: quantity } },
     });
+    if (taken.count !== 1) throw new PackageStockError();
 
     // 3. 발주서 생성: 각 구성 브랜드에 하나씩
     const purchaseOrderData: {
@@ -113,6 +123,10 @@ export async function POST(request: Request) {
 
     return orderItem;
   });
+  } catch (e) {
+    if (e instanceof PackageStockError) return NextResponse.json({ error: "재고가 부족합니다." }, { status: 400 });
+    throw e;
+  }
 
   return NextResponse.json({
     orderItemId: result.id,

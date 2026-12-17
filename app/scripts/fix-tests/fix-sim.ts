@@ -130,6 +130,15 @@ async function main() {
   r = await call(B, "POST", "/api/live", { action: "toggle_visible", liveId: live.id, productId: ap.id, visible: false }); ok(r.status === 403 || r.status === 404, "다른 셀러 스위치 조작 차단", r.status);
   r = await call(BUYER, "POST", "/api/orders", { sellerId: sellerA.id, items: [{ productId: ap.id, quantity: 1, liveStreamId: live.id, livePrice: 25000 }], ...ship });
   ok(r.status < 300 && Number(r.json?.order?.totalAmount) === 25000, "노출 켠 상품 특가 주문", { s: r.status, t: r.json?.order?.totalAmount, e: r.json?.error });
+  // 2026-12-17 재점검: 방송을 만든 뒤 본사가 인터넷 최저가를 넣어 몰 회원가가 특가보다 낮아지면 셀러 목록에 "특가 미적용"을 알린다
+  const issueOf = async () => (await call(A, "GET", "/api/live")).json?.lives?.find((l) => l.id === live.id)?.products?.find((p) => p.productId === ap.id)?.livePriceIssue;
+  ok((await issueOf()) == null, "최저가 없을 때: 특가 정상(알림 없음)");
+  await db.mallProductMarketPrice.upsert({ where: { productId: ap.id }, create: { productId: ap.id, coupangPrice: 20000, coupangSource: "MANUAL", naverPrice: 20000, naverSource: "MANUAL" }, update: { coupangPrice: 20000, naverPrice: 20000 } });
+  const issue = await issueOf();
+  ok(typeof issue === "string" && issue.length > 0, "최저가가 나중에 들어와 회원가 < 특가 → 셀러 목록에 '특가 미적용' 이유", issue);
+  r = await call(BUYER, "POST", "/api/orders", { sellerId: sellerA.id, items: [{ productId: ap.id, quantity: 1, liveStreamId: live.id, livePrice: 25000 }], ...ship });
+  ok(!(r.status < 300 && Number(r.json?.order?.totalAmount) === 25000), "그때 특가 주문은 안 됨(정가 안내 또는 거절)", { s: r.status, t: r.json?.order?.totalAmount });
+  await db.mallProductMarketPrice.deleteMany({ where: { productId: ap.id } });
 
   sec("C 채팅·쿠폰");
   r = await call(BUYER, "POST", "/api/live", { action: "chat", liveId: live.id, message: "   " }); ok(r.status === 400, "빈 채팅 400");
@@ -210,6 +219,22 @@ async function main() {
   mall = await db.mallProduct.findUnique({ where: { linkedProductId: mp0.id } }); ok(r.status === 200 && mall.isActive === false, "끈 뒤 다른 내용만 저장해도 계속 내림", { s: r.status, a: mall.isActive });
   r = await call(ADMIN, "PUT", `/api/products/${mp0.id}`, { name: `${TAG} 몰상품2`, basePrice: 31000, supplyPrice: 18000, mall: { enabled: true, listPrice: Number(mall.listPrice), supplyPrice: Number(mall.supplyPrice), shippingFee: Number(mall.shippingFee) } });
   mall = await db.mallProduct.findUnique({ where: { linkedProductId: mp0.id } }); ok(r.status === 200 && mall.isActive === true, "다시 켜면 진열", { s: r.status, e: r.json?.error, a: mall.isActive });
+  // 2026-12-17 재점검: 상품 관리에서 판매 중지·숨기면 K 브랜드몰에서도 내리고, 다시 판매하면 올린다
+  r = await call(ADMIN, "POST", "/api/products/manage", { productId: mp0.id, action: "stopSale" });
+  mall = await db.mallProduct.findUnique({ where: { linkedProductId: mp0.id } }); ok(r.status === 200 && mall.isActive === false, "본사 상품 판매 중지 → K 브랜드몰에서도 내림", { s: r.status, a: mall.isActive });
+  r = await call(ADMIN, "POST", "/api/products/manage", { productId: mp0.id, action: "startSale" });
+  mall = await db.mallProduct.findUnique({ where: { linkedProductId: mp0.id } }); ok(r.status === 200 && mall.isActive === true, "다시 판매 시작 → K 브랜드몰 다시 진열", { s: r.status, a: mall.isActive });
+  r = await call(ADMIN, "POST", "/api/products/manage", { productId: mp0.id, action: "hide" });
+  mall = await db.mallProduct.findUnique({ where: { linkedProductId: mp0.id } }); ok(r.status === 200 && mall.isActive === false, "숨기기 → K 브랜드몰에서도 내림", { s: r.status, a: mall.isActive });
+  r = await call(ADMIN, "POST", "/api/products/manage", { productId: mp0.id, action: "show" });
+  mall = await db.mallProduct.findUnique({ where: { linkedProductId: mp0.id } }); ok(r.status === 200 && mall.isActive === true, "다시 공개 → 다시 진열", { s: r.status, a: mall.isActive });
+  // 2026-12-17 재점검: K 브랜드몰 관리에서 본사 상품 진열을 직접 끄고 켜도 상품 저장 때 되돌아가지 않아야 한다
+  r = await call(ADMIN, "PATCH", "/api/admin/mall/products", { id: mall.id, quick: true, isActive: false });
+  r = await call(ADMIN, "PUT", `/api/products/${mp0.id}`, { name: `${TAG} 몰상품2`, basePrice: 31000, supplyPrice: 18000 });
+  mall = await db.mallProduct.findUnique({ where: { linkedProductId: mp0.id } }); ok(r.status === 200 && mall.isActive === false, "몰 관리에서 내린 본사 상품 → 상품 저장 뒤에도 내림 유지", { s: r.status, a: mall.isActive });
+  r = await call(ADMIN, "PATCH", "/api/admin/mall/products", { id: mall.id, quick: true, isActive: true });
+  r = await call(ADMIN, "PUT", `/api/products/${mp0.id}`, { name: `${TAG} 몰상품2`, basePrice: 31000, supplyPrice: 18000 });
+  mall = await db.mallProduct.findUnique({ where: { linkedProductId: mp0.id } }); ok(r.status === 200 && mall.isActive === true, "몰 관리에서 다시 올린 본사 상품 → 상품 저장 뒤에도 진열 유지", { s: r.status, a: mall.isActive });
   if (SVC === "sb") {
     r = await call(BRAND, "POST", "/api/products/register", { name: `${TAG} 브랜드몰`, basePrice: 20000, supplyPrice: 20000, stock: 5, mall: { enabled: true, listPrice: 30000, supplyPrice: 15000, shippingFee: 0 } });
     const bp = r.json?.product; let bm = bp && await db.mallProduct.findUnique({ where: { linkedProductId: bp.id } });
@@ -226,6 +251,15 @@ async function main() {
     r = await call(BRAND, "POST", "/api/products/register", { name: `${TAG} 브랜드몰`, basePrice: 20000, supplyPrice: 20000, stock: 5, mall: { enabled: true, listPrice: 30000, supplyPrice: 15000 } });
     ok(!r.json?.product || !(await db.mallProduct.findUnique({ where: { linkedProductId: r.json.product.id } })), "K 라이브 박스: 관리자 외에는 폐쇄몰 연결 안 됨", r.status);
   }
+
+  sec("G 패키지 주문 수량·재고(2026-12-17 재점검)");
+  const pkg = await db.packageProduct.create({ data: { name: `${TAG} 패키지`, packagePrice: 10000, stock: 2, status: "APPROVED", creatorId: uAdmin.id, creatorRole: "SUPER_ADMIN" } });
+  const pk = (quantity: unknown) => call(BUYER, "POST", "/api/package-orders", { packageId: pkg.id, quantity, buyerName: "a", buyerPhone: "01000000000", buyerAddress: "a" });
+  r = await pk(-3); ok(r.status === 400, "음수 수량 → 거절", r.status);
+  r = await pk(1.5); ok(r.status === 400, "소수 수량 → 거절", r.status);
+  const two = await Promise.all([pk(2), pk(2)]);
+  const left = await db.packageProduct.findUnique({ where: { id: pkg.id } });
+  ok(two.filter((x) => x.status === 201).length === 1 && left.stock === 0, "마지막 재고 동시 주문 → 한 건만 접수, 재고 0", { s: two.map((x) => x.status), stock: left.stock });
 
   console.log(`\n결과: 통과 ${pass} · 실패 ${fail}`);
 }

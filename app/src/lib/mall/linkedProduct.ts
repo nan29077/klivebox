@@ -137,6 +137,38 @@ async function setLinkOff(db: Db, productId: string, off: boolean): Promise<void
   else await (db as any).setting.deleteMany({ where: { key: offKey(productId) } });
 }
 
+/**
+ * K 브랜드몰 관리 화면에서 본사 연결 상품의 진열을 직접 켜고 끌 때도 같은 기록을 맞춘다(2026-12-17 재점검).
+ * 기록을 안 맞추면 몰 관리에서 내린 본사 상품이 상품 관리에서 다른 내용을 저장하는 순간 다시 진열되고,
+ * 반대로 몰 관리에서 다시 올린 상품은 다음 저장 때 다시 내려간다.
+ */
+export async function rememberHeadOfficeMallVisibility(mallProductId: string, isActive: boolean): Promise<void> {
+  const mp = await prisma.mallProduct.findUnique({ where: { id: mallProductId }, select: { linkedProductId: true } as any }) as { linkedProductId?: string | null } | null;
+  if (!mp?.linkedProductId) return;
+  const src = await prisma.product.findUnique({ where: { id: mp.linkedProductId }, select: { sellerId: true, middleAdminId: true } });
+  if (!src || src.sellerId || src.middleAdminId) return;
+  await setLinkOff(prisma, mp.linkedProductId, !isActive);
+}
+
+/**
+ * 상품 관리에서 상품을 숨기거나(판매 중지·주문 있는 상품 삭제) 지우면 연결된 K 브랜드몰 상품도 내린다(2026-12-17 재점검).
+ * 예전에는 몰 상품이 진열된 채 "품절"로만 보였다. 다시 공개하면 본사 상품은 진열 규칙(승인·스위치)대로 다시 올린다.
+ */
+export async function followProductVisibility(productId: string, visible: boolean): Promise<void> {
+  try {
+    if (!visible) {
+      await prisma.mallProduct.updateMany({ where: { linkedProductId: productId } as any, data: { isActive: false } });
+      return;
+    }
+    const src = await prisma.product.findUnique({ where: { id: productId }, select: { sellerId: true, middleAdminId: true, isApproved: true, isActive: true } });
+    if (!src || src.sellerId || src.middleAdminId || !src.isActive || !src.isApproved) return;
+    if (await isLinkOff(prisma, productId)) return;
+    await prisma.mallProduct.updateMany({ where: { linkedProductId: productId } as any, data: { isActive: true } });
+  } catch (e) {
+    console.error("[mall-link] 진열 맞추기 실패", (e as Error)?.message || e);
+  }
+}
+
 /** 본사 등록 상품은 같은 트랜잭션에서 K 브랜드몰 카탈로그에 한 번만 연결한다. 스위치를 꺼 둔 상품은 진열하지 않는다. */
 export async function syncHeadOfficeProduct(tx: Tx, productId: string) {
   const src = await loadSource(tx, productId);

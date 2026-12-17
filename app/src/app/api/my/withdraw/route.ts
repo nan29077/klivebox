@@ -85,6 +85,9 @@ export async function POST(request: Request) {
     }
     await releaseBuyerMembership(tx, userId);
     await tx.mallCartItem.deleteMany({ where: { userId } });
+    // 공동구매 몰 회원·장바구니도 정리한다(셀러 회원 목록에 '탈퇴회원'으로 남지 않게, 2026-12-17 재점검)
+    await tx.groupCartItem.deleteMany({ where: { userId } });
+    await tx.groupMember.deleteMany({ where: { userId } });
     // 구독 끊기(셀러 구독자 수도 맞춘다)
     if (buyer) {
       for (const f of buyer.follows) {

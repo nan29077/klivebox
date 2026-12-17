@@ -142,6 +142,7 @@ function testEnvironment() {
     "@/lib/alimtalkEngine": { sendTemplatedAlimtalk: async () => { aligoCalls++; } },
     "@/lib/mall/server": { requireSuperAdmin: async () => ({ id: "admin-a" }), mallErrorResponse: () => Response.json({}, { status: 500 }) },
     ...Object.fromEntries(["rates", "pgCancel", "pricing", "orderView", "adminOrders", "marketPrice", "accounts", "livePrice"].map((name) => ["@/lib/mall/" + name, {}])),
+    "@/lib/mall/linkedProduct": { rememberHeadOfficeMallVisibility: noop },
     "@/lib/cooconpg": {},
     "@/lib/bankCodes": {},
     "@/lib/commissionRules": { syncCommissionsForCancelSafe: noop },

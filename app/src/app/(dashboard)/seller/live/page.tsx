@@ -1877,9 +1877,10 @@ export default function SellerLivePage() {
                           <div className="flex-1 min-w-0">
                             <p className="text-xs font-medium text-gray-800 truncate">{lp.product?.name}</p>
                             <div className="flex items-center gap-1">
-                              {lp.livePrice && <span className="text-[10px] font-bold text-red-600">{formatPrice(Number(lp.livePrice))}</span>}
-                              <span className={`text-[10px] ${lp.livePrice ? "text-gray-400 line-through" : "text-gray-600"}`}>{formatPrice(Number(lp.product?.basePrice))}</span>
+                              {lp.livePrice && <span className={`text-[10px] font-bold ${lp.livePriceIssue ? "text-gray-400 line-through" : "text-red-600"}`}>{formatPrice(Number(lp.livePrice))}</span>}
+                              <span className={`text-[10px] ${lp.livePrice && !lp.livePriceIssue ? "text-gray-400 line-through" : "text-gray-600"}`}>{formatPrice(Number(lp.product?.basePrice))}</span>
                             </div>
+                            {lp.livePriceIssue && <p className="text-[10px] font-medium text-amber-700 leading-snug">특가 미적용 · {lp.livePriceIssue}</p>}
                           </div>
                           {detailLive.status === "LIVE" && (
                             <button
@@ -2364,7 +2365,7 @@ function LiveCard({ live, onAction, actionLoading, onDetail, productControls, on
             .map((lp: any, idx: number) => {
               const pid = lp.product?.id || lp.productId;
               const isExposed = exposedProductId === pid;
-              const hasDiscount = lp.livePrice && lp.livePrice < Number(lp.product?.basePrice);
+              const hasDiscount = lp.livePrice && lp.livePrice < Number(lp.product?.basePrice) && !lp.livePriceIssue;
               return (
                 <div key={lp.id} className={`flex flex-wrap items-center gap-2 p-2.5 rounded-xl transition-all ${isExposed ? "bg-brand-50 border border-brand-200 ring-1 ring-brand-100" : "bg-gray-50 border border-transparent"}`}>
                   <HexNumBadge size={24} fontSize={11} className="flex-shrink-0">
@@ -2381,6 +2382,7 @@ function LiveCard({ live, onAction, actionLoading, onDetail, productControls, on
                       {hasDiscount && <span className="font-bold text-red-600">{formatPrice(Number(lp.livePrice))}</span>}
                       <span className={hasDiscount ? "text-gray-500 line-through" : "text-gray-600"}>{formatPrice(Number(lp.product?.basePrice))}</span>
                     </div>
+                    {lp.livePriceIssue && <p className="mt-0.5 text-[11px] font-medium leading-snug text-amber-700">특가 {formatPrice(Number(lp.livePrice))} 미적용 · {lp.livePriceIssue}</p>}
                   </div>
                   <div className="flex w-full gap-2 sm:w-auto">
                     {onToggleVisible && (

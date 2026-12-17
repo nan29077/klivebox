@@ -102,6 +102,26 @@ export async function livePriceInputProblem(
   return null;
 }
 
+/**
+ * 셀러 방송 목록용(2026-12-17 재점검): 저장된 특가 중 지금 규칙에 안 맞아 결제 때 적용되지 않는 상품과 그 이유.
+ * 예) 방송을 만든 뒤 본사가 인터넷 최저가를 넣어 몰 회원가가 특가보다 낮아진 경우 — 구매자는 정가로 사게 되므로 셀러에게 알린다.
+ */
+export async function livePriceIssues(sellerId: string, rows: { productId: string; livePrice: unknown }[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const priced = rows.filter((r) => r.livePrice != null && Number(r.livePrice) > 0);
+  if (!priced.length) return out;
+  try {
+    const facts = await loadLivePriceFacts(sellerId, priced.map((r) => r.productId));
+    for (const r of priced) {
+      const c = checkWithFacts(Number(r.livePrice), facts.get(r.productId));
+      if (!c.ok) out.set(r.productId, c.reason);
+    }
+  } catch (e) {
+    console.error("[live-price] 특가 확인 실패", (e as Error).message);
+  }
+  return out;
+}
+
 /** 입력값에 특가가 들어 있는가(빈 칸·0 은 "특가 없음") */
 export function hasLivePriceInput(v: unknown): boolean {
   if (v == null) return false;

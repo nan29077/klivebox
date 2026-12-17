@@ -1,3 +1,4 @@
+import { followProductVisibility } from "@/lib/mall/linkedProduct";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -99,6 +100,7 @@ export async function POST(req: NextRequest) {
             where: { id: productId },
             data: { isActive: newActive },
           });
+          await followProductVisibility(productId, newActive);
         }
       }
       const msgs: Record<string, string> = {
@@ -160,6 +162,7 @@ export async function POST(req: NextRequest) {
           where: { id: productId },
           data: { isActive: false },
         });
+        await followProductVisibility(productId, false);
         return NextResponse.json({ success: true, message: "상품이 숨겨졌습니다" });
 
       case "show":
@@ -167,6 +170,7 @@ export async function POST(req: NextRequest) {
           where: { id: productId },
           data: { isActive: true },
         });
+        await followProductVisibility(productId, true);
         return NextResponse.json({ success: true, message: "상품이 공개되었습니다" });
 
       case "enableLiveCommerce":
@@ -197,6 +201,7 @@ export async function POST(req: NextRequest) {
             prisma.product.update({ where: { id: productId }, data: { isActive: false } }),
             prisma.sellerShopProduct.updateMany({ where: { productId }, data: { isActive: false } }),
           ]);
+          await followProductVisibility(productId, false);
           return NextResponse.json({
             success: true,
             softDeleted: true,
@@ -216,6 +221,7 @@ export async function POST(req: NextRequest) {
           prisma.orderItem.deleteMany({ where: { productId } }),
           prisma.product.delete({ where: { id: productId } }),
         ]);
+        await followProductVisibility(productId, false);
         return NextResponse.json({ success: true, message: "상품이 삭제되었습니다" });
 
       default:

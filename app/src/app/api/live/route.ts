@@ -7,7 +7,7 @@ import { parseLiveSiteSettings } from "@/lib/liveSiteSettings";
 import { LIVE_PRICE_GRACE_MINUTES, livePriceWindowOpen, shownLivePrice } from "@/lib/live/price";
 import { lockLiveProducts } from "@/lib/live/productLock";
 import { liveProductEvents, notifyLiveProducts, publishLivePause, recentChatEffects } from "@/lib/live/productEvents";
-import { livePriceInputProblem, livePriceToSave, hasLivePriceInput, viewerLivePrices } from "@/lib/live/priceServer";
+import { livePriceInputProblem, livePriceToSave, hasLivePriceInput, viewerLivePrices, livePriceIssues } from "@/lib/live/priceServer";
 import { startSimulcast } from "@/lib/simulcast";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -377,11 +377,17 @@ export async function GET(req: NextRequest) {
 
   // Facebook 방송: 댓글 보내기 켜짐 여부·최근 연동 오류 (표가 없으면 기본값 켜짐)
   const fbFlags = await facebookForwardFlags(lives.filter((l) => l.platform === "FACEBOOK").map((l) => l.id));
+  // 예정·진행 방송의 특가 중 지금 규칙에 안 맞아 결제 때 빠지는 것(예: 나중에 들어온 인터넷 최저가로 몰 회원가가 더 낮아짐)을 알려 준다
+  const openRows = lives.filter((l) => l.status === "LIVE" || l.status === "SCHEDULED").flatMap((l) => l.products);
+  const priceIssues = await livePriceIssues(seller.id, openRows);
   return NextResponse.json({
     lives: lives.map(l => ({
       ...l,
       ...(l.platform === "FACEBOOK" ? { fbChatForward: fbFlags[l.id]?.forward ?? true, fbLastError: fbFlags[l.id]?.lastError ?? null } : {}),
-      products: l.products.map(p => ({ ...p, product: { ...p.product, basePrice: Number(p.product.basePrice), comparePrice: p.product.comparePrice ? Number(p.product.comparePrice) : null }, livePrice: p.livePrice ? Number(p.livePrice) : null })),
+      products: l.products.map(p => ({
+        ...p, product: { ...p.product, basePrice: Number(p.product.basePrice), comparePrice: p.product.comparePrice ? Number(p.product.comparePrice) : null }, livePrice: p.livePrice ? Number(p.livePrice) : null,
+        livePriceIssue: (l.status === "LIVE" || l.status === "SCHEDULED") && p.livePrice ? priceIssues.get(p.productId) ?? null : null,
+      })),
     })),
   });
 }
@@ -628,7 +634,12 @@ async function handlePost(req: NextRequest) {
     }, { timeout: 15000, maxWait: 10000 });
     if (!result.live) return NextResponse.json({ error: result.error }, { status: 409 });
     const { live, previous } = result;
-    if (previous) afterLiveEnd(previous);
+    if (previous) {
+      afterLiveEnd(previous);
+      // 교체로 끝난 방송을 보고 있던 시청 화면도 바로 종료 화면으로 바뀌게 한다(일반 종료와 같게)
+      invalidateHotCache(LIVE_DETAIL_CACHE);
+      notifyLiveProducts(previous.id);
+    }
     // 방송 시작 시 팔로워에게 카카오 알림톡 자동 발송 (실패해도 방송 시작은 막지 않음)
     const notify = await notifyLiveStartToFollowers(body.liveId).catch((e): LiveNotifyResult => {
       console.error("[live:start] 알림톡 발송 오류:", e);

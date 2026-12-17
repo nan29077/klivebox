@@ -1,5 +1,5 @@
 import { readCampaign, CampaignInputError } from "@/lib/klivebox/campaign";
-import { syncHeadOfficeProduct } from "@/lib/mall/linkedProduct";
+import { followProductVisibility, syncHeadOfficeProduct } from "@/lib/mall/linkedProduct";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -396,6 +396,7 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
       prisma.product.update({ where: { id: productId }, data: { isActive: false } }),
       prisma.sellerShopProduct.updateMany({ where: { productId }, data: { isActive: false } }),
     ]);
+    await followProductVisibility(productId, false);
     return NextResponse.json({ success: true, softDeleted: true });
   }
   try {
@@ -409,6 +410,7 @@ export async function DELETE(req: Request, { params }: { params: { id: string } 
     prisma.review.deleteMany({ where: { productId } }),
     prisma.product.delete({ where: { id: productId } }),
   ]);
+  await followProductVisibility(productId, false);
   } catch (e) {
     console.error("[products:delete]", (e as Error)?.message || e);
     return NextResponse.json({ error: "패키지 등 다른 곳에서 쓰고 있는 상품이라 삭제할 수 없어요. 판매 중지해 주세요." }, { status: 409 });

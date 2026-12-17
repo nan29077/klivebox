@@ -3,6 +3,7 @@ import { writeNotifications } from "@/lib/notifications";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { setSettings } from "@/lib/settings";
+import { rememberHeadOfficeMallVisibility } from "@/lib/mall/linkedProduct";
 import { setMemberBenefit, advanceOrder, adjustPoints, captainSettlementSummary, confirmOrder, MallError, parseOptions, partnerMallSettlementSummary, settleCaptain, settlePartnerMall } from "@/lib/mall/core";
 import { resolveSellerRates, validateSellerOverride } from "@/lib/mall/rates";
 import { cancelWithPg } from "@/lib/mall/pgCancel";
@@ -381,10 +382,12 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
         if (b.quick) {
           // 목록에서 바로 바꾸는 값(진열·품절·카테고리·순서)
           await prisma.mallProduct.update({ where: { id }, data: { ...(b.isActive !== undefined ? { isActive: Boolean(b.isActive) } : {}), ...(b.isSoldOut !== undefined ? { isSoldOut: Boolean(b.isSoldOut) } : {}), ...(b.categoryId !== undefined ? { categoryId: optStr(b.categoryId, 40) } : {}), ...(b.sortOrder !== undefined ? { sortOrder: int(b.sortOrder) } : {}) } });
+          if (b.isActive !== undefined) await rememberHeadOfficeMallVisibility(id, Boolean(b.isActive));
         } else {
           const data = productData(b);
           const live = await checkProductLivePrice(b, data, id);
           await prisma.mallProduct.update({ where: { id }, data });
+          await rememberHeadOfficeMallVisibility(id, data.isActive);
           if (live !== undefined) await saveLivePrice(prisma, id, live, admin.id);
           await saveProductBrand(id, b.brandUserId);
         }

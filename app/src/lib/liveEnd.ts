@@ -24,6 +24,8 @@ export function endedData(live: { platform: string | null; ivsRecordPrefix: stri
 export function afterLiveEnd(live: { id: string; platform: string | null }) {
   clearLiveViewers(live.id);
   clearChatEffects(live.id);
+  // 자동 종료 크론이 남긴 "마지막 송출 신호" 기록도 지운다(끝난 방송마다 설정 표에 쌓이지 않게)
+  void prisma.setting.deleteMany({ where: { key: `live.signalSeen.${live.id}` } }).catch(() => {});
   if (live.platform === IVS_PLATFORM) {
     void stopSimulcast(live.id);
     collectLiveUsage(live.id).catch(e => console.error("[live:end] IVS 사용량 집계 실패:", e?.message || e));
