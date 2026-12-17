@@ -99,7 +99,9 @@
   .sign{min-height:19px;padding-block:1px}.sign b{min-height:16px}.sign strong{font-size:10px}
 }
 @media(max-width:720px){
-  .homeHeader{min-height:47px}.homeHeader img{max-width:145px}.homeFooter{gap:8px;font-size:9px}
+  .homeHeader{min-height:47px}.homeHeader img{max-width:145px}
+  .homeFooter{gap:12px;font-size:11px;padding-block:0}
+  .homeFooter a{line-height:29px;font-weight:600}
   .levels{--mobile-menu-width:clamp(100px,31vw,128px);left:auto;right:2%;width:var(--mobile-menu-width)}
   .sign{width:100%;min-height:28px;padding:3px 5px;gap:4px;grid-template-columns:20px 1fr 10px}.sign b,.sign strong{font-size:10px}.sign b{min-height:19px}
   .smile{width:19px;height:19px}

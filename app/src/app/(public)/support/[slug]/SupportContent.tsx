@@ -49,7 +49,7 @@ function PageBanner({ title, subtitle, icon }: { title: string; subtitle: string
 
 function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className={`bg-white rounded-2xl shadow-sm border border-brand-100 p-5 ${className}`}>
+    <div data-support-card className={`bg-white rounded-2xl shadow-sm border border-brand-100 p-5 ${className}`}>
       {children}
     </div>
   );
@@ -263,6 +263,7 @@ function DbContentBody({ content, embedded = false }: { content: string; embedde
   return (
     <Card>
       <div
+        data-support-html
         className="text-[13px] text-gray-700 leading-relaxed whitespace-pre-line prose-sm"
         dangerouslySetInnerHTML={{ __html: content }}
       />

@@ -5,6 +5,7 @@ import { ArrowDown, ArrowDownRight, ArrowUp, ArrowUpRight, ChevronRight, Radio }
 import { useEffect, useRef, useState } from "react";
 import LandingAccountActions from "./LandingAccountActions";
 import LandingInquiry from "./LandingInquiry";
+import LandingInfoLinks from "./LandingInfoLinks";
 import type { LandingAccount } from "@/lib/klivebox/landingAccount";
 import BrandLogo from "@/components/shared/BrandLogo";
 import { siteImage, type LandingImages } from "@/lib/klivebox/siteImagery";
@@ -91,6 +92,7 @@ export default function SellerLanding({ images, account }: { images: LandingImag
                 {i === 0 && <button className={s.explore} onClick={() => go(1)}>플랫폼 둘러보기 <ArrowDownRight size={16}/></button>}
               </div>
             </div>
+            {scene.id === "start" && <footer className={s.legal}><LandingInfoLinks /></footer>}
           </section>;
         })}
       </div>

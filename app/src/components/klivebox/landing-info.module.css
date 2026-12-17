@@ -1,0 +1,130 @@
+.page, .sheet {
+  --line: color-mix(in srgb, var(--info-ink) 16%, var(--info-paper));
+  --soft: color-mix(in srgb, var(--info-accent) 7%, var(--info-paper));
+  --muted: color-mix(in srgb, var(--info-ink) 78%, var(--info-paper));
+  color: var(--info-ink);
+  background: var(--info-paper);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  letter-spacing: -.02em;
+  font-size: 15px;
+  line-height: 1.85;
+}
+.page :focus-visible, .sheet :focus-visible { outline: 2px solid var(--info-accent); outline-offset: 2px; }
+.title { font-size: clamp(32px, 3.6vw, 48px); font-weight: 800; line-height: 1.23; letter-spacing: -.06em; }
+:is(.page, .sheet):is([data-regular=spring], [data-regular=autumn], [data-regular=noir], [data-regular=green], [data-regular=navy]) .title {
+  font-family: Georgia, "Nanum Myeongjo", "Batang", "AppleMyungjo", serif;
+  font-weight: 600;
+}
+[data-regular=white] .title { font-weight: 400; }
+[data-regular=ocean] .title { font-style: italic; font-weight: 850; }
+[data-regular=pop] .title { font-weight: 900; }
+[data-regular=neon] .title { text-shadow: 0 0 20px color-mix(in srgb, var(--info-accent) 30%, transparent); }
+
+/* PC 안내 페이지 */
+.page { min-height: 100dvh; padding: 0 max(5vw, (100vw - 1100px) / 2) 72px; }
+.header, .back, .sidebar a, .sheetHeading { display: flex; align-items: center; justify-content: space-between; }
+.header { height: 78px; border-bottom: 1px solid var(--line); }
+.back { gap: 8px; padding-block: 9px; font-size: 14px; font-weight: 700; color: var(--info-accent); }
+.back:hover { text-decoration: underline; }
+.layout { display: grid; grid-template-columns: 26% minmax(0, 1fr); gap: 8%; padding-top: clamp(36px, 6vw, 80px); }
+.sidebar { align-self: start; position: sticky; top: 30px; }
+.cover { aspect-ratio: 1.52; border-radius: var(--info-radius); overflow: hidden; background: var(--soft) center / cover; }
+.cover img { width: 100%; height: 100%; object-fit: cover; }
+.cover[style] img { object-fit: contain; }
+.sidebar nav { margin-top: 18px; display: grid; gap: 4px; }
+.sidebar a { padding: 12px 16px; font-weight: 650; color: var(--muted); border-radius: min(12px, var(--info-radius)); }
+.sidebar a:hover { background: var(--soft); color: var(--info-accent); }
+.sidebar a[aria-current] { background: var(--info-accent); color: var(--info-paper); }
+.sidebar a:not([aria-current]):not(:hover) svg { visibility: hidden; }
+.page .title { padding-bottom: 30px; border-bottom: 2px solid var(--info-accent); }
+
+/* 관리자 편집 문서와 기본 조항 모두 같은 글자 크기와 구분선을 사용한다. */
+.document :is([data-support-card], section) {
+  margin: 0;
+  padding: 24px 0;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  box-shadow: none;
+  border-radius: 0;
+}
+.document :is(h2, h3, h4) {
+  margin: 0 0 7px;
+  font-size: 18px;
+  line-height: 1.5;
+  font-weight: 750;
+  letter-spacing: -.035em;
+  color: var(--info-accent);
+}
+.document :global(.hq-doc-title) { margin: 24px 0 0; }
+.document h3 > span:empty { display: none; }
+.document :is(p, [data-support-html]) { color: var(--info-ink); font-size: inherit; line-height: inherit; }
+.document :is([data-support-card], section) p { margin: 3px 0; }
+.document [data-support-card] + p { font-size: 14px; color: var(--muted); text-align: left; margin-top: 20px; }
+.document a, .scroll a { color: var(--info-accent); text-decoration: underline; }
+.document :is(table, pre) { display: block; max-width: 100%; overflow: auto; }
+.document :is(ul, ol) { padding-inline-start: 1.3em; list-style: revert; }
+.business > div { display: grid; grid-template-columns: 9em 1fr; gap: 20px; border-bottom: 1px solid var(--line); padding: 20px 0; }
+.business dt { font-weight: 700; color: var(--info-accent); }
+.business dd { white-space: pre-line; }
+.empty { display: grid; gap: 12px; justify-items: center; margin-top: 24px; padding: 48px 12px; border-radius: var(--info-radius); background: var(--soft); }
+.empty svg { color: var(--info-accent); }
+
+/* 바텀 시트는 문서 최상단 레이어에 두고 본문만 스크롤한다. */
+html:has(.sheet[open]), body:has(.sheet[open]) { overflow: hidden; overscroll-behavior: none; }
+.sheet {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: none;
+  height: 66.67vh;
+  height: calc(100dvh * 2 / 3);
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: max(14px, var(--info-radius)) max(14px, var(--info-radius)) 0 0;
+  box-shadow: 0 -8px 40px #0c0b141c;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  transition: translate .2s ease-out;
+}
+.sheet[open] { display: flex; flex-direction: column; animation: rise .3s cubic-bezier(.2,.8,.24,1); }
+.sheet::backdrop { background: #100d1a73; animation: dim .25s ease-out; }
+.grip { flex: none; padding: 11px 0 9px; cursor: grab; touch-action: none; user-select: none; }
+.grip::after { content: ""; display: block; width: 42px; height: 4px; margin: auto; background: var(--info-ink); opacity: .3; border-radius: 4px; }
+.sheetHeading { flex: none; padding: 0 12px 10px 22px; gap: 12px; border-bottom: 1px solid var(--line); }
+.sheetHeading .title { font-size: 22px; color: var(--info-accent); }
+.sheetHeading button { flex: none; display: grid; place-items: center; width: 44px; height: 44px; color: var(--info-accent); border-radius: 50%; }
+.sheetHeading button:is(:hover, :focus-visible) { background: var(--soft); }
+.scroll {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 max(22px, env(safe-area-inset-right)) calc(24px + env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
+  scrollbar-color: var(--line) transparent;
+  scrollbar-width: thin;
+}
+.scroll:focus-visible { outline-offset: -3px; }
+.scroll > p { margin-top: 22px; }
+@keyframes rise { from { transform: translateY(100%); } }
+@keyframes dim { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .sheet[open], .sheet::backdrop { animation: none; transition: none; }
+}
+@media (max-width: 767px) {
+  .page { padding-bottom: 38px; }
+  .header { height: 62px; }
+  .header img { height: 27px; }
+  .layout { display: block; padding-top: 14px; }
+  .sidebar { position: static; }
+  .sidebar nav { display: flex; flex-wrap: wrap; margin: 0 0 26px; }
+  .sidebar a { font-size: 13px; padding: 8px; }
+  .cover, .sidebar svg { display: none; }
+  .page .title { font-size: 27px; padding-bottom: 18px; }
+  .document :is(h2, h3, h4) { font-size: 16px; }
+  .document :is([data-support-card], section) { padding: 19px 0; }
+  .business > div { grid-template-columns: 7.5em 1fr; gap: 12px; font-size: 14px; padding: 16px 0; }
+}

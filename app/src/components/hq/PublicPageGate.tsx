@@ -34,6 +34,10 @@ export default function PublicPageGate({
   const pathname = "/" + segments.join("/");
   const search = useSearchParams();
   const { subpageActive } = useShopChrome();
+  // 메인에서 연 약관은 해당 콘셉트의 자체 헤더와 배경을 사용한다.
+  if (search?.has("layout") && (pathname === "/support/terms" || pathname === "/support/privacy")) {
+    return children;
+  }
   const catalogDetail =
     /^\/products\/[^/]+$/.test(pathname) &&
     !subpageActive &&

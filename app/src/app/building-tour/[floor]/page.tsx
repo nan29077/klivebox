@@ -13,6 +13,8 @@ import { getFooterSettings, getSettingsMap } from "@/lib/settings";
 import { auth } from "@/lib/auth";
 import { regularDesign, regularUrl } from "@/lib/klivebox/regular";
 import RegularFrame from "@/components/klivebox/RegularFrame";
+import LandingInfoLinks from "@/components/klivebox/LandingInfoLinks";
+import { landingInfoTheme } from "@/lib/klivebox/landingInfoTheme";
 import RegularDetail from "@/components/klivebox/RegularDetail";
 import { mainConceptKey, parseMainConcept } from "@/lib/klivebox/mainConcept";
 import { siteImage } from "@/lib/klivebox/siteImagery";
@@ -81,6 +83,8 @@ export default async function BuildingFloorPage({ params, searchParams }: { para
       </section>
       <ShowroomLinks current={floor.actions[0].href}/>
     </div>
-    <footer className={css.homeFooter}><Link href="/support/privacy">개인정보처리방침</Link><Link href="/support/terms">이용약관</Link><Link href="/business-info">사업자 정보</Link></footer>
+    <footer className={css.homeFooter}>
+      <LandingInfoLinks theme={landingInfoTheme({ layout: "building-v2", v2: design.id })} />
+    </footer>
   </main>;
 }

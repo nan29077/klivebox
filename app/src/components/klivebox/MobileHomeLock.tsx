@@ -13,7 +13,7 @@ const LOCK_CLASS = "klb-home-locked";
 function insideScrollable(target: EventTarget | null, stop: Element | null) {
   let el = target instanceof Element ? target : null;
   while (el && el !== stop && el !== document.body) {
-    if (el.matches("input, textarea, select, [contenteditable='true']")) return true;
+    if (el.matches("dialog[open], input, textarea, select, [contenteditable='true']")) return true;
     const style = getComputedStyle(el);
     if (/(auto|scroll)/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1) return true;
     el = el.parentElement;

@@ -5,6 +5,8 @@ import type { FooterSettings } from "@/lib/settings";
 import type { LandingAccount } from "@/lib/klivebox/landingAccount";
 import { regularDesign, regularUrl, previewUrl, type RegularId } from "@/lib/klivebox/regular";
 import LandingInquiry from "./LandingInquiry";
+import LandingInfoLinks from "./LandingInfoLinks";
+import { landingInfoTheme } from "@/lib/klivebox/landingInfoTheme";
 import { RegularHeader, RegularSlides } from "./RegularSlides";
 import css from "./regular.module.css";
 
@@ -39,9 +41,7 @@ export default function RegularFrame({ id, preview, account, footer, current = "
     .join(" · ");
   const legal = (
     <footer className={css.legal}>
-      <Link href="/support/privacy">개인정보처리방침</Link>
-      <Link href="/support/terms">이용약관</Link>
-      <Link href="/business-info">사업자 정보</Link>
+      <LandingInfoLinks theme={landingInfoTheme({ layout: "regular", regular: id })} />
       {business && <span>{business}</span>}
     </footer>
   );

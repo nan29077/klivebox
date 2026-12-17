@@ -2,6 +2,8 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { ArrowUpRight, Smile, Sparkles } from "lucide-react";
 import LandingInquiry from "./LandingInquiry";
+import LandingInfoLinks from "./LandingInfoLinks";
+import { landingInfoTheme } from "@/lib/klivebox/landingInfoTheme";
 import MobileHomeLock from "./MobileHomeLock";
 import LandingAccountActions from "./LandingAccountActions";
 import type { LandingAccount } from "@/lib/klivebox/landingAccount";
@@ -73,7 +75,7 @@ export default function BuildingV2Landing({ id, motionEnabled, footer, account }
       <LandingInquiry className={css.contact}/>
     </div>
     <footer className={css.homeFooter}>
-      <Link href="/support/privacy">개인정보처리방침</Link><Link href="/support/terms">이용약관</Link><Link href="/business-info">사업자 정보</Link>
+      <LandingInfoLinks theme={landingInfoTheme({ layout: "building-v2", v2: id })} />
       {business && <span title={business}>{business}</span>}
     </footer>
   </main>;
