@@ -18,6 +18,16 @@ if (/\/klivebox_dev(\?|$)/.test(url)) throw new Error("개발 DB 자료를 지�
 if (!/localhost|127\.0\.0\.1/.test(url)) throw new Error("시뮬레이션은 로컬 DB에서만 실행합니다.");
 const db = new PrismaClient();
 
+// 2026-12 몰 판매가는 인터넷 최저가(쿠팡·네이버)와 방송 기준가가 있어야 정해진다(lib/klivebox/prices).
+// 예전 시뮬레이션 금액을 그대로 쓰도록 정상가 = 인터넷 최저가, 방송 기준가 = 정상가의 절반으로 넣는다.
+const mkProduct = async (args: any) => {
+  const p = await db["mallProduct"].create(args);
+  const list = Number(args.data.listPrice);
+  await db.mallProductMarketPrice.upsert({ where: { productId: p.id }, create: { productId: p.id, coupangPrice: list, coupangSource: "MANUAL", naverPrice: list, naverSource: "MANUAL" }, update: { coupangPrice: list, naverPrice: list } });
+  await db.mallLivePrice.upsert({ where: { productId: p.id }, create: { productId: p.id, livePrice: Math.floor(list / 2) }, update: { livePrice: Math.floor(list / 2) } });
+  return p;
+};
+
 let pass = 0, fail = 0;
 const ok = (cond: boolean, label: string, detail?: unknown) => {
   if (cond) { pass++; console.log("  ✔", label); }
@@ -32,7 +42,7 @@ const points = async (userId: string) => n((await db.mallMember.findUnique({ whe
 const ledgerSum = async (userId: string) => n((await db.mallPointLedger.aggregate({ where: { userId }, _sum: { delta: true } }))._sum.delta);
 
 async function reset() {
-  for (const t of ["mall_point_ledger", "mall_rewards", "mall_cs_requests", "mall_order_items", "mall_orders", "mall_cart_items", "mall_members", "mall_seller_codes", "mall_seller_rates", "mall_products", "mall_categories"])
+  for (const t of ["mall_point_ledger", "mall_rewards", "mall_cs_requests", "mall_order_items", "mall_orders", "mall_cart_items", "mall_members", "mall_seller_codes", "mall_seller_rates", "mall_products", "mall_product_market_prices", "mall_live_prices", "mall_categories"])
     await db.$executeRawUnsafe(`DELETE FROM ${t}`);
   await db.$executeRawUnsafe(`DELETE FROM mall_personal_invites`);
   await db.sellerProfile.deleteMany({ where: { slug: { startsWith: "sim-" } } });
@@ -53,8 +63,8 @@ async function main() {
   const sp2 = await db.sellerProfile.create({ data: { userId: S2.id, slug: "sim-s2", shopName: "VIP샵" } });
   const [A, B, C, D, E, F, G] = await Promise.all(["A", "B", "C", "D", "E", "F", "G"].map((x) => mkUser(x)));
   const [A2, B2] = await Promise.all(["A2", "B2"].map((x) => mkUser(x)));
-  const P1 = await db.mallProduct.create({ data: { name: "P1 앰플", listPrice: 30000, supplyPrice: 15000, stock: 10 } });
-  const P2 = await db.mallProduct.create({ data: { name: "P2 크림", listPrice: 12000, supplyPrice: 6000 } });
+  const P1 = await mkProduct({ data: { name: "P1 앰플", listPrice: 30000, supplyPrice: 15000, stock: 10 } });
+  const P2 = await mkProduct({ data: { name: "P2 크림", listPrice: 12000, supplyPrice: 6000 } });
   await db.mallSellerCode.create({ data: { sellerId: sp.id, code: "CAPT10", name: "구독자 쿠폰", isCoupon: true, maxUses: 3 } });
   await db.mallSellerCode.create({ data: { sellerId: sp2.id, code: "VIP", name: "VIP 코드" } });
 
@@ -252,7 +262,7 @@ async function main() {
     ok(bal === led, `${u.name}: 잔액 ${bal} = 장부 합계 ${led}`);
   }
   console.log("\n[15] 옵션 가격은 서버 값만 사용");
-  const P3 = await db.mallProduct.create({ data: { name: "P3 쿠션", listPrice: 20000, supplyPrice: 9000, options: JSON.stringify([{ label: "21호", extraPrice: 0 }, { label: "대용량", extraPrice: 5000 }, { label: "품절색", extraPrice: 0, soldOut: true }]) } });
+  const P3 = await mkProduct({ data: { name: "P3 쿠션", listPrice: 20000, supplyPrice: 9000, options: JSON.stringify([{ label: "21호", extraPrice: 0 }, { label: "대용량", extraPrice: 5000 }, { label: "품절색", extraPrice: 0, soldOut: true }]) } });
   await expectErr(placeOrder(db, { userId: E.id, items: [{ productId: P3.id, quantity: 1 }] }), "옵션 있는 상품을 옵션 없이 주문 차단", "옵션");
   await expectErr(placeOrder(db, { userId: E.id, items: [{ productId: P3.id, quantity: 1, optionLabel: "가짜옵션" }] }), "없는 옵션 차단", "옵션");
   await expectErr(placeOrder(db, { userId: E.id, items: [{ productId: P3.id, quantity: 1, optionLabel: "품절색" }] }), "품절 옵션 차단", "품절");

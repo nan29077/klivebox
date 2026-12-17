@@ -25,9 +25,11 @@ function compile(file, replacements = {}) {
 }
 const presets = compile("src/lib/hq/banner-presets.ts");
 const homeVideo = compile("src/lib/hq/home-video.ts");
+const metricAuto = compile("src/lib/hq/metricAuto.ts");
 const config = compile("src/lib/hq/config.ts", {
   "./banner-presets": presets,
   "./home-video": homeVideo,
+  "./metricAuto": metricAuto,
 });
 const { bannerImages } = compile("src/lib/hq/banner.ts", {
   "./config": config,

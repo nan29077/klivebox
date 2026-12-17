@@ -43,6 +43,8 @@ function makeModules(CredentialsSignin) {
     },
     "@/lib/hq/readonly": { isReadonlyPreview: () => false },
     "@/lib/testLogin": { canTestLogin: async (id) => id.startsWith("scope-") },
+    // 2026-12 테스트 로그인은 로컬 시험 모드에서만 열린다. 여기선 시험 모드로 두고 예시 계정 대조는 하지 않는다.
+    "@/lib/klivebox/accounts": { demoAccounts: [], demoId: (key) => "klb-dev-" + key, localTestMode: () => true },
     "@/lib/referral": {},
     "@/lib/socialPhone": {},
   };

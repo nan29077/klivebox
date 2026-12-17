@@ -11,8 +11,8 @@ let pass = 0, fail = 0;
 const ok = (c: boolean, label: string, d?: unknown) => { if (c) { pass++; console.log("  ✔", label); } else { fail++; console.log("  ✘", label, typeof d === "string" ? d.slice(0, 300) : JSON.stringify(d)?.slice(0, 400)); } };
 
 async function cookieFor(sub: string, role: string, name: string, email: string) {
-  const token = await encode({ token: { sub, role, name, email, mfaVerified: true, sellerSlug: role === "SELLER" ? "e2e-captain" : null }, secret: SECRET, salt: "authjs.session-token" });
-  return `authjs.session-token=${token}`;
+  const token = await encode({ token: { sub, role, name, email, mfaVerified: true, sellerSlug: role === "SELLER" ? "e2e-captain" : null }, secret: SECRET, salt: "klivebox.session" });
+  return `klivebox.session=${token}`;
 }
 type Who = string | null;
 async function call(who: Who, method: string, path: string, body?: unknown) {

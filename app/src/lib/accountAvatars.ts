@@ -34,12 +34,14 @@ export function normalizeProfileAvatar(
       new URL(seller, "http://127.0.0.1:3099").pathname,
     );
     const match = pathname.match(
-      /^\/avatars\/(관리자|파트너|브랜드사|여성구매회원|남성구매회원)_([1-9]|1[0-3])\.png$/,
+      /^\/avatars\/(관리자|중간관리자|파트너|브랜드사|여성구매회원|남성구매회원)_([1-9]|1[0-3])\.png$/,
     );
     if (match) {
       const ranges: Record<string, { offset: number; count: number }> = {
         관리자: { offset: 0, count: 5 },
         파트너: { offset: 5, count: 5 },
+        // 예전 파일 이름(public/avatars/중간관리자_N.png)으로 저장된 파트너 사진도 같은 새 사진으로 바꾼다.
+        중간관리자: { offset: 5, count: 5 },
         브랜드사: { offset: 10, count: 6 },
         여성구매회원: { offset: 16, count: 13 },
         남성구매회원: { offset: 29, count: 13 },

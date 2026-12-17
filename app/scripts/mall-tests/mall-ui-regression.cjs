@@ -218,7 +218,7 @@ function load(name, mocks = {}) {
     },
     "@/lib/inquiryInbox": { ...box, inquiryInbox: () => repo },
   });
-  r = await admin.GET();
+  r = await admin.GET(request("/api/public/inquiry"));
   check(r.status === 403, "구매자 관리자 문의 조회 차단");
   r = await admin.PATCH(
     request("/api/public/inquiry", "PATCH", { id: created.id, reply: "답변" }),
@@ -230,7 +230,7 @@ function load(name, mocks = {}) {
     email: "admin@example.invalid",
     role: "SUPER_ADMIN",
   };
-  r = await admin.GET();
+  r = await admin.GET(request("/api/public/inquiry"));
   const list = await r.json();
   check(
     r.status === 200 && list.some((i) => i.via === "MALL"),
@@ -305,6 +305,7 @@ function load(name, mocks = {}) {
     thumbnailImage: null,
     startedAt: new Date(),
     viewerCount: 2,
+    _count: { products: 1 },
     streamKey: "SYNTHETIC_DO_NOT_EXPOSE",
     rtmpUrl: "SYNTHETIC_PRIVATE_INGEST",
     seller: {

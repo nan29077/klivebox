@@ -29,7 +29,7 @@ const ok = (cond: boolean, label: string, detail?: unknown) => {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const cookieOf = async (u: any, extra: any = {}) =>
-  "authjs.session-token=" + (await encode({ token: { sub: u.id, role: u.role, name: u.name, email: u.email, mfaVerified: true, sellerSlug: null, brandId: null, middleAdminId: null, ...extra }, secret: SECRET, salt: "authjs.session-token" }));
+  "klivebox.session=" + (await encode({ token: { sub: u.id, role: u.role, name: u.name, email: u.email, mfaVerified: true, sellerSlug: null, brandId: null, middleAdminId: null, ...extra }, secret: SECRET, salt: "klivebox.session" }));
 async function http(path: string, ck?: string | null, init: any = {}) {
   const r = await fetch(BASE + path, { redirect: "manual", ...init, headers: { ...(ck ? { cookie: ck } : {}), ...(init.body ? { "Content-Type": "application/json" } : {}), ...(init.headers || {}) } });
   const text = await r.text();
@@ -147,8 +147,8 @@ async function main() {
   }
 
   // ── [F-2] 최고관리자 전용 화면 ─────────────────────────
-  console.log("\n[F-2] 최고관리자 전용 화면 8곳");
-  const pages = ["/admin/contact-settings", "/admin/inquiries", "/admin/live-products", "/admin/products/edit/x", "/admin/seller-rates", "/admin/site/footer", "/admin/support/chatbot", "/admin/tax/print/settlement"];
+  console.log("\n[F-2] 최고관리자 전용 화면 7곳"); // /admin/live-products 는 2026-12-03 메뉴를 없애 /admin/products 로 보내므로 뺐다.
+  const pages = ["/admin/contact-settings", "/admin/inquiries", "/admin/products/edit/x", "/admin/seller-rates", "/admin/site/footer", "/admin/support/chatbot", "/admin/tax/print/settlement"];
   const home = { seller: "/seller", mid: "/middle", brand: "/brand", buyer: "/" } as Record<string, string>;
   for (const [who, label] of [["seller", "셀러"], ["mid", "파트너"], ["brand", "브랜드"], ["buyer", "구매자"]] as const) {
     const bad: string[] = [];
@@ -158,15 +158,15 @@ async function main() {
       // 브랜드 계정을 쓰지 않는 서비스(K 라이브 박스)는 공통 틀이 먼저 "/" 로 보낸다
       if (!(to === home[who] || (who === "brand" && to === "/"))) bad.push(`${p}→${to ?? "그대로 열림(" + r.status + ")"}`);
     }
-    ok(bad.length === 0, `${label}: 8곳 모두 자기 첫 화면으로 이동(예전에는 화면 틀이 열림)`, bad);
+    ok(bad.length === 0, `${label}: 7곳 모두 자기 첫 화면으로 이동(예전에는 화면 틀이 열림)`, bad);
   }
   {
     const bad: string[] = [];
     for (const p of pages) { const r = await http(p, null); if (redirectTarget(r) !== "/auth/login") bad.push(`${p}→${redirectTarget(r)}`); }
-    ok(bad.length === 0, "비로그인: 8곳 모두 로그인 화면으로 이동", bad);
+    ok(bad.length === 0, "비로그인: 7곳 모두 로그인 화면으로 이동", bad);
     const bad2: string[] = [];
     for (const p of pages) { const r = await http(p, C.admin); if (r.status !== 200 || redirectTarget(r)) bad2.push(`${p}=${r.status}→${redirectTarget(r)}`); }
-    ok(bad2.length === 0, "최고관리자: 8곳 모두 정상으로 열림(그대로)", bad2);
+    ok(bad2.length === 0, "최고관리자: 7곳 모두 정상으로 열림(그대로)", bad2);
   }
 
   // ── [F-1]·[F-3] ─────────────────────────────────────

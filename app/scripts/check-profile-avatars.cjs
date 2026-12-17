@@ -17,6 +17,7 @@ function load(file, mocks = {}) {
   const module = { exports: {} };
   const req = (name) => {
     if (Object.hasOwn(mocks, name)) return mocks[name];
+    if (name === "node:crypto") return crypto;
     if (name.startsWith("./") || name.startsWith("@/lib/")) {
       const target = name.startsWith("@/")
         ? path.resolve("src", name.slice(2) + ".ts")
@@ -117,6 +118,15 @@ const response = {
 async function registration(role) {
   let saved;
   let creates = 0;
+  const prismaMockTx = () => ({
+    user: {
+      create: async ({ data }) => {
+        creates++;
+        saved = data;
+        return { id: "test-user" };
+      },
+    },
+  });
   const route = load("src/app/api/auth/register/route.ts", {
     "next/server": { NextResponse: response },
     bcryptjs: { hash: async () => "<해시>" },
@@ -130,8 +140,17 @@ async function registration(role) {
             return { id: "test-user" };
           },
         },
+        // 2026-12 가입은 트랜잭션 안에서 계정·셀러 태그를 함께 만든다.
+        $transaction: async (fn) => fn(prismaMockTx()),
       },
     },
+    "@/lib/klivebox/storefront": { storeDesigns: [{ id: "basic" }], findDesign: () => ({ id: "basic", initialBanner: null }) },
+    "@/lib/klivebox/accounts": { groupCoupon: () => "TESTCOUPON" },
+    "@/lib/sellerSlug": { withSellerSlug: async (_email, create) => create("test-slug") },
+    "@/lib/partnerLink": { partnerByCode: async () => null },
+    "@/lib/agency": { isOccupation: () => false, setSellerTag: async () => {} },
+    "@/lib/partnerAgency": { resolveAgencyJoinCode: async () => null },
+    "@/lib/simpleRateLimit": { signupBlocked: () => null, signupSucceeded: () => {} },
     "@/lib/defaults": defaults,
     "@/lib/settings": { getRegisterFieldSettings: async () => ({}) },
     "@/lib/referral": {
@@ -151,6 +170,7 @@ async function registration(role) {
       password: "test-only",
       role,
       gender: "female",
+      phone: "01012345678",
     }),
   });
   assert.equal(result.status, 200);
@@ -175,17 +195,24 @@ async function approval(user) {
     "next/server": { NextResponse: response },
     "@/lib/auth": { auth: async () => ({ user: { role: "SUPER_ADMIN" } }) },
     "@/lib/defaults": defaults,
+    "@/lib/sessionGuard": { forgetAccountState: () => {} },
+    "@/lib/sellerApproval": { markSellerApproved: async () => {} },
     "@/lib/prisma": {
       prisma: {
-        sellerProfile: {
-          update: async () => ({ id: "seller", userId: "user" }),
-        },
-        user: {
-          findUnique: async () => user,
-          update: async ({ data }) => {
-            saved = data;
-          },
-        },
+        // 2026-12 승인은 트랜잭션 안에서 신청 행을 잠그고 바꾼다.
+        $transaction: async (fn) =>
+          fn({
+            $queryRaw: async () => [],
+            sellerProfile: {
+              findUnique: async () => ({ id: "seller", userId: "user", middleAdminId: null, user: { isActive: true, ...user } }),
+              update: async () => ({ id: "seller", userId: "user" }),
+            },
+            user: {
+              update: async ({ data }) => {
+                saved = data;
+              },
+            },
+          }),
       },
     },
   });
@@ -217,13 +244,11 @@ async function approval(user) {
       false,
       "승인으로 직접 등록한 사진이나 기존 배정을 변경하지 않는다",
     );
+  // node/* 계정 생성 API는 '총판 관리' 화면으로 옮겨져 410만 돌려주므로 검사에서 뺐다.
   for (const file of [
-    "node/sellers",
     "middle/sellers",
-    "node/brands",
     "middle/brands",
     "admin/brands",
-    "node/middle-admins",
     "admin/middle-admins",
   ]) {
     const source = fs.readFileSync("src/app/api/" + file + "/route.ts", "utf8");

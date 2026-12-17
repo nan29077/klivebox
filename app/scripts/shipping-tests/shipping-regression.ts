@@ -14,8 +14,8 @@ if (
   )
 )
   throw Error("로컬 시험 서버와 DB가 필요합니다.");
-if (!/^\/repair_(sb|da)$/.test(new URL(process.env.KLIVEBOX_DATABASE_URL!).pathname))
-  throw Error("일회용 repair_sb 또는 repair_da 시험 DB가 필요합니다.");
+if (!["/klivebox_dev", "/klivebox_sim"].includes(new URL(process.env.KLIVEBOX_DATABASE_URL!).pathname))
+  throw Error("K 라이브 박스 로컬 DB(klivebox_dev·klivebox_sim)가 필요합니다.");
 const db = new PrismaClient();
 const tag = randomUUID().slice(0, 8);
 let checks = 0;
@@ -51,9 +51,9 @@ async function main() {
         mfaVerified: true,
       },
       secret: process.env.AUTH_SECRET!,
-      salt: "authjs.session-token",
+      salt: "klivebox.session",
     });
-    return { profile, headers: { cookie: "authjs.session-token=" + token } };
+    return { profile, headers: { cookie: "klivebox.session=" + token } };
   }
   const mine = await seller("test"),
     other = await seller("other");
@@ -201,7 +201,7 @@ async function main() {
         : r.abort(),
     );
     await page.setCookie({
-      name: "authjs.session-token",
+      name: "klivebox.session",
       value: mine.headers.cookie.split("=")[1],
       url: base,
     });

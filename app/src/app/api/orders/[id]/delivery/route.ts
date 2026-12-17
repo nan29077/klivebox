@@ -18,14 +18,15 @@ const DELIVERY_STATUS_LABELS: Record<string, string> = {
 };
 
 // GET: 배송 상태 조회
-async function canViewDelivery(orderId: string, userId: string, role: string): Promise<boolean> {
+// asManager: 배송 상태를 바꾸는 쪽(PATCH)인지. 그때는 '내가 산 주문'이라는 이유만으로는 허용하지 않는다.
+async function canViewDelivery(orderId: string, userId: string, role: string, asManager = false): Promise<boolean> {
   if (role === "SUPER_ADMIN") return true;
   const o = await prisma.order.findUnique({
     where: { id: orderId },
     select: { userId: true, sellerId: true, items: { select: { productId: true } } },
   });
   if (!o) return false;
-  if (o.userId && o.userId === userId) return true;
+  if (!asManager && o.userId && o.userId === userId) return true;
   if (role === "SELLER") {
     const s = await prisma.sellerProfile.findUnique({ where: { userId }, select: { id: true } });
     return !!s && s.id === o.sellerId;
@@ -116,11 +117,28 @@ export async function PATCH(
 
     const order = await prisma.order.findUnique({
       where: { id: orderId },
-      select: { id: true, deliveryTracking: true, deliveryStatus: true, sellerId: true },
+      select: { id: true, deliveryTracking: true, deliveryStatus: true, sellerId: true, status: true },
     });
 
     if (!order) {
       return NextResponse.json({ error: "주문을 찾을 수 없습니다." }, { status: 404 });
+    }
+
+    // 2026-12-17 점검: 브랜드·파트너는 자기와 관계있는 주문(소속 셀러 주문·자기 상품 주문)만 바꿀 수 있다.
+    // 예전에는 역할만 맞으면 다른 파트너의 주문 배송 상태·송장도 바꾸고 구매자 알림까지 보낼 수 있었다.
+    if ((role === "BRAND_ADMIN" || role === "MIDDLE_ADMIN") && !(await canViewDelivery(orderId, session.user.id as string, role, true))) {
+      return NextResponse.json({ error: "배송 상태를 변경할 권한이 없습니다." }, { status: 403 });
+    }
+
+    // 결제 전 주문이나 취소·환불된 주문은 배송을 시작하거나 완료로 바꿀 수 없다(구매자에게 잘못된 배송 알림이 나가지 않게).
+    // 바뀌는 값만 본다(이미 배송 중이던 주문을 그대로 저장하는 것은 막지 않음).
+    const shippingMove = (["PREPARING", "SHIPPED", "DELIVERING", "DELIVERED"].includes(String(deliveryStatus ?? "")) && deliveryStatus !== order.deliveryStatus)
+      || (deliveryTracking !== undefined && !!String(deliveryTracking ?? "").trim() && String(deliveryTracking).trim() !== String(order.deliveryTracking ?? "").trim());
+    if (shippingMove && order.status === "PENDING") {
+      return NextResponse.json({ error: "결제가 끝나지 않은 주문은 배송을 진행할 수 없어요." }, { status: 409 });
+    }
+    if (shippingMove && (order.status === "CANCELLED" || order.status === "REFUNDED")) {
+      return NextResponse.json({ error: "취소·환불된 주문은 배송을 진행할 수 없어요." }, { status: 409 });
     }
 
     // 셀러는 자기 주문만 변경할 수 있다 (관리자 역할은 기존대로 전체 허용).

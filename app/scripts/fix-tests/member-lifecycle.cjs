@@ -1,10 +1,10 @@
-// 일회용 로컬 audit_* DB에서 tsx로 실행한다. 로그인 세션과 외부 발송만 대체한다.
+// K 라이브 박스 로컬 시뮬레이션 DB(klivebox_sim)에서 tsx로 실행한다. 로그인 세션과 외부 발송만 대체한다.
 require("../klivebox-sim-guard.cjs");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const Module = require("node:module");
 const url = new URL(process.env.KLIVEBOX_DATABASE_URL);
-if (!["localhost", "127.0.0.1"].includes(url.hostname) || !/^\/audit_/.test(url.pathname)) throw Error("로컬 시험 DB가 필요합니다.");
+if (!["localhost", "127.0.0.1"].includes(url.hostname) || url.port !== "43861" || url.pathname !== "/klivebox_sim") throw Error("로컬 시험 DB가 필요합니다.");
 let session;
 const load = Module._load;
 Module._load = function (name, ...args) {

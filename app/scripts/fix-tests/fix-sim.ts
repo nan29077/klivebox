@@ -1,5 +1,5 @@
 // @ts-nocheck — 2026-12-03 라이브·상품·송장·폐쇄몰 수정(A~F) 확인용 시뮬레이션. 로컬 시험 DB 전용.
-// 실행(app): KLIVEBOX_DATABASE_URL=…127.0.0.1/<시험DB> SIM_BASE=http://localhost:3100 AUTH_SECRET=… SVC=sb npx tsx --tsconfig tsconfig.json scripts/fix-tests/fix-sim.ts
+// 실행(app): KLIVEBOX_DATABASE_URL=…127.0.0.1/<시험DB> SIM_BASE=http://localhost:3100 AUTH_SECRET=… npx tsx --tsconfig tsconfig.json scripts/fix-tests/fix-sim.ts
 import "../klivebox-sim-guard.cjs";
 import { encode } from "next-auth/jwt";
 import { randomUUID } from "node:crypto";
@@ -9,15 +9,15 @@ const dbUrl = new URL(process.env.KLIVEBOX_DATABASE_URL || "mysql://x/x");
 if (!["127.0.0.1", "localhost"].includes(dbUrl.hostname)) throw new Error("로컬 DB 전용");
 const BASE = process.env.SIM_BASE!;
 const SECRET = process.env.AUTH_SECRET!;
-const SVC = process.env.SVC || "sb";
+const SVC = process.env.SVC || "klb"; // K 라이브 박스는 브랜드 계정이 꺼져 있다(BRAND_ACCOUNTS_ENABLED=false)
 const db = new PrismaClient();
 const TAG = "FX" + randomUUID().slice(0, 6);
 let pass = 0, fail = 0;
 const ok = (c: any, label: string, info?: any) => { if (c) { pass++; console.log("  ✔", label); } else { fail++; console.log("  ✘", label, info === undefined ? "" : JSON.stringify(info).slice(0, 400)); } };
 const sec = (t: string) => console.log(`\n[${t}]`);
 async function cookieFor(u: any, extra: any = {}) {
-  const token = await encode({ token: { sub: u.id, role: u.role, name: u.name, email: u.email, mfaVerified: true, ...extra }, secret: SECRET, salt: "authjs.session-token" });
-  return `authjs.session-token=${token}`;
+  const token = await encode({ token: { sub: u.id, role: u.role, name: u.name, email: u.email, mfaVerified: true, ...extra }, secret: SECRET, salt: "klivebox.session" });
+  return `klivebox.session=${token}`;
 }
 async function call(who: string | null, method: string, path: string, body?: unknown) {
   const r = await fetch(BASE + path, { method, headers: { ...(who ? { cookie: who } : {}), ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined, redirect: "manual" });
@@ -42,6 +42,9 @@ async function main() {
   sec("A 권한");
   r = await call(ADMIN, "POST", "/api/products/register", { name: `${TAG} 관리자상품`, basePrice: 30000, supplyPrice: 20000, stock: 10, freeShipping: true });
   const ap = r.json?.product; ok(r.status === 200 && ap, "관리자 상품 등록", r.json);
+  // 2026-12 본사 상품은 K 브랜드몰 상품으로도 연결되고, 방송 특가는 몰 회원가(인터넷 최저가 기준)보다 낮아야 한다.
+  // 시뮬레이션에서는 인터넷 최저가를 넉넉히(40,000원) 넣어 회원가가 정해지게 한다.
+  if (ap) await db.mallProductMarketPrice.upsert({ where: { productId: ap.id }, create: { productId: ap.id, coupangPrice: 40000, coupangSource: "MANUAL", naverPrice: 40000, naverSource: "MANUAL" }, update: {} });
   if (SVC === "sb") {
     r = await call(BRAND2, "DELETE", `/api/products/${ap.id}`); ok(r.status === 403, "브랜드가 남의 상품 삭제 → 403", r.status);
     r = await call(BRAND, "DELETE", `/api/products/${ap.id}`); ok(r.status === 403, "브랜드가 삭제 시도 → 403(최고관리자만)", r.status);
@@ -153,7 +156,7 @@ async function main() {
   const ended = await db.liveStream.findUnique({ where: { id: live.id } });
   ok(!ended.isVodSaved || ended.vodUrl, "다시보기 없으면 VOD 표시 안 함", [ended.isVodSaved, ended.vodUrl]);
   r = await call(A, "POST", "/api/live", { action: "start", liveId: live.id }); ok(r.status === 400, "끝난 방송 재시작 차단", r.status);
-  r = await call(A, "POST", "/api/live", { action: "end", liveId: live.id }); ok(r.status === 400, "두 번 종료 차단", r.status);
+  r = await call(A, "POST", "/api/live", { action: "end", liveId: live.id }); ok(r.status === 409, "두 번 종료 차단(409)", r.status);
   r = await call(A, "POST", "/api/live", { action: "delete", liveId: live.id }); ok(r.status === 400 || r.status === 409, "받은 쿠폰이 아직 유효하면 방송 삭제 차단", { s: r.status, e: r.json?.error });
 
   sec("D 송장 택배사 코드");
@@ -203,7 +206,8 @@ async function main() {
   ok(mo2?.err, "남은 재고보다 많이 주문 → 거절", mo2);
   if (mo?.id) { await cancelOrder(db, mo.id, { reason: "시험" }); vv = await db.productVariant.findFirst({ where: { productId: mp0.id, name: "S" } }); ok(vv.stock === 3, "폐쇄몰 주문 취소 → 재고 되돌림(3)", vv.stock); }
   r = await call(ADMIN, "PUT", `/api/products/${mp0.id}`, { name: `${TAG} 몰상품2`, basePrice: 31000, supplyPrice: 18000, mall: { enabled: false } });
-  mall = await db.mallProduct.findUnique({ where: { linkedProductId: mp0.id } }); ok(mall.isActive === false, "폐쇄몰 내리기", mall.isActive);
+  // 2026-12 본사 상품은 K 브랜드몰과 항상 연결된다(syncHeadOfficeProduct). 폐쇄몰 끄기 요청이 와도 진열은 그대로다.
+  mall = await db.mallProduct.findUnique({ where: { linkedProductId: mp0.id } }); ok(mall.isActive === true, "본사 상품은 폐쇄몰 끄기 요청에도 진열 유지", mall.isActive);
   if (SVC === "sb") {
     r = await call(BRAND, "POST", "/api/products/register", { name: `${TAG} 브랜드몰`, basePrice: 20000, supplyPrice: 20000, stock: 5, mall: { enabled: true, listPrice: 30000, supplyPrice: 15000, shippingFee: 0 } });
     const bp = r.json?.product; let bm = bp && await db.mallProduct.findUnique({ where: { linkedProductId: bp.id } });

@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const Module = require("node:module");
 const url = new URL(process.env.KLIVEBOX_DATABASE_URL);
-if (!["localhost", "127.0.0.1"].includes(url.hostname) || !url.pathname.startsWith("/audit_")) throw Error("로컬 audit DB 전용");
+if (!["localhost", "127.0.0.1"].includes(url.hostname) || url.port !== "43861" || url.pathname !== "/klivebox_sim") throw Error("로컬 audit DB 전용");
 process.env.SEEDPAY_MID = "fixture";
 process.env.SEEDPAY_MERCHANT_KEY = "local-test-only";
 const load = Module._load;

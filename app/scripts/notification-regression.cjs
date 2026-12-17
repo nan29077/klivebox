@@ -122,6 +122,8 @@ function testEnvironment() {
     "@/lib/settings": settings,
     "@/lib/guestOrder": { canAccessOrder: (record, id) => record.userId === id },
     "@/lib/influencerApiGuard": { influencerApiBlock: none },
+    // 2026-12 출금 신청 시 주민번호는 암호화 보관(lib/residentNo). 여기선 형식 확인만 그대로 흉내 낸다.
+    "@/lib/residentNo": { normalizeResidentNo: (v) => { const d = String(v ?? "").replace(/\D/g, ""); return d.length === 13 ? d : null; }, saveSellerResidentNo: async () => {} },
     "@/lib/hq/readonly": { isReadonlyPreview: () => false },
     "@/lib/settlement": { getPlatformFees: noop, getSellerSettlementSummary: async () => summary, getRecipientSettlementSummary: async () => summary, getSupplierPaidAmounts: async () => ({ reserved: 0, inProgress: 0 }) },
     "@/lib/liveChannel": { slotOf: none, channelOrderEarnings: empty },
@@ -156,6 +158,7 @@ function testEnvironment() {
     },
   };
   const allowed = new Set([
+    "live/reminders",
     "notifications", "payoutNotifications", "payout", "accountLabels", "cancelSettlementImpact", "payoutTransfer",
     "partnerPayout", "agencyLedger", "mall/payout", "orderCancelData", "refundNotifications", "buyerOrderNotify",
     "aronOrderRefund", "seedpayCancelHint", "socialOrderCancel", "mall/orderNotify",
@@ -198,7 +201,7 @@ const codes = async (response, expected) => {
 };
 
 async function main() {
-  const payoutInput = { amount: 5000, bankName: "모의은행", accountNumber: "01", accountHolder: "점검", bizNumber: "test", agreedDisclaimer: true };
+  const payoutInput = { amount: 5000, bankName: "모의은행", accountNumber: "01", accountHolder: "점검", bizNumber: "9001011234567", agreedDisclaimer: true };
   {
     const e = testEnvironment();
     e.as("SELLER", "seller");

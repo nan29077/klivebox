@@ -3,6 +3,8 @@ import { Icon } from '@/components/shared/Icon';
 import { readFileSync, existsSync } from "fs";
 import { join } from "path";
 import { Download} from 'lucide-react';
+import { redirect } from "next/navigation";
+import { auth } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +43,10 @@ function mdToHtml(md: string): string {
 }
 
 export default async function DocsPage() {
+  // 2026-12-17 점검: 내부 운영 문서(역할별 관리 주소·수수료 구조)라 최고관리자만 본다.
+  // 예전에는 로그인하지 않은 방문자도 이 주소로 열 수 있었다.
+  const session = await auth();
+  if (session?.user?.role !== "SUPER_ADMIN") redirect("/");
   let content = "";
   try {
     // Try multiple paths

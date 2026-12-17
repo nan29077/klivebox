@@ -6,7 +6,7 @@ const puppeteer = require("puppeteer-core");
 const { PrismaClient } = require("../../src/generated/prisma");
 const base = process.env.SIM_BASE;
 const dbUrl = new URL(process.env.KLIVEBOX_DATABASE_URL);
-if (![dbUrl, new URL(base)].every(u => ["localhost", "127.0.0.1"].includes(u.hostname)) || !/^\/(repair_da|audit_\w+)$/.test(dbUrl.pathname))
+if (![dbUrl, new URL(base)].every(u => ["localhost", "127.0.0.1"].includes(u.hostname)) || dbUrl.port !== "43861" || !["/klivebox_dev", "/klivebox_sim"].includes(dbUrl.pathname))
   throw Error("로컬 K 라이브 박스 시험 서버와 DB가 필요합니다.");
 const db = new PrismaClient();
 async function main() {
@@ -22,10 +22,10 @@ async function main() {
   await db.address.createMany({ data: [{ ...common, address2: "101호", isDefault: true }, { ...common, address2: "202호" }] });
   const browser = await puppeteer.launch({ executablePath: process.env.CHROME_PATH, headless: true, args: ["--no-sandbox","--no-proxy-server"] });
   try {
-    const token = await encode({ token: { sub: member.id, role: member.role, mfaVerified: true, name: member.name, email: member.email }, secret: process.env.AUTH_SECRET, salt: "authjs.session-token" });
+    const token = await encode({ token: { sub: member.id, role: member.role, mfaVerified: true, name: member.name, email: member.email }, secret: process.env.AUTH_SECRET, salt: "klivebox.session" });
     const page = await browser.newPage();
     await page.setViewport({ width: 390, height: 844 });
-    await page.setCookie({ name: "authjs.session-token", value: token, url: base });
+    await page.setCookie({ name: "klivebox.session", value: token, url: base });
     let fail = true;
     await page.setRequestInterception(true);
     page.on("request", req => {

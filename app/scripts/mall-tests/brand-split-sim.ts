@@ -14,6 +14,16 @@ const url = process.env.KLIVEBOX_DATABASE_URL || "";
 if (/\/klivebox_dev(\?|$)/.test(url)) throw new Error("개발 DB 자료를 지우는 시뮬레이션입니다. 별도 DB(예: klivebox_sim)를 만든 뒤 KLIVEBOX_DATABASE_URL을 그 DB로 바꿔 실행하세요.");
 if (!/localhost|127\.0\.0\.1/.test(url)) throw new Error("시뮬레이션은 로컬 DB에서만 실행합니다.");
 const db = new PrismaClient();
+
+// 2026-12 몰 판매가는 인터넷 최저가(쿠팡·네이버)와 방송 기준가가 있어야 정해진다(lib/klivebox/prices).
+// 예전 시뮬레이션 금액을 그대로 쓰도록 정상가 = 인터넷 최저가, 방송 기준가 = 정상가의 절반으로 넣는다.
+const mkProduct = async (args: any) => {
+  const p = await db["mallProduct"].create(args);
+  const list = Number(args.data.listPrice);
+  await db.mallProductMarketPrice.upsert({ where: { productId: p.id }, create: { productId: p.id, coupangPrice: list, coupangSource: "MANUAL", naverPrice: list, naverSource: "MANUAL" }, update: { coupangPrice: list, naverPrice: list } });
+  await db.mallLivePrice.upsert({ where: { productId: p.id }, create: { productId: p.id, livePrice: Math.floor(list / 2) }, update: { livePrice: Math.floor(list / 2) } });
+  return p;
+};
 let pass = 0, fail = 0;
 const ok = (c: boolean, label: string, d?: unknown) => { if (c) { pass++; console.log("  ✔", label); } else { fail++; console.log("  ✘", label, d === undefined ? "" : JSON.stringify(d)); } };
 const n = (v: unknown) => Number(v ?? 0);
@@ -21,7 +31,7 @@ const setS = async (key: string, value: string) => db.setting.upsert({ where: { 
 const sumCheck = (s: any) => s.cardFee + s.kliveboxRevenue + s.rewardByKlivebox + (s.reward - s.rewardByKlivebox) + s.agencyFee + s.partnerFee + s.hqSettle === s.sales + s.shipping;
 
 async function reset() {
-  for (const t of ["mall_partner_rewards", "mall_order_attributions", "mall_point_ledger", "mall_rewards", "mall_cs_requests", "mall_order_items", "mall_orders", "mall_cart_items", "mall_members", "mall_seller_codes", "mall_seller_rates", "mall_products", "mall_categories", "mall_seller_tags", "mall_agencies", "klivebox_partner_info", "test_accounts"])
+  for (const t of ["mall_partner_rewards", "mall_order_attributions", "mall_point_ledger", "mall_rewards", "mall_cs_requests", "mall_order_items", "mall_orders", "mall_cart_items", "mall_members", "mall_seller_codes", "mall_seller_rates", "mall_products", "mall_product_market_prices", "mall_live_prices", "mall_categories", "mall_seller_tags", "mall_agencies", "klivebox_partner_info", "test_accounts"])
     await db.$executeRawUnsafe(`DELETE FROM ${t}`).catch(() => {});
   await db.sellerProfile.deleteMany({ where: { slug: { startsWith: "bs-" } } });
   await db.middleAdminProfile.deleteMany({ where: { user: { email: { endsWith: "@bs.local" } } } });
@@ -53,8 +63,8 @@ async function main() {
   const T = await mk("T", "SELLER");
   const tp = await db.sellerProfile.create({ data: { userId: T.id, slug: "bs-t", shopName: "T샵", middleAdminId: mp.id } });
   await db.testAccount.create({ data: { userId: T.id, label: "테스트 셀러" } });
-  const P1 = await db.mallProduct.create({ data: { name: "P1 앰플", listPrice: 30000, supplyPrice: 15000 } });
-  const P2 = await db.mallProduct.create({ data: { name: "P2 크림", listPrice: 12000, supplyPrice: 6000 } });
+  const P1 = await mkProduct({ data: { name: "P1 앰플", listPrice: 30000, supplyPrice: 15000 } });
+  const P2 = await mkProduct({ data: { name: "P2 크림", listPrice: 12000, supplyPrice: 6000 } });
   await db.mallSellerCode.create({ data: { sellerId: sp.id, code: "BSS", name: "S 코드" } });
   await db.mallSellerCode.create({ data: { sellerId: sp2.id, code: "BSS2", name: "S2 코드" } });
   await db.mallSellerCode.create({ data: { sellerId: tp.id, code: "BST", name: "T 코드" } });

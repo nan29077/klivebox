@@ -7,7 +7,7 @@ import { settleCaptain, settlePartnerMall, captainSettlementSummary, partnerMall
 import { brandMallSplit } from "@/lib/mall/brandSplit";
 import { getPlatformRevenue } from "@/lib/revenue";
 const url = new URL(process.env.KLIVEBOX_DATABASE_URL || "");
-if (!["127.0.0.1", "localhost"].includes(url.hostname) || !/^\/audit_/.test(url.pathname)) throw Error("임시 로컬 audit DB가 필요합니다.");
+if (!["127.0.0.1", "localhost"].includes(url.hostname) || url.port !== "43861" || url.pathname !== "/klivebox_sim") throw Error("임시 로컬 audit DB가 필요합니다.");
 const db = new PrismaClient();
 const key = randomUUID();
 async function simulate() {

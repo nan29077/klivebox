@@ -52,6 +52,7 @@ const rates = load("src/lib/mall/rates.ts"),
   pricing = load("src/lib/mall/pricing.ts", { "./rates": rates });
 const accountLabels = load("src/lib/accountLabels.ts"); // 2026-11-26 core.ts 가 계정 문구를 불러오게 된 뒤 맞춤
 const core = load("src/lib/mall/core.ts", {
+  "@/lib/klivebox/prices": load("src/lib/klivebox/prices.ts", { "@/lib/mall/pricing": pricing }),
   "@/lib/buyerWithdrawal": load("src/lib/buyerWithdrawal.ts"),
   "@/lib/partnerAgency": {},
   "@/lib/mall/linkedStock": {},
