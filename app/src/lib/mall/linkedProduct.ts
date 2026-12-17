@@ -124,12 +124,26 @@ function contentFrom(src: SourceProduct, prevOptions: string | null) {
   };
 }
 
-/** 본사 등록 상품은 같은 트랜잭션에서 K 브랜드몰 카탈로그에 한 번만 연결한다. */
+/**
+ * 본사 상품의 "폐쇄몰에도 올리기"를 끈 기록 (2026-12-17 구영 님 결정: 본사 상품도 끄면 K 브랜드몰에서 내린다).
+ * 본사 상품은 저장할 때마다 몰 상품을 다시 맞추므로, 끈 상태를 따로 남겨 두어야 다음 저장·승인 때 다시 켜지지 않는다.
+ */
+const offKey = (productId: string) => `mall.linkOff.${productId}`;
+async function isLinkOff(db: Db, productId: string): Promise<boolean> {
+  return !!(await (db as any).setting.findUnique({ where: { key: offKey(productId) }, select: { key: true } }));
+}
+async function setLinkOff(db: Db, productId: string, off: boolean): Promise<void> {
+  if (off) await (db as any).setting.upsert({ where: { key: offKey(productId) }, create: { key: offKey(productId), value: "1" }, update: { value: "1" } });
+  else await (db as any).setting.deleteMany({ where: { key: offKey(productId) } });
+}
+
+/** 본사 등록 상품은 같은 트랜잭션에서 K 브랜드몰 카탈로그에 한 번만 연결한다. 스위치를 꺼 둔 상품은 진열하지 않는다. */
 export async function syncHeadOfficeProduct(tx: Tx, productId: string) {
   const src = await loadSource(tx, productId);
   if (!src || src.sellerId || src.middleAdminId) return;
   const existing = await tx.mallProduct.findUnique({ where: { linkedProductId: productId }, select: { options: true } });
-  const content = { ...contentFrom(src, existing?.options ?? null), isActive: src.isActive && src.isApproved };
+  const off = await isLinkOff(tx, productId);
+  const content = { ...contentFrom(src, existing?.options ?? null), isActive: src.isActive && src.isApproved && !off };
   await tx.mallProduct.upsert({ where: { linkedProductId: productId }, update: content,
     create: { ...content, linkedProductId: productId, listPrice: Number(src.basePrice), supplyPrice: Number(src.supplyPrice ?? 0), shippingFee: Number(src.shippingFee), stock: null } });
 }
@@ -169,10 +183,12 @@ export async function syncLinkedMall(productId: string, input: MallLinkInput | u
   const src = await loadSource(prisma, productId);
   if (!src) return;
   if (input && !input.enabled) {
-    if (!src.sellerId && !src.middleAdminId) return;
+    // 본사 상품도 끄면 K 브랜드몰에서 내린다(2026-12-17). 끈 기록을 남겨 다음 저장 때 다시 켜지지 않게 한다.
+    if (!src.sellerId && !src.middleAdminId) await setLinkOff(prisma, productId, true);
     if (existing) await prisma.mallProduct.update({ where: { id: existing.id }, data: { isActive: false } });
     return;
   }
+  if (input?.enabled) await setLinkOff(prisma, productId, false);
   const content = contentFrom(src, existing?.options ?? null);
   if (!input) {
     await prisma.mallProduct.update({ where: { id: existing!.id }, data: content });
@@ -222,7 +238,11 @@ export async function syncLinkedMall(productId: string, input: MallLinkInput | u
 export async function approveLinkedMall(productIds: string[]): Promise<void> {
   if (!productIds.length) return;
   try {
-    await prisma.mallProduct.updateMany({ where: { linkedProductId: { in: productIds }, isActive: false } as any, data: { isActive: true } });
+    // "폐쇄몰에도 올리기"를 꺼 둔 상품은 승인해도 진열하지 않는다
+    const off = new Set((await prisma.setting.findMany({ where: { key: { in: productIds.map(offKey) } }, select: { key: true } })).map((r) => r.key));
+    const ids = productIds.filter((id) => !off.has(offKey(id)));
+    if (!ids.length) return;
+    await prisma.mallProduct.updateMany({ where: { linkedProductId: { in: ids }, isActive: false } as any, data: { isActive: true } });
   } catch (e) {
     console.error("[mall-link] 승인 진열 실패", (e as Error)?.message || e);
   }

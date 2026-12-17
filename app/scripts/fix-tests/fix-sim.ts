@@ -204,8 +204,12 @@ async function main() {
   ok(mo2?.err, "남은 재고보다 많이 주문 → 거절", mo2);
   if (mo?.id) { await cancelOrder(db, mo.id, { reason: "시험" }); vv = await db.productVariant.findFirst({ where: { productId: mp0.id, name: "S" } }); ok(vv.stock === 3, "폐쇄몰 주문 취소 → 재고 되돌림(3)", vv.stock); }
   r = await call(ADMIN, "PUT", `/api/products/${mp0.id}`, { name: `${TAG} 몰상품2`, basePrice: 31000, supplyPrice: 18000, mall: { enabled: false } });
-  // 2026-12 본사 상품은 K 브랜드몰과 항상 연결된다(syncHeadOfficeProduct). 폐쇄몰 끄기 요청이 와도 진열은 그대로다.
-  mall = await db.mallProduct.findUnique({ where: { linkedProductId: mp0.id } }); ok(mall.isActive === true, "본사 상품은 폐쇄몰 끄기 요청에도 진열 유지", mall.isActive);
+  // 2026-12-17 구영 님 결정: 본사 상품도 "폐쇄몰에도 올리기"를 끄면 K 브랜드몰에서 내려가고, 다시 저장해도 꺼진 채로 남는다.
+  mall = await db.mallProduct.findUnique({ where: { linkedProductId: mp0.id } }); ok(mall.isActive === false, "본사 상품 폐쇄몰 끄기 → 진열 내림", mall.isActive);
+  r = await call(ADMIN, "PUT", `/api/products/${mp0.id}`, { name: `${TAG} 몰상품2`, basePrice: 31000, supplyPrice: 18000 });
+  mall = await db.mallProduct.findUnique({ where: { linkedProductId: mp0.id } }); ok(r.status === 200 && mall.isActive === false, "끈 뒤 다른 내용만 저장해도 계속 내림", { s: r.status, a: mall.isActive });
+  r = await call(ADMIN, "PUT", `/api/products/${mp0.id}`, { name: `${TAG} 몰상품2`, basePrice: 31000, supplyPrice: 18000, mall: { enabled: true, listPrice: Number(mall.listPrice), supplyPrice: Number(mall.supplyPrice), shippingFee: Number(mall.shippingFee) } });
+  mall = await db.mallProduct.findUnique({ where: { linkedProductId: mp0.id } }); ok(r.status === 200 && mall.isActive === true, "다시 켜면 진열", { s: r.status, e: r.json?.error, a: mall.isActive });
   if (SVC === "sb") {
     r = await call(BRAND, "POST", "/api/products/register", { name: `${TAG} 브랜드몰`, basePrice: 20000, supplyPrice: 20000, stock: 5, mall: { enabled: true, listPrice: 30000, supplyPrice: 15000, shippingFee: 0 } });
     const bp = r.json?.product; let bm = bp && await db.mallProduct.findUnique({ where: { linkedProductId: bp.id } });
