@@ -86,7 +86,7 @@ async function run() {
   try {
     browser = await puppeteer.launch({
       headless: true, executablePath: process.env.CHROME_PATH || undefined,
-      args: ["--disable-background-networking", "--disable-sync", "--no-first-run"],
+      args: ["--no-sandbox", "--disable-background-networking", "--disable-sync", "--no-first-run"],
     });
     const host = await login(browser, "live");
     const buyer = await login(browser, "buyer");

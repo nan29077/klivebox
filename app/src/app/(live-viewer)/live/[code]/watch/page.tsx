@@ -77,6 +77,7 @@ interface LiveData {
   platform?: string | null;
   externalUrl?: string | null;
   ytUnavailable?: boolean; // 지난 방송인데 유튜브 영상이 삭제·비공개됨 (서버 oEmbed 확인)
+  priceGraceUntil?: string | null; // 끝난 지 30분 안이면 특가 유예 끝 시각(2026-12-17)
   playbackUrl?: string | null; // 자체 송출(IVS): 진행 중이면 채널 HLS, 종료면 녹화 다시보기 URL
   seller: { id: string; shopName: string; shopLogo: string | null; slug: string; totalFans: number; _count: { followers: number; liveStreams: number } };
   products: { id: string; product: { id: string; name: string; thumbnail: string | null; basePrice: number; comparePrice: number | null; badges: any; hasVariants: boolean; shippingFee: number; freeShipping: boolean; freeShippingThreshold: number | null; description?: string }; livePrice: number | null; upcomingLivePrice?: number | null; sortOrder: number; isActive: boolean; saleState?: "ON" | "SOLD_OUT" | "ENDED" }[];
@@ -868,7 +869,9 @@ export default function LiveWatchPage() {
     if (!live) return;
     if (saleBlocked(productId)) return;
     setBuySheetQty(Math.max(1, qty));
-    setBuySheetLiveId(live.status === "LIVE" ? live.id : null);
+    // 방송 중이거나, 끝난 지 30분 안(특가 유예)이면 방송 ID를 넘겨 창에도 같은 특가가 보이게 한다(2026-12-17)
+    const inGrace = live.status === "ENDED" && !!live.priceGraceUntil && new Date(live.priceGraceUntil).getTime() > Date.now();
+    setBuySheetLiveId(live.status === "LIVE" || inGrace ? live.id : null);
     setSelectedProductId(productId);
   };
 

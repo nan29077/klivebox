@@ -35,7 +35,7 @@ async function run() {
       sellerId: seller.id, shareCode: tag, title: "겨울 신상품 소개 · 라이브 단독 혜택", status: "LIVE", startedAt: new Date(),
       products: { create: { productId: product.id, sortOrder: 0, isVisible: true, isActive: true, livePrice: 49000 } },
     } });
-    browser = await puppeteer.launch({ headless: true, args: ["--disable-background-networking", "--disable-sync", "--no-first-run"] });
+    browser = await puppeteer.launch({ headless: true, args: ["--no-sandbox", "--disable-background-networking", "--disable-sync", "--no-first-run"] });
     const page = await browser.newPage();
     page.setDefaultTimeout(90000);
     await page.setRequestInterception(true);

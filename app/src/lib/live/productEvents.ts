@@ -63,8 +63,9 @@ export async function sendChatEffect(
   liveId: string, make: () => LiveChatEffectEvent, cooldownMs: number,
 ): Promise<{ effect: LiveChatEffectEvent; waitMs: 0 } | { effect: null; waitMs: number }> {
   const key = effectKey(liveId);
+  // 줄이 없으면 먼저 만든다. 두 곳에서 동시에 만들어도 한쪽은 조용히 넘어간다(INSERT IGNORE, 2026-12-17)
+  await prisma.$executeRaw`INSERT IGNORE INTO settings (\`key\`, value, updatedAt) VALUES (${key}, '[]', NOW(3))`;
   const result = await prisma.$transaction(async tx => {
-    await tx.setting.upsert({ where: { key }, update: {}, create: { key, value: "[]" } });
     const [row] = await tx.$queryRaw<{ value: string }[]>`SELECT value FROM settings WHERE \`key\` = ${key} FOR UPDATE`;
     const now = Date.now();
     const list = parseEffects(row?.value, now);
