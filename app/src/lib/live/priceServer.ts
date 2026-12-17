@@ -56,7 +56,9 @@ export async function loadLivePriceFacts(sellerId: string, productIds: string[])
     const [tiers, rates, limits] = await Promise.all([channelPrices(prisma, links), loadMallRates(prisma), rateExtremes(prisma)]);
     for (const link of links) {
       const prices = tiers.get(link.id);
-      if (link.linkedProductId) ceilings.set(link.linkedProductId, prices ? lowestMemberUnitPrice(prices.regular, rates, limits).price : 0);
+      // 2026-12-17 구영 님 결정: 본사가 인터넷 최저가를 아직 넣지 않아 몰 회원가가 없으면 방송 특가 상한도 두지 않는다
+      // (예전에는 상한을 0으로 봐서 그 상품은 특가를 아예 넣을 수 없었다). 최저가가 들어오면 그때부터 회원가보다 낮아야 한다.
+      if (link.linkedProductId && prices) ceilings.set(link.linkedProductId, lowestMemberUnitPrice(prices.regular, rates, limits).price);
     }
   }
   for (const p of products) {

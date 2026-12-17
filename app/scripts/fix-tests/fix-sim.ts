@@ -42,9 +42,7 @@ async function main() {
   sec("A 권한");
   r = await call(ADMIN, "POST", "/api/products/register", { name: `${TAG} 관리자상품`, basePrice: 30000, supplyPrice: 20000, stock: 10, freeShipping: true });
   const ap = r.json?.product; ok(r.status === 200 && ap, "관리자 상품 등록", r.json);
-  // 2026-12 본사 상품은 K 브랜드몰 상품으로도 연결되고, 방송 특가는 몰 회원가(인터넷 최저가 기준)보다 낮아야 한다.
-  // 시뮬레이션에서는 인터넷 최저가를 넉넉히(40,000원) 넣어 회원가가 정해지게 한다.
-  if (ap) await db.mallProductMarketPrice.upsert({ where: { productId: ap.id }, create: { productId: ap.id, coupangPrice: 40000, coupangSource: "MANUAL", naverPrice: 40000, naverSource: "MANUAL" }, update: {} });
+  // 2026-12-17: 본사 상품의 인터넷 최저가가 비어 있어도 방송 특가를 넣을 수 있다(아래 "방송 만들기"가 최저가 없이 통과해야 함).
   if (SVC === "sb") {
     r = await call(BRAND2, "DELETE", `/api/products/${ap.id}`); ok(r.status === 403, "브랜드가 남의 상품 삭제 → 403", r.status);
     r = await call(BRAND, "DELETE", `/api/products/${ap.id}`); ok(r.status === 403, "브랜드가 삭제 시도 → 403(최고관리자만)", r.status);
