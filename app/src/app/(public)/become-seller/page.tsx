@@ -1,6 +1,6 @@
+import { BrandSymbol } from "@/components/shared/BrandProvider";
 import { Icon } from '@/components/shared/Icon';
 import Link from "next/link";
-import Image from "next/image";
 import { getFeatureFlags } from "@/lib/settings";
 import { auth } from "@/lib/auth";
 import { roleHome } from "@/lib/roleHome";
@@ -67,8 +67,8 @@ export default async function BecomeSellerPage() {
               내 팬과 함께,
               <br />나만의 <span className="text-brand-500">샵</span>을 열다
             </h1>
-            {SHOW_MARKS && <Image src="/klivebox/mark.svg" alt="" width={54} height={54}
-              className="w-12 h-12 object-contain mt-1 pointer-events-none select-none flex-shrink-0 opacity-80" unoptimized aria-hidden="true" />}
+            {SHOW_MARKS && <BrandSymbol alt="" width={54} height={54}
+              className="w-12 h-12 object-contain mt-1 pointer-events-none select-none flex-shrink-0 opacity-80" aria-hidden="true" />}
           </div>
           <p className="mt-3.5 text-[13px] text-gray-300 leading-relaxed">
             본사가 공급하는 상품을 큐레이션하고,
@@ -86,8 +86,8 @@ export default async function BecomeSellerPage() {
       <section className="px-5 pt-9">
         <div className="flex items-center gap-2">
           <h2 className="text-[19px] font-extrabold text-gray-900">라이브 셀러 혜택</h2>
-          {SHOW_MARKS && <Image src="/klivebox/mark.svg" alt="" width={42} height={42}
-            className="w-9 h-9 object-contain pointer-events-none select-none opacity-75" unoptimized aria-hidden="true" />}
+          {SHOW_MARKS && <BrandSymbol alt="" width={42} height={42}
+            className="w-9 h-9 object-contain pointer-events-none select-none opacity-75" aria-hidden="true" />}
         </div>
         <p className="mt-1 text-[12px] text-gray-400">K LIVE BOX가 라이브 셀러에게 드리는 것들</p>
         <div className="mt-4 space-y-2">

@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandSymbol } from "@/components/shared/BrandProvider";
 import { liveScheduleText } from "@/lib/live/scheduleText";
 import LiveSellerAvatar from "./LiveSellerAvatar";
 import AppearSellerChip from "@/components/live/AppearSellerChip";
@@ -374,7 +375,7 @@ export default function MobileImmersiveComponent({
                     ) : msg.avatar || msg.avatarFallback ? (
                       <ChatAvatar avatar={msg.avatar} fallback={msg.avatarFallback} size={16} owner={msg.isOwner} className="self-center" />
                     ) : (
-                      <img src="/klivebox/mark.svg" alt="K LIVE BOX" title="K LIVE BOX 채팅" className="w-[13px] h-[13px] object-contain flex-shrink-0 self-center" />
+                      <BrandSymbol dark alt="K-livebox" title="K-livebox 채팅" className="w-[13px] h-[13px] object-contain flex-shrink-0 self-center" />
                     )}
                     <span className={msg.isOwner ? "font-bold drop-shadow" : "font-semibold text-white/70"} style={msg.isOwner ? { color: OWNER_NAME_COLOR } : undefined}>{msg.nickname}</span>
                     <span className="text-white/50">{msg.message}</span>

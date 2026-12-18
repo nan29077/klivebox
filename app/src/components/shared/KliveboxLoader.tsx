@@ -1,4 +1,5 @@
 "use client";
+import { BrandSymbol } from "@/components/shared/BrandProvider";
 import { type CSSProperties } from "react";
 import type { Design } from "@/lib/hq/config";
 import "./klivebox-loading.css";
@@ -20,9 +21,8 @@ export default function KliveboxLoader({
         } as CSSProperties
       }
     >
-      <img
+      <BrandSymbol
         className="klivebox-loader-icon"
-        src="/klivebox/mark.svg"
         width={size}
         height={size}
         alt=""

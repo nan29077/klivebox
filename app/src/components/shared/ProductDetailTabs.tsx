@@ -1,4 +1,5 @@
 "use client";
+import { BrandSymbol } from "@/components/shared/BrandProvider";
 import { sanitizeHtml } from "@/lib/sanitizeHtml";
 
 import { Icon } from '@/components/shared/Icon';
@@ -58,7 +59,7 @@ function StandardRefundCard() {
       {/* 헤더 — 육각 패턴 배경 + 마크 */}
       <div className="relative px-4 py-3.5 bg-brand-100/70 border-b border-brand-200" style={{ backgroundImage: HONEYCOMB_BG }}>
         <div className="flex items-center gap-2">
-          <img src="/klivebox/mark.svg" alt="K LIVE BOX" className="w-9 h-9 object-contain" />
+          <BrandSymbol alt="K-livebox" className="w-9 h-9 object-contain" />
           <div>
             <p className="text-[13.5px] font-extrabold text-brand-900 leading-tight">K 라이브 박스 표준 교환·환불 안내</p>
             <p className="text-[10.5px] text-brand-700/80 mt-0.5">모든 상품에 공통 적용되는 규정이에요</p>

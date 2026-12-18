@@ -53,7 +53,7 @@ export default async function BuildingFloorPage({ params, searchParams }: { para
   // 이미 로그인했으면 "셀러 로그인" 대신 내 대시보드로 보낸다(로그인 화면에서 '이미 로그인되어 있어요'만 보게 되지 않게, 2026-12-13)
   const style = { "--v2-paper": design.paper, "--v2-accent": design.accent } as CSSProperties;
   return <main className={css.tour} style={style}>
-    <header className={css.homeHeader}><Link href="/" aria-label="K 라이브 박스 홈"><BrandLogo/></Link><LandingAccountActions account={account}/></header>
+    <header className={css.homeHeader}><Link href="/" aria-label="K 라이브 박스 홈"><BrandLogo seasonal tone={`v2-${design.id}`}/></Link><LandingAccountActions account={account}/></header>
     <div className={css.tourInner}>
       <Link className={css.backToBuilding} href="/"><ArrowLeft size={15} aria-hidden="true"/> 건물 전체 보기</Link>
       <nav className={css.tourNav} aria-label="다른 층 둘러보기">{buildingV2Floors.map(item=><Link key={item.id} href={buildingV2FloorUrl(item.id, design.id)} aria-current={item===floor ? "page" : undefined}><b>{item.number}</b> {item.label}</Link>)}</nav>

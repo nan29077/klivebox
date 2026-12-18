@@ -47,20 +47,20 @@ export default function Header() {
     <header className="sticky top-0 z-[60]">
       <div className="bg-white border-b border-gray-100">
         <div className="flex items-center justify-between px-4 h-14">
-          <Link href={role && role !== "BUYER" ? "/?main=1" : "/"} prefetch={true} className="flex items-center gap-1.5 min-w-0 shrink" aria-label="K LIVE BOX 홈">
+          <Link href={role && role !== "BUYER" ? "/?main=1" : "/"} prefetch={true} className="flex items-center gap-1.5 min-w-0 shrink" aria-label="K-livebox 홈">
             {showSignupCta ? (
               <>
                 {/* 상담·가입 버튼이 함께 있을 때 좁은 폰에서는 심벌 로고만 (가로형 로고가 찌그러지지 않게) */}
-                <BrandLogo
+                <BrandLogo seasonal
                   className={`h-8 w-auto object-contain hidden ${role === "BUYER" ? "min-[460px]:block" : "min-[420px]:block"}`}
                 />
-                <BrandLogo
+                <BrandLogo seasonal
                   symbolOnly
                   className={`h-8 w-8 object-contain ${role === "BUYER" ? "min-[460px]:hidden" : "min-[420px]:hidden"}`}
                 />
               </>
             ) : (
-              <BrandLogo className="h-8 w-auto object-contain" />
+              <BrandLogo seasonal className="h-8 w-auto object-contain" />
             )}
           </Link>
 

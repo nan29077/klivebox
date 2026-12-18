@@ -71,7 +71,7 @@ export default function MobileSidebar({ items, roleConfig, user, home }: MobileS
               <Menu size={20} strokeWidth={1.5} />
             </button>
             <Link href={home?.href ?? "/"} className="flex min-w-0 items-center">
-              {home ? <MallLogo className="h-7 min-w-0 max-w-full w-auto object-contain" /> : <BrandLogo className="h-7 min-w-0 max-w-full w-auto object-contain" />}
+              {home ? <MallLogo className="h-7 min-w-0 max-w-full w-auto object-contain" /> : <BrandLogo seasonal className="h-7 min-w-0 max-w-full w-auto object-contain" />}
             </Link>
             <span className={`shrink-0 whitespace-nowrap text-[9px] font-bold px-1.5 py-0.5 rounded-full ${roleConfig.color}`}>
               {roleConfig.label}
@@ -101,7 +101,7 @@ export default function MobileSidebar({ items, roleConfig, user, home }: MobileS
       >
         {/* Header */}
         <div className="flex-none flex items-center justify-between p-4 border-b border-gray-100">
-          {home ? <MallLogo className="h-7 w-auto object-contain" /> : <BrandLogo className="h-7 w-auto object-contain" />}
+          {home ? <MallLogo className="h-7 w-auto object-contain" /> : <BrandLogo seasonal className="h-7 w-auto object-contain" />}
           <button
             onClick={() => setOpen(false)}
             className="p-1.5 text-gray-400 hover:text-gray-600 hover:bg-gray-100 rounded-lg transition-colors"

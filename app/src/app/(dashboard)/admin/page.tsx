@@ -1,7 +1,7 @@
+import { BrandSymbol } from "@/components/shared/BrandProvider";
 import { Icon } from '@/components/shared/Icon';
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import Image from "next/image";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { withdrawnSellerApplication } from "@/lib/buyerWithdrawal";
@@ -218,8 +218,8 @@ export default async function AdminDashboard() {
             <h1 className="text-lg sm:text-xl font-bold text-gray-900">관리자 대시보드</h1>
             <p className="text-xs text-gray-400 mt-0.5">{new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' })}</p>
           </div>
-          {SHOW_MARKS && <Image src="/klivebox/mark.svg" alt="" width={48} height={48}
-            className="w-11 h-11 object-contain opacity-70 pointer-events-none select-none hidden sm:block" unoptimized aria-hidden="true" />}
+          {SHOW_MARKS && <BrandSymbol alt="" width={48} height={48}
+            className="w-11 h-11 object-contain opacity-70 pointer-events-none select-none hidden sm:block" aria-hidden="true" />}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link href="/admin/stats" className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-brand-100 bg-white px-3 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-50">

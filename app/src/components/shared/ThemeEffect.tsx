@@ -1,291 +1,120 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { FeatureFlags } from "@/lib/featureFlags";
+import { defaultSeason, isSeason, seasons, showSeason, type Charm, type Season, type SeasonSettings } from "@/lib/season";
 
-interface ThemeEffectProps {
-  flags: FeatureFlags;
-}
+const SeasonContext = createContext({
+  value: defaultSeason,
+  apply: (_value: SeasonSettings) => {},
+});
+export const useSeason = () => useContext(SeasonContext);
+const channelName = "klivebox-season";
 
-interface Particle {
-  x: number;
-  y: number;
-  size: number;
-  speedX: number;
-  speedY: number;
-  opacity: number;
-  rotation: number;
-  rotationSpeed: number;
-  color: string;
-  emoji?: string;
-  life: number;
-  maxLife: number;
-}
-
-export default function ThemeEffect({ flags }: ThemeEffectProps) {
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const animRef = useRef<number>(0);
-  const particlesRef = useRef<Particle[]>([]);
-
-  const pathname = usePathname() ?? "";
-  // 메인(건물형 포함)·공개 화면 모두 적용. 방송 오버레이(OBS)·결제창·대리 로그인 화면만 제외한다.
-  const excluded = ["/overlay", "/pay", "/payment-test", "/impersonate"].some(path => pathname === path || pathname.startsWith(path + "/"));
-
-  // 활성 테마 감지
-  const activeTheme = excluded ? null : flags.themSnow ? "snow"
-    : flags.themCherry ? "cherry"
-    : flags.themHalloween ? "halloween"
-    : flags.themChristmas ? "christmas"
-    : flags.themValentine ? "valentine"
-    : flags.themRainy ? "rainy"
-    : flags.themSummer ? "summer"
-    : flags.themAutumn ? "autumn"
-    : null;
-
+export default function ThemeEffect({ initial, children }: { initial: SeasonSettings; children: ReactNode }) {
+  const pathname = usePathname();
+  const [value, setValue] = useState(initial);
+  const [embedded, setEmbedded] = useState(false);
+  const channel = useRef<BroadcastChannel | null>(null);
   useEffect(() => {
-    if (!activeTheme) return;
-
-    const canvas = document.createElement("canvas");
-    canvas.style.position = "fixed";
-    canvas.style.top = "0";
-    canvas.style.left = "0";
-    canvas.style.width = "100%";
-    canvas.style.height = "100%";
-    canvas.style.pointerEvents = "none";
-    canvas.style.zIndex = "9999";
-    document.body.appendChild(canvas);
-    canvasRef.current = canvas;
-
-    const resize = () => {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-    };
-    resize();
-    window.addEventListener("resize", resize);
-
-    const ctx = canvas.getContext("2d")!;
-    particlesRef.current = [];
-
-    const CONFIGS: Record<string, {
-      spawnRate: number;
-      create: () => Particle;
-    }> = {
-      snow: {
-        spawnRate: 0.3,
-        create: () => ({
-          x: Math.random() * canvas.width,
-          y: -10,
-          size: Math.random() * 4 + 2,
-          speedX: (Math.random() - 0.5) * 1,
-          speedY: Math.random() * 1.5 + 0.5,
-          opacity: Math.random() * 0.7 + 0.3,
-          rotation: 0,
-          rotationSpeed: 0,
-          color: "255,255,255",
-          life: 0,
-          maxLife: 9999,
-        }),
-      },
-      cherry: {
-        spawnRate: 0.2,
-        create: () => ({
-          x: Math.random() * canvas.width,
-          y: -10,
-          size: Math.random() * 6 + 4,
-          speedX: (Math.random() - 0.5) * 1.5,
-          speedY: Math.random() * 1.5 + 0.5,
-          opacity: Math.random() * 0.6 + 0.4,
-          rotation: Math.random() * Math.PI * 2,
-          rotationSpeed: (Math.random() - 0.5) * 0.05,
-          color: "255,182,193",
-          life: 0,
-          maxLife: 9999,
-        }),
-      },
-      halloween: {
-        spawnRate: 0.05,
-        create: () => ({
-          x: Math.random() * canvas.width,
-          y: canvas.height + 10,
-          size: Math.random() * 10 + 16,
-          speedX: (Math.random() - 0.5) * 0.5,
-          speedY: -(Math.random() * 1 + 0.5),
-          opacity: Math.random() * 0.6 + 0.4,
-          rotation: 0,
-          rotationSpeed: 0,
-          color: "255,140,0",
-          emoji: Math.random() > 0.5 ? "🎃" : "🦇",
-          life: 0,
-          maxLife: 200,
-        }),
-      },
-      christmas: {
-        spawnRate: 0.3,
-        create: () => {
-          const kind = Math.random();
-          const star = kind > 0.9;
-          const ornament = !star && kind > 0.62;
-          return {
-            x: Math.random() * canvas.width,
-            y: -10,
-            size: star ? Math.random() * 4 + 7 : Math.random() * 3.5 + 2.5,
-            speedX: (Math.random() - 0.5) * 1,
-            speedY: Math.random() * 1.3 + 0.6,
-            opacity: Math.random() * 0.5 + 0.5,
-            rotation: Math.random() * Math.PI * 2,
-            rotationSpeed: (Math.random() - 0.5) * 0.03,
-            color: ornament ? (Math.random() > 0.5 ? "226,46,52" : "34,160,74") : "255,255,255",
-            emoji: star ? "⭐" : undefined,
-            life: 0,
-            maxLife: 9999,
-          };
-        },
-      },
-      valentine: {
-        spawnRate: 0.08,
-        create: () => ({
-          x: Math.random() * canvas.width,
-          y: canvas.height + 10,
-          size: Math.random() * 12 + 10,
-          speedX: (Math.random() - 0.5) * 0.8,
-          speedY: -(Math.random() * 1.5 + 0.5),
-          opacity: Math.random() * 0.6 + 0.4,
-          rotation: 0,
-          rotationSpeed: 0,
-          color: "255,80,120",
-          emoji: "❤️",
-          life: 0,
-          maxLife: 180,
-        }),
-      },
-      rainy: {
-        spawnRate: 1.5,
-        create: () => ({
-          x: Math.random() * canvas.width,
-          y: -10,
-          size: Math.random() * 1 + 0.5,
-          speedX: 2,
-          speedY: Math.random() * 10 + 8,
-          opacity: Math.random() * 0.4 + 0.2,
-          rotation: 0,
-          rotationSpeed: 0,
-          color: "100,150,255",
-          life: 0,
-          maxLife: 9999,
-        }),
-      },
-      summer: {
-        spawnRate: 0.1,
-        create: () => {
-          const colors = ["255,200,0", "255,100,50", "255,50,150", "100,200,255", "150,255,100"];
-          return {
-            x: Math.random() * canvas.width,
-            y: -10,
-            size: Math.random() * 5 + 3,
-            speedX: (Math.random() - 0.5) * 2,
-            speedY: Math.random() * 2 + 1,
-            opacity: Math.random() * 0.8 + 0.2,
-            rotation: 0,
-            rotationSpeed: 0,
-            color: colors[Math.floor(Math.random() * colors.length)],
-            life: 0,
-            maxLife: 120,
-          };
-        },
-      },
-      autumn: {
-        spawnRate: 0.15,
-        create: () => {
-          const colors = ["200,80,20", "220,120,0", "180,40,0", "230,160,0"];
-          return {
-            x: Math.random() * canvas.width,
-            y: -10,
-            size: Math.random() * 7 + 4,
-            speedX: (Math.random() - 0.5) * 1.5,
-            speedY: Math.random() * 1.5 + 0.5,
-            opacity: Math.random() * 0.7 + 0.3,
-            rotation: Math.random() * Math.PI * 2,
-            rotationSpeed: (Math.random() - 0.5) * 0.04,
-            color: colors[Math.floor(Math.random() * colors.length)],
-            life: 0,
-            maxLife: 9999,
-          };
-        },
-      },
-    };
-
-    const config = CONFIGS[activeTheme];
-
-    const animate = () => {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      // 스폰
-      if (Math.random() < config.spawnRate) {
-        particlesRef.current.push(config.create());
+    setEmbedded(window.self !== window.top);
+    if (typeof BroadcastChannel === "undefined") {
+      function onChange(event: StorageEvent) {
+        if (event.key !== channelName || !event.newValue) return;
+        try {
+          const next = JSON.parse(event.newValue);
+          if (isSeason(next)) setValue(next);
+        } catch { /* 잘못된 브라우저 저장값은 무시한다. */ }
       }
+      window.addEventListener("storage", onChange);
+      return () => window.removeEventListener("storage", onChange);
+    }
+    const sync = new BroadcastChannel(channelName);
+    channel.current = sync;
+    sync.onmessage = ({ data }) => { if (isSeason(data)) setValue(data); };
+    return () => { sync.close(); channel.current = null; };
+  }, []);
+  const { theme, strength, logo } = initial;
+  useEffect(() => { setValue({ theme, strength, logo }); }, [theme, strength, logo]);
 
-      // 업데이트 & 그리기
-      particlesRef.current = particlesRef.current.filter((p) => {
-        p.x += p.speedX;
-        p.y += p.speedY;
-        p.rotation += p.rotationSpeed;
-        p.life++;
+  // 같은 브라우저에 이미 열려 있는 메인 탭에도 저장에 성공한 값만 전달한다.
+  function apply(next: SeasonSettings) {
+    setValue(next);
+    if (channel.current) {
+      channel.current.postMessage(next);
+    } else {
+      try {
+        localStorage.setItem(channelName, JSON.stringify(next));
+        localStorage.removeItem(channelName);
+      } catch { /* 브라우저의 저장소 차단은 서버 저장 결과에 영향을 주지 않는다. */ }
+    }
+  }
 
-        const lifeRatio = p.life / p.maxLife;
-        const opacity = p.maxLife < 9999 ? p.opacity * (1 - lifeRatio) : p.opacity;
+  const visible = !embedded && showSeason(pathname ?? "/");
+  // 메인은 각 배경과 조작부 사이에서 한 번만 그린다.
+  const landing = pathname === "/" || pathname === "/main-preview" || pathname === "/site-preview";
+  return (
+    <SeasonContext.Provider value={{ value: visible ? value : defaultSeason, apply }}>
+      {children}
+      {!landing && <SeasonLayer />}
+    </SeasonContext.Provider>
+  );
+}
 
-        if (
-          p.y > canvas.height + 20 ||
-          p.x < -20 ||
-          p.x > canvas.width + 20 ||
-          p.life >= p.maxLife
-        ) return false;
+export function SeasonLayer({ layout }: { layout?: "scroll" | "regular" | "building" | "building-v2" }) {
+  const { value } = useSeason();
+  const season = seasons.find(s => s.id === value.theme);
+  return season ? <SeasonScene key={season.id} season={season} strength={value.strength} layout={layout} /> : null;
+}
 
-        ctx.save();
-        ctx.globalAlpha = opacity;
-        ctx.translate(p.x, p.y);
-        ctx.rotate(p.rotation);
+export function Ornament({ name, className }: { name: Charm; className?: string }) {
+  return (
+    <svg aria-hidden="true" focusable="false" className={className} viewBox="0 0 64 64">
+      <use href={`/season/charms.svg#${name}`} />
+    </svg>
+  );
+}
 
-        if (p.emoji) {
-          ctx.font = `${p.size * 2}px serif`;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(p.emoji, 0, 0);
-        } else if (activeTheme === "rainy") {
-          ctx.strokeStyle = `rgba(${p.color},${opacity})`;
-          ctx.lineWidth = p.size;
-          ctx.beginPath();
-          ctx.moveTo(0, 0);
-          ctx.lineTo(-6, 12);
-          ctx.stroke();
-        } else {
-          ctx.fillStyle = `rgba(${p.color},${opacity})`;
-          // 밝은 배경(건물형 메인 등)에서도 흰 눈이 보이도록 옅은 그림자를 준다.
-          if (p.color === "255,255,255") {
-            ctx.shadowColor = "rgba(60,80,120,0.45)";
-            ctx.shadowBlur = 3;
-          }
-          ctx.beginPath();
-          ctx.arc(0, 0, p.size, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        ctx.restore();
-        return true;
-      });
-
-      animRef.current = requestAnimationFrame(animate);
-    };
-
-    animate();
-
-    return () => {
-      cancelAnimationFrame(animRef.current);
-      window.removeEventListener("resize", resize);
-      if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
-    };
-  }, [activeTheme]);
-
-  return null;
+// 음수 지연으로 첫 화면부터 고르게 분포한다. 프레임 수가 달라도 이동 시간과 개수는 같다.
+const count = { soft: 24, normal: 36, strong: 48 };
+const travel = { fall: 24, rise: 22, rain: 10, float: 27, glow: 9 };
+export function SeasonScene({ season, strength, preview = false, layout }: {
+  season: Season;
+  strength: SeasonSettings["strength"];
+  preview?: boolean;
+  layout?: string;
+}) {
+  const snowy = season.id === "themSnow";
+  const total = preview ? count[strength] / 3 : snowy ? count[strength] * 0.75 : count[strength];
+  return (
+    <div aria-hidden="true" data-season={season.id} data-strength={strength} data-motion={season.motion} data-layout={layout}
+      className={preview ? "season-scene season-sample" : "season-scene site-theme-effect"}>
+      {Array.from({ length: total }, (_, i) => {
+        const motif = season.art[i % 3];
+        const depth = ((i * 13 + 3) % 17) / 17;
+        const size = (snowy ? 6 : 11) + depth * (snowy ? 10 : 12) + (i % 3 === 0 ? 4 : 0);
+        const seconds = (preview ? 0.32 : 1) * (snowy ? 32 : travel[season.motion]) * (1.22 - depth * 0.44);
+        const offset = (i * 0.618 + 0.36) % 1;
+        // 화면 가운데의 상품과 글자가 잘 보이도록 큰 장식은 바깥쪽에 둔다.
+        const fromRight = i % 4 < 2;
+        const start = i % 3 === 0 ? (fromRight ? 94 - offset * 21 : 4 + offset * 21) : 3 + offset * 92;
+        const edge = `calc(3% + ${offset} * (44% - 89px))`;
+        return (
+          <span key={i} className="season-particle" style={{
+            left: preview ? (fromRight ? "auto" : edge) : start + "%",
+            right: preview && fromRight ? edge : undefined,
+            top: season.motion === "glow" ? (8 + ((i * 37) % 82)) + "%" : undefined,
+            "--diameter": size + "px",
+            "--seconds": seconds + "s",
+            "--delay": -seconds * ((i * 0.414 + 0.25) % 1) + "s",
+            "--wind": ((fromRight ? -1 : 1) * (preview ? 6 : 10 + depth * 21)) + "px",
+            "--drift": (4 + depth * 4) + "s",
+            "--alpha": (preview ? 0.62 : 0.35) + depth * 0.35,
+          } as CSSProperties}>
+            <Ornament name={motif} />
+          </span>
+        );
+      })}
+    </div>
+  );
 }

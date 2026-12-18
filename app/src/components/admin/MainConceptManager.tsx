@@ -1,4 +1,6 @@
 "use client";
+import { notifyBrandChange } from "@/components/shared/BrandProvider";
+import { brandTone, brandUrl } from "@/lib/klivebox/brand";
 import { useEffect, useRef, useState } from "react";
 import { Building2,ExternalLink,ImageIcon,Layers3, Store } from "lucide-react";
 import { buildingV2Designs, buildingV2Image } from "@/lib/klivebox/buildingV2";
@@ -41,6 +43,7 @@ export default function MainConceptManager({initial}:{initial:MainConcept}) {
   const [mobile,setMobile]=useState(false);
   const [message,setMessage]=useState("");
   const change=(value:Partial<MainConcept>)=>{setDraft(previous=>({...previous,...value}));setMessage("");};
+  const tone = brandTone(draft);
   const { v2Motion, ...selection } = draft;
   const params=new URLSearchParams({ ...selection, v2Motion: String(v2Motion) });
   const preview=draft.layout==="regular" ? previewUrl(draft.regular) : "/main-preview?"+params;
@@ -51,6 +54,7 @@ export default function MainConceptManager({initial}:{initial:MainConcept}) {
     try {
       const result=await saveMainConcept(draft);
       if (result.status !== 200) throw new Error(result.error);
+      notifyBrandChange();
       setSaved(result.value);setMessage("메인 콘셉트를 저장했습니다.");
     } catch(e) {setMessage(e instanceof Error ? e.message : "설정을 저장하지 못했습니다.");}
     finally {setPending(false);}
@@ -66,6 +70,12 @@ export default function MainConceptManager({initial}:{initial:MainConcept}) {
           <input type="radio" name="main-layout" value={id} checked={draft.layout===id} onChange={()=>change({layout:id})}/><Icon size={20}/><span><b className="block">{name}</b><small>{text}</small></span>
         </label>)}</div>
     </fieldset>
+    <div className="grid grid-cols-[1fr_1fr_24px] items-center gap-2 rounded-xl border border-slate-200 p-2 sm:flex sm:gap-3 sm:p-3">
+      <span className="col-span-3 mr-auto text-xs font-semibold text-slate-700">로고와 기본 파비콘 미리보기</span>
+      <img src={brandUrl(tone, "logo-light.svg")} alt="밝은 배경용 K-livebox" width={109} height={24} />
+      <span className="rounded-lg bg-slate-900 px-2 py-1.5"><img src={brandUrl(tone, "logo-dark.svg")} alt="어두운 배경용 K-livebox" width={109} height={24} /></span>
+      <img src={brandUrl(tone, "favicon.svg")} alt="기본 파비콘" width={24} height={24} />
+    </div>
     {draft.layout==="regular" && <fieldset className="min-w-0 space-y-3">
       <legend className="font-bold">일반형 메인과 서브 페이지</legend>
       <p className="text-sm text-gray-600">시안을 골라 아래에서 메뉴별 화면을 확인하세요. 적용 버튼을 누르면 방문자에게 공개됩니다.</p>

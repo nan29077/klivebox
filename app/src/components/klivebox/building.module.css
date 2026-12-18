@@ -396,3 +396,15 @@
   .header>a{min-width:0;max-width:120px}
   .header>a img{max-width:100%}
 }
+
+/* 사진이 바뀌어도 로고의 바탕 명도를 유지한다. 헤더의 실제 크기는 바꾸지 않는다. */
+.header > a:first-child { position: relative; isolation: isolate; }
+.header > a:first-child::before {
+  content: "";
+  position: absolute;
+  inset: -4px -6px;
+  z-index: -1;
+  border-radius: 10px;
+  background: #fffcf3ed;
+  pointer-events: none;
+}

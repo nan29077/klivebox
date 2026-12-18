@@ -1,10 +1,14 @@
 "use client";
 
+import { notifyBrandChange, useBrandAsset } from "@/components/shared/BrandProvider";
+import { useRouter } from "next/navigation";
 import { Icon } from '@/components/shared/Icon';
 import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 
 export default function FaviconManager() {
+  const icon = useBrandAsset("favicon.svg");
+  const router = useRouter();
   const [currentUrl, setCurrentUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -39,6 +43,8 @@ export default function FaviconManager() {
       });
       if (!savedResponse.ok) { setError("설정을 저장하지 못했습니다."); return; }
       setCurrentUrl(url);
+      router.refresh();
+      notifyBrandChange();
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     } catch {
@@ -51,11 +57,14 @@ export default function FaviconManager() {
 
   async function handleReset() {
     if (!confirm("기본 파비콘으로 되돌리겠습니까?")) return;
-    await fetch("/api/admin/site-config", {
+    const response = await fetch("/api/admin/site-config", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ key: "site.faviconUrl", value: "" }),
     });
+    if (!response.ok) { setError("기본 파비콘을 복원하지 못했습니다."); return; }
+    router.refresh();
+    notifyBrandChange();
     setCurrentUrl(null);
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
@@ -72,7 +81,7 @@ export default function FaviconManager() {
               {currentUrl ? (
                 <Image src={currentUrl} alt="파비콘" width={48} height={48} className="object-contain" unoptimized />
               ) : (
-                <Image src="/klivebox/mark.svg?v=3" alt="K 라이브 박스 기본 파비콘" width={48} height={48} className="object-contain" unoptimized />
+                <Image src={icon} alt="K 라이브 박스 기본 파비콘" width={48} height={48} className="object-contain" unoptimized />
               )}
             </div>
             <div>
@@ -80,7 +89,7 @@ export default function FaviconManager() {
                 {currentUrl ? "커스텀 파비콘 적용 중" : "기본 파비콘 사용 중"}
               </p>
               <p className="text-[11px] text-gray-400 mt-0.5">
-                {currentUrl ? currentUrl.split("/").pop() : "K 라이브 박스 심벌"}
+                {currentUrl ? currentUrl.split("/").pop() : "메인 콘셉트에 맞춰 색상이 바뀝니다."}
               </p>
             </div>
           </div>
@@ -119,7 +128,7 @@ export default function FaviconManager() {
 
         {saved && (
           <p className="text-xs text-green-600 flex items-center gap-1">
-            <Icon name="Check" size={12} /> 저장되었습니다. 페이지 새로고침 시 반영됩니다.
+            <Icon name="Check" size={12} /> 파비콘을 저장했습니다.
           </p>
         )}
 

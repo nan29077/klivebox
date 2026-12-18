@@ -1,9 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="218" height="48" viewBox="0 0 218 48">
-<title>K LIVE BOX</title>
-<rect x="0" y="0" width="48" height="48" rx="12" fill="#171F3F"/>
-<path d="M12 19c0-2 1.6-3.6 3.6-3.6h16.8c2 0 3.6 1.6 3.6 3.6v15.1c0 2-1.6 3.6-3.6 3.6H15.6c-2 0-3.6-1.6-3.6-3.6z" fill="#DFFF65"/>
-<path d="M19 16v-3a5 5 0 0 1 10 0v3" fill="none" stroke="#DFFF65" stroke-width="3.4" stroke-linecap="round"/>
-<path d="M21 21.2a1 1 0 0 1 1.5-.9l7.4 4.5a1 1 0 0 1 0 1.7l-7.4 4.5a1 1 0 0 1-1.5-.9z" fill="#171F3F"/>
-<circle cx="36.8" cy="11.4" r="3" fill="#FF9B88"/>
-<text x="58" y="33" textLength="155" lengthAdjust="spacingAndGlyphs" font-family="Arial, Malgun Gothic, sans-serif" font-weight="800" font-size="29" letter-spacing="-1" fill="#FFFFFF">K LIVE BOX</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="218" height="48" viewBox="0 0 218 48" role="img" aria-label="K-livebox">
+<title>K-livebox</title>
+<g transform="translate(0 .5)">
+<path fill="#73ABFF" d="M4 9Q4-.5 12.5 3.7L41 18.5c5.5 2.8 5.5 8 0 10.8L12.5 44Q4 48 4 39V28.5h11v2.6l14.6-7.4L15 16v2.6H4Z"/>
+<path fill="#4176FF" d="m12.5 44 28.5-14.7c5.5-2.8 5.5-8 0-10.8L36.9 16.4 4.6 41.7c1.1 3.6 4 4.2 7.9 2.3Z"/>
+<path fill="#69E6FF" d="M4 9Q4-.5 12.5 3.7l19.7 10.2-9.4 6.1L15 16v2.6H4Z"/>
+<rect x="0" y="21.2" height="5.2" width="18.8" rx="2.6" fill="#F4FAFF"/>
+</g>
+<g transform="translate(56 11) scale(.957 1.04)" fill="#FFFFFF" fill-rule="evenodd">
+ <path d="M0 0h6.6v10.6L16 0h8.2L13.4 11.7 24.7 26h-8.3L9.1 16.1l-2.5 2.7V26H0Z"/>
+ <rect x="24.8" y="12.4" width="11.4" height="5.6" rx="0"/>
+ <path d="M39.4-1h6.2v27h-6.2zm10 7.6h6.2V26h-6.2Z"/>
+ <circle cx="52.5" cy=".9" r="3.45" fill="#FF536A"/>
+ <path d="M57.5 6.6h6.7l4.2 12.8 4.1-12.8h6.6L71.6 26h-6.7Z"/>
+ <path d="M98.8 18H85c.5 2.6 2 3.7 4.5 3.7 1.8 0 3.1-.7 3.9-1.8l4.9 2.1c-1.6 3.1-5 4.5-9.1 4.5-6.4 0-10.3-4.1-10.3-10.2C78.9 10.1 83.1 6 89 6c6.8 0 10.4 4.8 9.8 12ZM85 14.3h7.9c-.3-2.2-1.7-3.6-3.9-3.6-2.1 0-3.7 1.3-4 3.6Z"/>
+ <g fill="#7FBAFF">
+ <path d="M101-1h6.1V8.6c1.3-1.7 3.3-2.6 5.8-2.6 5.2 0 9 4.4 9 10.3 0 5.9-3.8 10.2-9 10.2-2.6 0-4.7-.9-6-2.7V26H101ZM111.4 11.3a4.4 5 0 1 0 .01 10 4.4 5 0 1 0-.01-10Z"/>
+ <path d="M133.7 6a10.55 10.25 0 1 0 .01 20.5A10.55 10.25 0 1 0 133.7 6ZM133.7 11.25a4.42 5 0 1 0 .01 10 4.42 5 0 1 0-.01-10Z"/>
+ <path d="M143.5 6.6h7.1l3.9 5.7 3.7-5.7h7l-7.1 9.5 7.4 9.9h-7.3l-4-5.9-4 5.9h-7.1l7.4-9.9Z"/>
+</g></g>
 </svg>

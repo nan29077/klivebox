@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { mallShareOrigin } from "@/lib/mall/share";
 
-export const platformShareImage = "/klivebox/site-imagery/platform-share.jpg";
+export const platformShareImage = "/klivebox/share/platform.png";
 export const platformShareSlogan = "라이브에서 만나고, 작은 상점에서 함께 담아요.";
 
 export function shareCard(

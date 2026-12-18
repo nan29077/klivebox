@@ -8,8 +8,10 @@ import { FEATURE_META, FEATURE_GROUPS, type FeatureFlags, type FeatureGroupKey }
 import { useAppDialog } from "@/components/shared/AppDialog";
 import SavedPopup from "@/components/shared/SavedPopup";
 
-// 탭으로 노출할 기능 그룹 (스위치가 하나라도 있는 그룹만)
-const FEATURE_TABS = FEATURE_GROUPS.filter((g) => FEATURE_META.some((f) => f.group === g.key));
+import { seasons } from "@/lib/season";
+import SeasonPicker from "./SeasonPicker";
+
+const featureTabs = FEATURE_GROUPS.filter(g => g.key === "theme" || FEATURE_META.some(f => f.group === g.key));
 
 const GROUP_ICONS: Record<FeatureGroupKey, typeof ShoppingBag> = {
   transaction: ShoppingBag,
@@ -35,34 +37,37 @@ export default function FeatureSettingsForm({
   const router = useRouter();
   const { appAlert } = useAppDialog();
   const [flags, setFlags] = useState<FeatureFlags>(initialFlags);
-  const [settlementDays, setSettlementDays] = useState<number>(initialSettlementDays);
-  const [middleSettleDays, setMiddleSettleDays] = useState<number>(initialMiddleSettleDays);
-  const [brandSettleDays, setBrandSettleDays] = useState<number>(initialBrandSettleDays);
-  const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [featureTab, setFeatureTab] = useState<FeatureGroupKey>(FEATURE_TABS[0]?.key ?? "transaction");
-  const [showSavedPopup, setShowSavedPopup] = useState(false);
+  const [savedFlags, setSavedFlags] = useState(initialFlags);
+  const [days, setDays] = useState({
+    settlementBusinessDays: String(initialSettlementDays),
+    middleSettleDays: String(initialMiddleSettleDays),
+    brandSettleDays: String(initialBrandSettleDays),
+  });
+  const [savedDays, setSavedDays] = useState(days);
+  const [saving, setSaving] = useState<"features" | "days" | null>(null);
+  const [featureTab, setFeatureTab] = useState<FeatureGroupKey>("transaction");
+  const [notice, setNotice] = useState("");
 
+  const changedFlags = Object.fromEntries(Object.entries(flags).filter(([key, value]) =>
+    value !== savedFlags[key as keyof FeatureFlags]));
+  const changedDays = Object.fromEntries(Object.entries(days).filter(([key, value]) =>
+    Number(value) !== Number(savedDays[key as keyof typeof days])));
+  const validDays = Object.values(days).every(d => /^\d+$/.test(d) && Number(d) <= 60);
   const toggle = (key: keyof FeatureFlags) => {
-    setSaved(false);
-    setFlags((prev) => {
-      const next = { ...prev, [key]: !prev[key] };
-      // 테마는 하나만 적용되므로, 하나를 켜면 나머지 테마는 자동으로 끈다.
-      if (next[key] && FEATURE_META.find((f) => f.key === key)?.group === "theme") {
-        FEATURE_META.forEach((f) => { if (f.group === "theme" && f.key !== key) next[f.key] = false; });
-      }
-      return next;
-    });
+    setFlags((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const handleSave = async () => {
-    setSaving(true);
-    setSaved(false);
+  const handleSave = async (section: "features" | "days") => {
+    if (saving) return;
+    const isDays = section === "days";
+    if (isDays && !validDays) return;
+    setSaving(section);
+    setNotice("");
     try {
       const res = await fetch("/api/admin/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ flags, settlementBusinessDays: settlementDays, middleSettleDays, brandSettleDays }),
+        body: JSON.stringify(isDays ? changedDays : { flags: changedFlags }),
       });
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
@@ -70,52 +75,60 @@ export default function FeatureSettingsForm({
         return;
       }
       const data = await res.json();
-      setFlags(data.flags);
-      setSettlementDays(data.settlementBusinessDays);
-      if (typeof data.middleSettleDays === "number") setMiddleSettleDays(data.middleSettleDays);
-      if (typeof data.brandSettleDays === "number") setBrandSettleDays(data.brandSettleDays);
-      setSaved(true);
-      setShowSavedPopup(true);
-      // 변경된 토글이 앱 전반(레이아웃/메뉴)에 반영되도록 서버 컴포넌트 갱신
-      router.refresh();
+      if (isDays) {
+        const confirmed = {
+          settlementBusinessDays: String(data.settlementBusinessDays),
+          middleSettleDays: String(data.middleSettleDays),
+          brandSettleDays: String(data.brandSettleDays),
+        };
+        setDays(confirmed);
+        setSavedDays(confirmed);
+        setNotice("정산 주기를 저장했어요");
+      } else {
+        setFlags(data.flags);
+        setSavedFlags(data.flags);
+        setNotice("기능 설정을 저장했어요");
+        router.refresh();
+      }
     } catch {
       await appAlert("저장 중 오류가 발생했습니다");
     } finally {
-      setSaving(false);
+      setSaving(null);
     }
   };
 
   return (
     <div className="space-y-5">
-      <SavedPopup show={showSavedPopup} onClose={() => setShowSavedPopup(false)} />
+      <SavedPopup show={!!notice} message={notice} onClose={() => setNotice("")} />
       {/* 기능 토글 — 성격별 그룹 (탭) */}
       <section className="bg-white rounded-xl border border-gray-100 p-4">
         <div className="flex items-center gap-2 mb-1">
           <ToggleLeft size={16} className="text-gray-700" />
           <h2 className="text-sm font-bold text-gray-900">기능 설정</h2>
         </div>
-        <p className="text-[11px] text-gray-400 mb-3">기능을 성격별 탭으로 나눴습니다. 끄면 관련 메뉴/화면이 전반에서 숨겨집니다.</p>
+        <p className="text-[11px] text-gray-400 mb-3">테마는 선택 즉시 적용됩니다. 그 외 기능은 변경 후 저장해 주세요.</p>
 
         {/* 그룹 탭 바 */}
-        <div className="flex flex-wrap items-center gap-1.5 mb-1">
-          {FEATURE_TABS.map((g) => {
+        <div className="grid grid-cols-2 gap-1.5 mb-1 sm:flex sm:flex-wrap sm:items-center">
+          {featureTabs.map((g) => {
             const GroupIcon = GROUP_ICONS[g.key];
             const active = featureTab === g.key;
-            const count = FEATURE_META.filter((f) => f.group === g.key).length;
+            const count = g.key === "theme" ? seasons.length : FEATURE_META.filter((f) => f.group === g.key).length;
             return (
               <button
                 key={g.key}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setFeatureTab(g.key)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[12px] font-semibold border transition-colors ${
+                className={`inline-flex min-w-0 items-center justify-center gap-1 px-2 py-2 rounded-full text-[12px] font-semibold border transition-colors sm:justify-start sm:gap-1.5 sm:px-3 sm:py-1.5 sm:whitespace-nowrap ${
                   active
                     ? "bg-brand-50 border-brand-200 text-brand-700"
                     : "bg-white border-gray-200 text-gray-400 hover:text-gray-600 hover:border-gray-300"
                 }`}
               >
-                <GroupIcon size={13} strokeWidth={active ? 2 : 1.75} />
-                {g.label}
-                <span className={`text-[10px] font-medium ${active ? "text-brand-400" : "text-gray-300"}`}>{count}</span>
+                <GroupIcon size={13} strokeWidth={active ? 2 : 1.75} className="hidden flex-none sm:block" />
+                <span className="min-w-0 break-keep [overflow-wrap:anywhere]">{g.label}</span>
+                <span className={`flex-none text-[11px] font-medium ${active ? "text-brand-400" : "text-gray-300"}`}>{count}</span>
               </button>
             );
           })}
@@ -123,11 +136,12 @@ export default function FeatureSettingsForm({
 
         {/* 선택된 그룹 설명 */}
         {(() => {
-          const g = FEATURE_TABS.find((t) => t.key === featureTab);
+          const g = featureTabs.find((t) => t.key === featureTab);
           return g ? <p className="text-[11px] text-gray-400 mb-2 mt-2">{g.desc}</p> : null;
         })()}
 
-        {/* 선택된 그룹의 스위치 목록 */}
+        <SeasonPicker active={featureTab === "theme"} setNotice={setNotice} />
+        {featureTab !== "theme" && (
         <div className="divide-y divide-gray-100">
           {FEATURE_META.filter((f) => f.group === featureTab).map((f) => (
             <div key={f.key} className="py-3.5">
@@ -136,6 +150,8 @@ export default function FeatureSettingsForm({
                 <button
                   type="button"
                   role="switch"
+                  aria-label={f.label}
+                  disabled={saving === "features"}
                   aria-checked={flags[f.key]}
                   onClick={() => toggle(f.key)}
                   className={`relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors ${
@@ -153,7 +169,16 @@ export default function FeatureSettingsForm({
               <p className="text-xs text-gray-500 mt-1.5 leading-relaxed pr-14">{f.detail}</p>
             </div>
           ))}
+          <div className="pt-3">
+            <button type="button" disabled={!!saving || !Object.keys(changedFlags).length}
+              onClick={() => handleSave("features")}
+              className="inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
+              {saving === "features" ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+              기능 설정 저장
+            </button>
+          </div>
         </div>
+        )}
       </section>
 
       {/* 정산일 설정 — 역할별 정산 주기 */}
@@ -163,11 +188,11 @@ export default function FeatureSettingsForm({
           <h2 className="text-sm font-bold text-gray-900">정산 주기 설정 (영업일 기준)</h2>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          {[
-            { label: "라이브 셀러 정산 주기", value: settlementDays, set: setSettlementDays },
-            { label: "파트너 정산 주기", value: middleSettleDays, set: setMiddleSettleDays },
-            { label: "브랜드사 정산 주기", value: brandSettleDays, set: setBrandSettleDays },
-          ].map((f) => (
+          {([
+            { label: "라이브 셀러 정산 주기", key: "settlementBusinessDays" },
+            { label: "파트너 정산 주기", key: "middleSettleDays" },
+            { label: "브랜드사 정산 주기", key: "brandSettleDays" },
+          ] as const).map((f) => (
             <div key={f.label} className="rounded-lg border border-gray-100 p-3">
               <label className="block text-[11px] font-medium text-gray-600 mb-1.5">{f.label}</label>
               <div className="flex items-center gap-1.5">
@@ -176,8 +201,10 @@ export default function FeatureSettingsForm({
                   type="number"
                   min={0}
                   max={60}
-                  value={f.value}
-                  onChange={(e) => { setSaved(false); f.set(parseInt(e.target.value, 10) || 0); }}
+                  aria-label={f.label}
+                  disabled={saving === "days"}
+                  value={days[f.key]}
+                  onChange={(e) => setDays({ ...days, [f.key]: e.target.value })}
                   className="w-14 text-center border border-gray-200 rounded-lg px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400/30"
                 />
                 <span className="text-[11px] text-gray-400">일 후</span>
@@ -186,25 +213,14 @@ export default function FeatureSettingsForm({
           ))}
         </div>
         <p className="text-[11px] text-gray-400 mt-2.5">기본값 각 {defaultSettlementDays}일. 영업일 기준 N일 후 정산 예정일이 산정됩니다.</p>
-      </section>
-
-      {/* 저장 */}
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={saving}
-          className="inline-flex items-center gap-2 bg-gray-900 text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-gray-800 disabled:opacity-60 transition-colors"
-        >
-          {saving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-          저장
+        {!validDays && <p role="alert" className="mt-1 text-xs text-red-600">정산 주기는 0~60 사이의 정수로 입력해 주세요.</p>}
+        <button type="button" onClick={() => handleSave("days")}
+          disabled={!!saving || !validDays || !Object.keys(changedDays).length}
+          className="mt-3 inline-flex items-center gap-2 rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
+          {saving === "days" ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+          정산 주기 저장
         </button>
-        {saved && (
-          <span className="inline-flex items-center gap-1 text-xs text-emerald-600">
-            <Icon name="Check" size={14} /> 저장되었습니다
-          </span>
-        )}
-      </div>
+      </section>
     </div>
   );
 }

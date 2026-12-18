@@ -5,6 +5,7 @@
 // - 부모는 ref 로 mute/pause 를 제어한다 (시청 페이지의 소리·일시정지 버튼).
 // - 방송 전/송출 끊김이면 "방송 준비 중" 안내를 덮어 보여 주고 20초마다 재접속을 시도한다.
 
+import { useBrandAsset } from "@/components/shared/BrandProvider";
 import { type ReactNode, forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Radio } from "lucide-react";
 import KliveboxLoader from "@/components/shared/KliveboxLoader";
@@ -35,15 +36,13 @@ type Props = {
 };
 
 /** 휴대폰 잠금화면·재생 알림에 보여 줄 정사각형 로고(2026-12-16) */
-const MEDIA_ARTWORK = "/media-artwork-512.png";
-
-function setMediaSession(title: string | undefined) {
+function setMediaSession(title: string | undefined, artwork: string) {
   if (typeof navigator === "undefined" || !("mediaSession" in navigator) || typeof MediaMetadata === "undefined") return;
   try {
     navigator.mediaSession.metadata = new MediaMetadata({
       title: title || "라이브 방송",
-      artist: "K LIVE BOX",
-      artwork: [{ src: MEDIA_ARTWORK, sizes: "512x512", type: "image/png" }],
+      artist: "K-livebox",
+      artwork: [{ src: artwork, sizes: "512x512", type: "image/png" }],
     });
   } catch {}
 }
@@ -81,6 +80,7 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
   { src, isVod = false, muted = false, title, className = "", bufferingIndicator, onTimeUpdate, onPlayingChange, onControlReady, preview = false },
   ref,
 ) {
+  const artwork = useBrandAsset("media-artwork-512.png");
   const videoRef = useRef<HTMLVideoElement>(null);
   const playerRef = useRef<any>(null);
   const [mode, setMode] = useState<"loading" | "sdk" | "native" | "unsupported">("loading");
@@ -126,7 +126,7 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
         const { PlayerState, PlayerEventType } = IVSPlayer;
         player.addEventListener(PlayerState.PLAYING, () => {
           setOffline(false); setBuffering(false); onPlayingChange?.(true);
-          if (preview) capQuality(player); else setMediaSession(titleRef.current);
+          if (preview) capQuality(player); else setMediaSession(titleRef.current, artwork);
         });
         if (preview) player.addEventListener(PlayerState.READY, () => capQuality(player));
         player.addEventListener(PlayerState.BUFFERING, () => setBuffering(true));
@@ -198,7 +198,7 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
         ref={videoRef}
         className="w-full h-full object-contain"
         onCanPlay={() => onControlReady?.(true)}
-        onPlaying={() => { onControlReady?.(true); if (!preview) setMediaSession(titleRef.current); }}
+        onPlaying={() => { onControlReady?.(true); if (!preview) setMediaSession(titleRef.current, artwork); }}
         playsInline
         autoPlay
         muted={muted}

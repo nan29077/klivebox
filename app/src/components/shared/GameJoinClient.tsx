@@ -1,5 +1,6 @@
 "use client";
 
+import BrandLogo from "@/components/shared/BrandLogo";
 import { Icon as CustomIcon } from '@/components/shared/Icon';
 import { useEffect, useState } from "react";
 import {Target, Loader2, Gift, Ticket, Wind, Package} from 'lucide-react';
@@ -211,8 +212,7 @@ export default function GameJoinClient({
       <div className="w-full max-w-sm">
         {/* 상단 로고 헤더 */}
         <header className="mb-5 flex flex-col items-center rounded-2xl bg-white border border-brand-100 py-4 px-6">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/klivebox/games-logo.svg" alt="K LIVE GAMES" className="h-8 w-auto object-contain" />
+          <BrandLogo alt="K-livebox 라이브 게임" className="h-8 w-auto object-contain" />
           <p className="mt-2 text-[11px] font-semibold text-brand-700/70">라이브 게임 참여</p>
         </header>
 
@@ -392,7 +392,7 @@ export default function GameJoinClient({
         </div>
 
         <p className="text-center text-[11px] text-brand-700/50 mt-5">
-          Powered by K LIVE BOX 라이브 게임
+          Powered by K-livebox 라이브 게임
         </p>
       </div>
     </div>

@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { shareArtwork } from "@/lib/klivebox/brandShare";
 import path from "node:path";
 import { renderAsync } from "@resvg/resvg-js";
 import { prisma } from "@/lib/prisma";
@@ -18,7 +18,7 @@ export async function GET(_request: Request, { params }: { params: { code: strin
   if (!live?.shareSlogan) return new Response(null, { status: 404 });
 
   const card = LIVE_SHARE_CARDS[kind];
-  const base = await readFile(path.join(process.cwd(), "public", card.image), "base64");
+  const artwork = await shareArtwork(kind === "channel" ? "live-channel" : "live-watch");
   const { lines, fontSize } = sloganLayout(live.shareSlogan);
   const text = lines.map((line, index) => {
     const y = 315 + fontSize * (0.35 + (index - (lines.length - 1) / 2) * 1.32);
@@ -29,7 +29,7 @@ export async function GET(_request: Request, { params }: { params: { code: strin
 
   // 두 기본 카드에서 로고·삽화·하단 안내를 유지하고 가운데 슬로건 영역만 덮는다.
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="630">
-    <image width="1200" height="630" xlink:href="data:image/jpeg;base64,${base}"/>
+    ${artwork}
     <rect x="0" y="170" width="480" height="290" fill="${card.background}"/>
     ${text}
   </svg>`;
@@ -40,6 +40,6 @@ export async function GET(_request: Request, { params }: { params: { code: strin
     },
   });
   return new Response(new Uint8Array(image.asPng()), {
-    headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=3600, s-maxage=86400" },
+    headers: { "Content-Type": "image/png", "Cache-Control": "public, max-age=60, s-maxage=300" },
   });
 }

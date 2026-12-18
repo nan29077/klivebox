@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 export const MALL_SHARE_TITLE = "K 브랜드몰 | 취향이 모이는 작은 쇼룸";
 export const MALL_SHARE_DESCRIPTION =
   "뷰티부터 일상까지, 본사가 고른 상품과 초대받은 회원가를 만나 보세요.";
-export const MALL_SHARE_IMAGE = "/klivebox/site-imagery/brand-share.jpg";
+export const MALL_SHARE_IMAGE = "/klivebox/share/brand.png";
 export const MALL_SHARE_ALT = "작은 소품과 쇼핑백이 놓인 K 브랜드몰 미니어처 쇼룸";
 type ShareOrigin = {
   host?: string | null;
@@ -74,7 +74,7 @@ export function buildMallShareMetadata(options: ShareOrigin = {}): Metadata {
           url: image,
           width: 1200,
           height: 630,
-          type: "image/jpeg",
+          type: "image/png",
           alt: MALL_SHARE_ALT,
         },
       ],

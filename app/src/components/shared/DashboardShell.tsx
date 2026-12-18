@@ -29,7 +29,7 @@ export default function DashboardShell({
       >
         <div className="flex-none px-5 py-4 border-b border-gray-100/80 flex items-start justify-between">
           <Link href={home?.href ?? "/"} className="flex flex-col items-start gap-0.5">
-            {home ? <MallLogo className="h-8 w-auto object-contain" /> : <BrandLogo className="h-8 w-auto object-contain" />}
+            {home ? <MallLogo className="h-8 w-auto object-contain" /> : <BrandLogo seasonal className="h-8 w-auto object-contain" />}
             <p className="text-[9px] text-gray-400 tracking-wide pl-0.5">{role.labelEn}</p>
           </Link>
           <NotificationBell size={20} className="text-gray-500" buttonClassName="p-1.5 -mr-1.5" align="left" />

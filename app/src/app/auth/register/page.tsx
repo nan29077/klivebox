@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandSymbol } from "@/components/shared/BrandProvider";
 import { AGENCY_LABEL, AGENCY_MAIN_TAG, BUSINESS_GROUP_LABEL, BUYER_LABEL, PARTNER_ENABLED, PARTNER_LABEL, SELLER_SERVICE_NAME } from "@/lib/accountLabels";
 import AuthScopeTabs, { parseAuthScope, type AuthScope } from "@/components/auth/AuthScopeTabs";
 import { storeDesigns } from "@/lib/klivebox/storefront";
@@ -9,7 +10,6 @@ import BrandLogo from "@/components/shared/BrandLogo";
 import { Icon } from '@/components/shared/Icon';
 import { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { signIn, getProviders } from "next-auth/react";
 ;
@@ -383,10 +383,10 @@ function RegisterForm() {
       <div className="w-full max-w-md mx-auto">
         <div className="text-center mb-6 relative">
           {flags.brandDecoration && <>
-            <Image src="/klivebox/mark.svg" alt="" width={54} height={54}
-              className="hidden lg:block absolute top-1 left-2 w-11 h-11 object-contain opacity-65 pointer-events-none select-none" unoptimized aria-hidden="true" />
-            <Image src="/klivebox/mark.svg" alt="" width={48} height={48}
-              className="hidden lg:block absolute top-3 right-4 w-9 h-9 object-contain opacity-60 pointer-events-none select-none" unoptimized aria-hidden="true" />
+            <BrandSymbol alt="" width={54} height={54}
+              className="hidden lg:block absolute top-1 left-2 w-11 h-11 object-contain opacity-65 pointer-events-none select-none" aria-hidden="true" />
+            <BrandSymbol alt="" width={48} height={48}
+              className="hidden lg:block absolute top-3 right-4 w-9 h-9 object-contain opacity-60 pointer-events-none select-none" aria-hidden="true" />
           </>}
           <Link href="/" className="inline-block mb-4">
             <BrandLogo className="h-10 w-auto object-contain mx-auto" />

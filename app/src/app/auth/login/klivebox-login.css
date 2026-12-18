@@ -1,7 +1,7 @@
 .klb-auth { min-height: 100svh; background: #f2f4f8; }
 .klb-auth .hq-login-layout { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr); max-width: 1050px; margin: 35px auto; background: white; border: 1px solid #dfe2ea; border-radius: 22px; overflow: hidden; }
 .klb-login-art { padding: 36px; background: linear-gradient(0deg,#0a1348c9,transparent 63%),url('/klivebox/launch.webp') 71% center/cover; display: flex; flex-direction: column; justify-content: flex-end; color: white; }
-.klb-login-art p { color: #dfff57; font-size: 12px; letter-spacing: .14em; font-weight: 800; }
+.klb-login-art img { filter: drop-shadow(0 1px 3px #071128); }
 .klb-login-art h1 { margin-top: 11px; font-size: clamp(35px,3.3vw,56px); letter-spacing: -.065em; line-height: 1.15; }
 .hq-login-heading { max-width: 448px; margin: 32px auto 12px; padding: 0 20px; }
 .hq-login-heading .klivebox-wordmark { display: none; }

@@ -8,6 +8,7 @@ import LandingInquiry from "./LandingInquiry";
 import LandingInfoLinks from "./LandingInfoLinks";
 import type { LandingAccount } from "@/lib/klivebox/landingAccount";
 import BrandLogo from "@/components/shared/BrandLogo";
+import { SeasonLayer } from "@/components/shared/ThemeEffect";
 import { siteImage, type LandingImages } from "@/lib/klivebox/siteImagery";
 import s from "./landing.module.css";
 
@@ -61,7 +62,7 @@ export default function SellerLanding({ images, account }: { images: LandingImag
     }}>
       <header className={s.header}>
         <a href="#intro" aria-label="K 라이브 박스 첫 화면" onClick={e => { e.preventDefault(); go(0); }}>
-          <BrandLogo variant="dark" className={s.logo} />
+          <BrandLogo seasonal tone="scroll" variant="dark" className={s.logo} />
         </a>
         <nav className={s.topnav} aria-label="서비스 메뉴">
           <Link href="/find-sellers/live">라이브 셀러 찾기</Link><Link href="/find-sellers/group">공동구매 셀러 찾기</Link>
@@ -96,6 +97,7 @@ export default function SellerLanding({ images, account }: { images: LandingImag
           </section>;
         })}
       </div>
+      <SeasonLayer layout="scroll" />
       <div className={s.dock}>
         <div className={s.counter} aria-hidden="true"><b key={active}>{num(active)}</b><span>/</span>{num(scenes.length - 1)}</div>
         <nav className={s.track} aria-label="페이지 바로가기">{scenes.map((scene, i) =>

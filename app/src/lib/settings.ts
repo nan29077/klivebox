@@ -100,14 +100,6 @@ export async function getFeatureFlags(): Promise<FeatureFlags> {
     referral: parseBool(map[FEATURE_SETTING_KEYS.referral], FEATURE_DEFAULTS.referral),
     brandDecoration: false, // 브랜드 마크 장식(기본 꺼짐)
     game: parseBool(map[FEATURE_SETTING_KEYS.game], FEATURE_DEFAULTS.game),
-    themSnow: parseBool(map[FEATURE_SETTING_KEYS.themSnow], FEATURE_DEFAULTS.themSnow),
-    themCherry: parseBool(map[FEATURE_SETTING_KEYS.themCherry], FEATURE_DEFAULTS.themCherry),
-    themHalloween: parseBool(map[FEATURE_SETTING_KEYS.themHalloween], FEATURE_DEFAULTS.themHalloween),
-    themChristmas: parseBool(map[FEATURE_SETTING_KEYS.themChristmas], FEATURE_DEFAULTS.themChristmas),
-    themValentine: parseBool(map[FEATURE_SETTING_KEYS.themValentine], FEATURE_DEFAULTS.themValentine),
-    themRainy: parseBool(map[FEATURE_SETTING_KEYS.themRainy], FEATURE_DEFAULTS.themRainy),
-    themSummer: parseBool(map[FEATURE_SETTING_KEYS.themSummer], FEATURE_DEFAULTS.themSummer),
-    themAutumn: parseBool(map[FEATURE_SETTING_KEYS.themAutumn], FEATURE_DEFAULTS.themAutumn),
   };
 }
 

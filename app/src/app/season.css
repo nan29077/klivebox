@@ -1,0 +1,232 @@
+/* 화면에 붙는 장식은 본문과 분리한다. 메뉴·알림·모달보다 아래에 둔다. */
+.season-scene {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  contain: strict;
+  pointer-events: none;
+  user-select: none;
+  --trip: calc(100vh + 60px);
+  --scale: 1;
+}
+.site-theme-effect {
+  position: fixed;
+  z-index: 12;
+  inset-block: 56px 60px;
+  --trip: calc(100vh - 56px);
+}
+@supports (height: 100dvh) {
+  .site-theme-effect { --trip: calc(100dvh - 56px); }
+}
+.season-scene *, .season-logo svg { pointer-events: none; }
+/* 각 메인의 사진과 메뉴 사이에 배치하고 건물 내부 모션은 그대로 둔다. */
+.site-theme-effect[data-layout] {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  --trip: calc(100dvh + 60px);
+}
+.site-theme-effect[data-layout="building-v2"] {
+  mask-image: linear-gradient(to right, #000, #0005 40%, #0005 64%, #000);
+}
+.site-theme-effect[data-layout="scroll"] {
+  inset-block: 64px 62px;
+  mask-image: linear-gradient(to right, #000b, #0002 14%, #0002 42%, #000 72%);
+}
+.site-theme-effect[data-layout="regular"] {
+  inset: 0 7% max(12%, 86px) 0;
+  mask-image: linear-gradient(to right, #0006, #0003 36%, #000 62%);
+}
+@media (max-width: 720px) and (orientation: portrait) {
+  .site-theme-effect[data-layout="regular"] {
+    inset: 0 12% 0 0;
+    mask-image: linear-gradient(#000 40%, transparent 69%);
+  }
+  .site-theme-effect[data-layout="building-v2"] { inset-block: 50px 40px; }
+}
+@supports (height: 1cqh) {
+  .site-theme-effect { container-type: size; }
+  .site-theme-effect .season-particle { --trip: calc(100cqh + 60px); }
+}
+/* 상품·가격·대시보드 본문 앞에는 가장자리 효과만 남긴다. */
+.site-theme-effect:not([data-layout]) {
+  mask-image: linear-gradient(to right, #000, transparent 14%, transparent 86%, #000);
+}
+@media (min-width: 1024px) {
+  body:has(.hq-admin-theme) .site-theme-effect { left: 260px; }
+}
+/* 공동구매의 바로 구매는 별도 경로로 이동하지 않고 상세 화면에서 열린다. */
+body:has(.ks-direct[open]) :is(.site-theme-effect, .season-logo svg),
+body:has(input:focus, textarea:focus, select:focus, [contenteditable]:focus, [role="dialog"]:not([hidden]), [role="alertdialog"], dialog[open]) .site-theme-effect,
+body:has([data-season-picker]) .site-theme-effect {
+  display: none;
+}
+.season-particle {
+  position: absolute;
+  top: -30px;
+  width: calc(var(--diameter) * var(--scale));
+  aspect-ratio: 1;
+  animation: season-fall var(--seconds) linear var(--delay) infinite;
+}
+.season-particle svg {
+  width: 100%;
+  height: 100%;
+  animation: season-drift var(--drift) ease-in-out var(--delay) infinite alternate;
+}
+[data-motion="rise"] .season-particle, [data-motion="float"] .season-particle {
+  animation-direction: reverse;
+}
+[data-motion="glow"] .season-particle { animation-name: season-glimmer; }
+[data-motion="float"] .season-particle svg { animation-name: season-buzz; }
+[data-motion="rain"] .season-particle svg { animation-name: season-mist; }
+[data-season="themSnow"] .season-particle svg,
+[data-season="themChristmas"] .season-particle svg {
+  filter: drop-shadow(0 1px 1px #3a619048);
+}
+[data-season="themAutumn"] .season-particle svg,
+[data-season="themCherry"] .season-particle svg { animation-name: season-tumble; }
+.season-sample {
+  --trip: 208px;
+  --scale: 1.1;
+  mask-image: linear-gradient(to right, #000 calc(50% - 112px), transparent calc(50% - 82px), transparent calc(50% + 82px), #000 calc(50% + 112px));
+}
+@keyframes season-fall {
+  0% { transform: translate3d(0,0,0); opacity: 0; }
+  10%, 88% { opacity: var(--alpha); }
+  100% { transform: translate3d(var(--wind),var(--trip),0); opacity: 0; }
+}
+@keyframes season-glimmer {
+  0%, 100% { transform: scale(.35); opacity: 0; }
+  45% { transform: scale(1.12); opacity: var(--alpha); }
+  70% { transform: scale(.85); opacity: calc(var(--alpha) * .7); }
+}
+@keyframes season-drift {
+  from { transform: translateX(calc(-.55 * var(--wind))) rotate(-14deg); }
+  to { transform: translateX(var(--wind)) rotate(17deg); }
+}
+@keyframes season-mist {
+  from { transform: translateX(-4px) rotate(8deg); }
+  to { transform: translateX(5px) rotate(12deg); }
+}
+@keyframes season-tumble {
+  from { transform: translateX(calc(-1 * var(--wind))) rotate(-50deg) scaleX(.72); }
+  50% { transform: rotate(35deg) scaleX(1); }
+  to { transform: translateX(var(--wind)) rotate(115deg) scaleX(.5); }
+}
+@keyframes season-buzz {
+  from { transform: translate(0,-5px) rotate(-15deg); }
+  40% { transform: translate(var(--wind),7px) rotate(10deg); }
+  to { transform: translate(calc(var(--wind) * 2),-8px) rotate(-5deg); }
+}
+@media (max-width: 900px) {
+  .site-theme-effect { --scale: .87; }
+  .site-theme-effect .season-particle:nth-child(even) { display: none; }
+}
+@media (max-width: 480px) {
+  .site-theme-effect { --scale: .78; }
+  .site-theme-effect .season-particle:nth-child(8n + 1) { display: none; }
+}
+
+/* 로고의 고유 비율을 유지하고 심벌 위 여백과 글자 오른쪽 끝만 장식한다. */
+.season-logo { display: block; position: relative; width: fit-content; max-width: 100%; min-width: 0; overflow: visible; }
+.season-logo svg {
+  position: absolute;
+  width: auto;
+  max-width: none;
+  filter: drop-shadow(0 1px .6px #59364533);
+}
+.season-logo[data-dark="true"] svg { filter: drop-shadow(0 1px 1px #0d1439aa); }
+.season-logo[data-symbol="true"] .season-tip { top: auto; bottom: -6%; }
+.season-pin {
+  height: 48%;
+  left: 0;
+  top: -21%;
+  transform: translateX(-22%) rotate(-18deg);
+}
+.season-tip {
+  height: 32%;
+  right: 3%;
+  top: -15%;
+  transform: translateX(36%) rotate(13deg);
+  animation: season-bob 4s ease-in-out infinite;
+}
+.season-logo:is([data-pin="santa"],[data-pin="witch"],[data-pin="party"]) .season-pin {
+  height: 56%;
+  top: -26%;
+  transform: translateX(-32%) rotate(-16deg);
+}
+.season-logo[data-pin="snowcap"] .season-pin {
+  height: 60%;
+  top: -25%;
+  transform: translateX(-7%) rotate(-8deg);
+}
+.season-logo[data-pin="bee"] .season-pin {
+  height: 48%;
+  animation: bee-landing 7s ease-in-out infinite;
+}
+@keyframes season-bob {
+  50% { transform: translate(36%,-12%) rotate(2deg); }
+}
+@keyframes bee-landing {
+  0%, 55%, 100% { transform: translate(-15%,0) rotate(-10deg); }
+  65% { transform: translate(20%,-12%) rotate(12deg); }
+  78% { transform: translate(64%,-4%) rotate(-8deg); }
+  88% { transform: translate(30%,-18%) rotate(-12deg); }
+}
+@media (prefers-reduced-motion: reduce), print {
+  .season-scene { display: none; }
+  .season-logo svg { animation: none !important; }
+}
+@media print {
+  .season-logo svg { display: none; }
+}
+
+.saved-notice {
+  position: fixed;
+  z-index: 10010;
+  top: calc(env(safe-area-inset-top, 0px) + 16px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: calc(100vw - 28px);
+  padding: 8px 6px 8px 13px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -.025em;
+  word-break: keep-all;
+  border-radius: 17px;
+  color: #143466;
+  background: white;
+  border: 1px solid color-mix(in srgb, currentColor 17%, white);
+  box-shadow: 0 8px 32px #1639761f, 0 2px 6px #1639760d;
+  pointer-events: none;
+}
+.saved-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  background: #e8f1ff;
+  color: #0050c8;
+  border-radius: 50%;
+}
+.saved-notice button {
+  pointer-events: auto;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: #73737a;
+}
+.saved-notice button:hover { background: #f5f5f6; }
+@media (prefers-reduced-motion: no-preference) {
+  .saved-notice { animation: notice-in .24s ease-out; }
+}
+@keyframes notice-in {
+  from { opacity: 0; transform: translate(-50%,-7px); }
+}

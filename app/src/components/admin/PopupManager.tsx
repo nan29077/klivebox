@@ -1,5 +1,6 @@
 "use client";
 
+import { useBrandAsset } from "@/components/shared/BrandProvider";
 import { useState, useRef } from "react";
 import { ChevronUp, ChevronDown, Pencil, Trash2, Plus, X, ExternalLink, Upload, Link as LinkIcon } from "lucide-react";
 
@@ -86,6 +87,7 @@ function ImageInput({ value, onChange }: { value: string; onChange: (url: string
 }
 
 export default function PopupManager({ initialPopups }: PopupManagerProps) {
+  const mark = useBrandAsset("mark.svg");
   const [popups, setPopups] = useState<Popup[]>(initialPopups);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -198,7 +200,7 @@ export default function PopupManager({ initialPopups }: PopupManagerProps) {
           {sorted.map((p, idx) => (
             <div key={p.id} className="flex items-center gap-4 bg-white border border-gray-100 rounded-2xl p-4 shadow-sm">
               <div className="w-16 h-16 rounded-xl overflow-hidden bg-gray-100 flex-shrink-0">
-                <img src={p.imageUrl} alt={p.title} className="w-full h-full object-cover" onError={(e) => { (e.target as HTMLImageElement).src = "/klivebox/mark.svg"; }} />
+                <img src={p.imageUrl} alt={p.title} className="w-full h-full object-cover" onError={(e) => { (e.target as HTMLImageElement).src = mark; }} />
               </div>
               <div className="flex-1 min-w-0">
                 <p className="font-semibold text-gray-900 truncate">{p.title}</p>

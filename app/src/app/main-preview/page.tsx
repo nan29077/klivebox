@@ -1,3 +1,4 @@
+import { brandIcons, brandTone } from "@/lib/klivebox/brand";
 import { notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { landingKey, readLandingImages } from "@/lib/klivebox/siteImagery";
@@ -7,6 +8,11 @@ import BuildingV2Landing from "@/components/klivebox/BuildingV2Landing";
 import BuildingLanding from "@/components/klivebox/BuildingLanding";
 import SellerLanding from "@/components/klivebox/SellerLanding";
 import RegularFrame from "@/components/klivebox/RegularFrame";
+
+export async function generateMetadata({ searchParams }: { searchParams: Record<string, string | undefined> }) {
+  const settings = await getSettingsMap();
+  return { icons: brandIcons(brandTone(parseMainConcept(searchParams)), settings["site.faviconUrl"]) };
+}
 
 export default async function Page({searchParams}:{searchParams:Record<string,string|undefined>}) {
   const session=await auth();

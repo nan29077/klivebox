@@ -12,6 +12,7 @@ import {
   type RegularId,
 } from "@/lib/klivebox/regular";
 import BrandLogo from "@/components/shared/BrandLogo";
+import { SeasonLayer } from "@/components/shared/ThemeEffect";
 import LandingAccountActions from "./LandingAccountActions";
 import css from "./regular.module.css";
 
@@ -44,7 +45,7 @@ export function RegularHeader({
   return (
     <header className={css.header}>
       <Link className={css.logo} href={home} aria-label="K 라이브 박스 홈">
-        <BrandLogo variant={design.dark ? "dark" : "light"} />
+        <BrandLogo seasonal tone={`regular-${design.id}`} variant={design.dark ? "dark" : "light"} />
       </Link>
       <nav className={css.fullNav} aria-label="서비스 메뉴">
         {items}
@@ -177,6 +178,7 @@ export function RegularSlides({ id, preview, children }: Props) {
             </picture>
           ),
       )}
+      <SeasonLayer layout="regular" />
       <div className={css.copy} aria-live="polite" aria-atomic="true">
         <div key={page.id}>
           <span className={css.kicker}>{index === 0 ? design.edition : page.label}</span>

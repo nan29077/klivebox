@@ -14,6 +14,8 @@
 .header, .dock { position: absolute; left: var(--gutter); right: var(--gutter); z-index: 2; }
 .header { top: 0; height: clamp(66px, 9.2vh, 92px); display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #ffffff40; }
 .logo { width: clamp(152px, 12vw, 192px); height: auto; display: block; }
+.header > a:first-child { min-width: 0; margin-right: 6px; }
+.headerActions { flex: none; white-space: nowrap; }
 .topnav, .headerActions, .ctas, .login, .primary, .explore, .arrows { display: flex; align-items: center; }
 .topnav { gap: clamp(13px, 2.4vw, 36px); font-size: 14px; font-weight:650; }
 .topnav a:hover { color: var(--lime); }
@@ -144,4 +146,16 @@
   .logo { width:111px; }
   .headerActions { gap:6px; }
   .menuToggle { font-size:12px; }
+}
+
+/* 사진이 바뀌어도 로고의 바탕 명도를 유지한다. 헤더의 실제 크기는 바꾸지 않는다. */
+.header > a:first-child { position: relative; isolation: isolate; }
+.header > a:first-child::before {
+  content: "";
+  position: absolute;
+  inset: -4px -6px;
+  z-index: -1;
+  border-radius: 10px;
+  background: #15171ac4;
+  pointer-events: none;
 }

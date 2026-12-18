@@ -1,9 +1,10 @@
 "use client";
 
+import BrandLogo from "@/components/shared/BrandLogo";
 import { Icon } from '@/components/shared/Icon';
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import {X, Sparkles} from 'lucide-react';
+import { X } from 'lucide-react';
 import SafeImage from "@/components/shared/SafeImage";
 import { pickSellerAvatar } from "@/lib/defaults";
 import LiveBadge, { LIVE_RING_CLASS } from "@/components/shared/LiveBadge";
@@ -96,8 +97,7 @@ export default function SellerSearchHero() {
       <div className="relative">
         {/* 소개 카피 */}
         <div className="inline-flex items-center gap-1 rounded-full bg-white border border-brand-100 px-2.5 py-1 mb-3">
-          <Sparkles size={11} className="text-brand-500" />
-          <span className="text-[10px] font-semibold text-brand-600">K LIVE BOX</span>
+          <BrandLogo className="h-4 w-auto" />
         </div>
         <h1 className="text-[22px] font-extrabold leading-tight text-gray-900">
           좋아하는 <span className="text-brand-600">라이브 셀러</span>를 구독하고,

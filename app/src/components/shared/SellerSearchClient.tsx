@@ -1,4 +1,5 @@
 "use client";
+import BrandLogo from "@/components/shared/BrandLogo";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { Radio, Search, ShoppingBag, Users, X } from "lucide-react";
@@ -193,8 +194,7 @@ function SellerTile({ seller: s }: { seller: DirectorySeller }) {
           />
         ) : (
           <div className="directory-cover-fallback">
-            <ShoppingBag size={35} />
-            <span>K LIVE BOX</span>
+            <BrandLogo className="h-auto w-[70%] max-w-[145px]" />
           </div>
         )}
         {s.isLive ? (

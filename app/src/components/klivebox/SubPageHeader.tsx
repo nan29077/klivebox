@@ -18,7 +18,7 @@ export default async function SubPageHeader({ floor, title, current }: { floor: 
   const account = await getLandingAccount();
   return <>
     <header className={css.header}>
-      <Link href="/" aria-label="K 라이브 박스 홈"><BrandLogo /></Link>
+      <Link href="/" aria-label="K 라이브 박스 홈"><BrandLogo seasonal /></Link>
       <nav aria-label="서비스 메뉴">
         {menu.map((m) => <Link key={m.href} href={m.href} aria-current={current === m.href ? "page" : undefined}>{m.label}</Link>)}
       </nav>

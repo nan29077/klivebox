@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandSymbol } from "@/components/shared/BrandProvider";
 import { useFeatureFlags } from "@/components/shared/FeatureFlagsProvider";
 
 // PC 여백의 생성형 일러스트와 대시보드 마크 장식을 관리하는 컴포넌트.
@@ -9,7 +10,6 @@ import { useFeatureFlags } from "@/components/shared/FeatureFlagsProvider";
 
 // 관리자 대시보드용 마크: 화면 전체 좌우 여백에 소형으로 분포
 const DASHBOARD_MARKS: {
-  src: string;
   top: string;
   size: number;
   rotate: string;
@@ -17,16 +17,16 @@ const DASHBOARD_MARKS: {
   posKey: "left" | "right";
   posVal: string;
 }[] = [
-  // 왼쪽 — 4마리
-  { src: "/klivebox/mark.svg",      top: "18%", size: 36, rotate: "-20deg", opacity: 0.4,  posKey: "left", posVal: "2%" },
-  { src: "/klivebox/mark.svg",      top: "40%", size: 42, rotate: "10deg",  opacity: 0.35, posKey: "left", posVal: "8%" },
-  { src: "/klivebox/mark.svg",      top: "62%", size: 36, rotate: "-5deg",  opacity: 0.4,  posKey: "left", posVal: "3%" },
-  { src: "/klivebox/mark.svg", top: "82%", size: 39, rotate: "15deg",  opacity: 0.35, posKey: "left", posVal: "12%" },
-  // 오른쪽 — 4마리
-  { src: "/klivebox/mark.svg",      top: "22%", size: 39, rotate: "8deg",   opacity: 0.4,  posKey: "right", posVal: "3%" },
-  { src: "/klivebox/mark.svg", top: "46%", size: 36, rotate: "-15deg", opacity: 0.35, posKey: "right", posVal: "10%" },
-  { src: "/klivebox/mark.svg",      top: "66%", size: 42, rotate: "6deg",   opacity: 0.4,  posKey: "right", posVal: "5%" },
-  { src: "/klivebox/mark.svg", top: "85%", size: 36, rotate: "-10deg", opacity: 0.35, posKey: "right", posVal: "15%" },
+  // 왼쪽
+  { top: "18%", size: 36, rotate: "-20deg", opacity: 0.4,  posKey: "left", posVal: "2%" },
+  { top: "40%", size: 42, rotate: "10deg",  opacity: 0.35, posKey: "left", posVal: "8%" },
+  { top: "62%", size: 36, rotate: "-5deg",  opacity: 0.4,  posKey: "left", posVal: "3%" },
+  { top: "82%", size: 39, rotate: "15deg",  opacity: 0.35, posKey: "left", posVal: "12%" },
+  // 오른쪽
+  { top: "22%", size: 39, rotate: "8deg",   opacity: 0.4,  posKey: "right", posVal: "3%" },
+  { top: "46%", size: 36, rotate: "-15deg", opacity: 0.35, posKey: "right", posVal: "10%" },
+  { top: "66%", size: 42, rotate: "6deg",   opacity: 0.4,  posKey: "right", posVal: "5%" },
+  { top: "85%", size: 36, rotate: "-10deg", opacity: 0.35, posKey: "right", posVal: "15%" },
 ];
 
 interface BrandDecorationsProps {
@@ -85,9 +85,8 @@ export default function BrandDecorations({ isDashboard = false }: BrandDecoratio
           userSelect: "none",
         };
         return (
-          <img
+          <BrandSymbol
             key={i}
-            src={mark.src}
             alt=""
             width={mark.size}
             height={mark.size}

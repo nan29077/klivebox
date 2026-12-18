@@ -1,9 +1,9 @@
 "use client";
 
+import { BrandSymbol } from "@/components/shared/BrandProvider";
 import ProductGuideNote from "@/components/seller/ProductGuideNote";
 import { useState, useEffect, useCallback } from "react";
 import { Plus, Package, Pencil, Trash2, Store } from "lucide-react";
-import Image from "next/image";
 import SafeImage from "@/components/shared/SafeImage";
 import ImageUploader from "@/components/shared/ImageUploader";
 import { DEFAULT_PRODUCT_IMAGE } from "@/lib/defaults";
@@ -252,10 +252,10 @@ export default function SellerDirectProducts() {
           />
         </label>
         <div className="text-[12px] text-gray-600 space-y-0.5 leading-relaxed">
-          <p className="flex items-center gap-1"><Image src="/klivebox/mark.svg" alt="" width={16} height={16} className="inline-block shrink-0" /> <span><strong>간편 상품이란?</strong> 사진·이름·가격만으로 바로 판매하는 상품이에요. 방송 중 빠르게 올려야 할 때 사용하세요.</span></p>
-          <p className="flex items-center gap-1"><Image src="/klivebox/mark.svg" alt="" width={16} height={16} className="inline-block shrink-0" /> <span>스위치를 켜면 셀러샵에 <strong>간편 상품 탭</strong>이 생기고, 구매자가 탭을 통해 상품을 볼 수 있습니다.</span></p>
-          <p className="flex items-center gap-1"><Image src="/klivebox/mark.svg" alt="" width={16} height={16} className="inline-block shrink-0" /> <span>방송 중이 아닐 때도 상품을 판매하고 싶다면 등록 후 상품의 <strong>판매 스위치</strong>를 켜 주세요.</span></p>
-          <p className="flex items-center gap-1"><Image src="/klivebox/mark.svg" alt="" width={16} height={16} className="inline-block shrink-0" /> <span>샵 관리 &gt; 간편 상품의 노출 스위치와 같은 설정이에요.</span></p>
+          <p className="flex items-center gap-1"><BrandSymbol alt="" width={16} height={16} className="inline-block shrink-0" /> <span><strong>간편 상품이란?</strong> 사진·이름·가격만으로 바로 판매하는 상품이에요. 방송 중 빠르게 올려야 할 때 사용하세요.</span></p>
+          <p className="flex items-center gap-1"><BrandSymbol alt="" width={16} height={16} className="inline-block shrink-0" /> <span>스위치를 켜면 셀러샵에 <strong>간편 상품 탭</strong>이 생기고, 구매자가 탭을 통해 상품을 볼 수 있습니다.</span></p>
+          <p className="flex items-center gap-1"><BrandSymbol alt="" width={16} height={16} className="inline-block shrink-0" /> <span>방송 중이 아닐 때도 상품을 판매하고 싶다면 등록 후 상품의 <strong>판매 스위치</strong>를 켜 주세요.</span></p>
+          <p className="flex items-center gap-1"><BrandSymbol alt="" width={16} height={16} className="inline-block shrink-0" /> <span>샵 관리 &gt; 간편 상품의 노출 스위치와 같은 설정이에요.</span></p>
         </div>
       </div>
 

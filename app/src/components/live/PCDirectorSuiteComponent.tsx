@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandSymbol } from "@/components/shared/BrandProvider";
 import { liveScheduleText } from "@/lib/live/scheduleText";
 import { shippingLabel } from "@/lib/shipping";
 import AppearSellerChip from "@/components/live/AppearSellerChip";
@@ -680,7 +681,7 @@ export default function PCDirectorSuiteComponent({
                     ) : msg.avatar || msg.avatarFallback ? (
                       <ChatAvatar avatar={msg.avatar} fallback={msg.avatarFallback} size={18} owner={msg.isOwner} className="mt-[1px]" />
                     ) : (
-                      <img src="/klivebox/mark.svg" alt="K LIVE BOX" title="K LIVE BOX 채팅" className="w-[15px] h-[15px] object-contain flex-shrink-0 mt-[1px]" />
+                      <BrandSymbol dark alt="K-livebox" title="K-livebox 채팅" className="w-[15px] h-[15px] object-contain flex-shrink-0 mt-[1px]" />
                     )}
                     <div className="min-w-0">
                       <span className={msg.isOwner ? "font-bold" : "font-semibold text-white/60"} style={msg.isOwner ? { color: OWNER_NAME_COLOR } : undefined}>{msg.nickname}</span>

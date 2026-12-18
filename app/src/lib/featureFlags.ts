@@ -28,14 +28,6 @@ export type FeatureFlags = {
   productRequest: boolean;
   referral: boolean;
   brandDecoration: boolean;
-  themSnow: boolean;
-  themCherry: boolean;
-  themHalloween: boolean;
-  themChristmas: boolean;
-  themValentine: boolean;
-  themRainy: boolean;
-  themSummer: boolean;
-  themAutumn: boolean;
   game: boolean;
 };
 
@@ -48,14 +40,6 @@ export const FEATURE_DEFAULTS: FeatureFlags = {
   productRequest: FEATURE_PRODUCT_REQUEST,
   referral: FEATURE_REFERRAL,
   brandDecoration: FEATURE_BRAND_DECORATION,
-  themSnow: false,
-  themCherry: false,
-  themHalloween: false,
-  themChristmas: false,
-  themValentine: false,
-  themRainy: false,
-  themSummer: false,
-  themAutumn: false,
   game: true,
 };
 
@@ -68,14 +52,6 @@ export const FEATURE_SETTING_KEYS: Record<keyof FeatureFlags, string> = {
   productRequest: "feature.productRequest",
   referral: "feature.referral",
   brandDecoration: "feature.brandDecoration",
-  themSnow: "themSnow",
-  themCherry: "themCherry",
-  themHalloween: "themHalloween",
-  themChristmas: "themChristmas",
-  themValentine: "themValentine",
-  themRainy: "themRainy",
-  themSummer: "themSummer",
-  themAutumn: "themAutumn",
   game: "feature.game",
 };
 
@@ -97,7 +73,7 @@ export const FEATURE_GROUPS: { key: FeatureGroupKey; label: string; desc: string
   { key: "content", label: "콘텐츠·라이브", desc: "라이브 방송과 콘텐츠 피드 기능" },
   { key: "member", label: "회원·가입", desc: "라이브 셀러 탐색·추천인 등 회원 관련 기능" },
   { key: "appearance", label: "꾸미기", desc: "앱 시각적 장식 옵션" },
-  { key: "theme", label: "테마", desc: "계절·이벤트 테마 효과 (하나를 켜면 다른 테마는 자동으로 꺼져요)" },
+  { key: "theme", label: "테마", desc: "한 번에 하나만 적용됩니다. 선택한 카드를 다시 누르면 효과가 꺼집니다." },
 ];
 
 // 권한 설정 화면에서 보여줄 메타 정보 (group = 성격별 분류)
@@ -159,69 +135,5 @@ export const FEATURE_META: {
     detail:
       "셀러의 추천 코드를 통해 구매자에게 할인을, 셀러에게 커미션을 제공하는 레퍼럴 시스템입니다. 켜면 구매·가입 흐름에 추천인 코드 입력란, 추천인 링크 관리, 추천 할인·혜택 배너 등 관련 UI가 노출됩니다. 기본값은 비활성이며, 끄면 추천인 관련 UI가 전 화면에서 숨겨지고 신규 추천 할인이 적용되지 않습니다. 커미션 정산과 직결되므로, 추천이 걸린 주문이 진행 중일 때는 변경에 특히 유의하세요.",
     group: "member",
-  },
-  {
-    key: "themSnow",
-    group: "theme",
-    label: "눈내리기",
-    desc: "흰 눈송이 떨어지는 겨울 효과",
-    detail:
-      "화면 전체에 흰 눈송이가 떨어지는 겨울 시즌 효과입니다. 켜면 모든 방문자의 화면 위에 눈 내리는 애니메이션이 오버레이되고, 끄면 즉시 사라집니다. 테마 효과는 서로 겹치지 않도록 한 번에 하나만 켜는 것을 권장하며, 기능 동작에는 영향을 주지 않는 시각 효과입니다.",
-  },
-  {
-    key: "themCherry",
-    group: "theme",
-    label: "벚꽃",
-    desc: "분홍 꽃잎 흩날리는 봄 효과",
-    detail:
-      "분홍 벚꽃 잎이 흩날리는 봄 시즌 효과입니다. 켜면 모든 방문자의 화면에 꽃잎 애니메이션이 오버레이되고, 끄면 즉시 사라집니다. 테마 효과는 한 번에 하나만 켜는 것을 권장하며, 기능 동작에는 영향을 주지 않는 시각 효과입니다.",
-  },
-  {
-    key: "themHalloween",
-    group: "theme",
-    label: "할로윈",
-    desc: "호박과 박쥐 떠오르는 할로윈 효과",
-    detail:
-      "호박과 박쥐가 떠오르는 할로윈 시즌 효과입니다. 켜면 모든 방문자의 화면에 할로윈 장식 애니메이션이 오버레이되고, 끄면 즉시 사라집니다. 테마 효과는 한 번에 하나만 켜는 것을 권장하며, 기능 동작에는 영향을 주지 않는 시각 효과입니다.",
-  },
-  {
-    key: "themChristmas",
-    group: "theme",
-    label: "크리스마스",
-    desc: "눈송이와 별이 내리는 크리스마스 효과",
-    detail:
-      "눈송이와 별이 내리는 크리스마스 시즌 효과입니다. 켜면 모든 방문자의 화면에 크리스마스 장식 애니메이션이 오버레이되고, 끄면 즉시 사라집니다. 테마 효과는 한 번에 하나만 켜는 것을 권장하며, 기능 동작에는 영향을 주지 않는 시각 효과입니다.",
-  },
-  {
-    key: "themValentine",
-    group: "theme",
-    label: "발렌타인",
-    desc: "하트가 떠오르는 발렌타인 효과",
-    detail:
-      "하트가 떠오르는 발렌타인 시즌 효과입니다. 켜면 모든 방문자의 화면에 하트 애니메이션이 오버레이되고, 끄면 즉시 사라집니다. 테마 효과는 한 번에 하나만 켜는 것을 권장하며, 기능 동작에는 영향을 주지 않는 시각 효과입니다.",
-  },
-  {
-    key: "themRainy",
-    group: "theme",
-    label: "빗속 산책",
-    desc: "빗줄기 내리는 빗속 산책 효과",
-    detail:
-      "빗줄기가 내리는 빗속 산책 분위기 효과입니다. 켜면 모든 방문자의 화면에 비 내리는 애니메이션이 오버레이되고, 끄면 즉시 사라집니다. 테마 효과는 한 번에 하나만 켜는 것을 권장하며, 기능 동작에는 영향을 주지 않는 시각 효과입니다.",
-  },
-  {
-    key: "themSummer",
-    group: "theme",
-    label: "여름 해변",
-    desc: "버블과 별이 흩날리는 여름 효과",
-    detail:
-      "버블과 별이 흩날리는 여름 해변 시즌 효과입니다. 켜면 모든 방문자의 화면에 여름 장식 애니메이션이 오버레이되고, 끄면 즉시 사라집니다. 테마 효과는 한 번에 하나만 켜는 것을 권장하며, 기능 동작에는 영향을 주지 않는 시각 효과입니다.",
-  },
-  {
-    key: "themAutumn",
-    group: "theme",
-    label: "가을 낙엽",
-    desc: "낙엽 떨어지는 가을 효과",
-    detail:
-      "낙엽이 떨어지는 가을 시즌 효과입니다. 켜면 모든 방문자의 화면에 낙엽 애니메이션이 오버레이되고, 끄면 즉시 사라집니다. 테마 효과는 한 번에 하나만 켜는 것을 권장하며, 기능 동작에는 영향을 주지 않는 시각 효과입니다.",
   },
 ];

@@ -1,5 +1,6 @@
 "use client";
 
+import BrandLogo from "@/components/shared/BrandLogo";
 import { Icon as CustomIcon } from '@/components/shared/Icon';
 import { useEffect, useRef, useState, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
@@ -145,8 +146,7 @@ export default function GameOverlayClient({
       >
         {/* 상단 카드: 로고 + 게임 제목 */}
         <div className="bg-white/90 rounded-2xl shadow-lg px-4 py-3 text-center w-full max-w-sm flex-shrink-0">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/klivebox/games-logo.svg" alt="K LIVE GAMES" className="h-9 w-auto object-contain mx-auto mb-1" />
+          <BrandLogo alt="K-livebox 라이브 게임" className="h-9 w-auto object-contain mx-auto mb-1" />
           <p className="text-sm font-semibold text-gray-700">{state.title}</p>
         </div>
 
@@ -264,8 +264,7 @@ export default function GameOverlayClient({
       <div className="max-w-sm mx-auto px-4 py-8 flex flex-col gap-4">
         {/* 상단 카드: 로고 */}
         <header className="bg-white rounded-2xl shadow-sm p-5 text-center">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/klivebox/games-logo.svg" alt="K LIVE GAMES" className="h-10 w-auto mx-auto mb-2 object-contain" />
+          <BrandLogo alt="K-livebox 라이브 게임" className="h-10 w-auto mx-auto mb-2 object-contain" />
           <p className="text-sm font-medium text-brand-500">라이브 게임 참여</p>
         </header>
 
@@ -277,7 +276,7 @@ export default function GameOverlayClient({
         </main>
 
         {/* 하단 푸터 */}
-        <p className="text-center text-xs text-gray-400 pb-4">Powered by K LIVE BOX 라이브 게임</p>
+        <p className="text-center text-xs text-gray-400 pb-4">Powered by K-livebox 라이브 게임</p>
       </div>
     </div>
   );

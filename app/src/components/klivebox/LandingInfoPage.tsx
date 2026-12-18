@@ -1,3 +1,4 @@
+import { brandTone } from "@/lib/klivebox/brand";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import BackLink from "@/components/shared/BackLink";
@@ -32,7 +33,7 @@ export default async function LandingInfoPage({
     <main className={css.page} style={infoStyles(theme)} data-regular={theme.regular}>
       <header className={css.header}>
         <Link href="/" aria-label="K 라이브 박스 홈">
-          <BrandLogo variant={theme.dark ? "dark" : "light"} />
+          <BrandLogo seasonal tone={brandTone(concept)} variant={theme.dark ? "dark" : "light"} />
         </Link>
         <BackLink className={css.back}>
           <ArrowLeft size={17} aria-hidden="true" /> 뒤로 가기

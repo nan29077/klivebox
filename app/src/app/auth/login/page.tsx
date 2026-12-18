@@ -1,5 +1,6 @@
 "use client";
 
+import BrandLogo from "@/components/shared/BrandLogo";
 import { roleHome, signedInHome } from "@/lib/roleHome";
 import { markMainContext } from "@/lib/mallContext";
 import { BrandMark } from "@/components/hq/HqShell";
@@ -296,7 +297,7 @@ function LoginForm() {
 
   return (
     <div className="hq-login-layout">
-      <aside className="klb-login-art"><p>K LIVE BOX</p><h1>나의 판매를<br/>시작하는 곳.</h1></aside>
+      <aside className="klb-login-art"><BrandLogo variant="dark" className="h-7 w-auto self-start" /><h1>나의 판매를<br/>시작하는 곳.</h1></aside>
       <section className="hq-login-card">
         <div className="hq-login-heading">
           <BrandMark tone="light" />

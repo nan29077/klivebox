@@ -8,6 +8,7 @@ import MobileHomeLock from "./MobileHomeLock";
 import LandingAccountActions from "./LandingAccountActions";
 import type { LandingAccount } from "@/lib/klivebox/landingAccount";
 import BrandLogo from "@/components/shared/BrandLogo";
+import { SeasonLayer } from "@/components/shared/ThemeEffect";
 import type { FooterSettings } from "@/lib/settings";
 import { buildingV2Designs, buildingV2ExpandedPoints, buildingV2FloorUrl, buildingV2Image, buildingV2MotionPoints, buildingV2PanoramaPoints, buildingV2PortraitPoints, buildingV2RightEdges, findBuildingV2, type BuildingV2Id } from "@/lib/klivebox/buildingV2";
 import { buildingV2Floors } from "@/lib/klivebox/buildingV2Floors";
@@ -48,7 +49,7 @@ export default function BuildingV2Landing({ id, motionEnabled, footer, account }
   return <main data-home-lock className={css.home} data-building-v2={design.id} style={style}>
     <MobileHomeLock/>
     <header className={css.homeHeader}>
-      <Link href="/" aria-label="K 라이브 박스 홈"><BrandLogo/></Link>
+      <Link href="/" aria-label="K 라이브 박스 홈"><BrandLogo seasonal tone={`v2-${design.id}`} /></Link>
       <LandingAccountActions account={account}/>
     </header>
     <h1 className="sr-only">K 라이브 박스 층별 쇼룸</h1>
@@ -67,6 +68,7 @@ export default function BuildingV2Landing({ id, motionEnabled, footer, account }
           <span className={css.sparkle}><Sparkles size={12}/></span>
         </div>}
       </div>
+      <SeasonLayer layout="building-v2" />
       <nav className={css.levels} aria-label="버전 2 건물 층별 소개">
         {buildingV2Floors.map(floor=><Link className={css.level} data-floor={floor.id} key={floor.id} href={buildingV2FloorUrl(floor.id,design.id)}>
           <span className={css.sign}><b>{floor.number}</b><strong>{floor.label}</strong><ArrowUpRight size={14} aria-hidden="true"/></span>

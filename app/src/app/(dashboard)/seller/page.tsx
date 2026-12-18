@@ -1,9 +1,9 @@
+import { BrandSymbol } from "@/components/shared/BrandProvider";
 import { CREW_LABEL, HIDE_MAIN_DISTRIBUTOR, PARTNER_ENABLED } from "@/lib/accountLabels";
 import { Icon } from '@/components/shared/Icon';
 import { redirect } from "next/navigation";
 import { guardKlivebox } from "@/lib/kliveboxGuard";
 import Link from "next/link";
-import Image from "next/image";
 import { Package } from "lucide-react";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -246,8 +246,8 @@ export default async function SellerDashboard() {
         className="mb-0"
         title="대시보드"
         description={`${seller.shopName} · ${fmtMonthDay(new Date())} (${"일월화수목금토"[nowKST.getUTCDay()]})`}
-        titleAddon={SHOW_MARKS ? <Image src="/klivebox/mark.svg" alt="" width={48} height={48}
-          className="w-11 h-11 object-contain opacity-70 pointer-events-none select-none hidden sm:block" unoptimized aria-hidden="true" /> : undefined}
+        titleAddon={SHOW_MARKS ? <BrandSymbol alt="" width={48} height={48}
+          className="w-11 h-11 object-contain opacity-70 pointer-events-none select-none hidden sm:block" aria-hidden="true" /> : undefined}
       />
 
       {/* 공지사항 */}

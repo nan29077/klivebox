@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandSymbol } from "@/components/shared/BrandProvider";
 import { Icon } from '@/components/shared/Icon';
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -425,8 +426,9 @@ export default function SellerShopTabs({
                         </>
                       ) : (
                         <>
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src="/live-thumbnail.png" alt="라이브 방송" className="w-full h-full object-cover" />
+                          <div className="grid h-full w-full place-items-center bg-gradient-to-b from-slate-50 to-slate-200">
+                            <BrandSymbol alt="라이브 방송" className="h-[36%] w-[36%] object-contain" />
+                          </div>
                           <div className="absolute inset-0 bg-gradient-to-t from-brand-600/70 to-transparent" />
                         </>
                       )}

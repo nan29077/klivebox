@@ -9,6 +9,7 @@ import MobileHomeLock from "./MobileHomeLock";
 import LandingAccountActions from "./LandingAccountActions";
 import type { LandingAccount } from "@/lib/klivebox/landingAccount";
 import BrandLogo from "@/components/shared/BrandLogo";
+import { SeasonLayer } from "@/components/shared/ThemeEffect";
 import type { FooterSettings } from "@/lib/settings";
 import { buildingDesigns, facadeHeight, facadeImage, sideImage, type MainConcept } from "@/lib/klivebox/mainConcept";
 import BuildingActivity from "./BuildingActivity";
@@ -32,7 +33,7 @@ export default function BuildingLanding({ concept, footer, account }: { concept:
   return <main data-home-lock className={css.scene} data-building={design.id} style={style}>
     <MobileHomeLock/>
     <header className={css.header}>
-      <Link href="/" aria-label="K 라이브 박스 홈"><BrandLogo /></Link>
+      <Link href="/" aria-label="K 라이브 박스 홈"><BrandLogo seasonal tone={`building-${design.id}`} /></Link>
       <nav aria-label="서비스 메뉴">
         <Link href="/find-sellers/live">라이브 셀러</Link>
         <Link href="/find-sellers/group">공동구매 셀러</Link>
@@ -45,6 +46,7 @@ export default function BuildingLanding({ concept, footer, account }: { concept:
 
     <h1 className="sr-only">K 라이브 박스</h1>
     <div className={css.plaza}>
+      <SeasonLayer layout="building" />
       <div className={css.building}>
         <img className={css.facadeImage} src={facadeImage(design.id)} width={design.width} height={facadeHeight} alt={`${design.name} 건물 외관`} fetchPriority="high" />
         {design.activity && <BuildingActivity />}

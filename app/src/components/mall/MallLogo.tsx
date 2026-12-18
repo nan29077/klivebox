@@ -1,3 +1,5 @@
+import BrandLogo from "@/components/shared/BrandLogo";
+
 /** 폐쇄몰(K 브랜드몰) 전용 로고. */
 export default function MallLogo({
   className = "h-8 w-auto",
@@ -6,14 +8,5 @@ export default function MallLogo({
   className?: string;
   tone?: "light" | "dark";
 }) {
-  return (
-    <img
-      src={`/klivebox/mall-${tone}.svg`}
-      width={208}
-      height={48}
-      alt="K 브랜드몰"
-      className={`max-w-full object-contain ${className}`}
-      decoding="async"
-    />
-  );
+  return <BrandLogo variant={tone} className={className} alt="K-livebox 브랜드몰" />;
 }

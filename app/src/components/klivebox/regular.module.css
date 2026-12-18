@@ -62,7 +62,7 @@
 .art[data-cover=false] img{left:auto;width:70%;object-position:50% 20%}
 .art::after{content:"";background:linear-gradient(90deg,var(--paper) 2%,color-mix(in srgb,var(--paper) 82%,transparent) 26%,transparent 59%)}
 .art[data-cover=false]::after{background:linear-gradient(90deg,var(--paper) 30%,transparent 62%)}
-.copy{padding-left:var(--pad);width:49%;padding-bottom:2vh}
+.copy{position:relative;padding-left:var(--pad);width:49%;padding-bottom:2vh}
 .copy>div{animation:rise .55s ease both}
 @keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
 .kicker{display:flex;align-items:center;gap:14px;color:var(--accent);font-size:clamp(12px,1vw,17px);font-weight:750;letter-spacing:.17em;text-transform:uppercase}

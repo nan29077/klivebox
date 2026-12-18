@@ -1,5 +1,6 @@
 'use client';
 
+import { useBrandAsset } from "@/components/shared/BrandProvider";
 import { useEffect, useRef } from "react";
 import { Download } from "lucide-react";
 import QRCode from "qrcode";
@@ -9,7 +10,6 @@ interface Props { slug: string }
 
 const QR_SIZE = 156;
 const LOGO_RATIO = 0.22;
-const LOGO_PATH = "/icon-192.png?v=20261120-ci7";
 
 /** Returns local (row, col) within a 7x7 finder block if the cell belongs to one; null otherwise. */
 function getFinderLocal(
@@ -54,7 +54,7 @@ function drawModules(
   }
 }
 
-function buildQRCanvas(url: string): Promise<HTMLCanvasElement> {
+function buildQRCanvas(url: string, logo: string): Promise<HTMLCanvasElement> {
   const qr = QRCode.create(url, { errorCorrectionLevel: "H" });
   const { size, data } = qr.modules;
   const moduleSize = Math.floor(QR_SIZE / size);
@@ -78,11 +78,12 @@ function buildQRCanvas(url: string): Promise<HTMLCanvasElement> {
       resolve(canvas);
     };
     img.onerror = () => resolve(canvas);
-    img.src = LOGO_PATH;
+    img.src = logo;
   });
 }
 
 export default function ShopQRSection({ slug }: Props) {
+  const logo = useBrandAsset("icon-192.png");
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
@@ -112,12 +113,13 @@ export default function ShopQRSection({ slug }: Props) {
       ctx.drawImage(img, logoXY, logoXY, logoSize, logoSize);
     };
     img.onerror = () => {};
-    img.src = LOGO_PATH;
-  }, [slug]);
+    img.src = logo;
+    return () => { img.onload = null; };
+  }, [slug, logo]);
 
   const handleDownload = async () => {
     const url = `${window.location.origin}/shop/${slug}`;
-    const offCanvas = await buildQRCanvas(url);
+    const offCanvas = await buildQRCanvas(url, logo);
     const dataUrl = offCanvas.toDataURL("image/png");
     const a = document.createElement("a");
     a.href = dataUrl;
