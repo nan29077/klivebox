@@ -95,7 +95,7 @@ export default function SidebarNavLinks({
 function NavBadge({ count }: { count: number }) {
   return (
     <span
-      className="ml-auto min-w-5 rounded-full bg-red-500 px-1.5 text-center text-[10px] font-bold leading-5 tabular-nums text-white"
+      className="ml-auto min-w-5 rounded-full bg-red-700 px-1.5 text-center text-[11px] font-bold leading-5 tabular-nums text-[#fff]"
       aria-label={`신규 ${count}건`}
     >
       {count > 99 ? "99+" : count}

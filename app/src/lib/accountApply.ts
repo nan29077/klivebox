@@ -2,15 +2,14 @@
 // 승인되면 계정이 만들어진다:
 //  - 인플루언서: 셀러 계정(SELLER)을 몰 전용으로 만든다(셀러 승인 전). 쿠폰·고객·적립은 기존 폐쇄몰 셀러 기능 그대로.
 //  - 바이어(K 라이브 박스: 브랜드사): 브랜드 계정(BRAND_ADMIN) + 브랜드 정보(승인 완료)
-// 소속 코드(총판·파트너)를 넣고 신청하면 그 아래로 들어간다. 승인은 최고관리자, 또는 그 소속의 총판(·승인 권한 있는 파트너).
-// 총판·파트너 계정은 최고관리자가 직접 만든다(가입 신청 없음).
-import { notifyAdmins, writeNotifications } from "@/lib/notifications";
+// 셀러 심사 권한과 소속은 sellerReviews에서 결정한다.
+import { notifyAdmins, writeAdminNotifications, writeNotifications } from "@/lib/notifications";
 import { prisma } from "@/lib/prisma";
 import { accountTablesReady, isApplyType, isUplineType, type ApplyType } from "@/lib/mall/accounts";
 import { AGENCY_LABEL, AGENCY_MODE, BRAND_ACCOUNTS_ENABLED, BRAND_LABEL, OCCUPATIONS, SELLER_NO_APPROVAL, SELLER_UNIFIED } from "@/lib/accountLabels";
 import { agencyByCode, normalizeAgencyCode, setSellerTag } from "@/lib/agency";
 import { resolveAgencyJoinCode } from "@/lib/partnerAgency";
-import { markSellerApproved, markKliveboxEnabled } from "@/lib/sellerApproval";
+import { markSellerApproved } from "@/lib/sellerApproval";
 
 type Db = any;
 
@@ -123,6 +122,8 @@ export async function applyState(db: Db, userId: string) {
 export async function submitApplication(db: Db, userId: string, input: ApplicationInput) {
   const st = await applyState(db, userId);
   if (!st.ready) throw new ApplyError("가입 신청 기능이 아직 준비 중이에요. 잠시 후 다시 시도해 주세요.", 503);
+  if(!st.user.isActive || await db.kliveboxAgencyAccount.count({where:{userId}})) throw new ApplyError("일반 구매자 계정으로 신청해 주세요.",403);
+  if (st.user.sellerProfile && st.user.role === "BUYER") throw new ApplyError("이미 접수한 셀러 입점 신청을 먼저 확인해 주세요.", 409);
   if (st.existingRole) throw new ApplyError("이미 계정이 있어요. 해당 계정 화면에서 이용해 주세요.", 409);
   if (st.app?.status === "PENDING") throw new ApplyError("이미 가입 신청이 접수되어 승인을 기다리고 있어요.", 409);
   if (st.app?.status === "APPROVED") throw new ApplyError("이미 승인된 신청이에요.", 409);
@@ -146,8 +147,8 @@ export async function submitApplication(db: Db, userId: string, input: Applicati
     reviewedBy: null,
   };
   await db.accountApplication.upsert({ where: { userId }, create: { userId, ...row }, update: row });
-  // 최고관리자 오른쪽 위 알림(2026-11-24 — 왼쪽 메뉴 빨간 숫자 대신)
-  if (!(input.email ?? "").endsWith("@mall-test.local")) await notifyAdmins({ title: "새 가입 신청", message: `${input.name}님이 ${TYPE_LABEL[input.type]} 가입을 신청했어요. 확인 후 승인해 주세요.`, type: "system", linkUrl: "/admin/accounts" });
+  // 최고관리자가 알림에서 심사 화면으로 이동할 수 있게 한다.
+  if (!(input.email ?? "").endsWith("@mall-test.local")) await writeAdminNotifications(db, { title: "새 가입 신청", message: `${input.name}님이 ${TYPE_LABEL[input.type]} 가입을 신청했어요. 확인 후 승인해 주세요.`, type: "system", linkUrl: "/admin/seller-approvals" });
   return db.accountApplication.findUnique({ where: { userId } });
 }
 
@@ -197,7 +198,12 @@ export async function canReview(db: Db, reviewer: { id: string; role: string }, 
 /** 승인 — 계정을 만든다. opts.parentUserId: 관리자가 바꾼 소속(없으면 신청한 소속 코드) */
 export async function approveApplication(reviewerId: string, userId: string, opts: { parentUserId?: string | null } = {}) {
   if (!(await accountTablesReady())) throw new ApplyError("가입 승인 표가 아직 DB 에 없습니다.", 503);
-  const result = await prisma.$transaction(async (tx: Db) => {
+  const result = await prisma.$transaction((tx) => approveApplicationIn(tx, reviewerId, userId, opts));
+  if (result.type === "INFLUENCER") await markSellerApproved({ userId });
+  return result;
+}
+
+export async function approveApplicationIn(tx: Db, reviewerId: string, userId: string, opts: { parentUserId?: string | null } = {}) {
     const app = await tx.accountApplication.findUnique({ where: { userId } });
     if (!app) throw new ApplyError("신청을 찾을 수 없어요.", 404);
     if (app.status !== "PENDING") throw new ApplyError("승인 대기 중인 신청만 승인할 수 있어요.", 409);
@@ -266,17 +272,16 @@ export async function approveApplication(reviewerId: string, userId: string, opt
       type: "system", linkUrl: type === "INFLUENCER" ? "/seller/mall" : "/brand",
     }]);
     return { ok: true, type };
-  });
-  // 2026-12-06 셀러(인플루언서) 승인이면 승인 시각 기록(핵심 지표 — 신규 셀러 유입). 실패해도 승인은 그대로
-  if (result.type === "INFLUENCER") await markSellerApproved({ userId });
-  return result;
 }
 
 export async function rejectApplication(adminId: string, userId: string, reason: string) {
   if (!(await accountTablesReady())) throw new ApplyError("가입 승인 표가 아직 DB 에 없습니다.", 503);
   const r = s(reason, 500);
   if (!r) throw new ApplyError("반려 사유를 적어 주세요.");
-  await prisma.$transaction(async (tx) => {
+  return prisma.$transaction(tx => rejectApplicationIn(tx, adminId, userId, r));
+}
+
+export async function rejectApplicationIn(tx: import("@/generated/prisma").Prisma.TransactionClient, adminId: string, userId: string, r: string) {
     const res = await tx.accountApplication.updateMany({
       where: { userId, status: "PENDING" },
       data: { status: "REJECTED", rejectReason: r, reviewedAt: new Date(), reviewedBy: adminId },
@@ -285,22 +290,7 @@ export async function rejectApplication(adminId: string, userId: string, reason:
     await writeNotifications(tx, [{
       userId, title: "가입 신청 반려", message: `사유: ${r}`, type: "system", linkUrl: "/mall/apply",
     }]);
-  });
   return { ok: true };
-}
-
-/** 사이드바 배지용: 승인 대기 건수(가입 신청 + 인플루언서 셀러 신청) */
-export async function pendingApplicationCount(): Promise<number> {
-  if (!(await accountTablesReady())) return 0;
-  try {
-    const [a, b] = await Promise.all([
-      (prisma as Db).accountApplication.count({ where: { status: "PENDING" } }),
-      SELLER_NO_APPROVAL ? Promise.resolve(0) : (prisma as Db).mallAccountProfile.count({ where: { type: "INFLUENCER", sellerRequestedAt: { not: null }, kliveboxEnabled: false } }),
-    ]);
-    return a + b;
-  } catch {
-    return 0;
-  }
 }
 
 /** 인플루언서 → 셀러 신청 */
@@ -310,29 +300,9 @@ export async function requestSeller(userId: string) {
   if (!p || p.type !== "INFLUENCER") throw new ApplyError("인플루언서 계정만 셀러 신청을 할 수 있어요.", 403);
   if (p.kliveboxEnabled) throw new ApplyError("이미 셀러로 승인된 계정이에요.", 409);
   if (p.sellerRequestedAt) throw new ApplyError("이미 셀러 신청을 했어요. 승인을 기다려 주세요.", 409);
-  await (prisma as Db).mallAccountProfile.update({ where: { userId }, data: { sellerRequestedAt: new Date() } });
+  const changed = await prisma.mallAccountProfile.updateMany({where:{userId,type:"INFLUENCER",kliveboxEnabled:false,sellerRequestedAt:null},data:{sellerRequestedAt:new Date()}});
+  if (!changed.count) throw new ApplyError("신청 상태가 변경됐어요.",409);
   const u = await (prisma as Db).user.findUnique({ where: { id: userId }, select: { name: true } }).catch(() => null);
-  await notifyAdmins({ title: "셀러 승인 신청", message: `${u?.name ?? "셀러"}님이 셀러 승인을 신청했어요(몰에서 가입한 셀러).`, type: "system", linkUrl: "/admin/accounts" });
-  return { ok: true };
-}
-
-/** 셀러 신청 승인·반려 (승인 = 셀러 기능 열림, 같은 아이디) */
-export async function reviewSellerRequest(userId: string, approve: boolean) {
-  const p = await (prisma as Db).mallAccountProfile.findUnique({ where: { userId } });
-  if (!p || p.type !== "INFLUENCER" || !p.sellerRequestedAt) throw new ApplyError("셀러 신청을 찾을 수 없어요.", 404);
-  await prisma.$transaction(async (tx) => {
-    const changed = await tx.mallAccountProfile.updateMany({
-      where: { userId, sellerRequestedAt: p.sellerRequestedAt },
-      data: { sellerRequestedAt: null, ...(approve ? { kliveboxEnabled: true } : {}) },
-    });
-    if (changed.count !== 1) throw new ApplyError("셀러 신청 상태가 바뀌었어요.", 409);
-    await writeNotifications(tx, [{
-      userId, type: "system", title: approve ? "셀러 활동 승인" : "셀러 활동 신청 반려",
-      message: approve ? "K 라이브 박스에서 셀러 기능을 사용할 수 있어요." : "K 라이브 박스 활동 신청이 반려됐어요. 신청 정보를 확인해 주세요.",
-      linkUrl: approve ? "/seller" : "/seller/mall",
-    }]);
-  });
-  // 2026-12-06 셀러 기능을 연 시각 = K 라이브 박스 셀러 승인 시각(핵심 지표 — 신규 셀러 유입)
-  if (approve) await markKliveboxEnabled(userId);
+  await notifyAdmins({ title: "셀러 승인 신청", message: `${u?.name ?? "셀러"}님이 셀러 승인을 신청했어요(몰에서 가입한 셀러).`, type: "system", linkUrl: "/admin/seller-approvals" });
   return { ok: true };
 }

@@ -1,4 +1,5 @@
 "use client";
+import SellerReviewDesk from "@/components/account/SellerReviewDesk";
 // 에이전시 화면 (2026-11-28, K 라이브 박스)
 //  - 승인 대기: 신청 내용·진행 상태 / 반려: 사유 + 고쳐서 다시 신청 / 승인: 아래 메뉴
 //  - 구매자 개인정보는 보이지 않는다. 수수료율·셀러 소속 변경은 최고관리자만.
@@ -53,9 +54,10 @@ type Dash = {
   invite: { linkVisits: number; registered: number; signedUp: number; approved: number };
 };
 type Me = { loggedIn: boolean; isAgency: boolean; paused?: boolean; status?: "PENDING" | "APPROVED" | "REJECTED"; rejectReason?: string | null; appliedAt?: string; agency?: Agency; occupation?: string | null; bizNumber?: string | null; dashboard?: Dash; error?: string };
-type Tab = "home" | "sellers" | "register" | "invite" | "sales" | "payouts" | "partners" | "live" | "settings";
+type Tab = "home" | "approvals" | "sellers" | "register" | "invite" | "sales" | "payouts" | "partners" | "live" | "settings";
 const TABS: (Omit<NavItem, "href"> & { key: Tab })[] = [
   { key: "home", label: "대시보드", iconName: "Dashboard" },
+  { key: "approvals", label: "셀러 가입 승인", iconName: "Certified", group: "셀러 관리" },
   { key: "sellers", label: "소속 셀러", iconName: "Store", group: "셀러 관리" },
   { key: "register", label: "셀러 등록", iconName: "InviteFriend", group: "셀러 관리" },
   { key: "invite", label: "초대·홍보", iconName: "Megaphone", group: "셀러 관리" },
@@ -137,6 +139,7 @@ export default function AgencyApp({
     <div data-testid="agency-app">
       <DashboardShell items={navItems} role={agencyRole} user={{ ...user, name: user.name || agency.name }}>
         {tab === "home" && <HomeTab d={d} agency={agency} />}
+        {tab === "approvals" && <SellerReviewDesk onChange={load} />}
         {tab === "sellers" && <SellersTab sellers={d.sellers} />}
         {tab === "register" && <RegisterTab reload={load} partners={d.partners ?? []} />}
         {tab === "invite" && <InviteTab agency={agency} d={d} />}
@@ -254,7 +257,7 @@ function HomeTab({ d, agency }: { d: Dash; agency: Agency }) {
   const live = d.sellers.filter((s) => s.isLive);
   const max = Math.max(1, ...d.trend.map((t) => (d.mainChannel ? t.mainSales : 0) + t.mallSales));
   const todos: { text: string; tab: Tab }[] = [];
-  if (pending) todos.push({ text: `승인 대기 중인 소속 셀러 ${pending}명`, tab: "sellers" });
+  if (pending) todos.push({ text: `승인 대기 중인 소속 셀러 ${pending}명`, tab: "approvals" });
   if (!agency.accountMasked) todos.push({ text: "정산 계좌가 아직 없어요 — 설정에서 입력해 주세요", tab: "settings" });
   const lastPaid = d.payouts[0];
   if (lastPaid) todos.push({ text: `${monthLabel(lastPaid.month)} 수수료 ${won(lastPaid.amount)} 입금 완료`, tab: "payouts" });
@@ -403,7 +406,7 @@ function SellersTab({ sellers }: { sellers: Seller[] }) {
                   <p className="text-gray-600">{MALL_NAME}(쿠폰·추천) 매출 <b className="float-right tabular-nums text-gray-900">{won(s.mallSales)}</b></p>
                   <p className="text-gray-600">연락처 <span className="float-right text-gray-900">{s.phone ?? "-"}</span></p>
                   <p className="text-gray-600">가입일 <span className="float-right text-gray-900">{new Date(s.joinedAt).toLocaleDateString("ko-KR")}</span></p>
-                  {s.status === "PENDING" && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 sm:col-span-2">최고관리자 승인 후 활동할 수 있어요.</p>}
+                  {s.status === "PENDING" && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800 sm:col-span-2">‘셀러 가입 승인’에서 신청을 확인해 주세요.</p>}
                   {s.slug && s.status === "ACTIVE" && (
                     <a href={`/shop/${s.slug}`} target="_blank" rel="noreferrer" className={`${btn} border border-gray-300 text-gray-700 sm:col-span-2`}>샵 보기</a>
                   )}
@@ -429,7 +432,7 @@ function RegisterTab({ reload, partners }: { reload: () => void; partners: { par
   const [done, setDone] = useState<{ name: string; email: string; tempPassword: string } | null>(null);
   return (
     <section data-testid="agency-register">
-      <H title="셀러 직접 등록" desc="등록한 셀러는 최고관리자 승인 후 활동해요. 셀러에게 아이디·임시 비밀번호를 알려 주면, 첫 로그인 때 새 비밀번호로 바꿔요." />
+      <H title="셀러 직접 등록" desc="등록 후 ‘셀러 가입 승인’에서 직접 승인할 수 있어요. 셀러에게 아이디·임시 비밀번호를 알려 주면, 첫 로그인 때 새 비밀번호로 바꿔요." />
       {done && (
         <div className="mb-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800" data-testid="agency-register-done">
           <p className="font-bold">{done.name} 셀러를 등록했어요 (승인 대기)</p>
@@ -519,7 +522,7 @@ function InviteTab({ agency, d }: { agency: Agency; d: Dash }) {
   };
   return (
     <section data-testid="agency-invite">
-      <H title="초대·홍보" desc={`이 링크로 가입한 셀러는 자동으로 ${agency.name} 소속이 돼요. 셀러 가입은 최고관리자 승인 후 활동해요.`} />
+      <H title="초대·홍보" desc={`이 링크로 가입한 셀러는 자동으로 ${agency.name} 소속이 돼요. ‘셀러 가입 승인’에서 직접 승인할 수 있어요.`} />
       <div className="grid gap-4 md:grid-cols-[1fr_220px]">
         <div className={`${card} space-y-4 p-4 sm:p-5`}>
           <div>

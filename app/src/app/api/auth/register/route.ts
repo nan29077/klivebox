@@ -1,3 +1,4 @@
+import { writeAdminNotifications } from "@/lib/notifications";
 import { findDesign, storeDesigns } from "@/lib/klivebox/storefront";
 import { groupCoupon } from "@/lib/klivebox/accounts";
 import { withSellerSlug } from "@/lib/sellerSlug";
@@ -172,6 +173,7 @@ export async function POST(request: NextRequest) {
           ...(agencyIdForSeller ? { agencyId: agencyIdForSeller, middleAdminId: partnerViaAgency } : {}),
         });
       }
+      if (userRole === "SELLER") await writeAdminNotifications(tx, { type: "system", title: "셀러 가입 신청", message: "새로운 셀러 가입 신청이 도착했습니다.", linkUrl: "/admin/seller-approvals" });
       return user;
     });
     const user = userRole === "SELLER" ? await withSellerSlug(emailTrimmed, createUser) : await createUser("");

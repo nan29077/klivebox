@@ -84,7 +84,7 @@ export default function MiddleSellerManagementClient({ sellers }: { sellers: Sel
       } else {
         setShowForm(false);
         resetForm();
-        router.refresh();
+        router.push("/middle/seller-approvals");
       }
     } catch {
       setError("라이브 셀러 등록 중 오류가 발생했습니다.");

@@ -227,12 +227,12 @@ export default function AdminBrandSettlementsClient({
       </div>
 
       <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-5">
-        <div className="bg-brand-400 rounded-xl p-3 sm:p-4 text-black">
-          <p className="text-black/60 text-[9px] sm:text-[10px] font-medium mb-1">전체 지급예정</p>
+        <div className="summary-accent rounded-xl p-3 sm:p-4">
+          <p className="text-xs font-medium mb-1">전체 지급예정</p>
           <p className="text-base sm:text-xl font-bold">{won(summary.totalPending)}</p>
         </div>
-        <div className="bg-brand-400 rounded-xl p-3 sm:p-4 text-black">
-          <p className="text-black/60 text-[9px] sm:text-[10px] font-medium mb-1">누적 지급완료</p>
+        <div className="summary-accent rounded-xl p-3 sm:p-4">
+          <p className="text-xs font-medium mb-1">누적 지급완료</p>
           <p className="text-base sm:text-xl font-bold">{won(summary.totalPaid)}</p>
         </div>
         <div className="bg-gray-900 rounded-xl p-3 sm:p-4 text-white">

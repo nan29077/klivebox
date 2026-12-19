@@ -46,7 +46,6 @@ export default async function AdminSellersPage({ searchParams }: { searchParams:
   const count = { group:group.length, live: live.length, influencer: inf.length };
   const stat = {
     total: list.length,
-    pending: list.filter((s) => !s.isApproved).length,
     partner: list.filter((s) => s.middleAdminId).length,
     agency: list.filter((s) => s.agencyName).length,
     kliveboxOn: list.filter((s) => s.kliveboxEnabled).length,
@@ -57,7 +56,7 @@ export default async function AdminSellersPage({ searchParams }: { searchParams:
       <div className="mb-4">
         <h1 className="text-lg sm:text-xl font-bold text-gray-900">셀러 관리</h1>
         <p className="mt-0.5 text-xs sm:text-sm text-gray-500">
-          판매 방식과 가입 경로에 따라 셀러 승인 및 소속을 관리하세요.
+          승인된 셀러의 판매 방식과 소속을 관리하세요.
         </p>
       </div>
 
@@ -81,14 +80,14 @@ export default async function AdminSellersPage({ searchParams }: { searchParams:
 
       <div className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="seller-stats">
         <Stat label="전체" value={`${stat.total}명`} />
-        <Stat label="승인 대기" value={`${stat.pending}명`} tone={stat.pending ? "text-amber-700" : undefined} />
+        <Link className="flex items-center justify-center rounded-xl border border-brand-200 bg-brand-50 px-3 py-3 text-sm font-bold text-brand-800" href="/admin/seller-approvals">셀러 가입 승인 →</Link>
         <Stat label={`${PARTNER_LABEL} 소속`} value={`${stat.partner}명`} />
         {tab === "influencer" ? <Stat label={`${SELLER_SERVICE_NAME} 이용 승인`} value={`${stat.kliveboxOn}명`} /> : <Stat label={`${AGENCY_LABEL} 소속`} value={`${stat.agency}명`} />}
       </div>
 
       {tab === "influencer" && (
         <p className="mb-4 rounded-xl bg-pink-50 px-3 py-2 text-xs leading-relaxed text-pink-800">
-          {MALL_NAME}에서 가입한 셀러예요. {MALL_NAME} 가입 승인·{SELLER_SERVICE_NAME} 이용 승인은 ‘셀러·{AGENCY_LABEL} 관리’에서 처리해요. {SELLER_SERVICE_NAME} 이용 승인을 받아도 이 탭에 그대로 있어요.
+          {MALL_NAME}에서 가입한 셀러예요. {MALL_NAME} 가입 승인·{SELLER_SERVICE_NAME} 이용 승인은 ‘셀러 가입 승인’에서 처리해요. {SELLER_SERVICE_NAME} 이용 승인을 받아도 이 탭에 그대로 있어요.
         </p>
       )}
 

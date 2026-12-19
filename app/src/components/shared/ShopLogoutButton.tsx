@@ -25,7 +25,7 @@ export default function ShopLogoutButton({ sellerSlug }: { sellerSlug: string })
       className="w-full flex items-center gap-3 px-4 py-3.5 hover:bg-red-50 transition-colors text-left"
     >
       <Icon name="Logout" size={18} strokeWidth={1.5} className="text-red-400" />
-      <span className="text-sm text-red-500 flex-1">로그아웃</span>
+      <span className="text-sm text-red-700 flex-1">로그아웃</span>
       <Icon name="ChevronDown" size={16} strokeWidth={1.5} className="text-gray-300 -rotate-90" />
     </button>
   );

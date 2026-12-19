@@ -457,7 +457,7 @@ function RegisterForm() {
             {storeDesigns.map(d=><option key={d.id} value={d.id}>{d.name} · {d.description}</option>)}
           </select></label>}
         {scope === "business" && !sellerRef && (
-          <p className="mb-5 text-center text-[11px] text-gray-500" data-testid="reg-business-guide">셀러·{PARTNER_LABEL}·{AGENCY_LABEL} 모두 가입 후 최고관리자 승인이 필요해요.</p>
+          <p className="mb-5 text-center text-[11px] text-gray-500" data-testid="reg-business-guide">셀러는 소속 담당자 또는 최고관리자가, {PARTNER_LABEL}·{AGENCY_LABEL}는 최고관리자가 승인해요.</p>
         )}
         {form.role === "BUYER" && (
           <p className="-mt-2 mb-4 rounded-xl bg-brand-50 px-3 py-2.5 text-[12px] leading-relaxed text-brand-700" data-testid="reg-buyer-guide">

@@ -321,12 +321,12 @@ export default async function SellerDashboard() {
 
       {/* My Shop URL */}
       <div className="bg-gradient-to-r from-gray-50 to-white rounded-xl border border-gray-100 p-3.5 sm:p-4">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-col gap-3 min-[460px]:flex-row min-[460px]:items-center min-[460px]:justify-between">
           <div className="min-w-0 flex-1">
             <p className="text-[11px] font-medium text-gray-500 mb-1">내 샵 주소</p>
             <p className="text-xs text-gray-700 font-mono truncate">/shop/{seller.slug}</p>
           </div>
-          <ShopLinkButton slug={seller.slug} />
+          <ShopLinkButton slug={seller.slug} className="max-[459px]:[&>button]:flex-1" />
         </div>
       </div>
 
@@ -341,10 +341,10 @@ export default async function SellerDashboard() {
       <div>
         <h2 className="text-xs font-bold text-gray-400 mb-2 uppercase tracking-wider">주문 수</h2>
         <div className="grid grid-cols-3 gap-2 sm:gap-3">
-          <div className="bg-brand-400 rounded-xl p-3 sm:p-4 text-gray-900">
-            <p className="text-gray-900/60 text-[11px] font-medium mb-1">오늘</p>
-            <p className="text-xl sm:text-2xl font-bold">{todayOrders}</p>
-            <p className="text-gray-900/60 text-[11px] mt-1">처리 대기 {pendingOrders}건</p>
+          <div className="summary-accent min-w-0 rounded-xl p-3 sm:p-4">
+            <p className="mb-1 text-xs font-semibold">오늘</p>
+            <p className="break-all text-xl font-bold sm:text-2xl">{todayOrders.toLocaleString("ko-KR")}</p>
+            <p className="mt-1 break-keep text-xs font-medium">처리 대기 <span className="inline-block">{pendingOrders.toLocaleString("ko-KR")}건</span></p>
           </div>
           <div className="bg-white rounded-xl border border-gray-100 p-3 sm:p-4">
             <p className="text-gray-500 text-[11px] font-medium mb-1">이번주</p>
@@ -369,9 +369,9 @@ export default async function SellerDashboard() {
             { label: "이번달", value: monthSales },
             { label: "총 누적", value: revenue, accent: true },
           ].map((s) => (
-            <div key={s.label} className={`rounded-xl p-3 sm:p-4 ${s.accent ? "bg-brand-400 text-gray-900" : "bg-white border border-gray-100"}`}>
-              <p className={`text-[11px] font-medium mb-1 ${s.accent ? "text-gray-900/60" : "text-gray-500"}`}>{s.label}</p>
-              <p className="text-[13px] sm:text-base font-bold leading-tight break-all text-gray-900">{formatPrice(s.value)}</p>
+            <div key={s.label} className={`min-w-0 rounded-xl p-3 sm:p-4 ${s.accent ? "summary-accent" : "border border-gray-100 bg-white text-gray-900"}`}>
+              <p className={`mb-1 text-xs font-semibold ${s.accent ? "" : "text-gray-600"}`}>{s.label}</p>
+              <p className="break-all text-sm font-bold leading-tight sm:text-base">{formatPrice(s.value)}</p>
             </div>
           ))}
         </div>

@@ -30,9 +30,6 @@
 .hq-site .hq-my .my-profile :is(h1, p, a) {
   color: #fff;
 }
-.hq-site .hq-my .my-profile p {
-  opacity: 0.8;
-}
 .hq-site .hq-my .my-bottom-menu {
   margin-top: 8px;
 }

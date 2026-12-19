@@ -90,10 +90,10 @@ export default async function MiddleDashboard() {
           <p className="text-xl sm:text-2xl font-bold">{sellerCount.toLocaleString()}</p>
           <p className="text-gray-400 text-[9px] sm:text-[10px] mt-1">관리 중인 라이브 셀러</p>
         </div>
-        <div className="bg-brand-400 rounded-xl p-3 sm:p-4 text-black">
-          <p className="text-black/60 text-[9px] sm:text-[10px] font-medium mb-1">마진 설정 브랜드</p>
+        <div className="summary-accent rounded-xl p-3 sm:p-4">
+          <p className="text-xs font-medium mb-1">마진 설정 브랜드</p>
           <p className="text-xl sm:text-2xl font-bold">{brandsWithMargin.toLocaleString()}</p>
-          <p className="text-black/50 text-[9px] sm:text-[10px] mt-1">전체 {brandCount}개 중</p>
+          <p className="text-xs mt-1">전체 {brandCount}개 중</p>
         </div>
       </div>
 

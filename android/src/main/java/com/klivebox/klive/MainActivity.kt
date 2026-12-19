@@ -34,7 +34,7 @@ import com.journeyapps.barcodescanner.ScanOptions
 import org.json.JSONObject
 
 private val navy=Color(0xff101d38)
-private val blue=Color(0xff185bef)
+private val blue=Color(0xff0050c8)
 private val paper=Color(0xfff4f7fd)
 private val soft=Color(0xffe6eeff)
 
@@ -55,10 +55,10 @@ class MainActivity:ComponentActivity(){
                 if(allowed())m.openCamera()
                 else ask.launch((rights+if(Build.VERSION.SDK_INT>=33)listOf(Manifest.permission.POST_NOTIFICATIONS) else emptyList()).toTypedArray())
             }
-            MaterialTheme(colorScheme=lightColorScheme(primary=blue,onSurface=navy,surface=Color.White,background=paper)){
-                Surface(color=if(m.id.isBlank())paper else navy,modifier=Modifier.fillMaxSize()){
+            MaterialTheme(colorScheme=lightColorScheme(primary=blue,onPrimary=Color.White,onSurface=navy,surface=Color.White,background=paper,onBackground=navy)){
+                Surface(color=if(m.id.isBlank())paper else navy,contentColor=if(m.id.isBlank())navy else Color.White,modifier=Modifier.fillMaxSize()){
                     Column(Modifier.safeDrawingPadding().imePadding()){
-                        if(m.notice.isNotEmpty())Surface(color=Color(0xffffedd8),modifier=Modifier.fillMaxWidth().clickable{m.notice=""}){
+                        if(m.notice.isNotEmpty())Surface(color=Color(0xffffedd8),contentColor=navy,modifier=Modifier.fillMaxWidth().clickable{m.notice=""}){
                             Text(m.notice+"   ×",fontSize=13.sp,modifier=Modifier.padding(12.dp))
                         }
                         if(m.id.isNotBlank()){
@@ -123,7 +123,7 @@ class MainActivity:ComponentActivity(){
                     }
                 }
             }
-            if(list.none{it.optString("status")=="SCHEDULED"})Text("예정된 방송이 없습니다.",color=Color.Gray)
+            if(list.none{it.optString("status")=="SCHEDULED"})Text("예정된 방송이 없습니다.",color=Color(0xff526382))
             Button(onClick={m.select("draft")},enabled=!m.busy,modifier=Modifier.fillMaxWidth()){Text("카메라로 연습하기  ·  비공개")}
             Row{TextButton(onClick={m.refresh()}){Text("목록 새로고침")};TextButton(onClick={m.logout()}){Text("로그아웃")}}
         }
@@ -156,7 +156,7 @@ class MainActivity:ComponentActivity(){
             TextButton(onClick=exit){Text(if(m.started)"종료" else "‹ 목록",color=Color.White)}
             Text(m.title,Modifier.weight(1f),color=Color.White,maxLines=1,fontSize=14.sp)
             if(m.id!="draft")Button(enabled=m.status.isEmpty()||m.status=="방송 중",onClick={confirm=if(m.started)"방송 종료" else "방송 시작"},
-                colors=ButtonDefaults.buttonColors(containerColor=if(m.started)Color(0xffda2951) else blue)){
+                colors=ButtonDefaults.buttonColors(containerColor=if(m.started)Color(0xffbf1742) else blue,contentColor=Color.White,disabledContainerColor=Color(0xff354667),disabledContentColor=Color(0xffe3ebff))){
                 Text(if(m.started)"방송 종료" else "방송 시작")
             }
         }

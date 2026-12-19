@@ -117,7 +117,7 @@ export default function AdminUsersTabsClient({
       {tab === "INFLUENCER" && (
         <div className="mb-4 rounded-xl border border-pink-100 bg-pink-50/60 p-3 text-xs leading-relaxed text-gray-700">
           {MALL_NAME}에서 가입한 셀러예요. {SELLER_SERVICE_NAME} 이용 승인을 받아도 이 탭에 그대로 있어요(손님·셀러 화면에서는 모두 ‘셀러’).{" "}
-          <a href="/admin/accounts" className="font-bold text-pink-700 underline">가입·{SELLER_SERVICE_NAME} 이용 승인하기</a>
+          <a href="/admin/seller-approvals" className="font-bold text-pink-700 underline">가입·{SELLER_SERVICE_NAME} 이용 승인하기</a>
         </div>
       )}
       {tab === "CREW" && (

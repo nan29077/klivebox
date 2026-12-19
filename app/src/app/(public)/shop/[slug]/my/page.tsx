@@ -102,7 +102,7 @@ export default async function ShopMyPage({
       />
 
       {/* 프로필 카드 */}
-      <div className="bg-brand-500 px-4 pt-6 pb-10">
+      <div className="bg-brand-600 px-4 pt-6 pb-10 text-white">
         <div className="flex items-center gap-3">
           <div className="w-14 h-14 rounded-full bg-black/10 flex items-center justify-center overflow-hidden">
             <img
@@ -113,15 +113,15 @@ export default async function ShopMyPage({
             />
           </div>
           <div className="flex-1 min-w-0">
-            <h1 className="text-lg font-bold text-gray-900 truncate">{user.name}</h1>
+            <h1 className="text-lg font-bold text-white truncate">{user.name}</h1>
             {/* OAuth 이메일 미동의 시 placeholder(@no-email.local)는 숨긴다 */}
             {user.email && !user.email.endsWith("@no-email.local") && (
-              <p className="text-xs text-gray-800/70 truncate">{user.email}</p>
+              <p className="text-xs text-white truncate">{user.email}</p>
             )}
           </div>
           <Link
             href={`/shop/${slug}/settings`}
-            className="p-2 text-gray-700 hover:text-gray-900"
+            className="rounded-lg p-2 text-white hover:bg-white/10"
             aria-label="내정보 변경"
           >
             <Icon name="Settings" size={20} strokeWidth={1.5} />
@@ -134,15 +134,15 @@ export default async function ShopMyPage({
         <div className="grid grid-cols-3 divide-x divide-gray-100">
           <Link href={`/shop/${slug}/orders`} className="text-center py-1">
             <p className="text-lg font-bold text-gray-900">{shopOrderCount}</p>
-            <p className="text-[10px] text-gray-400 truncate px-1">{shopName}샵 주문</p>
+            <p className="text-[10px] text-gray-600 truncate px-1">{shopName}샵 주문</p>
           </Link>
           <Link href={`/shop/${slug}/orders?tab=forms`} className="text-center py-1">
             <p className="text-lg font-bold text-gray-900">{formCount}</p>
-            <p className="text-[10px] text-gray-400">주문서</p>
+            <p className="text-[10px] text-gray-600">주문서</p>
           </Link>
           <Link href={`/shop/${slug}/cart`} className="text-center py-1">
             <p className="text-lg font-bold text-gray-900">{cartCount}</p>
-            <p className="text-[10px] text-gray-400">장바구니</p>
+            <p className="text-[10px] text-gray-600">장바구니</p>
           </Link>
         </div>
       </div>
@@ -201,12 +201,12 @@ export default async function ShopMyPage({
                     <p className="text-[14px] font-bold text-gray-900 truncate">
                       {order.items[0]?.productName || "주문 상품"}
                       {order.items.length > 1 && (
-                        <span className="text-[11px] font-normal text-gray-400">
+                        <span className="text-[11px] font-normal text-gray-600">
                           {" "}외 {order.items.length - 1}건
                         </span>
                       )}
                     </p>
-                    <p className="text-[10px] text-gray-400 mt-0.5">
+                    <p className="text-[10px] text-gray-600 mt-0.5">
                       {new Date(order.createdAt).toLocaleDateString("ko-KR")} · 주문 {order.orderNumber}
                     </p>
                   </div>
@@ -217,7 +217,7 @@ export default async function ShopMyPage({
               ))}
             </div>
           ) : (
-            <div className="text-center py-8 text-gray-400 px-4">
+            <div className="text-center py-8 text-gray-600 px-4">
               <Icon name="Package" size={36} strokeWidth={1.5} className="mx-auto mb-2 opacity-30" />
               <p className="text-xs">{shopName}에서 주문한 상품이 없습니다.</p>
             </div>

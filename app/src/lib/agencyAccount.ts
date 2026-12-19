@@ -5,7 +5,7 @@ import { withSellerSlug } from "@/lib/sellerSlug";
 //  - 최고관리자가 대리 등록한 에이전시(기존 방식)는 로그인 없이 그대로 쓰고, 필요하면 '로그인 계정 연결'로 로그인을 켠다.
 //  - 로그인 계정의 역할(role)은 바꾸지 않는다(BUYER). 운영 DB 를 K 라이브 박스와 같이 쓰는 동안 역할 값을 늘리면
 //    K 라이브 박스 코드가 모르는 값을 만나 깨질 수 있어서, 연결 표(klivebox_agency_accounts)로 에이전시 계정을 구분한다.
-//  - 에이전시가 직접 등록한 셀러는 셀러 승인 대기(isApproved=false)로 만들고, 최고관리자가 승인하면 활동한다.
+// 직접 등록한 셀러도 승인 대기 상태에서 시작한다.
 //  - 새 표가 없으면(SQL 실행 전) 화면이 깨지지 않도록 '준비 중'으로 동작한다.
 // 서버 전용.
 import bcrypt from "bcryptjs";
@@ -166,7 +166,7 @@ export async function applyAgency(raw: AgencyApplyInput, db: Db = prisma) {
       await tx.kliveboxAgencyAccount.create({ data: { agencyId: ag.id, userId: user.id, status: "PENDING", occupation, bizNumber } });
       if (partner) await createSignupPartnerLink(tx, ag.id, partner.middleAdminId, user.id);
       await writeAdminNotifications(tx, {
-        title: "에이전시 가입 신청", message: `${agencyName} 가입 신청이 접수됐어요.`, type: "system", linkUrl: "/admin/accounts",
+        title: "에이전시 가입 신청", message: `${agencyName} 가입 신청이 접수됐어요.`, type: "system", linkUrl: "/admin/accounts?tab=agency",
       });
       return { ok: true, agencyId: ag.id, userId: user.id, partnerName: partner?.name ?? null };
     });
@@ -446,7 +446,7 @@ export async function agencySellers(link: AgencyLink, db: Db = prisma, salesRows
   const tags = await db.mallSellerTag.findMany({ where: { agencyId: link.agencyId }, select: { userId: true, createdAt: true } });
   const ids = tags.map((t: any) => t.userId);
   if (!ids.length) return [];
-  const [users, regs] = await Promise.all([
+  const [users, regs, held] = await Promise.all([
     db.user.findMany({
       where: { id: { in: ids }, role: "SELLER" },
       select: {
@@ -461,6 +461,7 @@ export async function agencySellers(link: AgencyLink, db: Db = prisma, salesRows
       },
     }),
     db.kliveboxAgencySellerReg.findMany({ where: { agencyId: link.agencyId }, select: { userId: true } }).catch(() => []),
+    db.sellerReview.findMany({ where: { userId: { in: ids }, heldSellerId: { not: null } }, select: { heldSellerId: true } }),
   ]);
   const regSet = new Set<string>(regs.map((r: any) => r.userId));
   const sm = new Map(salesRows.map((r) => [r.userId, r]));
@@ -471,7 +472,8 @@ export async function agencySellers(link: AgencyLink, db: Db = prisma, salesRows
   } catch {
     /* 구독 표 없음 */
   }
-  return users
+  const blocked = new Set(held.map((h: { heldSellerId: string }) => h.heldSellerId));
+  return users.filter((u: any) => !blocked.has(u.sellerProfile?.id))
     .map((u: any): AgencySellerCard => {
       const sp = u.sellerProfile;
       const last = sp?.liveStreams?.[0];
@@ -632,6 +634,7 @@ export async function registerSellerByAgency(link: AgencyLink, raw: AgencySeller
       select: { id: true, sellerProfile: { select: { id: true, slug: true, shopName: true } } },
     });
     await tx.kliveboxAgencySellerReg.create({ data: { userId: u.id, agencyId: link.agencyId, createdBy: link.userId } });
+    await writeAdminNotifications(tx, {type:"system", title:"셀러 가입 신청", message:"에이전시가 소속 셀러를 등록했습니다.", linkUrl:"/admin/seller-approvals"});
     await setSellerTag(tx, u.id, { occupation, agencyId: link.agencyId, middleAdminId: partnerId });
     return u;
   }));

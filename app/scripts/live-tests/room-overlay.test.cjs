@@ -2,7 +2,7 @@ require("../klivebox-sim-guard.cjs");
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { categories, currentEffect, durations, roomEffects, strengths } = require("../../src/lib/live/roomEffects.ts");
-const { templates, palettes } = require("../../src/lib/stickerStudio.ts");
+const { templates, palettes, groupOf } = require("../../src/lib/stickerStudio.ts");
 const { motions, speeds, validMotion } = require("../../src/lib/stickerMotion.ts");
 const { findPurchaseSticker } = require("../../src/lib/purchaseOverlayDesign.ts");
 
@@ -30,8 +30,16 @@ test("방송실 효과는 만료 시각부터 비활성, 잘못된 설정도 무
   }
 });
 
-test("구매 사진 프레임 10종과 움직임 10종, 3단계 속도", () => {
-  assert.equal(new Set(templates.map(([id]) => id)).size, 10);
+test("구매 사진 기존 10종의 순서와 칼선 12종, 액자 8종, 움직임 10종, 3단계 속도", () => {
+  const ids = templates.map(([id]) => id);
+  assert.deepEqual(ids.slice(0, 10), [
+    "classic", "love", "stars", "ribbon", "flower", "crown", "heart", "cloud", "pearl", "butterfly",
+  ]);
+  assert.equal(new Set(ids).size, ids.length);
+  const groups = templates.map((_, i) => groupOf(i));
+  for (const [group, count] of Object.entries({ "클래식": 10, "칼선 스티커": 12, "사진 액자": 8 })) {
+    assert.equal(groups.filter(name => name === group).length, count);
+  }
   for (const [, , color] of templates) assert.ok(palettes[color]);
   assert.equal(new Set(motions.map(([id]) => id)).size, 10);
   assert.equal(speeds.length, 3);

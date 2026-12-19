@@ -128,6 +128,7 @@ async function registration(role) {
     },
   });
   const route = load("src/app/api/auth/register/route.ts", {
+    "@/lib/notifications": { writeAdminNotifications: async () => {} },
     "next/server": { NextResponse: response },
     bcryptjs: { hash: async () => "<해시>" },
     "@/lib/prisma": {
@@ -189,35 +190,9 @@ async function registration(role) {
     "화면에서 재배정하지 않는다",
   );
 }
-async function approval(user) {
-  let saved;
-  const route = load("src/app/api/admin/sellers/approve/route.ts", {
-    "next/server": { NextResponse: response },
-    "@/lib/auth": { auth: async () => ({ user: { role: "SUPER_ADMIN" } }) },
-    "@/lib/defaults": defaults,
-    "@/lib/sessionGuard": { forgetAccountState: () => {} },
-    "@/lib/sellerApproval": { markSellerApproved: async () => {} },
-    "@/lib/prisma": {
-      prisma: {
-        // 2026-12 승인은 트랜잭션 안에서 신청 행을 잠그고 바꾼다.
-        $transaction: async (fn) =>
-          fn({
-            $queryRaw: async () => [],
-            sellerProfile: {
-              findUnique: async () => ({ id: "seller", userId: "user", middleAdminId: null, user: { isActive: true, ...user } }),
-              update: async () => ({ id: "seller", userId: "user" }),
-            },
-            user: {
-              update: async ({ data }) => {
-                saved = data;
-              },
-            },
-          }),
-      },
-    },
-  });
-  await route.POST({ json: async () => ({ sellerId: "seller" }) });
-  return saved;
+const { sellerApprovalProfile } = load("src/lib/sellerApprovalProfile.ts", { "@/lib/defaults": defaults });
+function approval(user) {
+  return sellerApprovalProfile(user, null);
 }
 (async () => {
   await registration("SELLER");

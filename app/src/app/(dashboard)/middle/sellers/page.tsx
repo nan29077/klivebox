@@ -18,7 +18,7 @@ export default async function MiddleSellersPage() {
   // 본인 소속 셀러만 조회
   const sellers = await prisma.sellerProfile.findMany({
     // 2026-12-08 파트너 채널 방송실(라이브 커머스 메뉴에서 관리)은 소속 셀러 목록에 넣지 않는다
-    where: { middleAdminId, id: { notIn: await channelSlotIds().catch(() => [] as string[]) } },
+    where: { middleAdminId, isApproved: true, id: { notIn: await channelSlotIds().catch(() => [] as string[]) } },
     include: {
       user: { select: { name: true, email: true, isActive: true, createdAt: true, accounts: { select: { provider: true } } } },
     },

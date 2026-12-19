@@ -148,9 +148,9 @@ export default async function MyPage() {
 
   return (
     <div className="animate-fade-in pb-4" data-testid="my-home">
-      {/* 프로필 카드 (브랜드색 + 진한 텍스트) */}
+      {/* 프로필 카드 */}
       {/* 2026-12-02 K 라이브 박스 PC: 마이페이지를 넓은 화면 틀로 — 위 프로필·요약은 한 줄, 아래 내용은 PC 에서 두 칸(모바일은 그대로 한 줄) */}
-      <div className="my-profile bg-brand-500 px-4 pt-6 pb-10">
+      <div className="my-profile bg-brand-600 text-white px-4 pt-6 pb-10">
         <div className="flex items-center gap-3">
           <div className="w-14 h-14 rounded-full bg-black/10 flex items-center justify-center text-gray-900 text-xl font-bold overflow-hidden">
             <img
@@ -160,14 +160,14 @@ export default async function MyPage() {
               referrerPolicy="no-referrer"
             />
           </div>
-          <div className="flex-1">
-            <h1 className="text-lg font-bold text-gray-900">{user.name}</h1>
+          <div className="min-w-0 flex-1 break-all">
+            <h1 className="text-lg font-bold text-white">{user.name}</h1>
             {/* OAuth 이메일 미동의 시 placeholder(@no-email.local)는 숨김 */}
             {user.email && !user.email.endsWith("@no-email.local") && (
-              <p className="text-xs text-gray-800/70">{user.email}</p>
+              <p className="text-xs text-white">{user.email}</p>
             )}
           </div>
-          <Link href="/my/settings" aria-label="마이페이지 설정" className="p-2 text-gray-700 hover:text-gray-900">
+          <Link href="/my/settings" aria-label="마이페이지 설정" className="rounded-lg p-2 text-white hover:bg-white/10">
             <Icon name="Settings" size={20} strokeWidth={1.5} />
           </Link>
         </div>
@@ -190,7 +190,7 @@ export default async function MyPage() {
             <p className="text-[10px] text-gray-400">리뷰</p>
           </Link>
           <Link href="/my/wishlist" className="text-center py-1">
-            <p className="text-lg font-bold text-rose-500">{user._count.wishlists}</p>
+            <p className="text-lg font-bold text-rose-700">{user._count.wishlists}</p>
             <p className="text-[10px] text-gray-400">찜</p>
           </Link>
         </div>
@@ -249,9 +249,9 @@ export default async function MyPage() {
           <div className="grid grid-cols-5">
             {orderSteps.map((st, i) => (
               <Link key={st.key} href={`/my/orders?status=${st.key}`} className="relative flex flex-col items-center gap-1 py-1">
-                <span className={`text-lg font-bold tabular-nums ${st.count ? (st.key === "cancel" ? "text-gray-500" : "text-gray-900") : "text-gray-300"}`}>{st.count}</span>
+                <span className={`text-lg font-bold tabular-nums ${st.count ? (st.key === "cancel" ? "text-gray-500" : "text-gray-900") : "text-gray-600"}`}>{st.count}</span>
                 <span className="text-[10.5px] text-gray-500 whitespace-nowrap">{st.label}</span>
-                {i < orderSteps.length - 1 && <span className="absolute right-0 top-3 text-gray-200 text-xs">›</span>}
+                {i < orderSteps.length - 1 && <span aria-hidden="true" className="absolute right-0 top-3 text-gray-600 text-xs">›</span>}
               </Link>
             ))}
           </div>

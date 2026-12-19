@@ -275,10 +275,10 @@ export default function SalesCalendar({
                     d.ymd === todayYmd
                       ? "text-brand-600"
                       : wd === 0
-                        ? "text-rose-400"
+                        ? "text-rose-800"
                         : wd === 6
-                          ? "text-sky-500"
-                          : "text-gray-500"
+                          ? "text-brand-900"
+                          : "text-gray-700"
                   }`}
                 >
                   {dayNum}
@@ -287,7 +287,7 @@ export default function SalesCalendar({
                   {shortWon(d.amount)}
                 </span>
                 {d.count > 0 && (
-                  <span className="hidden sm:block text-[9px] leading-tight text-gray-400 text-center">{d.count}건</span>
+                  <span className="hidden sm:block text-[10px] leading-tight text-gray-700 text-center">{d.count}건</span>
                 )}
               </button>
             );

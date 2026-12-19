@@ -66,15 +66,15 @@ export default async function BrandDashboard() {
 
       {/* Overview Cards */}
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <div className="bg-brand-400 rounded-xl p-3 sm:p-4 text-black">
-          <p className="text-black/60 text-[9px] sm:text-[10px] font-medium mb-1">총 판매량</p>
+        <div className="summary-accent rounded-xl p-3 sm:p-4">
+          <p className="text-xs font-medium mb-1">총 판매량</p>
           <p className="text-xl sm:text-2xl font-bold">{totalSold.toLocaleString()}</p>
-          <p className="text-black/50 text-[9px] sm:text-[10px] mt-1">누적 판매</p>
+          <p className="text-xs mt-1">누적 판매</p>
         </div>
-        <div className="bg-brand-400 rounded-xl p-3 sm:p-4 text-black">
-          <p className="text-black/60 text-[9px] sm:text-[10px] font-medium mb-1">예상 매출</p>
+        <div className="summary-accent rounded-xl p-3 sm:p-4">
+          <p className="text-xs font-medium mb-1">예상 매출</p>
           <p className="text-[13px] sm:text-xl font-bold leading-tight break-all">{formatPrice(totalRevenue)}</p>
-          <p className="text-black/50 text-[9px] sm:text-[10px] mt-1">공급가 기반</p>
+          <p className="text-xs mt-1">공급가 기반</p>
         </div>
         <div className="bg-gray-900 rounded-xl p-3 sm:p-4 text-white">
           <p className="text-gray-300 text-[9px] sm:text-[10px] font-medium mb-1">연결 라이브 셀러</p>

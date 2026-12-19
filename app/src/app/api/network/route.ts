@@ -1,20 +1,17 @@
-// 소속 구조·가입 승인·수수료 API (2026-11-23)
-//  - 최고관리자: 전체 구조·승인·소속 변경·수수료·바이어 정산 기준·총판/파트너 만들기·테스트 계정
-//  - 총판(NODE)·파트너(MIDDLE_ADMIN): 자기 아래만 보고, 하위 승인(권한 있을 때)·바로 아래 수수료 배정
+// 소속 구조와 수수료 관리. 셀러 신청은 /api/seller-approvals에서만 처리한다.
 // GET  ?from=YYYY-MM-DD&to=YYYY-MM-DD
 // POST { action, ... }
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { ApplyError, approveApplication, canReview, parentByCode, rejectApplication, reviewSellerRequest } from "@/lib/accountApply";
+import { ApplyError } from "@/lib/accountApply";
 import { accountTablesReady, isUplineType, TYPE_ROLE } from "@/lib/mall/accounts";
 import { loadMallRates } from "@/lib/mall/core";
-import { DISTRIBUTOR_MAX_RATE, descendants, ensureProfile, isAncestor, loadNetwork, payoutMap, setBrandBasis, setParent, setPayout, setRate } from "@/lib/mall/network";
+import { DISTRIBUTOR_MAX_RATE, descendants, ensureProfile, loadNetwork, payoutMap, setBrandBasis, setParent, setPayout, setRate } from "@/lib/mall/network";
 import { TEST_LOGIN_SETTING, testLoginAllowed, testLoginSettingOn } from "@/lib/testLogin";
-import { AGENCY_MODE, HIDE_MAIN_DISTRIBUTOR, PARTNER_ENABLED, SELLER_NO_APPROVAL } from "@/lib/accountLabels";
-import { markKliveboxEnabled } from "@/lib/sellerApproval";
-import { AgencyError, agencyTablesReady, isOccupation, listAgencies, normalizeAgencyCode, sellerTagMap, setSellerTag } from "@/lib/agency";
+import { AGENCY_MODE, HIDE_MAIN_DISTRIBUTOR, PARTNER_ENABLED } from "@/lib/accountLabels";
+import { AgencyError, agencyTablesReady, isOccupation, listAgencies, sellerTagMap, setSellerTag } from "@/lib/agency";
 
 export const dynamic = "force-dynamic";
 const db = prisma as any;
@@ -57,56 +54,11 @@ export async function GET(req: NextRequest) {
     const nodes = [...net.nodes.values()].filter((x) => scope.has(x.userId));
     const me = net.nodes.get(v.id) ?? null;
 
-    // 승인 대기(가입 신청)
-    const apps = await db.accountApplication.findMany({
-      where: isAdmin ? { status: { in: ["PENDING", "REJECTED"] } } : { status: "PENDING" },
-      orderBy: [{ status: "asc" }, { submittedAt: "asc" }],
-      take: 300,
-    });
-    const pending = [];
-    for (const a of apps) {
-      const parentId = await parentByCode(db, a.partnerCode);
-      if (!isAdmin && !(parentId && scope.has(parentId))) continue;
-      let data: Record<string, string> = {};
-      try {
-        data = JSON.parse(a.data || "{}");
-      } catch {
-        /* ignore */
-      }
-      pending.push({
-        userId: a.userId,
-        type: a.type,
-        status: a.status,
-        name: a.name,
-        phone: a.phone,
-        email: a.email,
-        partnerCode: a.partnerCode,
-        parentUserId: parentId,
-        parentName: parentId ? net.nodes.get(parentId)?.name ?? "" : null,
-        rejectReason: a.rejectReason,
-        submittedAt: a.submittedAt,
-        data,
-        canReview: a.status === "PENDING" && (await canReview(db, v, a)),
-      });
-    }
-    // 셀러 신청(인플루언서)
-    // 2026-11-24 셀러 통합: 인플루언서도 셀러라 '셀러 신청' 단계가 없다
-    const sellerRequests = nodes
-      .filter((x) => !SELLER_NO_APPROVAL && x.type === "INFLUENCER" && x.sellerRequested && !x.kliveboxEnabled)
-      .map((x) => ({
-        userId: x.userId,
-        name: x.name,
-        parentName: x.parentUserId ? net.nodes.get(x.parentUserId)?.name ?? "" : null,
-        canReview: isAdmin || (Boolean(me?.canApprove) && isAncestor(net.nodes, v.id, x.userId)),
-      }));
-
     const rates = await loadMallRates(db);
     const body: any = {
       viewer: { id: v.id, role: v.role, node: me },
       defaults: { influencer: rates.influencerCommissionRate, seller: rates.captainCommissionRate, distributorMax: DISTRIBUTOR_MAX_RATE },
       nodes,
-      pending,
-      sellerRequests,
       period: { from: req.nextUrl.searchParams.get("from") ?? "", to: req.nextUrl.searchParams.get("to") ?? "" },
     };
     if (isAdmin) {
@@ -119,12 +71,6 @@ export async function GET(req: NextRequest) {
         const ags = (await agencyTablesReady()) ? await listAgencies(db) : [];
         body.agencies = ags.map((a) => ({ id: a.id, name: a.name, code: a.code, isActive: a.isActive }));
         body.agencyReady = await agencyTablesReady();
-        const byCode = new Map(ags.map((a) => [a.code, a]));
-        body.pending = pending.map((p) => {
-          const code = normalizeAgencyCode(p.data?.agencyCode);
-          const ag = code ? byCode.get(code) : null;
-          return { ...p, agencyCode: code || null, agencyName: ag ? ag.name : null };
-        });
       }
       const rows = await db.testAccount.findMany({ orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] });
       const users = await prisma.user.findMany({ where: { id: { in: rows.map((r: any) => r.userId) } }, select: { id: true, name: true, email: true, role: true, isActive: true } });
@@ -149,20 +95,8 @@ export async function POST(req: NextRequest) {
     const action = String(b.action ?? "");
     const userId = String(b.userId ?? "");
 
-    if (action === "approve" || action === "reject") {
-      const app = await db.accountApplication.findUnique({ where: { userId } });
-      if (!app) throw new ApplyError("신청을 찾을 수 없어요.", 404);
-      if (!(await canReview(db, v, app))) throw new ApplyError("이 신청을 승인·반려할 권한이 없어요.", 403);
-      if (action === "reject") return NextResponse.json(await rejectApplication(v.id, userId, String(b.reason ?? "")));
-      const opts = v.role === "SUPER_ADMIN" && b.parentUserId !== undefined ? { parentUserId: b.parentUserId ? String(b.parentUserId) : null } : {};
-      return NextResponse.json(await approveApplication(v.id, userId, opts));
-    }
-    if (action === "sellerReview") {
-      if (v.role !== "SUPER_ADMIN") {
-        const net = await loadNetwork(db, { skipStats: true });
-        if (!net.nodes.get(v.id)?.canApprove || !isAncestor(net.nodes, v.id, userId)) throw new ApplyError("이 셀러 신청을 처리할 권한이 없어요.", 403);
-      }
-      return NextResponse.json(await reviewSellerRequest(userId, Boolean(b.approve)));
+    if (["approve", "reject", "sellerReview"].includes(action)) {
+      throw new ApplyError("셀러 가입 승인 메뉴에서 신청을 다시 확인해 주세요.", 409);
     }
     if (action === "setRate") return NextResponse.json(await setRate(db, v, userId, b.rate));
 
@@ -190,11 +124,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
     if (action === "klivebox") {
-      const p = await db.mallAccountProfile.findUnique({ where: { userId } });
-      if (p?.type !== "INFLUENCER") throw new ApplyError("인플루언서만 셀러 승인을 바꿀 수 있어요.");
-      await db.mallAccountProfile.update({ where: { userId }, data: { kliveboxEnabled: Boolean(b.enabled), sellerRequestedAt: null } });
-      // 2026-12-06 셀러 기능을 연 시각 = K 라이브 박스 셀러 승인 시각(핵심 지표 — 신규 셀러 유입). 실패해도 승인은 그대로
-      if (b.enabled && !p.kliveboxEnabled) await markKliveboxEnabled(userId);
+      if (b.enabled !== false) throw new ApplyError("셀러 가입 승인 메뉴에서 신청을 확인해 주세요.", 409);
+      const changed = await db.mallAccountProfile.updateMany({
+        where: { userId, type: "INFLUENCER", kliveboxEnabled: true },
+        data: { kliveboxEnabled: false, sellerRequestedAt: null },
+      });
+      if (!changed.count) throw new ApplyError("이미 변경된 계정입니다.", 409);
       return NextResponse.json({ ok: true });
     }
     if (action === "newCode") {

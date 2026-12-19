@@ -205,6 +205,75 @@
   border-radius: 14px;
   margin: auto;
 }
+.pairActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  container-type: inline-size;
+}
+.pairActions > :first-child {
+  flex: 1;
+}
+.pairActions button {
+  min-height: 44px;
+  padding-inline: 12px;
+  gap: 6px;
+}
+.pairActions > b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.pairActions .light svg {
+  color: #1859db;
+}
+@container (max-width: 280px) {
+  .pairActions button,
+  .pairActions > b {
+    padding-inline: 6px;
+    gap: 4px;
+    font-size: 12px;
+  }
+}
+@container (max-width: 235px) {
+  .pairActions svg {
+    display: none;
+  }
+}
+.qrHero {
+  margin-top: 16px;
+  padding: 16px 18px;
+}
+.qrHero small {
+  font-size: 12px;
+  letter-spacing: 0;
+}
+.steps.qrSteps li {
+  padding-block: 11px;
+  color: #142753;
+}
+.steps.qrSteps p {
+  margin-top: 3px;
+  line-height: 1.6;
+}
+.qrTip {
+  align-items: flex-start;
+  margin: 2px 0 12px;
+}
+.qrTip p {
+  margin-bottom: 0;
+}
+.qrAlternative {
+  font-size: 13px;
+  line-height: 1.6;
+  color: #50617b;
+  word-break: keep-all;
+}
+.qrClose {
+  width: 100%;
+  min-height: 44px;
+}
 .status,
 .device {
   font-size: 13px;
@@ -302,7 +371,8 @@
     width: 100%;
     min-width: 0;
   }
-  .actions:has(.link) {
+  .actions:has(.loginButton) {
+    grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr) minmax(0, 1.08fr);
     width: calc(100vw - 2rem);
     max-width: 100%;
   }
@@ -310,12 +380,6 @@
   .actions .guide {
     gap: 5px;
     padding: 0 5px;
-  }
-  .actions .link {
-    grid-column: 1/-1;
-    min-height: 40px;
-    background: #eff5ff;
-    border-radius: 12px;
   }
   .device,
   .status,
@@ -366,5 +430,123 @@
   }
   .meta > svg {
     display: none;
+  }
+}
+
+.loginButton,
+.devicesHeading,
+.loginFoot,
+.loginWarn,
+.loginEmpty {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.loginButton {
+  height: 54px;
+  padding: 0 15px;
+  font-weight: 700;
+  justify-content: center;
+  color: #184ba8;
+  background: #ecf3ff;
+  border: 1px solid #d8e6ff;
+  border-radius: 15px;
+  white-space: nowrap;
+}
+.loginButton:hover {
+  background: #dfeaff;
+}
+.loginFoot,
+.devicesHeading {
+  width: 100%;
+  justify-content: space-between;
+}
+.loginFoot button,
+.loginPanel button {
+  min-height: 42px;
+}
+.loginPanel {
+  color: #132544;
+  font-size: 14px;
+  line-height: 1.6;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.loginPanel .pair {
+  padding: 0;
+}
+.loginPanel .pair img {
+  width: min(260px, 100%, 42dvh);
+  height: auto;
+  border: 0;
+  margin: 6px auto;
+}
+.loginPanel .pair .status {
+  margin: 0;
+  color: #1547ac;
+  font-variant-numeric: tabular-nums;
+}
+.loginPanel .pair .status button {
+  color: #475569;
+}
+.loginPanel .device {
+  background: #f5f8fc;
+  margin-top: 8px;
+}
+.loginWarn {
+  margin-top: 12px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: #fff2f4;
+  color: #a72141;
+  font-size: 12px;
+  word-break: keep-all;
+  text-align: left;
+}
+.loginWarn svg {
+  flex: none;
+}
+.loginEmpty {
+  min-height: 180px;
+  flex-direction: column;
+  justify-content: center;
+}
+@media (max-width: 639px) {
+  .actions:has(.loginButton) {
+    gap: 5px;
+  }
+  .actions:has(.loginButton) .download > svg {
+    display: none;
+  }
+  .actions:has(.loginButton) .guide,
+  .loginButton {
+    font-size: clamp(10px, 3vw, 13px);
+    gap: 4px;
+    padding: 0 2px;
+  }
+  .actions:has(.loginButton) .download small {
+    font-size: 10px;
+    letter-spacing: 0;
+  }
+  .actions:has(.loginButton) .mark {
+    width: 27px;
+    height: 27px;
+  }
+  .actions:has(.loginButton) .mark img {
+    width: 21px;
+    height: 21px;
+  }
+  .loginPanel .pair img {
+    width: min(265px, 100%, 38dvh);
+  }
+}
+@media (max-width: 355px) {
+  .actions:has(.loginButton) .guide svg,
+  .loginButton svg {
+    width: 13px;
+  }
+  .actions:has(.loginButton) .download {
+    padding: 0 2px;
+    gap: 3px;
   }
 }

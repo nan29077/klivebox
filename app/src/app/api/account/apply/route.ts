@@ -51,7 +51,11 @@ export async function POST(req: NextRequest) {
     if (st.existingRole) throw new ApplyError("이미 계정이 있어요. 해당 계정 화면에서 이용해 주세요.", 409);
     if (st.app?.status === "PENDING") throw new ApplyError("이미 가입 신청이 접수되어 승인을 기다리고 있어요.", 409);
     const input = validateApplication(await req.json().catch(() => ({})));
-    const app = await submitApplication(prisma, session.user.id, input);
+    const userId = session.user.id;
+    const app = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+      return submitApplication(tx, userId, input);
+    });
     return NextResponse.json({ ok: true, status: app?.status });
   } catch (e) {
     return fail(e);

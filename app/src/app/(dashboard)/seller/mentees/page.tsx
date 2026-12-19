@@ -198,9 +198,9 @@ export default function SellerMenteesPage() {
             <p className="text-xl font-bold text-gray-900">{summaryError ? "-" : `${(summary?.count ?? 0).toLocaleString()}건`}</p>
           </div>
           {/* 모바일 2열에서 혼자 남아 오른쪽이 비지 않게 두 칸 차지 */}
-          <div className="bg-brand-400 rounded-xl p-4 col-span-2 sm:col-span-1">
-            <p className="text-[11px] text-gray-900/70 mb-1">누적 총 커미션</p>
-            <p className="text-xl font-bold text-gray-900">{summaryError ? "-" : formatPrice(summary?.allTimeTotal ?? 0)}</p>
+          <div className="summary-accent rounded-xl p-4 col-span-2 sm:col-span-1">
+            <p className="text-[11px] mb-1">누적 총 커미션</p>
+            <p className="text-xl font-bold">{summaryError ? "-" : formatPrice(summary?.allTimeTotal ?? 0)}</p>
           </div>
         </div>
       </div>

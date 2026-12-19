@@ -104,15 +104,15 @@ export default function MiddleSettlementClient({
 
       {/* Summary Cards */}
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <div className="bg-brand-400 rounded-xl p-3 sm:p-4 text-black">
-          <p className="text-black/60 text-[9px] sm:text-[10px] font-medium mb-1">미지급 마진</p>
+        <div className="summary-accent rounded-xl p-3 sm:p-4">
+          <p className="text-xs font-medium mb-1">미지급 마진</p>
           <p className="text-lg sm:text-2xl font-bold">{won(summary.pending)}</p>
-          <p className="text-black/50 text-[9px] sm:text-[10px] mt-1">지급 대기 중</p>
+          <p className="text-xs mt-1">지급 대기 중</p>
         </div>
-        <div className="bg-brand-400 rounded-xl p-3 sm:p-4 text-black">
-          <p className="text-black/60 text-[9px] sm:text-[10px] font-medium mb-1">지급 완료</p>
+        <div className="summary-accent rounded-xl p-3 sm:p-4">
+          <p className="text-xs font-medium mb-1">지급 완료</p>
           <p className="text-lg sm:text-2xl font-bold">{won(summary.paid)}</p>
-          <p className="text-black/50 text-[9px] sm:text-[10px] mt-1">누적 지급액</p>
+          <p className="text-xs mt-1">누적 지급액</p>
         </div>
         <div className="bg-gray-900 rounded-xl p-3 sm:p-4 text-white">
           <p className="text-gray-300 text-[9px] sm:text-[10px] font-medium mb-1">누적 마진</p>

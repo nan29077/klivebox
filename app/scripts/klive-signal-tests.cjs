@@ -55,13 +55,51 @@ local("live/productEvents", {
   clearChatEffects: () => {},
 });
 local("live/roomEffectServer", { clearRoomEffect: () => {} });
-local("ivsUsage", { collectLiveUsage: async () => {} });
+local("ivsUsage", {
+  collectLiveUsage: async () => ({ ok: true }),
+  recordingPlaybackUrl: (prefix) =>
+    "https://qa.invalid/" + prefix + "/index.m3u8",
+});
 local("liveViewers", { clearLiveViewers: () => {} });
 local("auth", {});
 local("settings", {});
 local("kliveboxGuard", {});
 const { takeControl, confirm, finish } = require("../src/lib/klive/lease");
-const { acknowledge } = require("../src/lib/klive/project");
+const {
+  acknowledge,
+  purchaseOutput,
+  saveProject,
+} = require("../src/lib/klive/project");
+const { blankScene } = require("../src/lib/klive/model");
+const { POST: receiveEvent } = require("../src/app/api/live/ivs-events/route");
+// 이 테스트 프로세스 안에서만 쓰는 이벤트 수신 키다.
+const secret = randomUUID();
+process.env.IVS_WEBHOOK_SECRET = secret;
+async function event(streamId, name, prefix) {
+  const recording = name === "Recording End";
+  const response = await receiveEvent(
+    new Request("http://127.0.0.1:3099/api/live/ivs-events", {
+      method: "POST",
+      headers: {
+        "x-ivs-webhook-secret": secret,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        "detail-type": recording
+          ? "IVS Recording State Change"
+          : "IVS Stream State Change",
+        resources: [id],
+        detail: {
+          stream_id: streamId,
+          ...(recording
+            ? { recording_status: name, recording_s3_key_prefix: prefix }
+            : { event_name: name }),
+        },
+      }),
+    }),
+  );
+  return { status: response.status, ...(await response.json()) };
+}
 async function main() {
   await prisma.user.create({
     data: {
@@ -95,12 +133,26 @@ async function main() {
     });
     const status = async () =>
       (await prisma.liveStream.findUniqueOrThrow({ where: { id } })).status;
+    state = null;
+    await assert.rejects(takeControl(actor, { liveId }), { status: 503 });
+    state = { live: false, state: null };
+    await assert.rejects(takeControl(actor, { liveId }), { status: 409 });
+    assert.equal(await hasActiveLease(prisma, id), false);
     state = signal("external");
     await assert.rejects(takeControl(actor, { liveId }), { status: 409 });
     allow = false;
     state = offline;
     await assert.rejects(takeControl(actor, { liveId }), { status: 402 });
     allow = true;
+    const abandoned = await takeControl(actor, { liveId });
+    await prisma.studioLease.update({
+      where: { sellerId: id },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    assert.equal(await hasActiveLease(prisma, id), false);
+    await assert.rejects(finish(actor, { liveId, nonce: abandoned.nonce }), {
+      status: 409,
+    });
     const result = await Promise.allSettled(
       [actor, other].map((a) => takeControl(a, { liveId })),
     );
@@ -113,8 +165,25 @@ async function main() {
     assert.equal(await hasActiveLease(prisma, id), true);
     await assert.rejects(rotateSellerIvsStreamKey(id), AppStreamBusy);
     await assert.rejects(confirm(owner, first), { status: 425 });
+    state = { ...signal("starving"), health: "STARVING" };
+    await assert.rejects(confirm(owner, first), { status: 425 });
+    state = {
+      ...signal("old"),
+      startTime: new Date(Date.now() - 60000).toISOString(),
+    };
+    await assert.rejects(confirm(owner, first), { status: 409 });
+    assert.equal(starts, 0);
+    assert.equal(
+      (await event("unbound", "Recording End", "early")).status,
+      503,
+    );
+    assert.equal((await event("alpha", "Stream Start")).liveId, id);
     assert.equal(await status(), "SCHEDULED");
-    assert.equal((await prisma.sellerProfile.findUniqueOrThrow({where:{id}})).selfStreamEnabledAt,null);
+    assert.equal(
+      (await prisma.sellerProfile.findUniqueOrThrow({ where: { id } }))
+        .selfStreamEnabledAt,
+      null,
+    );
     state = signal("alpha");
     await assert.rejects(confirm(second, first), { status: 409 });
     await confirm(owner, first);
@@ -123,6 +192,17 @@ async function main() {
     assert.equal(await status(), "LIVE");
     await assert.rejects(rotateSellerIvsStreamKey(id), AppStreamBusy);
     await acknowledge(owner, { ...first, revision: 0 });
+    const output = () => purchaseOutput(id, liveId);
+    assert.equal(await output(), "web");
+    const scene = await saveProject(owner, {
+      action: "scene",
+      liveId,
+      revision: 0,
+      data: { ...blankScene(), purchase: "app" },
+    });
+    assert.equal(await output(), "web");
+    await acknowledge(owner, { ...first, revision: scene.revision });
+    assert.equal(await output(), "app");
     await assert.rejects(finish(second, first), { status: 409 });
     await assert.rejects(takeControl(owner, { ...first, action: "resume" }), {
       status: 409,
@@ -130,11 +210,36 @@ async function main() {
     state = offline;
     const resume = await takeControl(owner, { ...first, action: "resume" });
     const secondSignal = { liveId, nonce: resume.nonce };
+    assert.equal(await output(), "web");
+    await assert.rejects(
+      acknowledge(owner, { ...first, revision: scene.revision }),
+      { status: 409 },
+    );
     await assert.rejects(finish(owner, first), { status: 409 });
     state = signal("beta");
     await confirm(owner, secondSignal);
+    await acknowledge(owner, { ...secondSignal, revision: scene.revision });
+    assert.equal(await output(), "app");
+    await event("alpha", "Stream End");
+    await event("alpha", "Stream Start");
+    const current = await prisma.liveStream.findUniqueOrThrow({
+      where: { id },
+    });
+    assert.equal(current.status, "LIVE");
+    assert.equal(current.ivsStreamId, "beta");
+    assert.equal(ends, 0);
     assert.equal(starts, 1);
     await finish(owner, secondSignal);
+    assert.equal(await output(), "web");
+    assert.equal((await event("beta", "Recording End", "new")).status, 200);
+    assert.equal((await event("beta", "Recording End", "new")).liveId, id);
+    await event("alpha", "Recording End", "previous");
+    const replay = await prisma.liveStream.findUniqueOrThrow({ where: { id } });
+    assert.equal(replay.ivsRecordPrefix, "new");
+    assert.equal(replay.vodUrl, "https://qa.invalid/new/index.m3u8");
+    console.log(
+      "송출 권한 만료, 지연 신호, 구매 알림 출력 전환, 중복 이벤트와 최신 다시보기 보호 통과",
+    );
     assert.equal(await status(), "ENDED");
     assert.equal(ends, 1);
     assert.equal(await hasActiveLease(prisma, id), false);
@@ -144,6 +249,9 @@ async function main() {
       "모의 IVS 신호, 기기 경합, 미수신 비공개, 잔액 부족, 재연결, 종료, 중복 알림 방지 통과",
     );
   } finally {
+    await prisma.studioProject.deleteMany({
+      where: { sellerId: id, scope: liveId },
+    });
     await prisma.studioLease.deleteMany({ where: { sellerId: id, liveId } });
     await prisma.ivsStreamBinding.deleteMany({
       where: { sellerId: id, liveStreamId: liveId },

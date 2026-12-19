@@ -69,6 +69,22 @@ function LoginForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [sellerPending, setSellerPending] = useState(false);
+  const [rejection, setRejection] = useState<{id:string;reason:string}|null>(null);
+  async function reapplySeller(){
+    if (!rejection || loading) return;
+    setLoading(true);
+    setError("");
+    try {
+      const res = await fetch("/api/auth/check-seller-status", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({email,password,reapplyId:rejection.id}),
+      });
+      const data = await res.json();
+      if (data.reapplied) setRejection(null);
+      else setError(data.message || data.error || "계정 정보와 신청 상태를 다시 확인해 주세요.");
+    } catch { setError("재신청에 실패했습니다. 잠시 후 다시 시도해 주세요."); }
+    finally { setLoading(false); }
+  }
   const [loading, setLoading] = useState(false);
   const [findIdOpen, setFindIdOpen] = useState(false);
   const [forgotPwOpen, setForgotPwOpen] = useState(false);
@@ -173,7 +189,7 @@ function LoginForm() {
             const checkRes = await fetch("/api/auth/check-seller-status", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ email }),
+              body: JSON.stringify({ email, password }),
             });
             const checkData = await checkRes.json();
             if (checkData.locked) {
@@ -181,6 +197,7 @@ function LoginForm() {
               return;
             }
             if (scope !== "buyer" && checkData.sellerNotApproved) {
+              setRejection(checkData.rejection ?? null);
               setSellerPending(true);
               return;
             }
@@ -435,12 +452,12 @@ function LoginForm() {
                 />
                 <div>
                   <p className="text-sm font-semibold text-brand-800 mb-1">
-                    라이브 셀러 승인 대기 중
+                    {rejection ? "셀러 가입 신청 반려" : "셀러 승인 대기 중"}
                   </p>
                   <p className="text-xs text-brand-700 leading-relaxed">
-                    라이브 셀러 계정은 관리자 승인 후 이용 가능합니다. 승인이
-                    완료되면 로그인하여 서비스를 이용하실 수 있습니다.
+                    {rejection ? rejection.reason : "승인이 완료되면 로그인하여 서비스를 이용하실 수 있습니다."}
                   </p>
+                  {rejection && <button type="button" disabled={loading} onClick={reapplySeller} className="mt-3 rounded-lg bg-brand-600 px-4 py-2 text-sm font-bold text-white">다시 신청</button>}
                 </div>
               </div>
             </div>
@@ -531,7 +548,7 @@ function LoginForm() {
                   className="input-field text-sm py-2.5"
                   placeholder="email@example.com"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value.trim())}
+                  onChange={(e) => {setSellerPending(false);setEmail(e.target.value.trim());}}
                   autoComplete="username"
                   required
                 />
@@ -548,7 +565,7 @@ function LoginForm() {
                     className="input-field text-sm py-2.5 pr-10"
                     placeholder="비밀번호를 입력하세요"
                     value={password}
-                    onChange={(e) => setPassword(e.target.value)}
+                    onChange={(e) => {setSellerPending(false);setPassword(e.target.value);}}
                     autoComplete="current-password"
                     required
                   />

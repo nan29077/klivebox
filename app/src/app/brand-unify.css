@@ -81,18 +81,24 @@
 }
 
 /* ── 가독성 보정 (관리자·각 계정 대시보드) ── */
-/* 강조 카드(bg-brand-400 + 검은 글자): 진한 블루 바탕 + 흰 글자로 대비 확보 */
-.hq-admin-theme .rounded-xl.bg-brand-400:is(.text-black, .text-gray-900),
-.hq-admin-theme .rounded-xl.bg-brand-400:not(.h-px) {
+/* 진한 파랑 요약 카드 안에서는 제목·금액·보조 문구가 같은 전경색을 쓴다.
+   사진·영상이나 중첩된 버튼, 별도 배경 배지에는 적용하지 않는다. */
+.summary-accent {
+  color: #fff;
+  background-color: #0050c8;
+}
+.hq-admin-theme :is(.summary-accent, div.bg-brand-400.rounded-xl) {
+  color: #fff !important;
   background-color: #0050c8 !important;
+  overflow-wrap: anywhere;
+}
+.hq-admin-theme :is(.summary-accent, div.bg-brand-400.rounded-xl) > :is(p, span, strong, small):not([class*="bg-"]) {
   color: #fff !important;
 }
-.hq-admin-theme .rounded-xl.bg-brand-400 :is(.text-black, .text-gray-900, .text-gray-800, .text-gray-700, .text-gray-600, .text-gray-500, .text-gray-400, [class*="text-black/"], [class*="opacity-"]) {
-  color: #fff !important;
-}
-.hq-admin-theme .rounded-xl.bg-brand-400 [class*="text-black/"],
-.hq-admin-theme .rounded-xl.bg-brand-400 :is(.text-gray-500, .text-gray-400) {
-  color: #dbe7ff !important;
+.hq-admin-theme .summary-accent > p:not(.font-bold) {
+  font-size: 0.75rem;
+  line-height: 1.5;
+  font-weight: 600;
 }
 /* 핑크 카드(검은 박스에서 바뀐 것): 더 옅은 핑크 바탕 + 핑크 테두리로, 글자 대비를 높인다 */
 :root body .hq-admin-theme :is(.bg-gray-800, .bg-gray-900, .bg-gray-950, .bg-slate-800, .bg-slate-900, .bg-slate-950, .bg-neutral-900, .bg-zinc-900, .bg-black).rounded-xl:not(button):not(a):not(.fixed):not(.absolute):not([class*="aspect-"]):not(:has(video, iframe, canvas)),
@@ -102,21 +108,33 @@
   color: #0b2f6b !important;
 }
 /* 흐린 회색 보조 글자는 한 단계 진하게(흰·연한 바탕에서 4.5:1 이상) */
-.hq-admin-theme :is(.text-gray-400) {
-  color: #6b7280 !important;
+.hq-admin-theme :is(.text-gray-400, .text-slate-400, .text-gray-500):not(svg) {
+  color: #526078 !important;
 }
 .hq-admin-theme p.text-gray-300,
 .hq-admin-theme span.text-gray-300 {
-  color: #6b7280 !important;
+  color: #526078 !important;
 }
 /* 연한 블루로 칠해진 칸(달력 매출 칸 등) 안의 회색 글자 */
-.hq-admin-theme :is([class*="bg-brand-50"], [class*="bg-brand-100"], [class*="bg-brand-200"], [class*="bg-blue-50"], [class*="bg-blue-100"], [class*="bg-blue-200"]) :is(.text-gray-400, .text-gray-500) {
+.hq-admin-theme :is(.bg-brand-50, .bg-brand-100, .bg-brand-200, .bg-blue-50, .bg-blue-100, .bg-blue-200) :is(.text-gray-400, .text-gray-500) {
   color: #374151 !important;
 }
-.hq-admin-theme :is([class*="bg-brand-100"], [class*="bg-brand-200"], [class*="bg-blue-100"], [class*="bg-blue-200"]) :is(.text-rose-300, .text-rose-400, .text-red-300, .text-red-400) {
+.hq-admin-theme :is(.bg-brand-100, .bg-brand-200, .bg-blue-100, .bg-blue-200) :is(.text-rose-300, .text-rose-400, .text-red-300, .text-red-400) {
   color: #9f1239 !important;
 }
 /* 달력 일요일 등 연한 장미색 글자 → 진한 장미색 */
 .hq-admin-theme :is(.text-rose-300, .text-rose-400, .text-red-300, .text-red-400) {
   color: #be123c !important;
+}
+
+/* 밝은 화면의 작은 상태 문구와 날짜. 전용 방송·사진 편집기 안의 색상은 건드리지 않는다. */
+.hq-admin-theme :is(.text-red-500, .text-red-600, .text-rose-500, .text-rose-600):not(svg) {
+  color: #b51d3b;
+}
+.hq-admin-theme :is(.text-green-500, .text-green-600, .text-emerald-500, .text-emerald-600):not(svg) {
+  color: #046347;
+}
+.hq-site .hq-my :is(.text-gray-400, .text-gray-300):not(svg),
+.coupon-wallet :is(.text-gray-400, .text-gray-300):not(svg) {
+  color: #526078;
 }

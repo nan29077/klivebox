@@ -145,6 +145,7 @@ function Mark() {
   );
 }
 export function GetApp({ compact = false }: { compact?: boolean }) {
+  const [loginOpen, setLoginOpen] = useState(false);
   const [info, setInfo] = useState<{
     ready: boolean;
     version?: string;
@@ -199,10 +200,15 @@ export function GetApp({ compact = false }: { compact?: boolean }) {
         사용법 보기
       </button>
       {!compact && (
-        <button type="button" className={css.link} onClick={() => go(1)}>
-          <ScanLine size={16} /> 로그인 QR · 기기 관리
+        <button
+          type="button"
+          className={css.loginButton}
+          onClick={() => setLoginOpen(true)}
+        >
+          <ScanLine size={16} aria-hidden /> 앱 로그인 QR
         </button>
       )}
+      {loginOpen && <LoginQr onClose={() => setLoginOpen(false)} />}
       <Modal
         open={page >= 0}
         onClose={close}
@@ -313,12 +319,147 @@ export function GetApp({ compact = false }: { compact?: boolean }) {
   );
 }
 type PairState = { id: string; code: string; expiresAt: number };
+const qrSteps = [
+  [
+    "PC에서 QR 만들기",
+    "‘방송 연결 QR 만들기’를 누르고 연결이 끝날 때까지 송출 설정을 열어 두세요.",
+  ],
+  [
+    "휴대폰으로 스캔하기",
+    "안드로이드 K-LIVE 로그인 화면에서 ‘QR 스캔’을 누르고 PC의 QR을 비추세요.",
+  ],
+  [
+    "두 화면의 확인 코드 대조하기",
+    "두 화면의 여섯 자리가 같을 때만 PC에서 ‘번호 일치 · 승인’을 누르세요. 다르면 취소하세요.",
+  ],
+  [
+    "앱에서 연결 완료하기",
+    "‘연결 완료’를 누르면 방송이 선택돼요. 제목과 카메라를 확인한 뒤 ‘방송 시작’을 누르세요.",
+  ],
+];
+
+function BroadcastQrGuide({ seconds }: { seconds: number }) {
+  const [open, setOpen] = useState(false);
+  const close = () => setOpen(false);
+  return (
+    <>
+      <button
+        type="button"
+        aria-label="방송 연결 QR 사용법 보기"
+        aria-haspopup="dialog"
+        className={css.light}
+        onClick={() => setOpen(true)}
+      >
+        <BookOpen size={16} aria-hidden />
+        사용법 보기
+      </button>
+      <Modal
+        open={open}
+        onClose={close}
+        closeOnBackdrop
+        size="lg"
+        title={
+          <span className={css.title}>
+            <Mark />
+            방송 연결 QR 사용법
+          </span>
+        }
+        bodyClassName={css.body}
+        footer={
+          <button
+            type="button"
+            className={css.blue + " " + css.qrClose}
+            onClick={close}
+          >
+            {seconds > 0 ? "연결 화면으로 돌아가기" : "확인했어요"}
+          </button>
+        }
+      >
+        <div className={css.hero + " " + css.qrHero}>
+          <ScanLine size={30} aria-hidden />
+          <div>
+            <small>
+              {seconds > 0 ? seconds + "초 남음" : "60초 유효"} · 한 번만 사용
+            </small>
+            <h3>로그인과 방송 선택을 한 번에</h3>
+          </div>
+        </div>
+        <ol className={css.steps + " " + css.qrSteps}>
+          {qrSteps.map(([name, text], index) => (
+            <li key={name}>
+              <span>{index + 1}</span>
+              <div>
+                <b>{name}</b>
+                <p>{text}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+        <div className={css.meta + " " + css.qrTip}>
+          <ShieldCheck size={19} aria-hidden />
+          <div>
+            <b>QR은 본인 휴대폰으로만 스캔하세요.</b>
+            <p>60초가 지나면 새 QR을 만들어 다시 스캔하세요.</p>
+          </div>
+        </div>
+        <p className={css.qrAlternative}>
+          <b>휴대폰 한 대만 있다면</b> 앱에서 이메일로 로그인하고 예정 방송을
+          직접 선택하세요.
+        </p>
+      </Modal>
+    </>
+  );
+}
+
 type State = {
   devices: { id: string; name: string; updatedAt: string }[];
   pairs: { id: string; match: string; name: string; approved: boolean }[];
   lease?: { id: string; connected: boolean };
 };
-export function PairPanel({ liveId }: { liveId?: string }) {
+function LoginQr({ onClose }: { onClose: () => void }) {
+  const [devices, showDevices] = useState(false);
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title={
+        <span className={css.title}>
+          <Mark /> K-LIVE 앱 로그인
+        </span>
+      }
+      footer={
+        <div className={css.loginFoot}>
+          <button
+            type="button"
+            className={css.link}
+            aria-expanded={devices}
+            onClick={() => showDevices(!devices)}
+          >
+            <Smartphone size={17} />
+            {devices ? "로그인 QR" : "연결 기기"}
+          </button>
+          <button type="button" className={css.blue} onClick={onClose}>
+            확인
+          </button>
+        </div>
+      }
+    >
+      <PairPanel loginModal devices={devices} />
+    </Modal>
+  );
+}
+
+export function PairPanel({
+  liveId,
+  loginModal = false,
+  devices = false,
+}: {
+  liveId?: string;
+  loginModal?: boolean;
+  devices?: boolean;
+}) {
+  const mounted = useRef(false);
+  const [result, setResult] = useState("");
   const [pair, setPair] = useState<PairState>();
   const [qr, setQr] = useState(""),
     [left, setLeft] = useState(0),
@@ -338,9 +479,11 @@ export function PairPanel({ liveId }: { liveId?: string }) {
   }, []);
   const pending = state?.pairs.find((p) => p.id === pair?.id);
   useEffect(() => {
+    mounted.current = true;
     const es = new EventSource("/api/klive?events");
     es.onmessage = () => void refresh();
     return () => {
+      mounted.current = false;
       es.close();
       if (previous.current)
         void requestStudio({ action: "cancel", id: previous.current }).catch(
@@ -357,6 +500,7 @@ export function PairPanel({ liveId }: { liveId?: string }) {
       );
       setLeft(remaining);
       if (!remaining) {
+        setResult("QR 유효 시간이 지났습니다.");
         setPair(undefined);
         setQr("");
       }
@@ -365,68 +509,116 @@ export function PairPanel({ liveId }: { liveId?: string }) {
     const t = setInterval(tick, 1000);
     return () => clearInterval(t);
   }, [pair]);
-  async function act(action: string, id?: string) {
-    setBusy(true);
-    setError("");
-    try {
-      const res = await requestStudio({ action, id, liveId });
-      if (action === "pair") {
-        const lib = await import("qrcode");
-        setQr(
-          await lib.toDataURL(res.code, {
-            width: 240,
-            margin: 2,
-            color: { dark: "#102246" },
-          }),
-        );
-        previous.current = res.id;
-        setPair(res);
-      } else if (action === "cancel") {
-        setPair(undefined);
-        setQr("");
+  const act = useCallback(
+    async (action: string, id?: string) => {
+      setBusy(true);
+      setError("");
+      try {
+        const res = await requestStudio({ action, id, liveId });
+        if (action === "pair") {
+          if (!mounted.current) {
+            await requestStudio({ action: "cancel", id: res.id });
+            return;
+          }
+          previous.current = res.id;
+          claimed.current = "";
+          setResult("");
+          const lib = await import("qrcode");
+          setQr(
+            await lib.toDataURL(res.code, {
+              width: loginModal ? 520 : 240,
+              margin: loginModal ? 4 : 2,
+              color: { dark: "#102246" },
+            }),
+          );
+          if (!mounted.current) return;
+          setPair(res);
+        } else if (action === "cancel") {
+          setPair(undefined);
+          setQr("");
+        }
+        await refresh();
+      } catch (e) {
+        setError((e as Error).message);
+      } finally {
+        setBusy(false);
       }
-      await refresh();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
+    },
+    [liveId, loginModal, refresh],
+  );
+  useEffect(() => {
+    if (!loginModal) return;
+    const timer = window.setTimeout(() => void act("pair"), 0);
+    return () => window.clearTimeout(timer);
+  }, [act, loginModal]);
   useEffect(() => {
     if (pending) {
       claimed.current = pending.id;
     } else if (pair && claimed.current === pair.id) {
+      setResult(
+        "연결 요청이 종료됐습니다. 연결 기기에서 로그인 상태를 확인하세요.",
+      );
       setPair(undefined);
       setQr("");
       claimed.current = "";
     }
   }, [pending, pair]);
   return (
-    <div className={css.panel}>
-      <div className={css.status}>
-        <Smartphone size={18} />
-        <b>{liveId ? "방송 연결" : "셀러 로그인"}</b>
-        <small>
-          {state?.lease?.id === liveId && liveId
-            ? state?.lease?.connected
-              ? "송출 중"
-              : "연결 준비 중"
-            : state?.devices.length
-              ? "등록 기기 " + state.devices.length + "대"
-              : "연결 대기"}
-        </small>
-      </div>
-      {!pair ? (
-        <button
-          type="button"
-          className={css.blue}
-          disabled={busy}
-          onClick={() => act("pair")}
-        >
-          <ScanLine size={17} />
-          {liveId ? "방송 연결 QR" : "로그인 QR"} 만들기
-        </button>
-      ) : (
+    <div className={loginModal ? css.loginPanel : css.panel}>
+      {!loginModal && (
+        <div className={css.status}>
+          <Smartphone size={18} />
+          <b>{liveId ? "방송 연결" : "셀러 로그인"}</b>
+          <small>
+            {state?.lease?.id === liveId && liveId
+              ? state?.lease?.connected
+                ? "송출 중"
+                : "연결 준비 중"
+              : state?.devices.length
+                ? "등록 기기 " + state.devices.length + "대"
+                : "연결 대기"}
+          </small>
+        </div>
+      )}
+      {loginModal && !devices && !pair && (
+        <div className={css.loginEmpty} role="status">
+          {busy
+            ? "로그인 QR을 준비하고 있습니다."
+            : result || "로그인 QR을 다시 발급해 주세요."}
+          {!busy && (
+            <button
+              type="button"
+              className={css.light}
+              onClick={() => act("pair")}
+            >
+              <RotateCw size={15} />
+              다시 발급
+            </button>
+          )}
+        </div>
+      )}
+      {!loginModal && (!pair || liveId) && (
+        <div className={css.pairActions}>
+          {pair ? (
+            <b>
+              <ScanLine size={17} aria-hidden />
+              방송 연결 QR
+            </b>
+          ) : (
+            <button
+              type="button"
+              className={css.blue}
+              disabled={busy}
+              onClick={() => act("pair")}
+            >
+              <ScanLine size={17} aria-hidden />
+              {liveId ? "방송 연결 QR" : "로그인 QR"} 만들기
+            </button>
+          )}
+          {liveId && <BroadcastQrGuide seconds={pair ? left : 0} />}
+        </div>
+      )}
+      {pair && !devices && (
         <div className={css.pair}>
           {pending ? (
             <div>
@@ -450,51 +642,99 @@ export function PairPanel({ liveId }: { liveId?: string }) {
             </div>
           ) : (
             <>
+              {loginModal && (
+                <p>
+                  휴대폰 K-LIVE 앱에서 <b>QR 스캔</b>을 눌러 주세요.
+                </p>
+              )}
               <img
                 src={qr}
-                width="158"
-                height="158"
-                alt="K-LIVE 일회용 연결 QR"
+                width={loginModal ? 260 : 158}
+                height={loginModal ? 260 : 158}
+                alt={
+                  loginModal
+                    ? "K-LIVE 일회용 로그인 QR"
+                    : "K-LIVE 일회용 연결 QR"
+                }
               />
-              <p>앱에서 QR을 스캔하세요. 다른 사람과 공유하지 마세요.</p>
+              {!loginModal && (
+                <p>앱에서 QR을 스캔하세요. 다른 사람과 공유하지 마세요.</p>
+              )}
             </>
           )}
           <div className={css.status}>
-            <ShieldCheck size={16} />
-            {left}초 남음
+            {!loginModal && <ShieldCheck size={16} />}
+            <b>
+              {left}초 남음{loginModal && " · 1회용"}
+            </b>
             <button
               type="button"
               className={css.link}
-              onClick={() => act("cancel", pair.id)}
+              disabled={busy}
+              onClick={() =>
+                loginModal && !pending ? act("pair") : act("cancel", pair.id)
+              }
             >
-              취소
+              {loginModal && !pending ? (
+                <>
+                  <RotateCw size={15} />
+                  다시 발급
+                </>
+              ) : (
+                "취소"
+              )}
             </button>
           </div>
         </div>
       )}
-      {state?.devices.map((d) => (
-        <div className={css.device} key={d.id}>
-          <Smartphone size={15} />
-          {d.name}
+      {loginModal && !devices && (
+        <p className={css.loginWarn}>
+          <ShieldCheck size={18} />
+          로그인 권한이 포함돼요. QR을 공유하거나 방송에 노출하지 마세요.
+        </p>
+      )}
+      {devices && (
+        <div className={css.devicesHeading}>
+          <b>연결 기기</b>
           <button
-            type="button"
             className={css.link}
-            disabled={busy}
-            onClick={() => {
-              if (
-                window.confirm(
-                  d.name +
-                    " 기기의 로그인을 해제할까요? 방송 중인 기기는 전송이 중단될 수 있습니다.",
-                )
-              )
-                void act("revoke", d.id);
-            }}
+            onClick={() => void refresh()}
+            type="button"
           >
-            <LogOut size={14} />
-            해제
+            <RotateCw size={14} />
+            새로고침
           </button>
         </div>
-      ))}
+      )}
+      {devices && !state?.devices.length && (
+        <p className={css.loginEmpty}>
+          {state ? "연결된 기기가 없습니다." : "기기를 확인하고 있습니다."}
+        </p>
+      )}
+      {(!loginModal || devices) &&
+        state?.devices.map((d) => (
+          <div className={css.device} key={d.id}>
+            <Smartphone size={15} />
+            {d.name}
+            <button
+              type="button"
+              className={css.link}
+              disabled={busy}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    d.name +
+                      " 기기의 로그인을 해제할까요? 방송 중인 기기는 전송이 중단될 수 있습니다.",
+                  )
+                )
+                  void act("revoke", d.id);
+              }}
+            >
+              <LogOut size={14} />
+              해제
+            </button>
+          </div>
+        ))}
       {error && (
         <p role="alert" className={css.error}>
           {error}

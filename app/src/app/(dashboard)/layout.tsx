@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { inquiryInbox } from "@/lib/inquiryInbox";
-import { pendingApplicationCount } from "@/lib/accountApply";
+import { pendingSellerTotal } from "@/lib/sellerReviews";
 import { pendingAgencyApplicationCount } from "@/lib/agencyAccount";
 import { pendingPartnerCount, partnerApprovalState } from "@/lib/partnerSignup";
 import PartnerPendingGate from "@/components/middle/PartnerPendingGate";
@@ -61,6 +61,7 @@ export default async function DashboardLayout({
 
       { href: "/admin/users", iconName: "Users", label: "회원 관리", group: "회원·소속" },
       { href: "/admin/group-members", iconName: "Users", label: "공동구매 몰 회원", group: "회원·소속" },
+      { href: "/admin/seller-approvals", iconName: "Certified", label: "셀러 가입 승인", group: "회원·소속" },
       { href: "/admin/sellers", iconName: "Store", label: "셀러 관리", group: "회원·소속" },
       { href: "/admin/accounts", iconName: "Certified", label: AGENCY_MODE ? `셀러·${AGENCY_LABEL} 관리` : "가입 승인·소속 구조", group: "회원·소속" },
       { href: "/admin/middle-admins", iconName: "Settings", label: "파트너 회원관리", group: "회원·소속" },
@@ -156,6 +157,7 @@ export default async function DashboardLayout({
     MIDDLE_ADMIN: [
       { href: "/middle", iconName: "Dashboard", label: "대시보드", group: "메인" },
       // 셀러
+      { href: "/middle/seller-approvals", iconName: "Certified", label: "셀러 가입 승인", group: "셀러" },
       { href: "/middle/sellers", iconName: "Store", label: "소속 셀러 관리", group: "셀러" },
       ...(PARTNER_ENABLED ? [{ href: "/middle/agencies", iconName: "Users", label: "에이전시 관리", group: "셀러" }] : []), // 2026-12-04 파트너 소속 에이전시
       ...(PARTNER_ENABLED ? [{ href: "/middle/live", iconName: "Live", label: "라이브 커머스", group: "셀러" }] : []), // 2026-12-08 파트너 채널 방송실
@@ -217,9 +219,9 @@ export default async function DashboardLayout({
     }
   }
 
-  // 가입 승인 배지: 인플루언서·바이어(브랜드사) 가입 신청·셀러 신청 승인 대기 건수 (표가 없으면 0)
-  // 2026-11-28 에이전시 직접 가입 신청(승인 대기)도 같은 배지에 더한다
-  const accountPendingCount = role === "SUPER_ADMIN" ? (await pendingApplicationCount()) + (await pendingAgencyApplicationCount()) : 0;
+  const [sellerReviewCount, accountPendingCount] = role === "SUPER_ADMIN"
+    ? await Promise.all([pendingSellerTotal().catch(() => null), pendingAgencyApplicationCount()])
+    : [null, 0];
   // 2026-11-28 K 라이브 박스: 파트너 직접 가입 신청(승인 대기) 수 — 최고관리자 '파트너 회원관리' 메뉴에 숫자로 보여 준다(대표님 결정)
   const partnerPendingCount = role === "SUPER_ADMIN" && PARTNER_ENABLED ? await pendingPartnerCount() : 0;
   // 승인 전 파트너 본인: 파트너 화면은 '승인 대기' 안내만(설정은 열림)
@@ -361,11 +363,13 @@ export default async function DashboardLayout({
     } catch {}
   }
   const items = (channelBack ? CHANNEL_MENUS : mallSellerMenu ? MALL_SELLER_MENUS : navItems[role] || navItems.BUYER).map((item) =>
-    // 2026-11-24: 왼쪽 메뉴에는 빨간 숫자를 달지 않는다(알림은 오른쪽 위 알림에만). 처리할 탭으로 바로 가는 링크만 유지
+    // 셀러 심사와 에이전시 가입 대기를 구분해 각 담당 메뉴에 표시한다.
     item.href === "/admin/inquiries" && (newConsultCount + mallPendingCount) > 0
       ? { ...item, linkHref: mallPendingCount > 0 ? "/admin/inquiries?tab=mall" : "/admin/inquiries?tab=consult" }
+      : item.href === "/admin/seller-approvals" && sellerReviewCount
+        ? { ...item, badge: sellerReviewCount }
       : item.href === "/admin/accounts" && accountPendingCount > 0
-        ? { ...item, linkHref: "/admin/accounts?tab=pending" }
+        ? { ...item, badge: accountPendingCount, linkHref: "/admin/accounts?tab=agency" }
         : item.href === "/admin/middle-admins" && partnerPendingCount > 0
           ? { ...item, badge: partnerPendingCount, linkHref: "/admin/middle-admins?filter=pending" }
           : groupBadges.has(item.href)

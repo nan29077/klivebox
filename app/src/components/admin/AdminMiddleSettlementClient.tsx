@@ -274,11 +274,11 @@ export default function AdminMiddleSettlementClient({ rows }: { rows: Row[] }) {
       </div>
 
       <div className="grid grid-cols-2 gap-2 sm:gap-3">
-        <div className="bg-brand-400 rounded-xl p-3 sm:p-4 text-black">
-          <p className="text-black/60 text-[9px] sm:text-[10px] font-medium mb-1">정산 가능 (미지급)</p>
+        <div className="summary-accent rounded-xl p-3 sm:p-4">
+          <p className="text-xs font-medium mb-1">정산 가능 (미지급)</p>
           <p className="text-lg sm:text-2xl font-bold">{won(totalPending)}</p>
           {totalWaiting !== 0 && (
-            <p className="text-black/60 text-[9px] sm:text-[10px] mt-0.5">정산 대기 {won(totalWaiting)}</p>
+            <p className="text-xs mt-0.5">정산 대기 {won(totalWaiting)}</p>
           )}
         </div>
         <div className="bg-gray-900 rounded-xl p-3 sm:p-4 text-white">

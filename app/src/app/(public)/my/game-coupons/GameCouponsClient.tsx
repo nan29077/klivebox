@@ -71,18 +71,18 @@ export default function GameCouponsClient() {
   const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("ko-KR");
 
   return (
-    <div className="animate-fade-in pb-8">
+    <div className="coupon-wallet animate-fade-in pb-8">
       {/* 헤더 */}
-      <div className="bg-brand-500 px-4 pt-5 pb-6">
+      <div className="bg-brand-600 px-4 pt-5 pb-6 text-white">
         <div className="flex items-center gap-2">
-          <BackLink fallback="/my" className="p-1 -ml-1 text-gray-800 hover:text-gray-900">
+          <BackLink fallback="/my" className="p-1 -ml-1 rounded-lg hover:bg-white/10">
             <Icon name="ArrowRight" size={20} className="rotate-180" />
           </BackLink>
-          <h1 className="text-lg font-bold text-gray-900 flex items-center gap-1.5">
+          <h1 className="text-lg font-bold flex items-center gap-1.5">
             <Icon name="Gift" size={18} /> 게임 당첨 쿠폰
           </h1>
         </div>
-        <p className="text-xs text-gray-800/70 mt-1 ml-7">라이브 게임에서 당첨된 쿠폰을 확인하세요</p>
+        <p className="text-xs mt-1 ml-7">라이브 게임에서 당첨된 쿠폰을 확인하세요</p>
       </div>
 
       {/* 필터 탭 */}

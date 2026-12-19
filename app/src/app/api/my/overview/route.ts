@@ -106,7 +106,7 @@ export async function GET() {
       },
     })),
     gameCouponCount,
-    sellerApplied: !!user.sellerProfile,
+    sellerApplied: !!user.sellerProfile && (user.sellerProfile.isApproved || !await prisma.sellerReview.count({ where: {heldSellerId:user.sellerProfile.id} })),
     referredSeller: referredSeller
       ? {
           ...referredSeller,

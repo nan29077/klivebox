@@ -21,8 +21,15 @@ const { joinMall } = require("@/lib/mall/core");
 const address = require("@/app/api/addresses/route");
 const register = require("@/app/api/auth/register/route");
 const applySeller = require("@/app/api/my/apply-seller/route");
-const approve = require("@/app/api/admin/sellers/approve/route");
-const reject = require("@/app/api/admin/sellers/reject/route");
+const review = require("@/app/api/seller-approvals/route");
+const { listReviews } = require("@/lib/sellerReviews");
+async function decision(admin, userId, approve) {
+  const { email } = await db.user.findUniqueOrThrow({where:{id:userId}});
+  const {items} = await listReviews(admin, new URLSearchParams({q:email}));
+  const row=items.find(x=>x.userId===userId);
+  assert.ok(row);
+  return {userId,key:row.key,approve,reason:approve?"":"신청 자료 확인"};
+}
 const manage = require("@/app/api/admin/sellers/route");
 const withdraw = require("@/app/api/my/withdraw/route");
 const run = randomUUID().slice(0, 8);
@@ -58,15 +65,16 @@ async function main() {
   await call(applySeller.POST, {});
   const pending = await db.sellerProfile.findUniqueOrThrow({ where: { userId: buyer.id } });
   as(admin);
-  await call(reject.POST, { sellerId: pending.id });
+  await call(review.POST, await decision(admin, buyer.id, false));
   assert.equal((await db.user.findUniqueOrThrow({ where: { id: buyer.id } })).role, "BUYER");
   assert.equal((await defaults()).length, 1);
   as(buyer);
   await call(applySeller.POST, {});
   const again = await db.sellerProfile.findUniqueOrThrow({ where: { userId: buyer.id } });
   as(admin);
-  await call(approve.POST, { sellerId: again.id });
-  await call(reject.POST, { sellerId: again.id }, 409);
+  const approval = await decision(admin, buyer.id, true);
+  await call(review.POST, approval);
+  await call(review.POST, { ...approval, approve: false, reason: "중복" }, 409);
   assert.equal((await db.user.findUniqueOrThrow({ where: { id: buyer.id } })).role, "SELLER");
   await call(manage.PUT, { sellerId: again.id, middleAdminMarginRate: 17.5 });
   await call(manage.PUT, { sellerId: again.id, middleAdminId: partner.id });
@@ -84,8 +92,9 @@ async function main() {
   const registrations = await Promise.all(["one.invalid","two.invalid"].map(domain => call(register.POST, { ...signup, email: run + "shop@" + domain })));
   const shops = await db.sellerProfile.findMany({ where: { userId: { in: registrations.map(r => r.userId) } } });
   assert.equal(new Set(shops.map(p => p.slug)).size, 2);
-  await call(reject.POST, { sellerId: shops[0].id });
-  assert.equal(await db.user.findUnique({ where: { id: shops[0].userId } }), null);
+  await call(review.POST, await decision(admin, shops[0].userId, false));
+  assert.ok(await db.user.findUnique({ where: { id: shops[0].userId } }));
+  assert.ok(await db.sellerReview.findUnique({ where:{heldSellerId:shops[0].id} }));
 
   const agency = await db.mallAgency.create({ data: { code: "A" + run, name: "시험 에이전시" } });
   const agencyUser = await user("에이전시");
@@ -124,10 +133,10 @@ async function main() {
   const competing = await user("승인탈퇴");
   as(competing);
   await call(applySeller.POST, {});
-  const pendingId = (await db.sellerProfile.findUniqueOrThrow({ where: { userId: competing.id } })).id;
+  const competingDecision = await decision(admin,competing.id,true);
   const withdrawal = withdraw.POST(request({ confirm: "탈퇴합니다" }));
   as(admin);
-  const [withdrawalResult, approvalResult] = await Promise.all([withdrawal, approve.POST(request({ sellerId: pendingId }))]);
+  const [withdrawalResult, approvalResult] = await Promise.all([withdrawal, review.POST(request(competingDecision))]);
   const final = await db.user.findUniqueOrThrow({ where: { id: competing.id }, include: { sellerProfile: true } });
   if (withdrawalResult.ok) {
     assert.equal(approvalResult.status, 409);

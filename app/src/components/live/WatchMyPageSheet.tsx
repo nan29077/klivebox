@@ -191,7 +191,7 @@ export default function WatchMyPageSheet({ open, onClose }: Props) {
               <Link
                 href="/auth/login"
                 onClick={onClose}
-                className="inline-block px-6 py-2.5 bg-brand-400 text-black text-sm font-bold rounded-xl"
+                className="inline-block px-6 py-2.5 bg-brand-600 text-white text-sm font-bold rounded-xl"
               >
                 로그인
               </Link>
@@ -201,7 +201,7 @@ export default function WatchMyPageSheet({ open, onClose }: Props) {
           {data && (
             <div className="pb-6">
               {/* ─── 프로필 카드 ─── */}
-              <div className="bg-brand-400 px-4 pt-5 pb-9">
+              <div className="bg-brand-600 px-4 pt-5 pb-9 text-white">
                 <div className="flex items-center gap-3">
                   <div className="w-12 h-12 rounded-full bg-black/10 flex items-center justify-center text-gray-900 text-lg font-bold overflow-hidden flex-shrink-0">
                     {!imgErrors["avatar"] ? (
@@ -218,15 +218,15 @@ export default function WatchMyPageSheet({ open, onClose }: Props) {
                     )}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-base font-bold text-gray-900 truncate">{data.user.name}</p>
+                    <p className="text-base font-bold text-white truncate">{data.user.name}</p>
                     {data.user.email && !data.user.email.endsWith("@no-email.local") && (
-                      <p className="text-xs text-gray-800/70 truncate">{data.user.email}</p>
+                      <p className="text-xs text-white truncate">{data.user.email}</p>
                     )}
                   </div>
                   <Link
                     href="/my/settings"
                     onClick={onClose}
-                    className="p-1.5 text-gray-700"
+                    className="p-1.5 text-white"
                   >
                     <Settings size={18} strokeWidth={1.5} />
                   </Link>

@@ -36,7 +36,9 @@ export default async function SellerApplyPage() {
     select: { name: true, sellerProfile: { select: { id: true, isApproved: true } } },
   });
 
-  const sellerApplied = !!user?.sellerProfile;
+  const rejection = user?.sellerProfile && !user.sellerProfile.isApproved
+    ? await prisma.sellerReview.findUnique({where:{heldSellerId:user.sellerProfile.id},select:{reason:true}}) : null;
+  const sellerApplied = !!user?.sellerProfile && !rejection;
   const sellerApproved = user?.sellerProfile?.isApproved ?? false;
 
   return (
@@ -105,6 +107,7 @@ export default async function SellerApplyPage() {
 
       {/* 신청 폼 / 상태 */}
       <div className="px-4">
+        {rejection && <div className="mb-4 rounded-2xl bg-rose-50 p-4 text-sm text-rose-800"><b>입점 신청이 반려됐습니다.</b><p className="my-2 break-words">{rejection.reason}</p>내용을 확인한 뒤 아래에서 다시 신청할 수 있습니다.</div>}
         <SellerApplyForm
           initialApplied={sellerApplied}
           initialApproved={sellerApproved}

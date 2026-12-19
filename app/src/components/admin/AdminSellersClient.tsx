@@ -6,8 +6,7 @@ import { useRouter } from "next/navigation";
 import {X, Loader2, Minus, Plus} from 'lucide-react';
 import SafeImage from "@/components/shared/SafeImage";
 import { pickSellerAvatar, shouldUseAvatar } from "@/lib/defaults";
-import ApproveSellerButton from "@/components/shared/ApproveSellerButton";
-import RejectSellerButton from "@/components/shared/RejectSellerButton";
+import Link from "next/link";
 import RecommendSellerButton from "@/components/shared/RecommendSellerButton";
 import { useAppDialog } from "@/components/shared/AppDialog";
 import { useAdminImpersonation } from "@/components/admin/useAdminImpersonation";
@@ -153,7 +152,6 @@ export default function AdminSellersClient({
     );
   }, [sellers, searchQuery]);
 
-  const pending = useMemo(() => sellers.filter((s) => !s.isApproved), [sellers]);
   const { pageItems, page, setPage, totalPages } = usePagination(filtered, 20);
 
   const openAdjust = (seller: Seller, mode: "add" | "sub") => {
@@ -230,36 +228,8 @@ export default function AdminSellersClient({
         <div className="mb-5">
           <h1 className="text-lg sm:text-xl font-bold text-gray-900">{title}</h1>
           <p className="text-xs sm:text-sm text-gray-500">
-            총 {sellers.length}명 · 승인 대기 {pending.length}명
+            총 {sellers.length}명 · <Link className="font-semibold text-brand-700 underline" href="/admin/seller-approvals">셀러 가입 승인</Link>
           </p>
-        </div>
-      )}
-
-      {pending.length > 0 && (
-        <div className="mb-5 rounded-xl border border-brand-200 bg-brand-50/60 p-3 sm:p-4">
-          <div className="flex items-center gap-1.5 mb-3">
-            <Icon name="Clock" size={15} className="text-brand-600" />
-            <h2 className="text-sm font-bold text-gray-900">라이브 셀러 입점 신청</h2>
-            <span className="text-[10px] font-bold bg-yellow-500 text-white px-1.5 py-0.5 rounded-full">{pending.length}</span>
-          </div>
-          <div className="space-y-2">
-            {pending.map((seller) => (
-              <div key={seller.id} className="flex items-center gap-2.5 bg-white rounded-lg border border-gray-100 p-2.5 sm:p-3">
-                <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-full bg-gray-100 overflow-hidden flex-shrink-0">
-                  <SafeImage src={seller.userImage || seller.shopLogo || (shouldUseAvatar(seller.userName, seller.shopName) ? pickSellerAvatar(seller.userId) : undefined)} alt={seller.shopName} width={40} height={40} fallbackText={seller.shopName.charAt(0)} />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-[13px] font-bold text-gray-900 truncate">{seller.shopName}</p>
-                  <p className="text-[11px] font-semibold text-gray-700 truncate">{seller.userName || "이름 미등록"}</p>
-                  <p className="text-[10px] text-gray-400 truncate">{seller.userEmail}</p>
-                </div>
-                <div className="flex flex-wrap items-center justify-end gap-1.5 flex-shrink-0">
-                  <ApproveSellerButton sellerId={seller.id} />
-                  <RejectSellerButton sellerId={seller.id} sellerName={seller.shopName} />
-                </div>
-              </div>
-            ))}
-          </div>
         </div>
       )}
 
@@ -365,8 +335,6 @@ export default function AdminSellersClient({
                 </button>
                 <ImpersonateButton userId={seller.userId} shopName={seller.shopName} />
                 <RecommendSellerButton sellerId={seller.id} initialRecommended={seller.isRecommended} />
-                {!seller.isApproved && <ApproveSellerButton sellerId={seller.id} />}
-                {!seller.isApproved && <RejectSellerButton sellerId={seller.id} sellerName={seller.shopName} />}
                 <button
                   onClick={() => openMoModal(seller)}
                   className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg bg-purple-50 text-purple-700 hover:bg-purple-100 transition-colors"

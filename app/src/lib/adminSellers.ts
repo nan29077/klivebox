@@ -18,7 +18,7 @@ export async function getAdminSellers() {
   // 2026-12-08 K 라이브 박스: 파트너·에이전시 채널 방송실(숨은 셀러 프로필)은 셀러 목록에 넣지 않는다
   const slotIds = await channelSlotIds().catch(() => [] as string[]);
   const sellers = await (prisma as any).sellerProfile.findMany({
-    where: { NOT: withdrawnSellerApplication, ...(slotIds.length ? { id: { notIn: slotIds } } : {}) },
+    where: { isApproved: true, NOT: withdrawnSellerApplication, ...(slotIds.length ? { id: { notIn: slotIds } } : {}) },
     include: {
       groupStore: { select: { sellerId: true } },
       user: {

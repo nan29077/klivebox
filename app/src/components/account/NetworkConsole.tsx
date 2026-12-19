@@ -1,8 +1,7 @@
 "use client";
 
 // 소속 구조 관리 화면 (2026-11-23) — 최고관리자 / 총판 / 파트너 공용
-//  - 최고관리자: 승인 대기 · 소속 구조(트리) · 총판 · 파트너 · 바이어 · 인플루언서 · 셀러 · 테스트 계정
-//  - 총판·파트너: 승인 대기(권한 있을 때) · 내 소속 구조 · 수익률별 실적
+// 셀러 심사는 별도의 셀러 가입 승인 메뉴에서만 처리한다.
 // 수수료는 차등 방식: 각 단계는 "내 % − 바로 아래 %"를 가져간다. 아래에 줄 수 있는 값은 내 값을 넘을 수 없다.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAppDialog } from "@/components/shared/AppDialog";
@@ -21,7 +20,6 @@ type Node = {
   rate: number | null;
   rateIsCustom: boolean;
   partnerCode: string | null;
-  canApprove: boolean;
   brandBasis: "SALES" | "SUPPLY" | null;
   brandRate: number | null;
   kliveboxEnabled: boolean;
@@ -42,8 +40,6 @@ type Resp = {
   viewer: { id: string; role: string; node: Node | null };
   defaults: { influencer: number; seller: number; distributorMax: number };
   nodes: Node[];
-  pending: any[];
-  sellerRequests: { userId: string; name: string; parentName: string | null; canReview: boolean }[];
   test?: { enabled: boolean; allowed: boolean; rows: any[] };
   agencies?: { id: string; name: string; code: string; isActive: boolean }[];
   agencyReady?: boolean;
@@ -51,7 +47,7 @@ type Resp = {
   notReady?: boolean;
 };
 type Mode = "admin" | "upline";
-type Tab = "pending" | "tree" | "rates" | "DISTRIBUTOR" | "PARTNER" | "BUYER" | "INFLUENCER" | "SELLER" | "test" | "agency" | "agencySettle";
+type Tab = "tree" | "rates" | "DISTRIBUTOR" | "PARTNER" | "BUYER" | "INFLUENCER" | "SELLER" | "test" | "agency" | "agencySettle";
 
 export const TYPE_NAME: Record<Node["type"], string> = {
   DISTRIBUTOR: DISTRIBUTOR_LABEL,
@@ -79,7 +75,7 @@ const monthStart = (offset = 0) => {
 
 export default function NetworkConsole({ mode }: { mode: Mode }) {
   const { appAlert, appConfirm, appPrompt } = useAppDialog();
-  const [tab, setTab] = useState<Tab>("pending");
+  const [tab, setTab] = useState<Tab>(mode === "admin" && AGENCY_MODE ? "SELLER" : "tree");
   const [d, setD] = useState<Resp | null>(null);
   const [busy, setBusy] = useState(false);
   const [period, setPeriod] = useState<{ from: string; to: string }>({ from: "", to: "" });
@@ -101,7 +97,7 @@ export default function NetworkConsole({ mode }: { mode: Mode }) {
   // 다른 화면에서 ?tab=agency 처럼 들어오면 그 탭을 연다(2026-11-24)
   useEffect(() => {
     const p = new URLSearchParams(window.location.search).get("tab");
-    if (p && ["pending", "tree", "rates", "DISTRIBUTOR", "PARTNER", "BUYER", "INFLUENCER", "SELLER", "test", "agency", "agencySettle"].includes(p)) setTab(p as Tab);
+    if (p && ["tree", "rates", "DISTRIBUTOR", "PARTNER", "BUYER", "INFLUENCER", "SELLER", "test", "agency", "agencySettle"].includes(p)) setTab(p as Tab);
   }, []);
   const load = useCallback(async () => {
     const q = new URLSearchParams();
@@ -171,12 +167,10 @@ export default function NetworkConsole({ mode }: { mode: Mode }) {
   if (!d) return <p className="py-16 text-center text-sm text-gray-500">불러오는 중…</p>;
   if (d.error) return <p className="py-16 text-center text-sm text-red-600">{d.error}</p>;
 
-  const pendingCount = d.pending.filter((p) => p.status === "PENDING").length + d.sellerRequests.length;
   // [탭, 이름, 이 탭에서 하는 일] — 2026-11-24 쉬운 이름 + 한 줄 설명
   // 에이전시 방식(2026-11-24 회의): 총판·파트너·소속 트리 대신 셀러 + 에이전시(꼬리표)
   const TABS: [Tab, string, string][] = isAdmin && AGENCY_MODE
     ? [
-        ["pending", `가입 승인 대기${pendingCount ? ` ${pendingCount}` : ""}`, "새로 가입을 신청한 셀러예요. 하는 일·에이전시 코드를 확인하고 ‘승인’ 또는 ‘반려’를 눌러 주세요."],
         ["SELLER", "셀러 관리", `모든 셀러(라이브 셀러·인플루언서 등)예요. 직업군과 ${AGENCY_LABEL}는 관리자만 봐요. 수수료·정산 계좌도 여기서 정해요.`],
         ["agency", `${AGENCY_LABEL} 관리${agencyPending ? ` ${agencyPending}` : ""}`, `${AGENCY_LABEL} 가입 신청을 승인하고, 직접 등록·코드 발급·로그인 계정 연결을 해요. 셀러가 가입할 때 이 코드를 넣으면 그 ${AGENCY_LABEL} 소속이 돼요.`],
         ["agencySettle", `${AGENCY_LABEL} 정산`, `달마다 ${AGENCY_LABEL}별 소속 셀러 매출과 ${AGENCY_LABEL} 수수료를 보고, 입금한 뒤 ‘입금 완료’를 눌러요.`],
@@ -185,7 +179,6 @@ export default function NetworkConsole({ mode }: { mode: Mode }) {
       ]
     : isAdmin
     ? [
-        ["pending", `가입 승인 대기${pendingCount ? ` ${pendingCount}` : ""}`, "새로 가입을 신청한 계정이에요. 신청 내용과 소속을 확인하고 ‘승인’ 또는 ‘반려’를 눌러 주세요."],
         ["tree", "소속 한눈에", "누가 누구 아래에 있는지 나무 모양으로 보여 줘요. ▸ 를 누르면 아래 계정을 펼치거나 접어요."],
         ["DISTRIBUTOR", `${DISTRIBUTOR_LABEL} 관리`, `가장 위 단계예요. 계정 만들기 · 수수료 · 하위 가입 승인 권한 · 소속 코드를 관리해요.`],
         ["PARTNER", `${PARTNER_LABEL} 관리`, `${DISTRIBUTOR_LABEL} 아래 단계예요(협회·MCN 등). 어느 ${DISTRIBUTOR_LABEL} 아래인지와 수수료를 정해요.`],
@@ -196,7 +189,6 @@ export default function NetworkConsole({ mode }: { mode: Mode }) {
         ["test", "테스트 계정", "오픈 전 확인용 로그인 버튼을 켜고 끄고, 버튼에 넣을 계정을 관리해요. 실제 오픈 전에 꼭 꺼 주세요."],
       ]
     : [
-        ["pending", `가입 승인 대기${pendingCount ? ` ${pendingCount}` : ""}`, "내 소속 코드로 가입을 신청한 계정이에요. 승인 권한이 있으면 여기서 승인해요."],
         ["tree", "내 아래 계정", "내 아래에 있는 계정과 매출·수익을 나무 모양으로 봐요. ▸ 를 누르면 펼치거나 접어요."],
         ["rates", "수수료별 실적", "바로 아래 계정을 수수료가 같은 것끼리 묶어서, 매출과 내 몫을 보여 줘요."],
       ];
@@ -345,25 +337,22 @@ export default function NetworkConsole({ mode }: { mode: Mode }) {
                       <div className="flex flex-wrap gap-1.5">
                         {(x.type === "DISTRIBUTOR" || x.type === "PARTNER") && (
                           <>
-                            <button className={`${btn} ${x.canApprove ? "bg-emerald-600 text-white tone-on" : "border border-gray-300 text-gray-700"}`} disabled={busy} onClick={() => call({ action: "setCanApprove", userId: x.userId, enabled: !x.canApprove })} data-testid="toggle-approve">
-                              하위 승인 {x.canApprove ? "켜짐" : "꺼짐"}
-                            </button>
                             <button className={`${btn} border border-gray-300 text-gray-700`} disabled={busy} onClick={() => call({ action: "newCode", userId: x.userId })}>
                               {x.partnerCode ? "코드 다시 발급" : "코드 발급"}
                             </button>
                           </>
                         )}
-                        {x.type === "INFLUENCER" && !SELLER_NO_APPROVAL && (
+                        {x.type === "INFLUENCER" && !SELLER_NO_APPROVAL && x.kliveboxEnabled && (
                           <button
-                            className={`${btn} ${x.kliveboxEnabled ? "bg-blue-600 text-white tone-on" : "border border-gray-300 text-gray-700"}`}
+                            className={`${btn} border border-gray-300 text-gray-700`}
                             disabled={busy}
                             data-testid="toggle-seller"
                             onClick={async () =>
-                              (await appConfirm(x.kliveboxEnabled ? `${x.name}님의 셀러 승인을 취소할까요? 몰 전용으로 돌아가요(데이터 유지).` : `${x.name}님을 셀러로 승인할까요? 같은 아이디로 셀러 기능을 써요.`)) &&
-                              call({ action: "klivebox", userId: x.userId, enabled: !x.kliveboxEnabled })
+                              (await appConfirm(`${x.name}님의 라이브 이용 승인을 취소할까요? 몰 전용으로 돌아가요. 기존 데이터는 유지됩니다.`)) &&
+                              call({ action: "klivebox", userId: x.userId, enabled: false })
                             }
                           >
-                            셀러 승인 {x.kliveboxEnabled ? "켜짐" : "꺼짐"}
+                            라이브 이용 승인 취소
                           </button>
                         )}
                         {x.type === "BUYER" && x.products && <span className="text-xs text-gray-500">공급 상품 {x.products.length}개</span>}
@@ -382,9 +371,10 @@ export default function NetworkConsole({ mode }: { mode: Mode }) {
         <h1 className="text-xl font-bold text-gray-900">{isAdmin ? (AGENCY_MODE ? `셀러·${AGENCY_LABEL} 관리` : "가입 승인·소속 구조") : me ? `${TYPE_NAME[me.type]} 관리` : "소속 관리"}</h1>
         <p className="mt-1 text-sm text-gray-600">
           {isAdmin
-            ? AGENCY_MODE ? `셀러 가입 신청을 승인하고, 셀러·${AGENCY_LABEL}와 수수료·정산 계좌를 관리해요.` : `가입 신청을 승인하고, 계정마다 누구 아래에 있는지(소속)와 수수료를 정하는 곳이에요.`
+            ? `셀러 소속과 수수료·정산 계좌를 관리해요. 셀러 신청은 ‘셀러 가입 승인’에서 확인하세요.`
             : `내 아래 계정의 실적과 수수료를 관리해요. 바로 아래 계정에게 내 수수료(${me?.rate ?? 0}%) 안에서 수수료를 정해 줄 수 있고, 나는 "내 % − 아래 %"를 가져가요.`}
         </p>
+        {isAdmin && <a href="/admin/seller-approvals" className="mt-2 inline-flex rounded-lg bg-brand-50 px-3 py-2 text-sm font-bold text-brand-700">셀러 가입 승인 →</a>}
       </div>
 
       {AGENCY_MODE && isAdmin ? <HowItWorksAgency /> : <HowItWorks admin={isAdmin} />}
@@ -397,7 +387,7 @@ export default function NetworkConsole({ mode }: { mode: Mode }) {
             <Card label="셀러(라이브·인플루언서 등)" value={`${all("SELLER").length}명`} />
             <Card label={AGENCY_LABEL} value={`${(d.agencies ?? []).filter((a) => a.isActive).length}곳`} />
             <Card label={`기간 ${MALL_NAME} 매출`} value={won(all("SELLER").reduce((a, x) => a + x.ownSales, 0))} />
-            <Card label="승인 대기" value={`${pendingCount}건`} />
+            <Card label="에이전시 가입 대기" value={`${agencyPending}건`} />
           </>
         ) : isAdmin ? (
           <>
@@ -408,7 +398,7 @@ export default function NetworkConsole({ mode }: { mode: Mode }) {
               <Card label="셀러(라이브·인플루언서)" value={`${all("SELLER").length + all("INFLUENCER").length}명`} />
             )}
             <Card label="기간 매출(판매·공급)" value={won(totalSales)} />
-            <Card label="승인 대기" value={`${pendingCount}건`} />
+            <Card label="셀러" value={`${all("SELLER").length}명`} />
           </>
         ) : (
           <>
@@ -420,16 +410,8 @@ export default function NetworkConsole({ mode }: { mode: Mode }) {
         )}
       </div>
 
-      {(pendingCount > 0 && tab !== "pending") || noPayout > 0 ? (
+      {noPayout > 0 ? (
         <div className="space-y-2" data-testid="todo">
-          {pendingCount > 0 && tab !== "pending" && (
-            <button type="button" onClick={() => setTab("pending")} className="flex w-full items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-left text-sm">
-              <span>
-                <b className="text-amber-900">지금 할 일</b> <span className="text-amber-800">가입 승인을 기다리는 신청이 {pendingCount}건 있어요.</span>
-              </span>
-              <span className="shrink-0 text-xs font-bold text-amber-900">바로 보기 →</span>
-            </button>
-          )}
           {noPayout > 0 && (
             <p className="rounded-xl border border-gray-200 bg-white px-4 py-3 text-xs text-gray-600">
               정산 계좌가 없는 계정이 <b className="text-gray-900">{noPayout}개</b> 있어요. 각 관리 탭의 ‘정산 정보 등록’ 버튼(노란색)으로 넣을 수 있어요. 계좌가 없으면 수익이 생겨도 보내 드릴 수 없어요.
@@ -443,7 +425,6 @@ export default function NetworkConsole({ mode }: { mode: Mode }) {
           내 소속 코드 <b className="font-mono text-brand-700">{me.partnerCode}</b> — 인플루언서·{BRAND_LABEL}가 {MALL_NAME} 가입 신청 때 이 코드를 넣으면 내 아래로 들어와요.
           {me.type === "PARTNER" ? " 셀러는 최고관리자에게 소속 연결을 요청해 주세요." : ` ${PARTNER_LABEL}·셀러 연결은 최고관리자에게 요청해 주세요.`}
           <span className="ml-1 text-xs text-gray-500">가입 링크: /mall/signup?mode=account&code={me.partnerCode}</span>
-          {!me.canApprove && <span className="ml-1 text-xs text-amber-700">(하위 가입 승인 권한이 꺼져 있어요 — 최고관리자가 승인해요)</span>}
         </div>
       )}
 
@@ -455,98 +436,6 @@ export default function NetworkConsole({ mode }: { mode: Mode }) {
         ))}
       </div>
       <p className="-mt-2 rounded-lg bg-gray-50 px-3 py-2 text-xs leading-relaxed text-gray-600" data-testid="tab-desc">{TAB_DESC[tab]}</p>
-
-      {tab === "pending" && (
-        <section className="space-y-3">
-          {isAdmin && AGENCY_MODE && agencyPending > 0 && (
-            <button type="button" onClick={() => setTab("agency")} className="w-full rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-left text-sm text-rose-700" data-testid="pending-agency-apply">
-              {AGENCY_LABEL} 가입 신청 <b>{agencyPending}건</b>이 승인을 기다려요 → ‘{AGENCY_LABEL} 관리’ 탭에서 승인·반려
-            </button>
-          )}
-          {d.pending.length === 0 && d.sellerRequests.length === 0 && <p className="rounded-xl border border-gray-200 bg-white py-10 text-center text-sm text-gray-500">승인 대기 중인 신청이 없어요.</p>}
-          {d.pending.map((a) => (
-            <div key={a.userId} className="rounded-xl border border-gray-200 bg-white p-4 text-sm" data-testid="pending-row">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${TYPE_COLOR[a.type as Node["type"]] ?? "bg-gray-100"}`}>{TYPE_NAME[a.type as Node["type"]] ?? a.type}</span>
-                <b className="text-gray-900">{a.name}</b>
-                <span className="text-xs text-gray-500">{a.email} · {a.phone}</span>
-                {a.status === "REJECTED" && <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-bold text-red-600">반려됨 — {a.rejectReason}</span>}
-              </div>
-              {AGENCY_MODE ? (
-                <p className="mt-1.5 text-xs text-gray-600" data-testid="pending-agency">
-                  하는 일: <b>{a.data?.occupation ?? "-"}</b> · {AGENCY_LABEL}: {a.agencyName ? <b>{a.agencyName} ({a.agencyCode})</b> : a.agencyCode ? <span className="text-amber-700">코드 {a.agencyCode} — 찾을 수 없음</span> : "없음"}
-                </p>
-              ) : (
-              <p className="mt-1.5 text-xs text-gray-600">
-                소속: {a.parentName ? `${a.parentName} (코드 ${a.partnerCode})` : a.partnerCode ? `코드 ${a.partnerCode} — 찾을 수 없음` : "없음(최고관리자 직속)"}
-              </p>
-              )}
-              <p className="mt-1 text-xs text-gray-500">
-                {Object.entries(a.data || {})
-                  .filter(([k]) => !["accountNumber", "agencyCode", "occupation"].includes(k))
-                  .map(([k, v]) => `${FIELD[k] ?? k}: ${v}`)
-                  .join(" · ")}
-              </p>
-              {a.status === "PENDING" && a.canReview && (
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  {isAdmin && !AGENCY_MODE && (
-                    <select className="h-8 rounded-lg border border-gray-300 px-2 text-xs" defaultValue={a.parentUserId ?? ""} id={`par-${a.userId}`} aria-label="소속">
-                      <option value="">최고관리자 직속</option>
-                      {uplines.map((u) => (
-                        <option key={u.userId} value={u.userId}>
-                          {TYPE_NAME[u.type]} {u.name}
-                        </option>
-                      ))}
-                    </select>
-                  )}
-                  <button
-                    className={`${btn} bg-brand-500 text-white hover:bg-brand-600`}
-                    disabled={busy}
-                    data-testid="approve"
-                    onClick={async () => {
-                      if (!(await appConfirm(`${a.name}님을 ${TYPE_NAME[a.type as Node["type"]]}(으)로 승인할까요?`))) return;
-                      const sel = isAdmin && !AGENCY_MODE ? (document.getElementById(`par-${a.userId}`) as HTMLSelectElement | null)?.value ?? "" : undefined;
-                      await call({ action: "approve", userId: a.userId, ...(isAdmin && !AGENCY_MODE ? { parentUserId: sel || null } : {}) }, "승인했어요.");
-                    }}
-                  >
-                    승인
-                  </button>
-                  <button
-                    className={`${btn} border border-gray-300 text-gray-700`}
-                    disabled={busy}
-                    onClick={async () => {
-                      const reason = await ask(`${a.name}님 신청을 반려할 사유를 적어 주세요. (신청자에게 보여요)`);
-                      if (reason) await call({ action: "reject", userId: a.userId, reason });
-                    }}
-                  >
-                    반려
-                  </button>
-                </div>
-              )}
-              {a.status === "PENDING" && !a.canReview && <p className="mt-2 text-xs text-amber-700">승인 권한이 없어요 — 최고관리자가 승인해요.</p>}
-            </div>
-          ))}
-          {d.sellerRequests.map((s) => (
-            <div key={s.userId} className="flex flex-wrap items-center gap-2 rounded-xl border border-blue-100 bg-blue-50/40 p-4 text-sm" data-testid="seller-request">
-              <span className="rounded-full bg-pink-50 px-2 py-0.5 text-[11px] font-bold text-pink-700">셀러 신청</span>
-              <b>{s.name}</b>
-              <span className="text-xs text-gray-500">인플루언서{s.parentName ? ` · 소속 ${s.parentName}` : ""}</span>
-              {s.canReview ? (
-                <span className="ml-auto flex gap-2">
-                  <button className={`${btn} bg-brand-500 text-white hover:bg-brand-600`} disabled={busy} data-testid="seller-approve" onClick={async () => (await appConfirm(`${s.name}님을 셀러로 승인할까요? 같은 아이디로 셀러 기능을 쓸 수 있어요.`)) && call({ action: "sellerReview", userId: s.userId, approve: true }, "셀러로 승인했어요.")}>
-                    셀러 승인
-                  </button>
-                  <button className={`${btn} border border-gray-300 text-gray-700`} disabled={busy} onClick={() => call({ action: "sellerReview", userId: s.userId, approve: false })}>
-                    반려
-                  </button>
-                </span>
-              ) : (
-                <span className="ml-auto text-xs text-amber-700">최고관리자가 승인해요</span>
-              )}
-            </div>
-          ))}
-        </section>
-      )}
 
       {tab === "tree" && (
         <section className="rounded-xl border border-gray-200 bg-white p-4" data-testid="tree">
@@ -811,7 +700,7 @@ function HowItWorks({ admin }: { admin: boolean }) {
         </div>
         <div>
           <p className="font-semibold text-gray-800">③ 가입 승인</p>
-          <p className="mt-1">가입 신청이 오면 ‘가입 승인 대기’에 쌓여요. 소속 코드를 넣고 신청하면 그 계정 아래로 들어오고, 승인할 때 소속을 바꿀 수도 있어요. {admin ? `${DISTRIBUTOR_LABEL}·${PARTNER_LABEL}에게 ‘하위 승인’을 켜 주면 그 계정이 직접 승인할 수 있어요.` : "‘하위 승인’ 권한이 꺼져 있으면 최고관리자가 승인해요."}</p>
+          <p className="mt-1">셀러 신청은 ‘셀러 가입 승인’에서 최고관리자 또는 현재 소속 담당자가 처리할 수 있어요.</p>
         </div>
       </div>
     </details>

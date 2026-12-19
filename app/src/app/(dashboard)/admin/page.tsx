@@ -1,3 +1,4 @@
+import { pendingSellerTotal } from "@/lib/sellerReviews";
 import { BrandSymbol } from "@/components/shared/BrandProvider";
 import { Icon } from '@/components/shared/Icon';
 import { redirect } from "next/navigation";
@@ -63,7 +64,7 @@ export default async function AdminDashboard() {
       _sum: { finalAmount: true, partialCancelAmount: true },
       where: { status: { in: [...COMPLETED_STATUSES] } },
     }),
-    prisma.sellerProfile.count({ where: { isApproved: false, ...notRoom, NOT: withdrawnSellerApplication } }),
+    pendingSellerTotal().catch(() => null),
     // 최근 주문 — 결제된 상품주문만 (결제 실패·미결제 제외, 결제 후 취소는 포함)
     prisma.order.findMany({
       where: {
@@ -226,10 +227,10 @@ export default async function AdminDashboard() {
             <Icon name="Chart" size={14} />
             <span className="whitespace-nowrap">방문 통계</span>
           </Link>
-          {pendingSellers > 0 && (
-            <Link href="/admin/sellers" className="flex min-h-9 items-center gap-1.5 rounded-lg border border-brand-100 bg-brand-50 px-2.5 text-[11px] font-medium text-brand-700 transition-colors hover:bg-brand-100 sm:px-3 sm:text-xs">
+          {pendingSellers !== null && pendingSellers > 0 && (
+            <Link href="/admin/seller-approvals" className="flex min-h-9 items-center gap-1.5 rounded-lg border border-brand-100 bg-brand-50 px-2.5 text-[11px] font-medium text-brand-700 transition-colors hover:bg-brand-100 sm:px-3 sm:text-xs">
               <Icon name="Warning" size={13} />
-              <span className="whitespace-nowrap">승인 대기 {pendingSellers}명</span>
+              <span className="whitespace-nowrap">승인 대기 {pendingSellers}건</span>
             </Link>
           )}
         </div>
@@ -252,15 +253,15 @@ export default async function AdminDashboard() {
 
       {/* Today Overview */}
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <div className="bg-brand-400 rounded-xl p-3 sm:p-4 text-black">
-          <p className="text-black/60 text-[9px] sm:text-[10px] font-medium mb-1">오늘 주문</p>
+        <div className="summary-accent rounded-xl p-3 sm:p-4">
+          <p className="text-xs font-medium mb-1">오늘 주문</p>
           <p className="text-xl sm:text-2xl font-bold">{todayOrders}</p>
-          <p className="text-black/50 text-[9px] sm:text-[10px] mt-1">전체 {totalOrders.toLocaleString("ko-KR")}건</p>
+          <p className="text-xs mt-1">전체 {totalOrders.toLocaleString("ko-KR")}건</p>
         </div>
-        <div className="bg-brand-400 rounded-xl p-3 sm:p-4 text-black">
-          <p className="text-black/60 text-[9px] sm:text-[10px] font-medium mb-1">총 매출</p>
+        <div className="summary-accent rounded-xl p-3 sm:p-4">
+          <p className="text-xs font-medium mb-1">총 매출</p>
           <p className="text-[13px] sm:text-xl font-bold leading-tight break-all">{formatPrice(revenue)}</p>
-          <p className="text-black/50 text-[9px] sm:text-[10px] mt-1">누적 매출액</p>
+          <p className="text-xs mt-1">누적 매출액</p>
         </div>
         <div className="bg-gray-900 rounded-xl p-3 sm:p-4 text-white">
           <p className="text-gray-300 text-[9px] sm:text-[10px] font-medium mb-1">오늘 가입</p>
@@ -453,7 +454,7 @@ export default async function AdminDashboard() {
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3">
           {[
             { href: "/admin/users", label: "회원 관리", icon: "Users", desc: "회원 목록 & 권한" },
-            { href: "/admin/sellers", label: "라이브 셀러 관리", icon: "Store", desc: "승인 & 관리" },
+            { href: "/admin/seller-approvals", label: "셀러 가입 승인", icon: "Certified", desc: "신청 검토와 처리 이력" },
             { href: "/admin/products", label: "상품 관리", icon: "Package", desc: "상품 등록 & 관리" },
             { href: "/admin/orders", label: "주문 관리", icon: "OrderManagement", desc: "주문 처리" },
             { href: "/admin/settlements", label: "정산", icon: "Settlement", desc: "라이브 셀러 정산" },

@@ -194,7 +194,7 @@ export default function SellerShopBottomNav({
           <button
             onClick={handleLogout}
             title="로그아웃"
-            className="flex flex-col items-center justify-center gap-1 w-14 h-14 rounded-xl text-gray-400 hover:bg-red-50 hover:text-red-500 transition-colors"
+            className="flex flex-col items-center justify-center gap-1 w-14 h-14 rounded-xl text-gray-600 hover:bg-red-50 hover:text-red-700 transition-colors"
           >
             <Icon name="Logout" size={24} strokeWidth={1.5} />
             <span className="text-[11px] leading-tight font-medium">
@@ -205,7 +205,7 @@ export default function SellerShopBottomNav({
           <Link
             href={loginPath}
             title="로그인"
-            className="flex flex-col items-center justify-center gap-1 w-14 h-14 rounded-xl text-gray-400 hover:bg-brand-50 hover:text-brand-600 transition-colors"
+            className="flex flex-col items-center justify-center gap-1 w-14 h-14 rounded-xl text-gray-600 hover:bg-brand-50 hover:text-brand-600 transition-colors"
           >
             <Icon name="Login" size={24} strokeWidth={1.5} />
             <span className="text-[11px] leading-tight font-medium">
