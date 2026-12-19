@@ -6,6 +6,7 @@ import { defaultSeason, isSeason, seasons, showSeason, type Charm, type Season, 
 
 const SeasonContext = createContext({
   value: defaultSeason,
+  site: defaultSeason,
   apply: (_value: SeasonSettings) => {},
 });
 export const useSeason = () => useContext(SeasonContext);
@@ -54,7 +55,7 @@ export default function ThemeEffect({ initial, children }: { initial: SeasonSett
   // 메인은 각 배경과 조작부 사이에서 한 번만 그린다.
   const landing = pathname === "/" || pathname === "/main-preview" || pathname === "/site-preview";
   return (
-    <SeasonContext.Provider value={{ value: visible ? value : defaultSeason, apply }}>
+    <SeasonContext.Provider value={{ value: visible ? value : defaultSeason, site: embedded ? defaultSeason : value, apply }}>
       {children}
       {!landing && <SeasonLayer />}
     </SeasonContext.Provider>

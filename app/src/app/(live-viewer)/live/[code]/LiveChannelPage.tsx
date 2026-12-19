@@ -1,4 +1,6 @@
 "use client";
+import {RoomLayer, type EffectSource} from "@/components/live/RoomEffect";
+import {useLiveProductEvents} from "@/lib/live/useLiveProductEvents";
 
 import { liveShareCard, liveSharePath, liveShareTitle } from "@/lib/live/share";
 
@@ -80,7 +82,7 @@ interface ChannelCoupon {
   minOrderAmount: number | null;
 }
 
-interface ChannelData {
+interface ChannelData extends EffectSource {
   shareSlogan: string | null;
   id: string;
   title: string;
@@ -259,6 +261,7 @@ export default function LiveChannelPage() {
   }, [fetchChannel]);
 
   // 대문 미리보기 중 휴대폰 화면이 꺼지지 않게(2026-12-16)
+  useLiveProductEvents(channel?.status === "LIVE" || channel?.status === "SCHEDULED" ? code : undefined, fetchChannel);
   useLiveScreenWakeLock(channel?.status === "LIVE");
 
   useEffect(() => {
@@ -452,6 +455,7 @@ export default function LiveChannelPage() {
         ["--btn-color" as any]: BTN_COLOR,
       }}
     >
+      <RoomLayer live={channel} lobby />
       <LiveMarginBackdrop designId={siteSettings.marginDesign} />
       {/* 비로그인 사용자: 소셜 로그인 유도 */}
       <ShopLoginGate sellerName={channel.seller.shopName} sellerSlug={channel.seller.slug} callbackPath={fromWatchLink ? `/live/${code}/watch` : undefined} />

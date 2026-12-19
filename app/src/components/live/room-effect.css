@@ -1,0 +1,278 @@
+.room-scene {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+  container-type: size;
+  mask-image: linear-gradient(#000 48%, #0005 75%, transparent 98%);
+}
+.room-scene * {
+  pointer-events: none;
+}
+.room-scene.room-lobby {
+  position: fixed;
+  z-index: 18;
+  inset-block: 56px 45px;
+  mask-image: linear-gradient(90deg, #000, #0003 38%, #0003 62%, #000);
+}
+.room-bit {
+  position: absolute;
+  width: var(--size);
+  height: var(--size);
+  opacity: var(--opacity);
+  animation: room-drop var(--time) linear var(--offset) infinite;
+}
+.room-bit svg {
+  display: block;
+  overflow: visible;
+  animation: room-drift 3.8s ease-in-out var(--offset) infinite alternate;
+  filter: drop-shadow(0 1px 1px #15306221);
+}
+.room-scene:is(
+    [data-path="fall"],
+    [data-path="sway"],
+    [data-path="rain"],
+    [data-path="rise"],
+    [data-path="fountain"],
+    [data-path="spiral"]
+  )
+  .room-bit {
+  top: 0 !important;
+}
+.room-scene[data-path="sway"] .room-bit svg {
+  animation-name: room-tumble;
+}
+.room-scene[data-path="rain"] .room-bit {
+  animation-name: room-rain;
+}
+.room-scene:is([data-path="rain"], [data-path="drive"]) svg {
+  animation: none;
+}
+.room-scene[data-path="rise"] .room-bit {
+  animation-direction: reverse;
+}
+.room-scene[data-path="fountain"] .room-bit {
+  animation-name: room-spray;
+}
+.room-scene[data-path="glow"] .room-bit {
+  animation-name: room-glow;
+}
+.room-scene[data-path="burst"] .room-bit {
+  animation-name: room-burst;
+}
+.room-scene[data-path="drive"] .room-bit {
+  left: 0 !important;
+  animation-name: room-drive;
+}
+.room-scene[data-path="spiral"] .room-bit {
+  animation-name: room-spiral;
+  animation-timing-function: ease-in-out;
+}
+.room-scene[data-path="float"] .room-bit {
+  animation-name: room-float;
+  animation-timing-function: ease-in-out;
+}
+.room-scene[data-room-effect="deadline"]:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow:
+    inset 0 0 26px #ff4e3380,
+    inset 0 0 4px #ffaf54;
+  border-radius: 10px;
+  animation: room-border 3.6s ease-in-out infinite alternate;
+}
+.room-lights {
+  position: absolute;
+  display: flex;
+  justify-content: space-around;
+  width: 100%;
+  top: 0;
+}
+.room-lights:before {
+  content: "";
+  position: absolute;
+  width: 100%;
+  top: -16px;
+  border-radius: 50%;
+  height: 33px;
+  border-bottom: 2px solid #345046;
+}
+.room-lights i {
+  width: 9px;
+  height: 14px;
+  background: currentColor;
+  border-radius: 50% 50% 70% 70%;
+  box-shadow:
+    0 0 12px currentColor,
+    inset 2px 1px 2px #fff;
+  transform: translateY(4px);
+  animation: room-border 3s infinite alternate;
+}
+.room-lights i:nth-child(odd) {
+  animation-delay: -2s;
+}
+.room-moon {
+  position: absolute;
+  right: 5%;
+  top: 12%;
+  width: min(23%, 98px);
+  filter: drop-shadow(0 0 14px #ffe89788);
+}
+.room-toggle {
+  position: absolute;
+  top: 19%;
+  left: 10px;
+  z-index: 19;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 20px;
+  padding: 7px 10px;
+  background: #0b173a99;
+  color: white;
+  border: 1px solid #ffffff40;
+}
+.room-toggle.room-toggle-lobby {
+  position: fixed;
+  top: calc(96px + env(safe-area-inset-top));
+  left: auto;
+  right: max(88px, 50% - 136px);
+  z-index: 25;
+}
+@keyframes room-border {
+  from {
+    opacity: 0.44;
+  }
+  to {
+    opacity: 0.96;
+  }
+}
+@keyframes room-drop {
+  from {
+    transform: translateY(-110%);
+  }
+  to {
+    transform: translateY(104cqh);
+  }
+}
+@keyframes room-drift {
+  to {
+    transform: translateX(var(--wind)) rotate(15deg);
+  }
+}
+@keyframes room-tumble {
+  from {
+    transform: translateX(-10px) rotate(-36deg);
+  }
+  to {
+    transform: translateX(var(--wind)) rotate(65deg) scaleX(0.65);
+  }
+}
+@keyframes room-rain {
+  from {
+    transform: translate(10cqw, -100%);
+  }
+  to {
+    transform: translate(-18cqw, 105cqh);
+  }
+}
+@keyframes room-spray {
+  0% {
+    transform: translate(0, 98cqh) scale(0.5);
+    opacity: 0;
+  }
+  35% {
+    transform: translate(var(--wind), 52cqh);
+    opacity: var(--opacity);
+  }
+  100% {
+    transform: translate(-12px, -10cqh) rotate(70deg);
+    opacity: 0;
+  }
+}
+@keyframes room-spiral {
+  0% {
+    transform: translate(0, 92cqh) scale(0.4);
+  }
+  25% {
+    transform: translate(12cqw, 70cqh);
+  }
+  50% {
+    transform: translate(-9cqw, 43cqh) scale(0.65);
+  }
+  75% {
+    transform: translate(15cqw, 24cqh) rotate(90deg);
+  }
+  100% {
+    transform: translate(-16cqw, -9cqh) scale(1.3) rotate(250deg);
+  }
+}
+@keyframes room-glow {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(0.45);
+  }
+  50% {
+    opacity: var(--opacity);
+    transform: scale(1.2);
+  }
+}
+@keyframes room-burst {
+  0%,
+  78%,
+  100% {
+    opacity: 0;
+    transform: translate(-40%, -40%) scale(0.12);
+  }
+  20% {
+    opacity: var(--opacity);
+    transform: translate(-40%, -40%) scale(0.76);
+  }
+  60% {
+    opacity: 0;
+    transform: translate(-40%, -18%) scale(1.26);
+  }
+}
+@keyframes room-drive {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(110cqw);
+  }
+}
+@keyframes room-float {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: translateY(0);
+  }
+  42% {
+    opacity: var(--opacity);
+    transform: translate(7cqw, -8cqh);
+  }
+  76% {
+    opacity: 0.55;
+    transform: translate(-3cqw, -2cqh);
+  }
+}
+@media (max-width: 768px) {
+  .room-bit:nth-child(n + 41) {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .room-scene:not(.room-preview),
+  .room-toggle {
+    display: none;
+  }
+  .room-preview * {
+    animation-play-state: paused !important;
+  }
+}

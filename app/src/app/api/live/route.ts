@@ -1,4 +1,5 @@
 import {viewerPurchases} from "@/lib/purchaseOverlay";
+import { readRoomEffect } from "@/lib/live/roomEffectServer";
 import { liveCouponExpired } from "@/lib/live/couponExpiry";
 import { LIVE_SLOGAN_MAX, normalizeLiveSlogan } from "@/lib/live/share";
 import { NextRequest, NextResponse } from "next/server";
@@ -289,7 +290,7 @@ export async function GET(req: NextRequest) {
     const result = await hotCached(`${LIVE_DETAIL_CACHE}${code}`, LIVE_DETAIL_TTL_MS, () => loadLiveDetail(code));
     if (!result) return NextResponse.json({ error: "라이브를 찾을 수 없습니다." }, { status: 404 });
     if (mode === "product_events") {
-      return result.status === "LIVE" ? liveProductEvents(result.id, req.signal) : new Response(null, { status: 204 });
+      return (result.status === "LIVE" || result.status === "SCHEDULED") ? liveProductEvents(result.id, req.signal) : new Response(null, { status: 204 });
     }
     // 지난 방송 원본은 셀러 본인·최고관리자만 — 시청자에게는 녹화·유튜브 다시보기와 라이브 특가를 주지 않는다(2026-11-22)
     if (result.status === "ENDED" && !(await canViewOriginalVod(result.seller.id))) {
@@ -311,6 +312,8 @@ export async function GET(req: NextRequest) {
         viewerCount: result.status === "LIVE" ? countLiveViewers(result.id) : result.viewerCount,
         // 실시간 연결이 끊긴 시청 화면도 받을 수 있게 최근 20초의 방송 효과(최대 4개)를 함께 내려 준다(2026-12-16)
         purchaseAlerts: result.status==="LIVE" && !result.isPaused ? await viewerPurchases(result.id,result.sellerId).catch(()=>null) : null,
+        roomEffect: await readRoomEffect(result.id, result.status),
+        effectTime: Date.now(),
         chatEffects: result.status === "LIVE" ? await recentChatEffects(result.id) : [],
       },
       // 시청 화면이 '입장 후 채팅' 기준 시각을 서버 시계로 맞출 때 쓴다(2026-12-17)

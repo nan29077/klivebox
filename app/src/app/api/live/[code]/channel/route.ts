@@ -1,3 +1,4 @@
+import { readRoomEffect } from "@/lib/live/roomEffectServer";
 import { NextRequest, NextResponse } from "next/server";
 import { canViewOriginalVod } from "@/lib/vodAccess";
 import { auth } from "@/lib/auth";
@@ -157,6 +158,8 @@ export async function GET(
     const saleStates = live.status === "ENDED" ? null : await liveSaleStates(live.sellerId, live.products.map((p) => p.productId));
     return NextResponse.json({
       channel: {
+        roomEffect: await readRoomEffect(live.id, live.status),
+        effectTime: Date.now(),
         id: live.id,
         title: live.title,
         shareSlogan: live.shareSlogan,

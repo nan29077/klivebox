@@ -30,6 +30,10 @@ function broadcast(liveId: string, message: string) {
   listeners.get(liveId)?.forEach(send => send(message));
 }
 
+export function notifyRoomEffect(liveId: string) {
+  broadcast(liveId, "data: room-effect\n\n");
+}
+
 export function notifyLiveProducts(liveId: string) {
   invalidateHotCache("live-detail:");
   broadcast(liveId, "data: products\n\n");

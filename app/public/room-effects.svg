@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+<defs>
+<radialGradient id="glow"><stop stop-color="#ffffed"/><stop offset=".24" stop-color="#ffef84"/><stop offset="1" stop-color="#f8d65b" stop-opacity="0"/></radialGradient>
+<g id="float"><path fill="none" stroke="white" stroke-width="2" d="M32 40q-6 6 0 12t2 12"/><ellipse fill="currentColor" cx="32" cy="23" rx="18" ry="22"/><path d="M21 21q1-10 9-12" fill="none" stroke="white" opacity=".75" stroke-width="4" stroke-linecap="round"/></g>
+<g id="pass"><path fill="currentColor" d="M2 14h60v12a6 6 0 0 0 0 12v12H2V38a6 6 0 0 0 0-12Z"/><path d="M46 15v34" stroke-dasharray="4 3" stroke="white" stroke-width="2"/><g stroke="white" fill="none" stroke-width="3"><circle cx="19" cy="26" r="3"/><circle cx="32" cy="38" r="3"/><path d="M18 41l16-18"/></g></g>
+</defs>
+<symbol id="firefly" viewBox="0 0 64 64"><circle cx="32" cy="32" r="31" fill="url(#glow)"/></symbol>
+<symbol id="ember" viewBox="0 0 64 64"><path fill="#ff713e" d="M30 2C58 26 53 58 31 58S4 38 17 24l6 12Z"/><path fill="#ffe798" d="M31 28Q12 55 31 56T31 28"/></symbol>
+<symbol id="truck" viewBox="0 0 64 64"><rect fill="#3279ff" x="3" y="13" rx="5" width="37" height="32"/><path fill="#ffbe54" d="M41 22h11l10 13v10H41Z"/><path fill="#fff" d="M45 25h6l6 9H45ZM12 27h13l-4-5h5l7 7-7 7h-5l4-5H12Z"/><g fill="#233362" stroke="#fff" stroke-width="2"><circle cx="16" cy="46" r="7"/><circle cx="49" cy="46" r="7"/></g></symbol>
+<symbol id="clock" viewBox="0 0 64 64"><circle cx="32" cy="33" r="24" fill="#fffbf5" stroke="#fa6470" stroke-width="6"/><path d="M32 17v16l8 6" fill="none" stroke="#153277" stroke-width="5" stroke-linecap="round"/></symbol>
+<symbol id="rain" viewBox="0 0 64 64"><path d="M43 0 25 64" stroke="#8ed6ff" stroke-linecap="round" stroke-width="3"/></symbol>
+<symbol id="wind" viewBox="0 0 64 64"><path d="M3 12q30-10 57 0T7 27q-6-7 31-4t-17 17q-6-4 10-4t-2 21" fill="none" stroke="#bfe6ff" stroke-linecap="round" stroke-width="4"/></symbol>
+<symbol id="firework" viewBox="0 0 64 64"><g fill="none" stroke-linecap="round"><circle cx="32" cy="32" r="19" stroke="#ffe077" stroke-width="17" stroke-dasharray="1 6.46"/><circle cx="32" cy="32" r="29" stroke="#fc88bd" stroke-width="5" stroke-dasharray="2 5.59"/><circle cx="32" cy="32" r="9" stroke="#8bceff" stroke-width="6" stroke-dasharray="1 3.71"/></g></symbol>
+<symbol id="balloon" viewBox="0 0 64 64"><use href="#float" color="#ff82ad"/></symbol>
+<symbol id="mint" viewBox="0 0 64 64"><use href="#float" color="#4fe0cb"/></symbol>
+<symbol id="gold" viewBox="0 0 64 64"><use href="#float" color="#ffc964"/></symbol>
+<symbol id="ticket" viewBox="0 0 64 64"><use href="#pass" color="#2878f7"/></symbol>
+<symbol id="coupon" viewBox="0 0 64 64"><use href="#pass" color="#fc647e"/></symbol>
+</svg>

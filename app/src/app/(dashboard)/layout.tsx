@@ -90,6 +90,7 @@ export default async function DashboardLayout({
       { href: "/admin/revenue", iconName: "Ranking", label: "관리자 수익", group: "수수료·세무" },
       { href: "/admin/tax", iconName: "Receipt", label: "세무 관리", group: "수수료·세무" },
 
+      { href: "/admin/room-effects", iconName: "Live", label: "방송실 효과 관리", group: "라이브·방송" },
       { href: "/admin/live-costs", iconName: "Live", label: "자체 송출 포인트·비용", group: "라이브·방송" },
       { href: "/admin/games", iconName: "Play", label: "게임 관리", group: "라이브·방송" },
 
@@ -380,7 +381,7 @@ export default async function DashboardLayout({
     if (item.href === "/admin/node-settlements") return activeNodeCount > 0;
     // 라이브 상품관리: 라이브커머스가 꺼져 있으면 숨김
     if (item.href === "/admin/live-products") return flags.liveCommerce;
-    if (item.href === "/admin/live-costs") return flags.liveCommerce;
+    if (item.href === "/admin/room-effects" || item.href === "/admin/live-costs") return flags.liveCommerce;
     const gate = MENU_FEATURE_GATE.find((g) => g.match(item.href));
     return gate ? flags[gate.key] : true;
   });

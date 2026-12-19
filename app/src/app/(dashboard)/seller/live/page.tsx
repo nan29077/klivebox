@@ -19,6 +19,7 @@ import { GAME_TYPE_META, usesParticipants, type GameTypeId } from "@/lib/gameTyp
 import ImageUploader from "@/components/shared/ImageUploader";
 import ChatBotManager from "@/components/seller/ChatBotManager";
 import LiveChatManager from "@/components/seller/LiveChatManager";
+import RoomEffectPanel from "@/components/seller/RoomEffectPanel";
 import PurchaseOverlayPanel from "@/components/seller/PurchaseOverlayPanel";
 import HexNumBadge from "@/components/shared/HexNumBadge";
 import ScheduledTimePicker, { formatScheduled } from "@/components/shared/ScheduledTimePicker";
@@ -156,6 +157,7 @@ export default function SellerLivePage() {
   const [showStreamSetup, setShowStreamSetup] = useState<string | null>(null);
   // 방송 정보 수정(제목·소개·슬로건·예약 시간, 2026-12-17)
   const [showEditInfo, setShowEditInfo] = useState<string | null>(null);
+  const [showEffects,setShowEffects] = useState(false);
   const [activeTab, setActiveTab] = useState<"live" | "vod" | "channels" | "bot" | "overlay" | "settings">("live");
   // 2026-12-08 2차: 채널 방송실 번호(방송실 1 = 채널 스튜디오). 2번 이후 방송실은 채널 연동·챗봇·사이트 설정을 스튜디오에서 한 번에 한다
   const [channelRoomNo, setChannelRoomNo] = useState<number>(0);
@@ -921,13 +923,13 @@ export default function SellerLivePage() {
           { key: "live", label: "라이브/예정", icon: <Radio size={14} />, count: activeLives.length + scheduledLives.length },
           { key: "vod", label: "지난 방송", icon: <Clock size={14} />, count: endedLives.length },
           ...(studioOnlyTabs ? [] : [{ key: "channels" as const, label: "채널 연동", icon: <Network size={14} /> }, { key: "bot" as const, label: "AI 챗봇", icon: <Bot size={14} />, alert: botEnabled }]),
-          { key: "overlay", label: "구매 알림 오버레이", icon: <Monitor size={14} /> },
+          { key: "overlay", label: "오버레이 관리", icon: <Monitor size={14} /> },
           ...(studioOnlyTabs ? [] : [{ key: "settings" as const, label: "라이브 사이트 설정", icon: <Settings size={14} /> }]),
         ]}
       />
       {studioOnlyTabs && (
         <p className="mb-4 rounded-xl bg-[#f5f8ff] px-4 py-3 text-[12px] leading-relaxed text-[#3b5bdb]" data-testid="studio-settings-note">
-          채널 연동·AI 챗봇·라이브 사이트 설정·구매 알림 스티커와 소리는 채널 스튜디오(방송실 1)에서 한 번만 설정하면 모든 방송실에 똑같이 적용돼요. 이 방송실의 OBS 오버레이 주소는 아래 &lsquo;구매 알림 오버레이&rsquo; 탭에서 따로 받아요.
+          채널 연동·AI 챗봇·라이브 사이트 설정·구매 알림 스티커와 소리는 채널 스튜디오(방송실 1)에서 한 번만 설정하면 모든 방송실에 똑같이 적용돼요. 이 방송실의 OBS 오버레이 주소는 아래 &lsquo;오버레이 관리&rsquo; 탭에서 따로 받아요.
         </p>
       )}
 
@@ -944,7 +946,12 @@ export default function SellerLivePage() {
       ) : activeTab === "settings" ? (
         <LiveSiteSettingsPanel />
       ) : activeTab === "overlay" ? (
-        <PurchaseOverlayPanel />
+        <div className="min-w-0 space-y-4">
+          <div className="grid grid-cols-2 rounded-xl bg-gray-100 p-1" aria-label="오버레이 관리">
+            {["구매 알림","방송 효과"].map((name,i)=><button key={name} aria-pressed={showEffects===!!i} onClick={()=>setShowEffects(!!i)} className={"min-h-11 rounded-lg text-sm font-bold "+(showEffects===!!i?"bg-white text-brand-700 shadow-sm":"text-gray-500")}>{name}</button>)}
+          </div>
+          {showEffects ? <RoomEffectPanel shows={[...activeLives,...scheduledLives]} /> : <PurchaseOverlayPanel />}
+        </div>
       ) : activeTab === "bot" ? (
         <ChatBotManager onConfigSaved={fetchBotEnabled} onGoChannels={openChannels} />
       ) : loading ? (
