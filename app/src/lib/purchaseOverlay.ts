@@ -1,5 +1,5 @@
 /**
- * 구매 알림 오버레이 (OBS 브라우저 소스) — 방송 화면에 "○○님 구매 감사합니다" 와 구매 리스트를 띄운다.
+ * 오버레이 관리 (OBS 브라우저 소스) — 방송 화면에 "○○님 구매 감사합니다" 와 구매 리스트를 띄운다.
  *
  * 두 가지 주문을 한 줄짜리 '구매' 로 합친다.
  *  - 셀러샵 주문서(SocialOrder): 주문서를 제출하는 즉시. 대기 신청·취소 완료 건은 뺀다.
@@ -10,16 +10,40 @@
  * '이번 방송' 은 셀러가 리스트를 비운 시각(purchaseOverlayResetAt) 이후다.
  * 한 번도 비운 적이 없으면 최근 6시간을 보여준다.
  */
+import { channelRootId } from "@/lib/liveChannel";
+import { hotCached } from "@/lib/hotCache";
+import { createHash } from "node:crypto";
+import { defaultMotion, validMotion, motionKey, watchKey, photoKey, type PurchaseDesign } from "@/lib/stickerMotion";
 import { prisma } from "@/lib/prisma";
 import { readPreviewSellerDesign } from "@/lib/hq/seller-preview-design";
 import { getPurchaseSticker, purchaseStickerKey } from "@/lib/purchaseOverlayDesign";
 import { parseQuickProductItems } from "@/lib/quickProduct";
 
-export async function getPurchaseStickerId(sellerId: string) {
-  const preview = await readPreviewSellerDesign("purchase-sticker", sellerId);
-  if (preview !== null) return getPurchaseSticker(preview).id;
-  const value = await prisma.setting.findUnique({ where: { key: purchaseStickerKey(sellerId) }, select: { value: true } });
-  return getPurchaseSticker(value?.value).id;
+export function allowedPhoto(id:unknown){
+ if(typeof id!=="string"||!id.startsWith("photo:")||getPurchaseSticker(id).id!==id)return false;
+ const {AWS_S3_BUCKET:bucket,AWS_S3_PUBLIC_URL:cdn,AWS_S3_REGION:region="ap-northeast-2",AWS_S3_PREFIX:prefix="uploads"}=process.env;
+ const root=bucket?(cdn?.replace(/\/$/,"")||"https://"+bucket+".s3."+region+".amazonaws.com")+"/"+prefix+"/":"/uploads/";
+ return id.slice(6).startsWith(root)&&!id.slice(6+root.length).includes("/");
+}
+
+export async function purchaseDesign(sellerId:string):Promise<PurchaseDesign>{
+ const root=await channelRootId(sellerId);
+ const keys=[purchaseStickerKey(root),motionKey(root),photoKey(root),watchKey(root)];
+ const [preview,rows]=await Promise.all([readPreviewSellerDesign("purchase-sticker",root),prisma.setting.findMany({where:{key:{in:keys}},select:{key:true,value:true}})]);
+ const values=new Map(rows.map(r=>[r.key,r.value]));
+ let m;
+ try{m=JSON.parse(values.get(keys[1])||"null")}catch{}
+ const photo=values.get(keys[2]);
+ return {stickerId:getPurchaseSticker(preview??values.get(keys[0])).id,photo:allowedPhoto(photo)?photo!:"",viewer:values.get(keys[3])==="true",...(validMotion(m)?{motion:m.motion,speed:m.speed}:defaultMotion)}
+}
+
+export async function viewerPurchases(liveId:string,sellerId:string){
+ return hotCached("live-purchases:"+liveId,1400,async()=>{
+ const {viewer,stickerId,motion,speed}=await purchaseDesign(sellerId);
+ if(!viewer)return null;
+ const rows=await getOverlayPurchases(sellerId,new Date(Date.now()-45000),liveId);
+ return {stickerId,motion,speed,items:rows.slice(0,12).map(p=>({name:p.name,id:createHash("sha256").update(liveId+p.id).digest("hex").slice(0,20)}))};
+ })
 }
 
 export interface OverlayPurchase {
@@ -66,11 +90,11 @@ export function overlaySince(resetAt: Date | null | undefined, now = new Date())
 }
 
 /** 이 셀러의 '이번 방송' 구매 — 최신순 */
-export async function getOverlayPurchases(sellerId: string, since: Date): Promise<OverlayPurchase[]> {
+export async function getOverlayPurchases(sellerId: string, since: Date, liveStreamId?:string): Promise<OverlayPurchase[]> {
   const [socialOrders, orders] = await Promise.all([
     prisma.socialOrder.findMany({
       where: {
-        sellerId,
+        sellerId, liveStreamId,
         createdAt: { gte: since },
         isWaiting: false,
         // 취소가 끝난 주문서는 방송 리스트에서 뺀다 (요청·반려 단계는 아직 구매로 본다)
@@ -89,7 +113,7 @@ export async function getOverlayPurchases(sellerId: string, since: Date): Promis
     }),
     prisma.order.findMany({
       where: {
-        sellerId,
+        sellerId, liveStreamId,
         paymentStatus: "COMPLETED",
         paidAt: { gte: since },
         status: { notIn: ["CANCELLED", "REFUND_REQUESTED", "REFUNDED"] },

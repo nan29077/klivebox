@@ -1,0 +1,153 @@
+.klb-sticker {
+  display: block;
+  position: relative;
+  width: 100%;
+  animation: var(--move, none) var(--period) ease-in-out infinite;
+}
+.klb-sticker[data-motion="bounce"] {
+  --move: ks-bounce;
+  transform-origin: bottom;
+}
+.klb-sticker[data-motion="float"] {
+  --move: ks-float;
+}
+.klb-sticker[data-motion="shake"] {
+  --move: ks-shake;
+}
+.klb-sticker[data-motion="tilt"] {
+  --move: ks-tilt;
+  transform-origin: 50% 85%;
+}
+.klb-sticker[data-motion="pulse"] {
+  --move: ks-pulse;
+}
+.klb-sticker[data-motion="jelly"] {
+  --move: ks-jelly;
+}
+.klb-sticker[data-motion="spin"] {
+  --move: ks-spin;
+  animation-iteration-count: 1;
+}
+.klb-sticker[data-motion="pop"] {
+  --move: ks-pop;
+  animation-iteration-count: 1;
+}
+.klb-sticker[data-motion="glitter"]:before,
+.klb-sticker[data-motion="glitter"]:after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  width: 29%;
+  aspect-ratio: 1;
+  top: 0;
+  right: -2%;
+  background: #ffed87;
+  clip-path: polygon(50% 0, 61% 39%, 99% 50%, 61% 60%, 50% 100%, 39% 60%, 0 50%, 39% 39%);
+  animation: ks-glitter var(--period) ease-in-out infinite alternate;
+}
+.klb-sticker[data-motion="glitter"]:after {
+  top: 63%;
+  left: -4%;
+  animation-delay: calc(var(--period) * -0.84);
+}
+@keyframes ks-bounce {
+  0%,
+  55%,
+  100% {
+    transform: none;
+  }
+  30% {
+    transform: translateY(-14%);
+  }
+  60% {
+    transform: scale(1.06, 0.92);
+  }
+  76% {
+    transform: translateY(-5%);
+  }
+}
+@keyframes ks-float {
+  0%,
+  100% {
+    transform: translateY(2%) rotate(-4deg);
+  }
+  50% {
+    transform: translateY(-5%) rotate(4deg);
+  }
+}
+@keyframes ks-shake {
+  25% {
+    transform: translateX(-7%);
+  }
+  75% {
+    transform: translateX(7%);
+  }
+}
+@keyframes ks-tilt {
+  20% {
+    transform: rotate(-13deg);
+  }
+  70% {
+    transform: rotate(12deg);
+  }
+}
+@keyframes ks-pulse {
+  25%,
+  60% {
+    transform: scale(1.1);
+  }
+  45% {
+    transform: scale(0.98);
+  }
+}
+@keyframes ks-jelly {
+  26% {
+    transform: scale(1.13, 0.84);
+  }
+  44% {
+    transform: scale(0.89, 1.12);
+  }
+  62% {
+    transform: scale(1.05, 0.94);
+  }
+  80% {
+    transform: scale(0.98, 1.03);
+  }
+}
+@keyframes ks-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes ks-pop {
+  0% {
+    transform: scale(0.12);
+  }
+  55% {
+    transform: scale(1.14);
+  }
+  80% {
+    transform: scale(0.94);
+  }
+}
+@keyframes ks-glitter {
+  from {
+    opacity: 0.1;
+    transform: scale(0.36);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.12) rotate(36deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .klb-sticker,
+  .klb-sticker:before,
+  .klb-sticker:after,
+  .obs-purchase * {
+    animation: none !important;
+  }
+  .obs-purchase svg {
+    display: none;
+  }
+}

@@ -1,16 +1,20 @@
+import StickerMotion from "./StickerMotion";
+import type {Motion} from "@/lib/stickerMotion";
 import type { OverlayPurchase } from "@/lib/purchaseOverlay";
 
 interface Props {
+  settings?:Motion; compact?:boolean;
   sticker: string;
   purchase: Pick<OverlayPurchase, "name" | "product">;
   preview?: boolean;
 }
 
 /** 셀러 선택 화면과 OBS에서 같은 비율로 보이도록 구매자 이름 크기를 기준으로 배치한다. */
-export default function PurchaseAlertContent({ sticker, purchase, preview = false }: Props) {
+export default function PurchaseAlertContent({ sticker, purchase, settings, compact, preview = false }: Props) {
   return (
-    <div className={`flex items-center justify-center gap-[.6em] text-left font-display leading-tight text-white ${preview ? "text-xl sm:text-2xl" : "text-[5.6vw]"}`}>
-      <div className="w-[3.6em] shrink-0" style={preview ? undefined : { animation: "po-mark .7s ease-out both" }}>
+    <div className={`flex items-center justify-center gap-[.6em] text-left font-display leading-tight text-white ${compact ? "text-base" : preview ? "text-xl sm:text-2xl" : "text-[5.6vw]"}`}>
+      <div className={compact?"w-9 shrink-0":"w-[3.6em] shrink-0"}>
+        <StickerMotion settings={settings}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={sticker}
@@ -18,8 +22,8 @@ export default function PurchaseAlertContent({ sticker, purchase, preview = fals
           width={384}
           height={384}
           className="h-auto w-full drop-shadow-md"
-          style={preview ? undefined : { animation: "po-float 2.4s ease-in-out .7s infinite" }}
         />
+        </StickerMotion>
       </div>
       <div className="flex min-w-0 flex-col items-start gap-[.12em]">
         <span className="rounded-full bg-[#ffd2e3] px-[.85em] py-[.3em] text-[.42em] font-extrabold leading-none tracking-wider text-[#14223e]">

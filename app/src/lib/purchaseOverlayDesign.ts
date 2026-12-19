@@ -25,6 +25,9 @@ export const PURCHASE_STICKERS = [
 export const DEFAULT_STICKER = { id: "", label: "기본 연출", src: SHOPPING_BAG.src };
 
 export function findPurchaseSticker(id: unknown) {
+  if (typeof id === "string" && /^photo:(?:https:\/\/[a-z0-9.-]+)?(?:\/[a-zA-Z0-9_-]+)*\/\d{13}-[a-z0-9]{1,6}\.(?:webp|png)$/.test(id)) {
+    return { id, label: "내 사진 스티커", src: id.slice(6) };
+  }
   return PURCHASE_STICKERS.find((sticker) => sticker.id === id);
 }
 

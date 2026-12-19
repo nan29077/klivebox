@@ -4,7 +4,7 @@ export const dynamic = "force-dynamic";
 
 /**
  * OBS 브라우저 소스용 구매 리스트 오버레이 (투명 배경).
- * 셀러가 라이브 커머스 > 구매 알림 오버레이에서 복사한 주소(?k=셀러전용열쇠)를 그대로 붙여 넣는다.
+ * 셀러가 라이브 커머스 > 오버레이 관리에서 복사한 주소(?k=셀러전용열쇠)를 그대로 붙여 넣는다.
  * ?demo=1 이면 실제 구매 대신 예시를 띄운다 — OBS 에서 위치·크기를 잡을 때 쓴다.
  */
 export default async function PurchaseListOverlayPage({

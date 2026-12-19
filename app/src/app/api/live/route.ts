@@ -1,3 +1,4 @@
+import {viewerPurchases} from "@/lib/purchaseOverlay";
 import { liveCouponExpired } from "@/lib/live/couponExpiry";
 import { LIVE_SLOGAN_MAX, normalizeLiveSlogan } from "@/lib/live/share";
 import { NextRequest, NextResponse } from "next/server";
@@ -309,6 +310,7 @@ export async function GET(req: NextRequest) {
         ...result,
         viewerCount: result.status === "LIVE" ? countLiveViewers(result.id) : result.viewerCount,
         // 실시간 연결이 끊긴 시청 화면도 받을 수 있게 최근 20초의 방송 효과(최대 4개)를 함께 내려 준다(2026-12-16)
+        purchaseAlerts: result.status==="LIVE" && !result.isPaused ? await viewerPurchases(result.id,result.sellerId).catch(()=>null) : null,
         chatEffects: result.status === "LIVE" ? await recentChatEffects(result.id) : [],
       },
       // 시청 화면이 '입장 후 채팅' 기준 시각을 서버 시계로 맞출 때 쓴다(2026-12-17)

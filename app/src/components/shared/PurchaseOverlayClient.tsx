@@ -1,6 +1,7 @@
 "use client";
 
 import { ShoppingBag } from "lucide-react";
+import {defaultMotion,type Motion} from "@/lib/stickerMotion";
 import PurchaseAlertContent from "@/components/shared/PurchaseAlertContent";
 import BrandLogo from "@/components/shared/BrandLogo";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -8,7 +9,7 @@ import { DEFAULT_STICKER, findPurchaseSticker, getPurchaseSticker, GIFT_STICKER 
 import type { OverlayPurchase } from "@/lib/purchaseOverlay";
 
 /**
- * OBS 구매 알림 오버레이 (투명 배경).
+ * OBS 오버레이 관리 (투명 배경).
  *  - mode="alert": 새 구매가 들어오면 "○○님 구매 감사합니다!" 를 몇 초 띄운다. 몰리면 한 건씩 차례로.
  *  - mode="list" : 이번 방송 구매를 최신순으로 쌓아 보여준다.
  *
@@ -77,12 +78,12 @@ export default function PurchaseOverlayClient({
   mode,
   overlayKey,
   demo = false,
-  previewStickerId = "",
+  previewStickerId = "", previewMotion=defaultMotion,
 }: {
   mode: "alert" | "list";
   overlayKey: string;
   demo?: boolean;
-  previewStickerId?: string;
+  previewStickerId?: string; previewMotion?:Motion;
 }) {
   const [purchases, setPurchases] = useState<OverlayPurchase[]>(demo ? DEMO : []);
   const [current, setCurrent] = useState<OverlayPurchase | null>(null);
@@ -90,6 +91,7 @@ export default function PurchaseOverlayClient({
   const [alertSeq, setAlertSeq] = useState(0);
   const [leaving, setLeaving] = useState(false);
   const [stickerId, setStickerId] = useState("");
+  const [settings,setSettings]=useState<Motion>(previewMotion);
   const [invalid, setInvalid] = useState(false);
 
   const seenRef = useRef<Set<string> | null>(null);
@@ -158,8 +160,9 @@ export default function PurchaseOverlayClient({
         return;
       }
       if (!res.ok) return;
-      const data: { sound: boolean; purchases: OverlayPurchase[]; stickerId?: string } = await res.json();
+      const data: Motion & { sound: boolean; purchases: OverlayPurchase[]; stickerId?: string } = await res.json();
       setInvalid(false);
+      setSettings({motion:data.motion,speed:data.speed});
       soundRef.current = data.sound !== false;
       setStickerId(getPurchaseSticker(data.stickerId).id);
       const list = Array.isArray(data.purchases) ? data.purchases : [];
@@ -191,8 +194,6 @@ export default function PurchaseOverlayClient({
     <style dangerouslySetInnerHTML={{ __html: `
       @keyframes po-pop { 0% { opacity: 0; transform: translateY(6vw) scale(.9) } 60% { opacity: 1; transform: translateY(-.6vw) scale(1.02) } 100% { opacity: 1; transform: none } }
       @keyframes po-out { 0% { opacity: 1; transform: none } 100% { opacity: 0; transform: translateY(-3vw) scale(.96) } }
-      @keyframes po-mark { 0% { opacity: 0; transform: translate(-4vw, 3vw) rotate(-18deg) scale(.6) } 55% { opacity: 1; transform: translate(.4vw, -.6vw) rotate(6deg) scale(1.06) } 100% { opacity: 1; transform: none } }
-      @keyframes po-float { 0%, 100% { transform: translateY(0) rotate(-4deg) } 50% { transform: translateY(-1.2vw) rotate(4deg) } }
       @keyframes po-glow { 0%, 100% { box-shadow: 0 0 1.2vw rgba(0,80,200,.35), 0 1.6vw 4vw rgba(0,0,0,.45) } 50% { box-shadow: 0 0 3vw rgba(0,80,200,.7), 0 1.6vw 4vw rgba(0,0,0,.45) } }
       @keyframes po-sparkle { 0% { opacity: 0; transform: translateY(0) scale(.4) rotate(0) } 25% { opacity: 1 } 100% { opacity: 0; transform: translateY(-14vw) scale(1) rotate(80deg) } }
       @keyframes po-row { 0% { opacity: 0; transform: translateX(-4vw) } 100% { opacity: 1; transform: none } }
@@ -216,7 +217,7 @@ export default function PurchaseOverlayClient({
     const defaultSticker = alertSeq % 2 === 0 ? GIFT_STICKER.src : DEFAULT_STICKER.src;
     const sticker = selectedSticker?.src ?? defaultSticker;
     return (
-      <div className="h-[100dvh] w-screen flex items-center justify-center overflow-hidden p-[3vw]">
+      <div className="obs-purchase h-[100dvh] w-screen flex items-center justify-center overflow-hidden p-[3vw]">
         {keyframes}
         {current && (
           <div
@@ -240,7 +241,7 @@ export default function PurchaseOverlayClient({
               className="po-surface relative rounded-[3.5vw] pl-[3vw] pr-[5vw] py-[2.6vw]"
               style={{ backgroundColor: PANEL_BG, border: `0.35vw solid ${VOLT}`, animation: "po-glow 2s ease-in-out infinite" }}
             >
-              <PurchaseAlertContent sticker={sticker} purchase={current} />
+              <PurchaseAlertContent settings={settings} sticker={sticker} purchase={current} />
             </div>
           </div>
         )}

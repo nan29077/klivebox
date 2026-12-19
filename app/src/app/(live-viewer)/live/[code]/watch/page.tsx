@@ -1,4 +1,5 @@
 "use client";
+import ViewerPurchase, {type ViewerAlerts} from "@/components/live/ViewerPurchase";
 
 import { liveShareCard, liveSharePath, liveShareTitle } from "@/lib/live/share";
 
@@ -69,6 +70,7 @@ interface CartItem {
 }
 
 interface LiveData {
+  purchaseAlerts?:ViewerAlerts|null;
   shareSlogan: string | null; siteTitle?: string;
   id: string; title: string; description: string | null; thumbnailImage: string | null;
   status: string; shareCode: string; viewerCount: number; peakViewerCount: number;
@@ -963,6 +965,7 @@ export default function LiveWatchPage() {
   // 방송 효과·좋아요 하트 — 영상 위에 겹치고 화면 터치를 막지 않는다
   const stageOverlay = (
     <>
+      {isLive && !livePaused && live.purchaseAlerts && <ViewerPurchase key={live.id} alerts={live.purchaseAlerts} />}
       <LiveChatEffect play={isLive ? playingEffect : null} />
       <LikePlumeLayer plumes={likeAnim} />
     </>

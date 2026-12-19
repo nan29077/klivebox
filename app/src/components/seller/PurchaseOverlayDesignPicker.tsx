@@ -1,9 +1,12 @@
+import {MotionPicker} from "./StickerStudio";
+import type {Motion} from "@/lib/stickerMotion";
 import { Check, ExternalLink, Sparkles } from "lucide-react";
 import PurchaseAlertContent from "@/components/shared/PurchaseAlertContent";
 import { Button } from "@/components/ui/Button";
 import { DEFAULT_STICKER, getPurchaseSticker, GIFT_STICKER, PURCHASE_STICKERS } from "@/lib/purchaseOverlayDesign";
 
 interface Props {
+  motion:Motion; changed:boolean; photo:string; setMotion:(v:Motion)=>void; children?:React.ReactNode;
   value: string;
   saved: string;
   disabled: boolean;
@@ -13,7 +16,7 @@ interface Props {
   onSave: () => void;
 }
 
-export default function PurchaseOverlayDesignPicker({ value, saved, disabled, saving, previewUrl, onChange, onSave }: Props) {
+export default function PurchaseOverlayDesignPicker({ value, motion, changed, photo, setMotion, children, saved, disabled, saving, previewUrl, onChange, onSave }: Props) {
   const selected = getPurchaseSticker(value);
   return (
     <section aria-labelledby="purchase-design-heading" className="space-y-4 rounded-2xl border border-gray-200 bg-white p-4">
@@ -25,7 +28,7 @@ export default function PurchaseOverlayDesignPicker({ value, saved, disabled, sa
       </div>
       <figure className="overflow-hidden rounded-xl border border-brand-100">
         <div aria-hidden="true" className="bg-[#101c36] bg-[radial-gradient(ellipse_at_bottom,#193b76,transparent_75%)] px-2 py-5">
-          <PurchaseAlertContent sticker={selected.src} purchase={{ name: "송이팬", product: "블랙 오버핏 티셔츠" }} preview />
+          <PurchaseAlertContent settings={motion} sticker={selected.src} purchase={{ name: "송이팬", product: "블랙 오버핏 티셔츠" }} preview />
         </div>
         <figcaption className="flex flex-wrap items-center justify-between gap-2 bg-brand-50 px-3 py-2.5 text-xs">
           <span aria-live="polite" className="font-bold text-gray-900">{selected.label}</span>
@@ -34,9 +37,10 @@ export default function PurchaseOverlayDesignPicker({ value, saved, disabled, sa
           </a>
         </figcaption>
       </figure>
+      {children}
       <fieldset disabled={disabled} className="grid min-w-0 grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6">
         <legend className="sr-only">구매 알림 스티커 선택</legend>
-        {[DEFAULT_STICKER, ...PURCHASE_STICKERS].map((sticker) => (
+        {[...(photo?[getPurchaseSticker(photo)]:[]), DEFAULT_STICKER, ...PURCHASE_STICKERS].map((sticker) => (
           <label key={sticker.id} className={`group relative ${sticker.id ? "" : "col-span-2"} ${disabled ? "cursor-wait" : "cursor-pointer"}`}>
             <input
               type="radio"
@@ -67,9 +71,10 @@ export default function PurchaseOverlayDesignPicker({ value, saved, disabled, sa
           </label>
         ))}
       </fieldset>
+      <MotionPicker value={motion} onChange={setMotion}/>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-gray-500">적용 중 <strong className="ml-1 text-gray-800">{getPurchaseSticker(saved).label}</strong></p>
-        <Button size="sm" onClick={onSave} disabled={disabled || value === saved} loading={saving}>스티커 저장</Button>
+        <Button size="sm" onClick={onSave} disabled={disabled || !changed} loading={saving}>스티커 저장</Button>
       </div>
     </section>
   );
