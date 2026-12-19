@@ -231,7 +231,7 @@ export default function SellerLivePage() {
     if (loading) return;
     loadIvsInfo();
   }, [loading, loadIvsInfo]);
-  const ivsEnabled = Boolean(ivsInfo?.enabled);
+  const ivsEnabled = ivsInfo?.enabled !== false;
   // 방송 방식: 둘 다 쓸 수 있으면 셀러가 고른 값, 하나만 되면 그것
   const liveModeEff: "link" | "ivs" = enableSnsLive && ivsEnabled ? form.liveMode : enableSnsLive ? "link" : ivsEnabled ? "ivs" : "link";
   // 링크로 서비스 자동 구분 → 만들 방송의 플랫폼
@@ -1185,7 +1185,7 @@ export default function SellerLivePage() {
                     <p className="text-[11px] text-gray-400 mt-1.5">예약 시간은 셀러샵과 라이브 페이지에 안내돼요. 방송은 그 시간에 '시작'을 눌러 주세요.</p>
                   )}
                 </div>
-                {/* ★ 방송 방식 (2026-11-30): ① 링크로 연결(YouTube·Facebook 등 — 링크 칸 하나, 링크로 자동 구분) ② 자체 송출(유료 셀러만)
+                {/* ★ 방송 방식 (2026-11-30): ① 링크로 연결(YouTube·Facebook 등 — 링크 칸 하나, 링크로 자동 구분) ② 자체 송출(포인트 사용)
                     링크로 연결은 관리자 SNS 라이브 연동 토글, 자체 송출은 항상 보이고 포인트가 없으면 충전 안내가 나온다. */}
                 {(enableSnsLive || ivsEnabled) && (
                 <div data-testid="live-mode-section">
@@ -1206,7 +1206,7 @@ export default function SellerLivePage() {
                             role="radio"
                             aria-checked={on}
                             data-testid={`live-mode-${o.key}`}
-                            onClick={() => { setForm((f) => ({ ...f, liveMode: o.key })); setYtDetectError(""); setFbDetectError(""); }}
+                            onClick={() => { if (o.key === "ivs") loadIvsInfo(); setForm((f) => ({ ...f, liveMode: o.key })); setYtDetectError(""); setFbDetectError(""); }}
                             className={`text-left p-3 rounded-xl border-2 transition-all ${on ? "border-brand-500 bg-brand-50/60 shadow-sm" : "border-gray-200 hover:border-gray-300"}`}
                           >
                             <span className="flex items-center gap-1.5 text-[12px] font-bold text-gray-900">
@@ -1379,9 +1379,10 @@ export default function SellerLivePage() {
                         OBS·PRISM 에서 K LIVE BOX로 직접 송출합니다. 라이브 생성 후 카드의 <b>송출 설정</b>에서
                         서버 주소와 스트림 키를 복사해 넣고, 송출을 켠 뒤 <b>시작</b>을 누르면 시청 페이지에 영상이 나옵니다. 사용한 만큼 포인트가 차감돼요.
                       </p>
-                      {ivsInfo?.points && <IvsPointSummary points={ivsInfo.points} compact />}
+                      {channelRoomNo > 0 && <p className="text-xs font-semibold text-brand-800">모든 방송실이 채널 지갑의 포인트를 함께 사용합니다.</p>}
+                      {ivsInfo?.points ? <IvsPointSummary points={ivsInfo.points} compact /> : <button type="button" className="text-xs text-brand-700 underline" onClick={loadIvsInfo}>송출 포인트 다시 조회</button>}
                       <SimulcastToggle compact />
-                      {ivsInfo?.channelError && !(ivsInfo.points && ivsInfo.points.balance < ivsInfo.points.minStartPoints) && (
+                      {ivsInfo?.channelError && (
                         <p className="text-[10px] text-red-600 leading-relaxed"><Icon name="Warning" size={11} className="mr-1 align-text-bottom" />{ivsInfo.channelError}</p>
                       )}
                     </div>
@@ -1757,7 +1758,7 @@ export default function SellerLivePage() {
                 if (createStep === 1) {
                   if (!form.title) { appAlert("제목을 입력하세요"); return; }
                   if (scheduleMode === "reserve" && !form.scheduledAt) { appAlert("예약 방송 날짜와 시간을 선택해 주세요"); return; }
-                  let url = form.externalUrl.trim();
+                  let url = liveModeEff === "ivs" ? "" : form.externalUrl.trim();
                   // "www.youtube.com/..." 처럼 주소 앞부분을 빼고 넣은 경우 https:// 를 붙여 준다
                   if (url && !/^[a-z][a-z0-9+.-]*:\/\//i.test(url) && /^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(url)) {
                     url = `https://${url}`;

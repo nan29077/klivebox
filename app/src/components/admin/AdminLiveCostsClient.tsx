@@ -24,6 +24,7 @@ type LiveRow = {
   usage: { inputSeconds: number; deliveredSeconds: number; recordedSeconds: number; peakConcurrent: number; storageMb: number; totalCostUsd: number; collectedAt: string } | null;
 };
 type SellerRow = {
+  roomNo: number;
   sellerId: string; shopName: string; shopLogo: string | null; userName: string | null; userEmail: string | null;
   selfStreamEnabled: boolean; selfStreamEnabledAt: string | null; hasChannel: boolean; hasKey: boolean;
   balance: number; sellerMarginPct: number | null; marginPct: number; meteredUntil: string | null;
@@ -31,6 +32,7 @@ type SellerRow = {
   liveCount: number; actualTotalUsd: number; actualByService: Record<string, number>; lives: LiveRow[];
 };
 type Payload = {
+  unprepared: {hostType:string;hostId:string;name:string}[];
   month: string; configured: boolean; rates: IvsRates; lastSyncedAt: string | null; sellers: SellerRow[];
   health?: { watched: number; lastRunAt: string | null; problems: string[] } | null;
 };
@@ -61,12 +63,13 @@ const emptyRateForm = () => Object.fromEntries(RATE_KEYS.map((k) => [k, ""])) as
 
 export default function AdminLiveCostsClient() {
   const toast = useToast();
-  const { appAlert } = useAppDialog();
+  const { appAlert, appConfirm } = useAppDialog();
   const [month, setMonth] = useState(thisMonth);
   const [data, setData] = useState<Payload | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [search,setSearch] = useState("");
   const [rateForm, setRateForm] = useState<Record<IvsRateKey, string>>(emptyRateForm);
 
   const load = useCallback(async (m: string) => {
@@ -140,7 +143,7 @@ export default function AdminLiveCostsClient() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-gray-900">자체 송출 포인트·비용</h1>
-          <p className="text-xs text-gray-500 mt-0.5">셀러별 포인트 잔액·차감 내역과 Amazon IVS 원가, AWS 실제 청구액</p>
+          <p className="text-xs text-gray-500 mt-0.5">셀러·파트너·에이전시 포인트 잔액과 차감 내역과 Amazon IVS 원가, AWS 실제 청구액</p>
         </div>
         <div className="flex items-center gap-2">
           <button onClick={() => setMonth(shiftMonth(month, -1))} className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50" aria-label="이전 달"><ChevronLeft size={16} /></button>
@@ -223,16 +226,28 @@ export default function AdminLiveCostsClient() {
         </div>
       </div>
 
-      {/* 셀러 목록 */}
+      <div className="space-y-2">
+        <h2 className="text-sm font-bold">송출 포인트 지급 · 내역</h2>
+        <p className="text-xs text-gray-600">계정을 눌러 포인트를 지급하세요. 파트너와 에이전시는 방송실 1의 잔액을 모든 방송실이 함께 사용해요.</p>
+        <input className="input-field text-sm" type="search" placeholder="셀러, 파트너, 에이전시 이름 검색" aria-label="송출 계정 검색" value={search} onChange={e=>setSearch(e.target.value)} />
+        {data?.unprepared.filter(h=>h.name.includes(search.trim())).map(h=><div key={h.hostType+h.hostId} className="flex justify-between items-center rounded-lg border bg-white p-3 text-xs">
+          <span>[{h.hostType==="PARTNER"?"파트너":"에이전시"}] {h.name}</span>
+          <button className="text-brand-700 font-bold" disabled={!!busy} onClick={async()=>{
+            if(!await appConfirm({title:"채널 방송실과 지갑을 준비할까요?", message:h.name+"의 허용된 방송실을 만들고 포인트 지급 화면을 엽니다.",confirmText:"준비하기"}))return;
+            const d=await post({...h,action:"prepare_wallet"},"prepare_wallet");
+            if(d?.sellerId){setSearch("");setOpen(d.sellerId);await load(month);}
+          }}>방송실 · 지갑 준비</button>
+        </div>)}
+      </div>
       <div className="bg-white rounded-xl border border-gray-100 overflow-hidden">
         <div className="hidden md:grid grid-cols-[minmax(0,2fr)_1fr_0.6fr_1fr_0.9fr_1fr_0.8fr_0.4fr] gap-2 px-4 py-2 bg-gray-50 text-[11px] font-bold text-gray-500">
-          <span>셀러</span><span>잔액</span><span>마진</span><span>송출 / 시청</span><span>원가</span><span>차감 포인트</span><span>AWS 확정</span><span></span>
+          <span>송출 계정</span><span>잔액</span><span>마진</span><span>송출 / 시청</span><span>원가</span><span>차감 포인트</span><span>AWS 확정</span><span></span>
         </div>
         {loading && <div className="p-8 text-center text-sm text-gray-400"><Loader2 size={18} className="animate-spin inline" /></div>}
         {!loading && data && data.sellers.length === 0 && (
           <div className="p-8 text-center text-sm text-gray-400">라이브 셀러가 없습니다.</div>
         )}
-        {!loading && data?.sellers.map((s) => {
+        {!loading && data?.sellers.filter(s=>[s.shopName,s.userName,s.userEmail].some(v=>v?.toLowerCase().includes(search.trim().toLowerCase()))).map((s) => {
           const isOpen = open === s.sellerId;
           return (
             <div key={s.sellerId} className="border-t border-gray-100">
@@ -244,7 +259,7 @@ export default function AdminLiveCostsClient() {
                     {s.hasChannel && !s.hasKey && <span className="text-red-500 ml-1">(스트림 키 없음)</span>}
                   </p>
                 </div>
-                <span className={`text-xs font-bold ${s.balance <= 0 ? "text-red-600" : s.balance < rates.minStartPoints ? "text-amber-600" : "text-gray-900"}`}>{pt(s.balance)}</span>
+                <span className={`text-xs font-bold ${s.balance <= 0 ? "text-red-600" : s.balance < rates.minStartPoints ? "text-amber-600" : "text-gray-900"}`}>{s.roomNo > 1 ? "공유 지갑" : pt(s.balance)}</span>
                 <span className="text-xs text-gray-700">{s.marginPct}%{s.sellerMarginPct == null && <span className="text-[10px] text-gray-400"> 기본</span>}</span>
                 <span className="text-xs text-gray-700">{formatHours(s.month.inputSeconds)} / {formatHours(s.month.deliveredSeconds)}</span>
                 <span className="text-xs text-gray-700">{krw(s.month.costKrw)}</span>
@@ -318,7 +333,7 @@ function SellerDetail({ seller: s, month, rates, configured, busy, post, onChang
   return (
     <div className="px-4 pb-4 space-y-3 bg-gray-50/60">
       <div className="grid md:grid-cols-2 gap-3">
-        {/* 포인트 지급·조정 */}
+        {s.roomNo > 1 ? <p className="py-4 text-xs text-brand-700">이 채널의 방송실 1에서 잔액 확인과 포인트 지급을 할 수 있어요.</p> : (
         <div className="bg-white rounded-lg border border-gray-100 p-3 space-y-2">
           <p className="text-xs font-bold text-gray-800">포인트 지급 · 조정 <span className="font-normal text-gray-400">현재 {pt(s.balance)}</span></p>
           <div className="flex gap-2">
@@ -341,6 +356,7 @@ function SellerDetail({ seller: s, month, rates, configured, busy, post, onChang
           </p>
         </div>
 
+        )}
         {/* 셀러별 마진 */}
         <div className="bg-white rounded-lg border border-gray-100 p-3 space-y-2">
           <p className="text-xs font-bold text-gray-800">셀러별 마진 <span className="font-normal text-gray-400">비우면 기본 마진 {rates.marginPct}%</span></p>

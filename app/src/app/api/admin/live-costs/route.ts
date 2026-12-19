@@ -1,4 +1,4 @@
-import { channelSlotIds, channelSlotMap } from "@/lib/liveChannel";
+import { channelSlotMap, ensureSlots, HOST_LABEL } from "@/lib/liveChannel";
 import { withdrawnSellerApplication } from "@/lib/buyerWithdrawal";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
@@ -47,6 +47,21 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 
 // GET ?month=YYYY-MM : 셀러별 잔액·마진·월 차감 포인트/원가·AWS 실제 비용 + 단가
 // GET ?ledger=<sellerId>&month=YYYY-MM : 그 셀러의 월 포인트 원장
+
+async function availableHosts() {
+  const [partners, accounts] = await Promise.all([
+    prisma.middleAdminProfile.findMany({where:{isActive:true,isApproved:true,user:{isActive:true}},select:{id:true, name:true,companyName:true}}),
+    prisma.kliveboxAgencyAccount.findMany({where:{status:"APPROVED"},select:{agencyId:true,userId:true}})
+  ]);
+  const active = await prisma.user.findMany({where:{id:{in:accounts.map(a=>a.userId)},isActive:true},select:{id:true}});
+  const users = new Set(active.map(u=>u.id));
+  const agencies = await prisma.mallAgency.findMany({where:{isActive:true,id:{in:accounts.filter(a=>users.has(a.userId)).map(a=>a.agencyId)}},select:{id:true,name:true}});
+  return [
+    ...partners.map(p=>({hostType:"PARTNER" as const,hostId:p.id,name:p.companyName || p.name})),
+    ...agencies.map(a=>({hostType:"AGENCY" as const,hostId:a.id,name:a.name}))
+  ];
+}
+
 export async function GET(req: NextRequest) {
   const { denied } = await requireSuperAdmin();
   if (denied) return denied;
@@ -74,13 +89,17 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  const slotIds = await channelSlotIds().catch(() => [] as string[]);
+  const [slotMap,hosts] = await Promise.all([channelSlotMap(), availableHosts()]);
+  const roots = [...slotMap.values()].filter(slot => slot.slotNo === 1);
+  const unprepared = hosts.filter(h=>!roots.some(r=>r.hostType===h.hostType && r.hostId===h.hostId));
+  const slotIds = [...slotMap.keys()];
   const [sellers, rates] = await Promise.all([
     prisma.sellerProfile.findMany({
       // 2026-12-15 본사 스위치를 없애 모든 라이브 셀러가 대상이다(포인트를 지급해야 방송 가능).
-      // 공동구매 셀러·탈퇴 신청·채널 방송실(숨은 프로필)은 송출 채널을 만든 적이 있을 때만 보인다.
+      // 대표 방송실은 첫 충전 전에도 표시한다. 나머지 채널 방송실은 송출 채널을 만든 적이 있을 때만 보인다.
       where: { OR: [
         { ivsChannelArn: { not: null } },
+        { id: { in: roots.map(r=>r.sellerId) } },
         { groupStore: { is: null }, NOT: withdrawnSellerApplication, ...(slotIds.length ? { id: { notIn: slotIds } } : {}) },
       ] },
       select: {
@@ -112,13 +131,13 @@ export async function GET(req: NextRequest) {
   let lastSyncedAt: Date | null = null;
   // 2026-12-08 K 라이브 박스: 파트너·에이전시 채널 방송실 — 포인트는 방송실 1(채널 지갑)에 지급하고 함께 쓴다.
   //   채널이 아직 없는 방송실 2~ 는 목록에서 빼고, 이름 뒤에 방송실 번호를 붙인다.
-  const slotMap = await channelSlotMap().catch(() => new Map());
+
   const rows = sellers.filter((s) => {
     const sl = slotMap.get(s.id);
     return !sl || sl.slotNo === 1 || Boolean(s.ivsChannelArn);
   }).map((s) => {
     const sl = slotMap.get(s.id);
-    if (sl) (s as any).shopName = `${s.shopName} · 방송실 ${sl.slotNo}${sl.slotNo === 1 ? " (채널 포인트 지갑)" : " (포인트는 방송실 1 지갑에서 차감)"}`;
+    if (sl) s.shopName = `[${HOST_LABEL[sl.hostType]}] ${s.shopName} · 방송실 ${sl.slotNo}${sl.slotNo === 1 ? " (채널 포인트 지갑)" : " (포인트는 방송실 1 지갑에서 차감)"}`;
     // 포인트 원장 집계
     const usage = { points: 0, costUsd: 0, costKrw: 0, inputSeconds: 0, deliveredSeconds: 0, outsideLivePoints: 0 };
     let granted = 0;
@@ -166,7 +185,7 @@ export async function GET(req: NextRequest) {
     }
     const sellerMargin = s.livePointMarginPct == null ? null : num(s.livePointMarginPct);
     return {
-      sellerId: s.id, shopName: s.shopName, shopLogo: s.shopLogo, userName: s.user.name, userEmail: s.user.email,
+      roomNo: sl?.slotNo ?? 0, sellerId: s.id, shopName: s.shopName, shopLogo: s.shopLogo, userName: s.user.name, userEmail: s.user.email,
       selfStreamEnabled: s.selfStreamEnabled, selfStreamEnabledAt: s.selfStreamEnabledAt, hasChannel: Boolean(s.ivsChannelArn), hasKey: Boolean(s.ivsStreamKey),
       balance: num(s.livePointBalance), sellerMarginPct: sellerMargin, marginPct: effectiveMarginPct(sellerMargin, rates), meteredUntil: s.ivsMeteredUntil,
       month: {
@@ -179,7 +198,7 @@ export async function GET(req: NextRequest) {
   });
 
   const health = await checkLivePointsHealth().catch(() => null);
-  return NextResponse.json({ month: label, configured: isIvsConfigured(), rates, lastSyncedAt, sellers: rows, health });
+  return NextResponse.json({ month: label, configured: isIvsConfigured(), rates, lastSyncedAt, sellers: rows, health, unprepared });
 }
 
 // POST:
@@ -195,6 +214,12 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const action = body?.action;
 
+  if (action === "prepare_wallet") {
+    const host = (await availableHosts()).find(h=>h.hostType===body.hostType && h.hostId===body.hostId);
+    if(!host) return NextResponse.json({error:"방송 가능한 채널을 확인해 주세요."},{status:400});
+    const rooms = await ensureSlots(host.hostType,host.hostId);
+    return NextResponse.json({sellerId: rooms.find(r=>r.slotNo===1)?.sellerId});
+  }
   if (action === "rates") {
     const entries: Record<string, string> = {};
     for (const k of Object.keys(IVS_RATE_KEYS) as IvsRateKey[]) {

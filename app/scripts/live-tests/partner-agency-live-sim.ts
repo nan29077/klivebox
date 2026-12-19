@@ -141,6 +141,19 @@ async function main() {
 
   console.log("── 2단계: 채널 준비(방송실·숨김·지갑)");
   check("라이브 채널 표 준비됨", await lc.liveChannelReady());
+
+  const costs = require("@/app/api/admin/live-costs/route");
+  const costsUrl = "http://localhost/api/admin/live-costs";
+  const adjust = (body: object) => costs.POST(new Request(costsUrl, { method: "POST", body: JSON.stringify(body) }));
+  const grant = (sellerId: string, amount: number) => adjust({ action: "grant", sellerId, amount, memo: "자체 송출 포인트 검사" });
+  SESSION = { user: { id: S1.user.id, role: "SELLER" } };
+  check("셀러는 포인트를 직접 지급할 수 없음", (await grant(S1.profile.id, 500)).status === 403);
+  const manager = await mkUser("SUPER_ADMIN", "포인트 관리자");
+  SESSION = { user: { id: manager.id, role: "SUPER_ADMIN" } };
+  for (const [hostType, hostId] of [["PARTNER", P1.id], ["AGENCY", A.id]]) {
+    const res = await adjust({ action: "prepare_wallet", hostType, hostId });
+    check(hostType + " 첫 방송 전 채널 지갑 준비", res.ok && !!(await res.json()).sellerId);
+  }
   const pSlots = await lc.ensureSlots("PARTNER", P1.id);
   const aSlots = await lc.ensureSlots("AGENCY", A.id);
   check("파트너 방송실 기본 5개", pSlots.length === 5, pSlots.length);
@@ -150,6 +163,15 @@ async function main() {
   const pSlot1 = pSlots[0].sellerId;
   const pSlot2 = pSlots[1].sellerId;
   const aSlot1 = aSlots[0].sellerId;
+  const accounts = (await (await costs.GET(new Request(costsUrl))).json()).sellers;
+  for (const [name, id] of [["셀러", S1.profile.id], ["파트너", pSlot1], ["에이전시", aSlot1]]) {
+    check(name + " 첫 송출 전 포인트 대상에 표시", accounts.some((s: any) => s.sellerId === id));
+    const before = await livePoints.walletBalance(id);
+    const result = await grant(id, 500);
+    check(name + " 자체 송출 포인트 지급", result.ok && (await livePoints.walletBalance(id)) === before + 500);
+    check(name + " 포인트 조정", result.ok && (await grant(id, -500)).ok && (await livePoints.walletBalance(id)) === before);
+  }
+  SESSION = null;
   const pProf = await prisma.sellerProfile.findUnique({ where: { id: pSlot1 } });
   check("파트너 방송실은 파트너 소속(배분율 100%)", pProf.middleAdminId === P1.id && Number((await db.kliveboxPartnerSellerSplit.findUnique({ where: { sellerId: pSlot1 } })).partnerRate) === 100);
   const aProf = await prisma.sellerProfile.findUnique({ where: { id: aSlot1 } });
