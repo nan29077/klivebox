@@ -18,6 +18,7 @@ import { IVS_PLATFORM, LIVE_POINT_TYPES, canIssueStreamKey, costUsdToPoints,effe
 //   원장(LivePointLedger)은 방송실별로 남기고(구간 유니크 때문), 잔액은 지갑 셀러 행에서 더하고 뺀다.
 import { slotOf, walletMembers, walletSellerId } from "@/lib/liveChannel";
 import { alertKeyRevokedForPoints, updateLowBalanceAlert } from "@/lib/live/pointAlerts";
+import { closeOpenRequests } from "@/lib/live/pointCharge";
 
 type Tx = Prisma.TransactionClient;
 
@@ -77,7 +78,9 @@ export async function canIssueSellerStreamKey(sellerId: string, opts: { rates?: 
 
 // ── 지급·조정 ────────────────────────────────────────────────────
 // amount > 0 이면 지급(GRANT), < 0 이면 관리자 차감 조정(ADJUST). 잔액이 0 이하에서 양수가 되면 스트림 키를 다시 준비한다.
-export async function adjustLivePoints(opts: { sellerId: string; amount: number; memo?: string | null; adminId?: string | null; waive?: boolean }): Promise<{ balance: number; type: string }> {
+// cardChargeId: 카드 결제 승인 건(2026-12-20) — 같은 트랜잭션에서 그 건을 PAID 로 바꾸고, 이미 PAID 면 지급하지 않는다(applied=false).
+// 지급(GRANT)이면 그 지갑의 열린 충전 요청을 "지급 완료"로 닫는다.
+export async function adjustLivePoints(opts: { sellerId: string; amount: number; memo?: string | null; adminId?: string | null; waive?: boolean; cardChargeId?: string; cardPgTid?: string | null }): Promise<{ balance: number; type: string; applied: boolean; ledgerId: string | null }> {
   const amount = round2(opts.amount);
   if (!Number.isFinite(amount) || amount === 0) throw new Error("포인트는 0이 아닌 숫자로 입력해 주세요.");
   // 채널 방송실에 지급하면 채널 지갑(방송실 1)으로 넣는다
@@ -88,16 +91,26 @@ export async function adjustLivePoints(opts: { sellerId: string; amount: number;
     const seller = await tx.sellerProfile.findUnique({ where: { id: opts.sellerId }, select: { livePointBalance: true, selfStreamEnabled: true } });
     if (!seller) throw new Error("라이브 셀러를 찾을 수 없습니다.");
     const before = num(seller.livePointBalance);
+    if (opts.cardChargeId) {
+      const paid = await tx.livePointCharge.updateMany({
+        where: { id: opts.cardChargeId, kind: "CARD", status: { in: ["PENDING", "FAILED"] } },
+        data: { status: "PAID", failReason: null, ...(opts.cardPgTid ? { pgTid: opts.cardPgTid } : {}) },
+      });
+      if (paid.count === 0) return { balance: before, before, selfStreamEnabled: seller.selfStreamEnabled, applied: false, ledgerId: null };
+    }
     const balance = round2(before + amount);
     await tx.sellerProfile.update({ where: { id: opts.sellerId }, data: { livePointBalance: balance } });
-    await tx.livePointLedger.create({
+    const ledger = await tx.livePointLedger.create({
       data: {
         sellerId: opts.sellerId, type, amount, balanceAfter: balance,
         memo: opts.memo?.slice(0, 500) || null, createdById: opts.adminId || null,
       },
     });
-    return { balance, before, selfStreamEnabled: seller.selfStreamEnabled };
+    if (opts.cardChargeId) await tx.livePointCharge.update({ where: { id: opts.cardChargeId }, data: { ledgerId: ledger.id } });
+    return { balance, before, selfStreamEnabled: seller.selfStreamEnabled, applied: true, ledgerId: ledger.id };
   });
+  if (!result.applied) return { balance: result.balance, type, applied: false, ledgerId: null };
+  if (type === LIVE_POINT_TYPES.GRANT) await closeOpenRequests(opts.sellerId, result.ledgerId, opts.adminId);
   // 잔액 부족으로 회수됐던 키를 충전 후 바로 다시 발급해 둔다 (실패해도 셀러 화면을 열 때 다시 시도)
   if (isIvsConfigured() && (await canIssueSellerStreamKey(opts.sellerId)).ok) {
     // 채널 지갑이면 키가 있던(채널을 만든) 방송실들도 다시 준비한다
@@ -109,7 +122,7 @@ export async function adjustLivePoints(opts: { sellerId: string; amount: number;
       await ensureSellerIvsChannel(sid).catch((e) => console.error("[livePoints] 충전 후 채널 준비 실패:", e?.message || e));
     }
   }
-  return { balance: result.balance, type };
+  return { balance: result.balance, type, applied: true, ledgerId: result.ledgerId };
 }
 
 // ── 사용량 계량·차감 ─────────────────────────────────────────────

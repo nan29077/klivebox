@@ -10,8 +10,8 @@ import { IVS_PLATFORM, costUsdToPoints, effectiveMarginPct } from "@/lib/ivsRate
 import { slotOf, walletMembers, walletSellerId, HOST_LABEL } from "@/lib/liveChannel";
 import { alertKeyRevokedForPoints, readPointAlert } from "@/lib/live/pointAlerts";
 import { isIvsConfigured, revokeSellerIvsStreamKey } from "@/lib/ivs";
-import { notifyAdmins } from "@/lib/notifications";
 import { notifyPointRecipients } from "@/lib/live/pointRecipients";
+import { createChargeRequest } from "@/lib/live/pointCharge";
 export { hostUserIds, pointRecipients, notifyPointRecipients } from "@/lib/live/pointRecipients";
 
 const num = (d: unknown) => (d == null ? 0 : Number(d));
@@ -108,22 +108,10 @@ export async function walletLabel(walletId: string): Promise<string> {
   return slot ? `[${HOST_LABEL[slot.hostType]}] ${s?.shopName ?? "채널"}` : s?.shopName ?? "셀러";
 }
 
-// 충전 요청(셀러 직접 카드 결제가 생기기 전까지) — 본사에 알림을 보내고 같은 지갑은 10분에 한 번만 받는다
-const lastRequest = new Map<string, number>();
-export async function requestCharge(sellerId: string, kind: "charge" | "debt"): Promise<{ ok: boolean; again: boolean }> {
-  const walletId = await walletSellerId(sellerId);
-  const now = Date.now();
-  if (now - (lastRequest.get(walletId) ?? 0) < 10 * MINUTE) return { ok: true, again: true };
-  lastRequest.set(walletId, now);
-  const st = await pointStatus(sellerId);
-  const name = await walletLabel(walletId);
-  await notifyAdmins({
-    title: kind === "debt" ? "자체 송출 미납 결제 요청" : "자체 송출 포인트 충전 요청",
-    message: `${name} · 잔액 ${Math.floor(st.balance).toLocaleString()}P${st.debt ? ` (미납 ${st.debt.toLocaleString()}P)` : ""}. 입금을 확인한 뒤 [방송 관리 통계]에서 지급해 주세요.`,
-    type: "system",
-    linkUrl: "/admin/live-costs",
-  });
-  return { ok: true, again: false };
+// 충전 요청 — 기록을 남기고 본사에 알림(같은 지갑은 10분에 한 번). 2026-12-20부터 기록은 lib/live/pointCharge.ts
+export async function requestCharge(sellerId: string, kind: "charge" | "debt", userId?: string | null): Promise<{ ok: boolean; again: boolean }> {
+  const r = await createChargeRequest({ sellerId, reason: kind, userId });
+  return { ok: r.ok, again: r.again };
 }
 
 /** 공개 방송이 끝난 뒤 — 잔액이 0 이하(미납)면 그 방송실의 송출 키를 회수하고 셀러·채널 대표에게 결제를 안내한다 */

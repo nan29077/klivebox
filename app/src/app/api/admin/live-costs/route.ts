@@ -1,6 +1,7 @@
 import { channelSlotMap, ensureSlots, HOST_LABEL } from "@/lib/liveChannel";
 import { withdrawnSellerApplication } from "@/lib/buyerWithdrawal";
 import { listDebts, remindDebt } from "@/lib/live/pointDebt";
+import { cancelChargeRequest, listCharges } from "@/lib/live/pointCharge";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -68,6 +69,11 @@ export async function GET(req: NextRequest) {
   if (denied) return denied;
   const sp = new URL(req.url).searchParams;
   const { start, end, label } = monthRange(sp.get("month") || "");
+
+  // 2026-12-20 충전 요청·카드 결제·본사 지급 — 모든 셀러를 한 목록으로
+  if (sp.get("charges")) {
+    return NextResponse.json({ month: label, ...(await listCharges(start, end)) });
+  }
 
   const ledgerSellerId = sp.get("ledger");
   if (ledgerSellerId) {
@@ -237,6 +243,14 @@ export async function POST(req: NextRequest) {
     if (!memoIn) return NextResponse.json({ error: "면제 사유를 입력해 주세요." }, { status: 400 });
     const r = await adjustLivePoints({ sellerId: walletId, amount: Math.abs(row.balance), memo: `[미납 면제] ${memoIn}`, adminId, waive: true });
     return NextResponse.json({ ok: true, ...r });
+  }
+  if (action === "close_request") {
+    const id = String(body?.id || "");
+    const memoIn = typeof body?.memo === "string" ? body.memo.trim() : "";
+    if (!id) return NextResponse.json({ error: "요청을 골라 주세요." }, { status: 400 });
+    if (!memoIn) return NextResponse.json({ error: "닫는 이유를 입력해 주세요." }, { status: 400 });
+    const ok = await cancelChargeRequest(id, adminId!, memoIn);
+    return ok ? NextResponse.json({ ok: true }) : NextResponse.json({ error: "이미 처리된 요청이에요." }, { status: 409 });
   }
   if (action === "prepare_wallet") {
     const host = (await availableHosts()).find(h=>h.hostType===body.hostType && h.hostId===body.hostId);

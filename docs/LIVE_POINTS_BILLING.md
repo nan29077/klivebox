@@ -88,7 +88,9 @@
 
 - 셀러 화면(라이브 → 송출 설정)에는 **잔액**과 **"1시간에 약 몇 포인트"** 안내, 최근 차감 내역만 보입니다. **원가·마진은 보이지 않습니다.**
 - **OBS 송출을 켜 둔 시간은 모두 차감됩니다.** 라이브 "시작" 버튼을 누르기 전이나 "종료" 후에도 마찬가지이므로, 방송이 끝나면 **OBS 송출도 반드시 끄도록** 안내해 주세요.
-- 잔액 부족·미납 시 [충전 요청]/[바로 충전]/[결제하기] 버튼이 보이며, 누르면 본사(관리자)에게 충전 요청 알림이 갑니다. 카드 결제는 아직 없고 본사가 입금 확인 후 지급합니다.
+- 잔액 부족·미납 시 [충전하기]/[바로 충전]/[결제하기] 버튼이 보이며, 누르면 **충전 창**이 열립니다(2026-12-20).
+  - **카드로 결제하기**: 1P = 1원, 부가세 10% 별도(예: 50,000P → 55,000원). 결제가 승인되면 포인트가 바로 들어가고 미납이 있으면 먼저 빠집니다. 시드페이 키가 없는 서버에서는 버튼이 꺼져 있습니다.
+  - **계좌 입금으로 충전 요청**: 예전처럼 본사에 요청이 가고(기록이 남음), 본사가 입금 확인 후 지급합니다.
 - 잔액이 바닥나 키가 회수된 뒤 충전하면 **송출 키가 바뀝니다.** OBS에 새 키를 다시 붙여 넣어야 합니다.
 
 ---
@@ -113,6 +115,11 @@
 
 ### 내역 확인
 - 셀러별로 지급·조정·차감·면제 내역이 남습니다.
+
+### 충전 요청·결제 내역 (2026-12-20)
+- 같은 메뉴의 **[충전 요청·결제 내역]** 탭에서 모든 셀러·파트너·에이전시의 충전 요청, 카드 결제(결제 금액·부가세·결제번호·실패 사유), 본사 지급·면제를 한 목록으로 봅니다. 지급 대기 요청이 있으면 탭에 빨간 표시가 붙습니다.
+- 지급 대기 요청은 목록에서 바로 **[지급]**(입금 확인 금액 입력) 또는 **[닫기]**(이유 입력)를 합니다. 셀러 상세에서 지급해도 그 계정의 대기 요청은 자동으로 "지급 완료"가 됩니다.
+- 충전 요청과 카드 결제 완료는 최고관리자에게 종 알림으로 옵니다. 카드 결제 완료는 셀러(채널이면 대표)에게도 알림이 갑니다.
 
 ### 미납 목록 (2026-12-19)
 - 화면 위 **자체 송출 미납 목록**에 미납 금액·발생일·방송 중 여부·연락처가 보입니다.
@@ -168,6 +175,7 @@
 | 셀러 API | `app/src/app/api/seller/live/ivs/route.ts`, `app/src/app/api/live/route.ts` |
 | 크론 | `/api/cron/live-points` (1분 — 방송 중인 셀러는 매번, 나머지는 약 5분마다 계산), `/api/cron/aws-cost-sync` (매일 06시 KST) |
 | 미납·남은 시간·충전 요청 | `app/src/lib/live/pointDebt.ts`, `pointAlerts.ts`, `pointRecipients.ts`, `app/src/app/api/live-points/status/route.ts`, `app/src/components/shared/PointDebtBanner.tsx` |
+| 충전 기록·카드 충전 (2026-12-20) | `app/src/lib/live/pointCharge.ts`, `app/src/app/api/live-points/charge/` (준비·결제창·결과), `app/src/components/shared/LivePointCharge.tsx`, `app/src/components/admin/LivePointChargeHistory.tsx`, 표 `klivebox_live_point_charges` ([추가 SQL](../app/prisma/klivebox-live-point-charges.sql)) |
 
 - **설정 키**(Setting): `ivs.point.marginPct`(기본 30), `ivs.point.minStartPoints`(기본 3000) 외 단가·환율 키
 - **DB**: `seller_profiles.livePointBalance / livePointMarginPct / ivsMeteredUntil`, `live_point_ledger` (type: `GRANT` / `ADJUST` / `USAGE` / `WAIVE`)

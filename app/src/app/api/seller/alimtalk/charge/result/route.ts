@@ -6,6 +6,7 @@ import {
   requestNetCancel,
 } from "@/lib/seedpay";
 import { logPayment } from "@/lib/paymentLog";
+import { notifyAdmins } from "@/lib/notifications";
 
 export const dynamic = "force-dynamic";
 
@@ -135,6 +136,18 @@ export async function POST(request: Request) {
       });
       return true;
     });
+
+    // 2026-12-20 최고관리자에게 충전 결제 알림(같은 건은 한 번만)
+    if (credited) {
+      const seller = await prisma.alimtalkAccount.findUnique({ where: { id: charge.accountId }, select: { balance: true, seller: { select: { shopName: true } } } }).catch(() => null);
+      await notifyAdmins({
+        title: "알림톡 충전 카드 결제",
+        message: `${seller?.seller.shopName ?? "셀러"} · ${charge.totalAmount.toLocaleString()}원 결제(부가세 ${charge.vat.toLocaleString()}원 포함) · ${charge.credits.toLocaleString()}건 충전${seller ? ` · 잔여 ${seller.balance.toLocaleString()}건` : ""}`,
+        type: "system",
+        linkUrl: "/admin/alimtalk?tab=charges",
+        eventKey: `alimtalk-charge-paid-${charge.id}`,
+      });
+    }
 
     await logPayment({
       provider: "seedpay",

@@ -32,7 +32,7 @@ async function requireSeller() {
   const seller = await prisma.sellerProfile.findUnique({
     where: { userId: session.user!.id },
     select: {
-      id: true, selfStreamEnabled: true, ivsChannelArn: true, ivsIngestEndpoint: true, ivsPlaybackUrl: true, ivsStreamKey: true,
+      id: true, userId: true, selfStreamEnabled: true, ivsChannelArn: true, ivsIngestEndpoint: true, ivsPlaybackUrl: true, ivsStreamKey: true,
       livePointBalance: true, livePointMarginPct: true,
     },
   });
@@ -108,9 +108,9 @@ export async function POST(req: NextRequest) {
   const { error, seller } = await requireSeller();
   if (error) return error;
   const body = await req.json().catch(() => ({}));
-  // 2026-12-19 [바로 충전]·[결제하기] — 셀러 직접 결제가 생기기 전까지는 본사에 충전 요청 알림을 보낸다
+  // 2026-12-19 [충전 요청] — 계좌 입금 충전을 본사에 요청한다(카드 결제는 /api/live-points/charge)
   if (body?.action === "charge_request") {
-    const r = await requestCharge(seller!.id, body.kind === "debt" ? "debt" : "charge");
+    const r = await requestCharge(seller!.id, body.kind === "debt" ? "debt" : "charge", seller!.userId);
     return NextResponse.json({ ...r, message: r.again ? "이미 충전 요청을 보냈어요. 본사에서 확인하고 있어요." : "본사에 충전 요청을 보냈어요. 입금 안내를 받으면 결제해 주세요." });
   }
   if (body?.action === "dismiss_new_key") {

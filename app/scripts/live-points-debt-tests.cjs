@@ -167,6 +167,9 @@ async function main() {
   await requestCharge(solo, "debt");
   await requestCharge(solo, "debt");
   assert.equal(admin.length, 1, "충전 요청은 10분에 한 번");
+  // 2026-12-20 요청은 기록으로 남고, 본사 '충전 요청·결제 내역'으로 연결된다
+  assert.equal(await prisma.livePointCharge.count({ where: { sellerId: solo, kind: "REQUEST", status: "REQUESTED" } }), 1, "충전 요청 기록 1건");
+  assert.equal(admin[0].linkUrl, "/admin/live-costs?tab=charges");
   console.log("✓ 미납 시 시작 차단, 본사 미납 목록 표시(" + row.debt + "P), 결제 요청 알림(중복 방지)");
 
   // 6) 충전하면 미납 먼저 빠지고 남는 만큼 잔액, 키 재발급
@@ -230,6 +233,7 @@ async function main() {
 main()
   .catch((e) => { console.error(e); process.exitCode = 1; })
   .finally(async () => {
+    await prisma.livePointCharge.deleteMany({ where: { sellerId: { in: ids } } }).catch(() => {});
     await prisma.livePointLedger.deleteMany({ where: { sellerId: { in: ids } } }).catch(() => {});
     await prisma.liveStream.deleteMany({ where: { sellerId: { in: ids } } }).catch(() => {});
     await prisma.setting.deleteMany({ where: { key: { in: ids.map((i) => "livePoints.alert." + i) } } }).catch(() => {});

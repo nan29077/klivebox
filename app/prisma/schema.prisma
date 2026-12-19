@@ -1662,6 +1662,39 @@ model LivePointLedger {
   @@map("live_point_ledger")
 }
 
+// 자체 송출 포인트 충전 기록(2026-12-20) — 본사 '충전 요청·결제 내역'에서 모든 셀러를 한 목록으로 본다.
+//  kind REQUEST: 셀러가 [충전 요청]·[결제하기]로 본사에 계좌 입금 충전을 요청한 건. status REQUESTED → DONE(본사 지급) / CANCELED(본사 닫음)
+//  kind CARD   : 셀러가 카드로 직접 결제한 건(1P = 1원, 부가세 10% 별도). status PENDING → PAID / FAILED
+//  sellerId 는 포인트 지갑(채널이면 방송실 1)이다. ledgerId 는 지급된 포인트 원장 줄.
+model LivePointCharge {
+  id                String    @id @default(cuid())
+  sellerId          String
+  requestedSellerId String?
+  requestedById     String?
+  kind              String    @db.VarChar(16)
+  reason            String?   @db.VarChar(16)
+  points            Int       @default(0)
+  amount            Int       @default(0)
+  vat               Int       @default(0)
+  totalAmount       Int       @default(0)
+  status            String    @db.VarChar(16)
+  pgTid             String?   @db.VarChar(100)
+  failReason        String?   @db.VarChar(300)
+  balanceAtRequest  Int?
+  ledgerId          String?
+  returnPath        String?   @db.VarChar(300)
+  handledById       String?
+  handledAt         DateTime?
+  memo              String?   @db.VarChar(500)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([sellerId, createdAt])
+  @@index([kind, status, createdAt])
+  @@index([createdAt])
+  @@map("klivebox_live_point_charges")
+}
+
 // 방송별 명시적 신청·해제. 해제는 팔로워 기본 알림보다 우선한다.
 // 라이브 시작 알림톡 발송 대기열(2026-12-16). 잔액만큼 먼저 보내고 나머지는 1분마다 100명씩 이어서 보낸다.
 // 순서(priority): 0 방송 알림 신청자 → 1 최근 구매자 → 2 최근 시청자 → 3 나머지 수신 동의 팔로워

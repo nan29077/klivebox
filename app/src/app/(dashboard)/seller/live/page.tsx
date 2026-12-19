@@ -38,6 +38,7 @@ import { Tabs } from "@/components/ui/Tabs";
 import { Switch } from "@/components/ui/Switch";
 import { EmptyState as UiEmptyState, LoadingState } from "@/components/ui/States";
 import { useToast } from "@/components/ui/Toast";
+import { LivePointChargeButton, LivePointChargeReturnNotice } from "@/components/shared/LivePointCharge";
 import { getLiveStatus, getGameStatus } from "@/lib/statusLabels";
 import { formatPrice, fmtDateTime, fmtTime } from "@/lib/format";
 import { detectLivePlatform, PLATFORM_COLOR, PLATFORM_LABEL } from "@/lib/livePlatform";
@@ -126,7 +127,7 @@ function IvsPointSummary({ points, compact = false }: { points: IvsPoints; compa
               ? "자체 송출 포인트가 없어 지금은 방송할 수 없어요."
               : `자체 송출을 시작하려면 최소 ${fmtPoint(points.minStartPoints)}가 필요해요.`}
             {(points.status?.debt ?? 0) > 0 && ` 미납 ${points.status!.debt.toLocaleString()}P가 있어 결제(충전)하면 미납이 먼저 빠져요.`}
-            {" "}충전을 요청하면 본사가 확인한 뒤 바로 쓸 수 있게 넣어 드려요.
+            {" "}카드로 바로 충전하거나, 계좌 입금으로 본사에 충전을 요청할 수 있어요.
           </p>
           <ChargeRequestButton kind={(points.status?.debt ?? 0) > 0 ? "debt" : "charge"} className="inline-block mt-1.5 text-[11px] font-bold text-brand-700 underline" />
         </div>
@@ -927,6 +928,7 @@ export default function SellerLivePage() {
       <PersonalLiveNotice />
 
       {/* 자체 송출 포인트 알림(2026-12-16): 새 키 발급 안내·남은 송출 시간 경고 */}
+      <LivePointChargeReturnNotice onDone={loadIvsInfo} />
       <LivePointAlertBanner points={ivsInfo?.points ?? null} selfStreaming={runningLive?.platform === "IVS"} onRefresh={loadIvsInfo} />
 
       {/* Tab: Live / VOD / AI Bot / Site Settings */}
@@ -1967,14 +1969,14 @@ export default function SellerLivePage() {
                 <div data-testid="start-point-min" className="mt-3 rounded-lg bg-red-50 border border-red-200 px-3 py-2.5 text-[12px] text-red-700 leading-relaxed text-left">
                   <p className="font-bold">자체 송출은 잔액 {fmtPoint(startMinPoints)} 이상일 때 시작할 수 있어요.</p>
                   <p className="mt-0.5">지금 잔액은 {fmtPoint(ivsInfo?.points?.status?.balance ?? 0)}이에요. 충전 후 시작해 주세요.</p>
-                  <ChargeRequestButton kind="charge" label="충전 요청" className="mt-2 inline-flex items-center justify-center rounded-lg bg-red-600 px-3 py-1.5 text-[12px] font-bold text-white" />
+                  <ChargeRequestButton kind="charge" label="충전하기" className="mt-2 inline-flex items-center justify-center rounded-lg bg-red-600 px-3 py-1.5 text-[12px] font-bold text-white" />
                 </div>
               )}
               {startPrompt.ivs && startPointDebt <= 0 && !startBelowMin && startMinutesLeft != null && startMinutesLeft < 30 && (
                 <div data-testid="start-point-low" className="mt-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2.5 text-[12px] text-amber-800 leading-relaxed text-left">
                   <p className="font-bold">지금 포인트로는 약 {Math.max(0, startMinutesLeft)}분만 방송할 수 있어요.</p>
                   <p className="mt-0.5">충전하고 시작하시겠어요? 그대로 시작해도 방송 중에는 끊기지 않고, 모자란 만큼은 미납으로 남아요.</p>
-                  <ChargeRequestButton kind="charge" label="충전 요청" className="mt-2 inline-flex items-center justify-center rounded-lg bg-amber-500 px-3 py-1.5 text-[12px] font-bold text-white" />
+                  <ChargeRequestButton kind="charge" label="충전하기" className="mt-2 inline-flex items-center justify-center rounded-lg bg-amber-500 px-3 py-1.5 text-[12px] font-bold text-white" />
                 </div>
               )}
             </div>
@@ -3707,28 +3709,9 @@ function LiveSiteSettingsPanel() {
 //  - 자체 송출 방송 중: 남은 방송 가능 시간을 항상 표시, 30분 미만이면 빨간 경고 + [바로 충전](1분마다 다시 확인)
 //  - 방송 중 잔액이 바닥나면: 끊지 않고 미납으로 이어 간다는 안내. 방송이 끝난 뒤 미납이 남으면 [결제하기]
 //  방송실 관리 화면 전용이다(시청자 화면에는 보이지 않는다).
+// 2026-12-20 카드로 바로 충전 + 계좌 입금 충전 요청을 고르는 충전 창(components/shared/LivePointCharge.tsx)
 function ChargeRequestButton({ kind, className, label }: { kind: "charge" | "debt"; className: string; label?: string }) {
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  return (
-    <button
-      type="button"
-      disabled={busy}
-      data-testid={`point-${kind}-request`}
-      onClick={async () => {
-        setBusy(true);
-        try {
-          const res = await fetch("/api/seller/live/ivs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "charge_request", kind }) });
-          const data = await res.json().catch(() => ({}));
-          if (res.ok) toast.success(data.message || "본사에 충전 요청을 보냈어요.");
-          else toast.error(data.error || "충전 요청을 보내지 못했어요.");
-        } catch { toast.error("충전 요청을 보내지 못했어요."); } finally { setBusy(false); }
-      }}
-      className={`${className} disabled:opacity-60`}
-    >
-      {label ?? (kind === "debt" ? "결제하기" : "충전 요청")}
-    </button>
-  );
+  return <LivePointChargeButton kind={kind} label={label} className={className} />;
 }
 
 function LivePointAlertBanner({ points, selfStreaming, onRefresh }: { points: IvsPoints | null; selfStreaming: boolean; onRefresh: () => void }) {

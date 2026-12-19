@@ -1,13 +1,14 @@
 "use client";
 
 // 자체 송출 포인트 미납·남은 시간 안내(2026-12-19 구영 님 결정)
-//  · 미납이 있으면 대시보드 위에 빨간 안내 + [결제하기](지금은 본사 충전 요청)
+//  · 미납이 있으면 대시보드 위에 빨간 안내 + [결제하기](2026-12-20부터 카드 바로 충전 또는 계좌 입금 요청을 고르는 충전 창)
 //  · showRemaining: 채널 대표 라이브 화면처럼 방송 중 남은 시간도 보여 줄 곳
 // 시청자 화면에는 쓰지 않는다.
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
+import { LivePointChargeButton, LivePointChargeReturnNotice } from "@/components/shared/LivePointCharge";
 
 type Status = { balance: number; debt: number; debtSince: string | null; minutesLeft: number | null; minStartPoints: number; live: boolean };
 
@@ -35,7 +36,6 @@ export function useChargeRequest() {
 
 export default function PointDebtBanner({ showRemaining = false, liveHref }: { showRemaining?: boolean; liveHref?: string }) {
   const [st, setSt] = useState<Status | null>(null);
-  const { send, busy } = useChargeRequest();
   const load = useCallback(() => {
     fetch("/api/live-points/status", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
@@ -47,7 +47,8 @@ export default function PointDebtBanner({ showRemaining = false, liveHref }: { s
     const t = setInterval(() => { if (!document.hidden) load(); }, 60_000);
     return () => clearInterval(t);
   }, [load]);
-  if (!st) return null;
+  const notice = <LivePointChargeReturnNotice onDone={load} />;
+  if (!st) return notice;
   if (st.debt > 0) {
     return (
       <div className="mb-4 flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-800" role="alert" data-testid="point-debt-banner">
@@ -59,7 +60,8 @@ export default function PointDebtBanner({ showRemaining = false, liveHref }: { s
             : `결제(충전)하면 미납이 먼저 빠지고, 남은 잔액이 ${st.minStartPoints.toLocaleString()}P 이상이면 새 자체 송출 방송을 시작할 수 있어요.`}
         </p>
         {liveHref && <Link href={liveHref} className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-[12px] font-bold text-red-700 ring-1 ring-red-200">방송 관리</Link>}
-        <button type="button" disabled={busy} onClick={() => send("debt")} className="shrink-0 rounded-lg bg-red-600 px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-60">결제하기</button>
+        <LivePointChargeButton kind="debt" label="결제하기" className="shrink-0 rounded-lg bg-red-600 px-3 py-1.5 text-[12px] font-bold text-white" />
+        {notice}
       </div>
     );
   }
@@ -72,9 +74,10 @@ export default function PointDebtBanner({ showRemaining = false, liveHref }: { s
           <b>남은 방송 가능 시간 약 {st.minutesLeft.toLocaleString()}분</b> (잔액 {Math.floor(st.balance).toLocaleString()}P).
           {low ? " 포인트가 바닥나도 방송은 끊기지 않지만, 부족분은 방송이 끝난 뒤 결제해야 해요." : ""}
         </p>
-        {low && <button type="button" disabled={busy} onClick={() => send("charge")} className="shrink-0 rounded-lg bg-red-600 px-3 py-1.5 text-[12px] font-bold text-white disabled:opacity-60">바로 충전</button>}
+        {low && <LivePointChargeButton kind="charge" label="바로 충전" className="shrink-0 rounded-lg bg-red-600 px-3 py-1.5 text-[12px] font-bold text-white" />}
+        {notice}
       </div>
     );
   }
-  return null;
+  return notice;
 }
