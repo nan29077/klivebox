@@ -11,6 +11,7 @@ declare module "next-auth" {
       brandId: string | null;
       middleAdminId: string | null;
       mustResetPassword: boolean;
+      impersonating?: boolean;
       // 최고관리자 Google OTP 미인증 세션(도입 이전 발급) — role 은 BUYER 로 강등되어 내려간다
       mfaRequired: boolean;
       // 2026-12-08 파트너·에이전시 채널 방송실 세션 — 돌아갈 계정(User.id). 일반 로그인은 null

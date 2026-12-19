@@ -1,4 +1,5 @@
 import { clearRoomEffect } from "@/lib/live/roomEffectServer";
+import {notifyShow} from "@/lib/klive/events";
 import { prisma } from "@/lib/prisma";
 import { IVS_PLATFORM } from "@/lib/ivsRatesShared";
 import { recordingPlaybackUrl, collectLiveUsage } from "@/lib/ivsUsage";
@@ -23,6 +24,10 @@ export function endedData(live: { platform: string | null; ivsRecordPrefix: stri
 }
 
 export function afterLiveEnd(live: { id: string; platform: string | null }) {
+  if (live.platform === IVS_PLATFORM) {
+    notifyShow(live.id, "end");
+    void prisma.studioLease.deleteMany({where:{liveId:live.id}}).catch(()=>{});
+  }
   clearLiveViewers(live.id);
   clearChatEffects(live.id);
   clearRoomEffect(live.id);

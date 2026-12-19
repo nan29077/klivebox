@@ -6,7 +6,17 @@ import { useToast } from "@/components/ui/Toast";
 import PurchaseAlertContent from "@/components/shared/PurchaseAlertContent";
 import StickerMotion from "@/components/shared/StickerMotion";
 import { motions, speeds, type Motion } from "@/lib/stickerMotion";
-import { defaultCrop, paintSticker, palettes, templates, surface, hasCutout, type Crop } from "@/lib/stickerStudio";
+import {
+  defaultCrop,
+  paintSticker,
+  palettes,
+  templates,
+  surface,
+  hasCutout,
+  groupOf,
+  type Portrait,
+  type Crop,
+} from "@/lib/stickerStudio";
 
 type Draft = { file: File; crop: Crop };
 function draftStore(id: string, value?: Draft | null): Promise<Draft | undefined> {
@@ -101,7 +111,10 @@ export default function StickerStudio(props: Props) {
   return (
     <div className="space-y-2">
       <h4 className="font-bold text-sm text-gray-900">내 사진 스티커</h4>
-      <p className="text-xs text-gray-500">본인 사진이나 사용할 권리가 있는 사진만 올려 주세요.</p>
+      <p className="text-xs leading-relaxed text-gray-500">
+        셀러 사진으로 구매 감사 스티커를 만드세요. 얼굴 위치를 맞추고 배경을 지우거나 액자에 담을 수 있어요. 본인
+        사진이나 사용할 권리가 있는 사진만 올려 주세요.
+      </p>
       <input
         ref={input}
         type="file"
@@ -166,6 +179,41 @@ function Editor({
     canvas = useRef<HTMLCanvasElement>(null);
   const [source, setSource] = useState<{ image: HTMLImageElement; transparent: boolean }>();
   const [crop, change] = useState(entry.crop);
+  const [portrait, setPortrait] = useState<Portrait>({});
+  const [analyzing, analyze] = useState(true);
+  const group = groupOf(crop.template);
+  useEffect(() => {
+    if (!source) return;
+    let cancelled = false;
+    analyze(true);
+    import("@/lib/stickerPhoto")
+      .then(({ inspectPhoto }) => inspectPhoto(source.image, source.transparent, () => cancelled))
+      .then((data) => {
+        if (!cancelled) setPortrait(data);
+      })
+      .catch(() => {
+        if (!cancelled) setPortrait({});
+      })
+      .finally(() => {
+        if (!cancelled) analyze(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [source]);
+  const reset = (fit: Crop["fit"]) => {
+    setPreview("");
+    change((p) => ({ ...p, fit, x: 0, y: 0, zoom: 1 }));
+  };
+  const pick = (template: number) => {
+    setPreview("");
+    change((p) => ({
+      ...p,
+      template,
+      color: templates[template][2],
+      ...(p.fit === "cover" || !p.fit ? {} : { zoom: 1, x: 0, y: 0 }),
+    }));
+  };
   const [m, setMotion] = useState<Motion>(motion);
   const [preview, setPreview] = useState(""),
     [saving, setSaving] = useState(false),
@@ -193,21 +241,28 @@ function Editor({
       !source
         ? []
         : templates.map(([, , color], template) => {
-            const c = surface(110);
-            paintSticker(c, source.image, { ...entry.crop, template, color }, source.transparent);
+            if (groupOf(template) !== group) return "";
+            const c = surface(164);
+            paintSticker(
+              c,
+              source.image,
+              { ...defaultCrop, template, color, fit: crop.fit, isolate: crop.isolate },
+              source.transparent,
+              portrait,
+            );
             return c.toDataURL("image/webp", 0.88);
           }),
-    [entry.crop, source],
+    [crop.fit, crop.isolate, group, source, portrait],
   );
   useEffect(() => {
     if (!source || !canvas.current) return;
     const c = canvas.current;
     const raf = requestAnimationFrame(() => {
-      paintSticker(c, source.image, crop, source.transparent);
+      paintSticker(c, source.image, crop, source.transparent, portrait);
       if (preview) setPreview(c.toDataURL("image/webp", 0.92));
     });
     return () => cancelAnimationFrame(raf);
-  }, [source, crop, preview]);
+  }, [source, crop, preview, portrait]);
   function down(e: PointerEvent<HTMLDivElement>) {
     if (!e.isPrimary) return;
     setPreview("");
@@ -223,14 +278,15 @@ function Editor({
       dy = (e.clientY - d.y) * k;
     d.x = e.clientX;
     d.y = e.clientY;
-    change((p) => ({ ...p, x: p.x + dx, y: p.y + dy }));
+    const clamp = (v: number) => Math.max(-180, Math.min(180, v));
+    change((p) => ({ ...p, x: clamp(p.x + dx), y: clamp(p.y + dy) }));
   }
   async function save() {
-    if (!source || !canvas.current || saving) return;
+    if (!source || !canvas.current || saving || analyzing) return;
     setSaving(true);
     try {
       const c = canvas.current;
-      paintSticker(c, source.image, crop, source.transparent);
+      paintSticker(c, source.image, crop, source.transparent, portrait);
       const blob = await new Promise<Blob | null>((resolve) => c.toBlob(resolve, "image/webp", 0.95));
       if (!blob) throw Error("스티커를 만들 수 없어요.");
       const fd = new FormData();
@@ -310,12 +366,18 @@ function Editor({
             <span>
               {preview
                 ? "구매 감사 알림"
-                : source?.transparent
-                  ? "투명 사진 · 위로 살짝 튀어나와요"
-                  : "사진을 끌어 위치를 맞추세요."}
+                : analyzing
+                  ? "이 기기에서 얼굴과 윤곽을 확인 중…"
+                  : crop.fit === "face"
+                    ? portrait.face
+                      ? "얼굴 맞춤 · 끌어서 조정하세요"
+                      : "얼굴을 찾지 못해 전체를 담았어요"
+                    : "사진을 끌어 위치를 조정하세요."}
             </span>
             <button
               className="font-bold text-brand-700"
+              type="button"
+              disabled={!source}
               onClick={() => setPreview(preview ? "" : canvas.current!.toDataURL())}
             >
               {preview ? "사진 위치 조절" : "알림으로 미리보기"}
@@ -323,45 +385,105 @@ function Editor({
           </div>
         </div>
         <div className="space-y-4 px-4 py-2">
+          <div className="grid grid-cols-3 gap-1.5" aria-label="사진 맞추기">
+            {(["face", "whole", "cover"] as const).map((mode, i) => (
+              <button
+                type="button"
+                key={mode}
+                aria-pressed={(crop.fit ?? "cover") === mode}
+                className={chip((crop.fit ?? "cover") === mode)}
+                onClick={() => reset(mode)}
+              >
+                {["얼굴 맞춤", "사진 전체", "꽉 채우기"][i]}
+              </button>
+            ))}
+          </div>
           <div className="flex items-center gap-2 text-xs">
-            <span>확대</span>
+            <span>크기</span>
             <input
               className="min-w-0 flex-1 accent-brand-600"
               aria-label="사진 크기"
               type="range"
-              min=".65"
+              min=".35"
               max="5"
               step=".01"
               value={crop.zoom}
-              onChange={(e) => change({ ...crop, zoom: +e.target.value })}
+              onChange={(e) => {
+                setPreview("");
+                change({ ...crop, zoom: +e.target.value });
+              }}
             />
             <span className="tabular-nums">{Math.round(crop.zoom * 100)}%</span>
-            <button aria-label="위치와 크기 초기화" onClick={() => change({ ...crop, zoom: 1, x: 0, y: 0 })}>
+            <button aria-label="위치와 크기 초기화" onClick={() => reset("face")}>
               <RotateCcw size={16} />
             </button>
           </div>
           <div>
-            <p className="mb-2 text-sm font-bold">
-              템플릿 <span className="ml-1 text-brand-600">{templates[crop.template][1]}</span>
-            </p>
-            <div className="grid grid-cols-5 gap-1.5">
-              {templates.map(([id, name, color], i) => (
+            <div className="flex items-center justify-between mb-2 text-sm font-bold">
+              <span>
+                디자인 <span className="ml-1 text-brand-600">{templates[crop.template][1]}</span>
+              </span>
+              <span className="text-xs font-medium text-gray-500">전체 {templates.length}종</span>
+            </div>
+            <div className="mb-2 grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
+              {["칼선 스티커", "사진 액자", "클래식"].map((name) => (
                 <button
-                  key={id}
-                  aria-label={name}
-                  aria-pressed={i === crop.template}
-                  className={chip(i === crop.template) + " relative aspect-square !p-0.5"}
-                  onClick={() => change({ ...crop, template: i, color })}
+                  key={name}
+                  type="button"
+                  className={
+                    "rounded-lg py-2 text-xs font-bold " +
+                    (group === name ? "bg-white text-brand-700 shadow-sm" : "text-slate-500")
+                  }
+                  aria-pressed={group === name}
+                  onClick={() => {
+                    if (name !== group) pick(templates.findIndex((_, i) => groupOf(i) === name));
+                  }}
                 >
-                  {thumbs[i] && <img alt="" width="110" height="110" src={thumbs[i]} />}
-                  {i === crop.template && (
-                    <Check
-                      className="absolute top-0.5 right-0.5 rounded-full bg-brand-600 p-0.5 text-white"
-                      size={15}
-                    />
-                  )}
+                  {name} {templates.filter((_, i) => groupOf(i) === name).length}
                 </button>
               ))}
+            </div>
+            {group === "칼선 스티커" && (
+              <div className="mb-2 rounded-xl bg-blue-50 px-3 py-2 text-xs leading-5 text-blue-900">
+                {source?.transparent ? (
+                  "투명한 사진의 윤곽을 따라 흰 테두리를 둘렀어요."
+                ) : analyzing ? (
+                  "인물 윤곽을 확인하고 있어요."
+                ) : portrait.subject ? (
+                  <label className="flex gap-2 items-center">
+                    <input
+                      type="checkbox"
+                      checked={crop.isolate !== false}
+                      onChange={(e) => change({ ...crop, isolate: e.target.checked })}
+                    />
+                    배경 지우고 인물 윤곽에 맞추기
+                  </label>
+                ) : (
+                  "인물 윤곽이 뚜렷하지 않아 사진을 그대로 사용해요. 투명 PNG도 사용할 수 있어요."
+                )}
+              </div>
+            )}
+            <div className={"grid gap-1.5 " + (group === "클래식" ? "grid-cols-5" : "grid-cols-3 sm:grid-cols-4")}>
+              {templates.map(([id, name], i) =>
+                groupOf(i) !== group ? null : (
+                  <button
+                    key={id}
+                    aria-label={name}
+                    aria-pressed={i === crop.template}
+                    className={chip(i === crop.template) + " relative aspect-square !p-0.5"}
+                    onClick={() => pick(i)}
+                  >
+                    {thumbs[i] && <img className="w-full" alt="" width="164" height="164" src={thumbs[i]} />}
+                    {group !== "클래식" && <span className="block pb-1 text-[10px]">{name}</span>}
+                    {i === crop.template && (
+                      <Check
+                        className="absolute top-0.5 right-0.5 rounded-full bg-brand-600 p-0.5 text-white"
+                        size={15}
+                      />
+                    )}
+                  </button>
+                ),
+              )}
             </div>
           </div>
           <div className="flex gap-2 items-center justify-between">
@@ -395,7 +517,7 @@ function Editor({
             />
             이 브라우저에 원본과 편집 정보 보관
           </label>
-          <Button className="w-full" onClick={save} loading={saving} disabled={!source}>
+          <Button className="w-full" onClick={save} loading={saving} disabled={!source || analyzing}>
             이 스티커로 저장
           </Button>
         </div>

@@ -1,4 +1,6 @@
 import {viewerPurchases} from "@/lib/purchaseOverlay";
+import { hasActiveLease } from "@/lib/klive/lease";
+import { notifyShow } from "@/lib/klive/events";
 import { readRoomEffect } from "@/lib/live/roomEffectServer";
 import { liveCouponExpired } from "@/lib/live/couponExpiry";
 import { LIVE_SLOGAN_MAX, normalizeLiveSlogan } from "@/lib/live/share";
@@ -616,6 +618,7 @@ async function handlePost(req: NextRequest) {
       for (const id of Array.from(new Set([owned.sellerId!, lockSellerId])).sort()) {
         await tx.$queryRaw`SELECT id FROM seller_profiles WHERE id = ${id} FOR UPDATE`;
       }
+      if (await hasActiveLease(tx, owned.sellerId!)) return { error: "K-LIVE 앱이 송출 중이거나 준비 중입니다. 앱 연결을 먼저 확인해 주세요." };
       const status = await lockLiveProducts(tx, body.liveId, owned.sellerId!);
       if (status !== "SCHEDULED") return { error: "이미 방송 중이거나 끝난 방송이에요." };
       if (replacing && await lockLiveProducts(tx, replacing, owned.sellerId!) !== "LIVE") {
@@ -1095,6 +1098,7 @@ async function handlePost(req: NextRequest) {
       return NextResponse.json({ error: "방송 상태가 바뀌었어요. 목록을 다시 확인해 주세요." }, { status: 409 });
     }
     publishLivePause(body.liveId);
+    notifyShow(body.liveId,"status");
     return NextResponse.json({ success: true, isPaused: pause });
   }
 

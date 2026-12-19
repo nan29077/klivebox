@@ -4072,3 +4072,57 @@ model KliveboxBulkShip {
   @@index([orderId])
   @@map("klivebox_bulk_ships")
 }
+
+// K-LIVE 전용. 공개 설정과 분리하며 인증 수단은 해시만 보관한다.
+model StudioDevice {
+  id          String   @id @default(cuid())
+  sellerId    String
+  name        String
+  accessHash  String   @unique @db.Char(64)
+  refreshHash String   @unique @db.Char(64)
+  accessUntil DateTime
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([sellerId, expiresAt])
+  @@map("klive_devices")
+}
+
+model StudioPair {
+  id         String   @id @default(cuid())
+  sellerId   String
+  liveId     String?
+  codeHash   String   @unique @db.Char(64)
+  claimHash  String?  @unique @db.Char(64)
+  name       String?
+  approved   Boolean  @default(false)
+  expiresAt  DateTime
+
+  @@index([sellerId, expiresAt])
+  @@map("klive_pairs")
+}
+
+model StudioProject {
+  sellerId String
+  scope    String
+  revision Int      @default(1)
+  body     String   @db.LongText
+  updatedAt DateTime @updatedAt
+
+  @@id([sellerId, scope])
+  @@map("klive_projects")
+}
+
+model StudioLease {
+  sellerId  String   @id
+  deviceId  String
+  liveId    String   @unique
+  nonce     String
+  streamId  String?
+  applied   Int      @default(-1)
+  startedAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@map("klive_leases")
+}

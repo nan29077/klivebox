@@ -19,6 +19,9 @@ import { GAME_TYPE_META, usesParticipants, type GameTypeId } from "@/lib/gameTyp
 import ImageUploader from "@/components/shared/ImageUploader";
 import ChatBotManager from "@/components/seller/ChatBotManager";
 import LiveChatManager from "@/components/seller/LiveChatManager";
+import {GetApp, PairPanel} from "@/components/seller/klive/Connect";
+import dynamic from "next/dynamic";
+const StudioEditor=dynamic(()=>import("@/components/seller/klive/Editor"),{ssr:false,loading:()=> <p className="py-6 text-sm">편집기를 여는 중입니다.</p>});
 import RoomEffectPanel from "@/components/seller/RoomEffectPanel";
 import PurchaseOverlayPanel from "@/components/seller/PurchaseOverlayPanel";
 import HexNumBadge from "@/components/shared/HexNumBadge";
@@ -157,7 +160,7 @@ export default function SellerLivePage() {
   const [showStreamSetup, setShowStreamSetup] = useState<string | null>(null);
   // 방송 정보 수정(제목·소개·슬로건·예약 시간, 2026-12-17)
   const [showEditInfo, setShowEditInfo] = useState<string | null>(null);
-  const [showEffects,setShowEffects] = useState(false);
+  const [overlayTab,setOverlayTab] = useState(0);
   const [activeTab, setActiveTab] = useState<"live" | "vod" | "channels" | "bot" | "overlay" | "settings">("live");
   // 2026-12-08 2차: 채널 방송실 번호(방송실 1 = 채널 스튜디오). 2번 이후 방송실은 채널 연동·챗봇·사이트 설정을 스튜디오에서 한 번에 한다
   const [channelRoomNo, setChannelRoomNo] = useState<number>(0);
@@ -900,9 +903,10 @@ export default function SellerLivePage() {
         title="라이브 커머스"
         description={`총 ${lives.length}개의 라이브 · 진행/예정 ${liveCount}개`}
         actions={
+          <>{!channelRoomNo && <GetApp compact/>}
           <Button onClick={openCreate} icon={<Icon name="Plus" size={16} />}>
             새 라이브
-          </Button>
+          </Button></>
         }
       />
 
@@ -947,10 +951,10 @@ export default function SellerLivePage() {
         <LiveSiteSettingsPanel />
       ) : activeTab === "overlay" ? (
         <div className="min-w-0 space-y-4">
-          <div className="grid grid-cols-2 rounded-xl bg-gray-100 p-1" aria-label="오버레이 관리">
-            {["구매 알림","방송 효과"].map((name,i)=><button key={name} aria-pressed={showEffects===!!i} onClick={()=>setShowEffects(!!i)} className={"min-h-11 rounded-lg text-sm font-bold "+(showEffects===!!i?"bg-white text-brand-700 shadow-sm":"text-gray-500")}>{name}</button>)}
+          <div className={"grid rounded-xl bg-gray-100 p-1 "+(channelRoomNo?"grid-cols-2":"grid-cols-3")} aria-label="오버레이 관리">
+            {["구매 알림","방송 효과",...(!channelRoomNo?["K-LIVE 편집기"]:[])].map((name,i)=><button key={name} aria-pressed={overlayTab===i} onClick={()=>setOverlayTab(i)} className={"min-h-11 rounded-lg text-xs sm:text-sm font-bold "+(overlayTab===i?"bg-white text-brand-700 shadow-sm":"text-gray-500")}>{name}</button>)}
           </div>
-          {showEffects ? <RoomEffectPanel shows={[...activeLives,...scheduledLives]} /> : <PurchaseOverlayPanel />}
+          {overlayTab===2&&!channelRoomNo ? <StudioEditor shows={[...activeLives,...scheduledLives]}/> : overlayTab===1 ? <RoomEffectPanel shows={[...activeLives,...scheduledLives]} /> : <PurchaseOverlayPanel />}
         </div>
       ) : activeTab === "bot" ? (
         <ChatBotManager onConfigSaved={fetchBotEnabled} onGoChannels={openChannels} />
@@ -1203,7 +1207,7 @@ export default function SellerLivePage() {
                     <div className="grid grid-cols-2 gap-2 mt-2" role="radiogroup" aria-label="방송 연결 방법">
                       {([
                         { key: "link" as const, title: "링크로 연결", desc: "YouTube·Facebook 방송을 그대로 보여 줘요" },
-                        { key: "ivs" as const, title: "자체 송출", desc: "OBS·PRISM으로 바로 방송 (포인트 사용)" },
+                        { key: "ivs" as const, title: "자체 송출", desc: "K-LIVE 앱·OBS·PRISM으로 방송 (포인트 사용)" },
                       ]).map((o) => {
                         const on = form.liveMode === o.key;
                         return (
@@ -2016,7 +2020,7 @@ export default function SellerLivePage() {
 
       {/* ============ OBS/PRISM 송출 설정 모달 ============ */}
       {streamSetupLive && streamSetupLive.platform === "IVS" && (
-        <IvsStreamSetupModal
+        <IvsStreamSetupModal mobile={!channelRoomNo}
           live={streamSetupLive}
           onClose={() => setShowStreamSetup(null)}
           onSaved={fetchLives}
@@ -2944,7 +2948,8 @@ function CouponManagerModal({ liveId, onClose }: { liveId: string; onClose: () =
 
 /* ── OBS/PRISM 송출 설정 모달 (B방식 — YouTube RTMP) ── */
 /* ── 자체 송출(IVS) 설정 모달: 서버 주소·스트림 키 확인, 송출 신호 상태, 키 재발급 ── */
-function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard }: {
+function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard, mobile }: {
+  mobile:boolean;
   live: LiveStream; onClose: () => void; onSaved: () => void; copyToClipboard: (t: string) => void;
 }) {
   const { appAlert, appConfirm } = useAppDialog();
@@ -2952,6 +2957,7 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard }: {
   const [info, setInfo] = useState<IvsInfo | null>(null);
   const [showKey, setShowKey] = useState(false);
   const [rotating, setRotating] = useState(false);
+  const [useApp, chooseApp] = useState(false);
 
   // 10초마다 송출 신호(IVS GetStream) 확인 — 웹훅이 못 들어오는 로컬에서도 상태를 볼 수 있다
   const load = useCallback(async () => {
@@ -2961,10 +2967,11 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard }: {
     } catch {}
   }, []);
   useEffect(() => {
+    if(useApp)return;
     load();
     const t = setInterval(load, 10000);
     return () => clearInterval(t);
-  }, [load]);
+  }, [load,useApp]);
 
   // 서버 응답을 받은 뒤에는 응답 값만 쓴다(잔액 부족으로 회수된 옛 키를 라이브에 저장된 값으로 보여 주지 않게)
   const ingestUrl = info ? info.channel?.ingestUrl || live.rtmpUrl || "" : live.rtmpUrl || "";
@@ -3012,6 +3019,10 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard }: {
   return (
     <Modal title="송출 설정 (K LIVE BOX 자체 송출)" onClose={onClose} escToClose={false}>
       <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
+        {mobile && <div className="grid grid-cols-2 rounded-xl bg-slate-100 p-1">
+          {["K-LIVE 앱","PRISM · OBS"].map((label,i)=><button type="button" key={label} aria-pressed={useApp===(i===0)} onClick={()=>chooseApp(i===0)} className={"rounded-lg py-3 text-sm font-bold "+(useApp===(i===0)?"bg-white text-blue-700 shadow-sm":"text-slate-600")}>{label}</button>)}
+        </div>}
+        {mobile&&useApp?<><GetApp compact/><p className="text-sm leading-relaxed text-slate-600">휴대폰에서 K-LIVE 앱을 열고 방송 연결 QR을 스캔하세요. 앱에서 방송을 시작하면 신호를 확인한 뒤 공개됩니다.</p><PairPanel liveId={live.id}/></>:<>
         <div className="rounded-2xl border-2 border-brand-200 bg-gradient-to-r from-brand-50 to-brand-100/40 p-4 flex items-start gap-3">
           <Icon name="Lightbulb_icon" size={26} className="flex-shrink-0" />
           <p className="text-[12px] text-brand-800 leading-relaxed">
@@ -3139,6 +3150,7 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard }: {
             </div>
           </div>
         )}
+        </>}
       </div>
     </Modal>
   );

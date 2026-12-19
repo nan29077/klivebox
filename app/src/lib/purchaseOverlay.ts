@@ -11,6 +11,7 @@
  * 한 번도 비운 적이 없으면 최근 6시간을 보여준다.
  */
 import { channelRootId } from "@/lib/liveChannel";
+import {purchaseOutput} from "@/lib/klive/project";
 import { hotCached } from "@/lib/hotCache";
 import { createHash } from "node:crypto";
 import { defaultMotion, validMotion, motionKey, watchKey, photoKey, type PurchaseDesign } from "@/lib/stickerMotion";
@@ -41,6 +42,7 @@ export async function viewerPurchases(liveId:string,sellerId:string){
  return hotCached("live-purchases:"+liveId,1400,async()=>{
  const {viewer,stickerId,motion,speed}=await purchaseDesign(sellerId);
  if(!viewer)return null;
+ if(await purchaseOutput(sellerId,liveId).catch(()=>"web")!=="web")return null;
  const rows=await getOverlayPurchases(sellerId,new Date(Date.now()-45000),liveId);
  return {stickerId,motion,speed,items:rows.slice(0,12).map(p=>({name:p.name,id:createHash("sha256").update(liveId+p.id).digest("hex").slice(0,20)}))};
  })

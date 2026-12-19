@@ -1,0 +1,256 @@
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { personalLiveBlock, liveChannelReady } from "@/lib/liveChannel";
+import {
+  loginLockKeys,
+  loginLocked,
+  recordLoginFail,
+  clearLoginFails,
+} from "@/lib/loginLock";
+import { getFeatureFlags } from "@/lib/settings";
+import { isInfluencerOnly } from "@/lib/kliveboxGuard";
+import { createHash, randomBytes } from "node:crypto";
+import bcrypt from "bcryptjs";
+import { z } from "zod";
+import { studioId } from "./model";
+
+export class StudioError extends Error {
+  constructor(
+    message: string,
+    readonly status = 400,
+  ) {
+    super(message);
+  }
+}
+export const randomToken = () => randomBytes(32).toString("base64url");
+export const digest = (v: string) =>
+  createHash("sha256").update(v).digest("hex");
+export const secretSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+export const deviceName = z.string().trim().min(1).max(64);
+const plus = (seconds: number) => new Date(Date.now() + seconds * 1000);
+const denied = () =>
+  new StudioError("승인된 라이브 셀러 본인만 연결할 수 있습니다.", 403);
+const expired = () =>
+  new StudioError("인증이 만료되었습니다. 다시 로그인해 주세요.", 401);
+export async function checkSeller(where: { id: string } | { userId: string }) {
+  const seller = await prisma.sellerProfile.findUnique({
+    where,
+    select: {
+      id: true,
+      userId: true,
+      isApproved: true,
+      shopName: true,
+      groupStore: { select: { sellerId: true } },
+      user: { select: { isActive: true, role: true, mustResetPassword: true } },
+    },
+  });
+  if (
+    !seller ||
+    seller.user.role !== "SELLER" ||
+    !seller.user.isActive ||
+    !seller.isApproved ||
+    seller.user.mustResetPassword ||
+    seller.groupStore
+  )
+    throw denied();
+  const [slot, active, blocked, flags, ready] = await Promise.all([
+    prisma.kliveboxLiveChannelSlot.findUnique({
+      where: { sellerId: seller.id },
+    }),
+    isInfluencerOnly(seller.userId),
+    personalLiveBlock(seller.id),
+    getFeatureFlags(),
+    liveChannelReady(),
+  ]);
+  if (slot || active || blocked || !flags.liveCommerce || !ready)
+    throw denied();
+  return { sellerId: seller.id, name: seller.shopName };
+}
+export type Actor = { sellerId: string; name: string; deviceId: string | null };
+export async function identify(req: Request): Promise<Actor> {
+  const authorization = req.headers.get("authorization");
+  if (authorization !== null) {
+    if (!/^Bearer [a-zA-Z0-9_-]{43}$/.test(authorization)) throw expired();
+    const d = await prisma.studioDevice.findUnique({
+      where: { accessHash: digest(authorization.slice(7)) },
+    });
+    if (!d || d.accessUntil <= new Date() || d.expiresAt <= new Date())
+      throw expired();
+    return { ...(await checkSeller({ id: d.sellerId })), deviceId: d.id };
+  }
+  const session = await auth();
+  const u = session?.user;
+  if (!u?.id) throw expired();
+  if (
+    u.role !== "SELLER" ||
+    u.impersonating ||
+    u.channelSlotNo ||
+    u.channelBack ||
+    u.mustResetPassword
+  )
+    throw denied();
+  return { ...(await checkSeller({ userId: u.id })), deviceId: null };
+}
+export async function ownedLive(sellerId: string, id: unknown) {
+  const live = await prisma.liveStream.findFirst({
+    where: {
+      id: studioId.parse(id),
+      sellerId,
+      platform: "IVS",
+      status: { in: ["SCHEDULED", "LIVE"] },
+    },
+    select: {
+      id: true,
+      title: true,
+      status: true,
+      isPaused: true,
+      ivsStreamId: true,
+      startedAt: true,
+    },
+  });
+  if (!live)
+    throw new StudioError(
+      "본인의 자체 송출 예정·진행 방송만 선택할 수 있습니다.",
+      404,
+    );
+  return live;
+}
+function issue() {
+  const access = randomToken(),
+    refresh = randomToken(),
+    accessUntil = plus(15 * 60);
+  return {
+    fields: {
+      accessUntil,
+      accessHash: digest(access),
+      refreshHash: digest(refresh),
+      expiresAt: plus(30 * 86400),
+    },
+    client: { access, refresh, until: accessUntil.getTime() },
+  };
+}
+export async function login(req: Request, b: Record<string, unknown>) {
+  const email = z.string().trim().email().max(254).parse(b.email);
+  const password = z.string().min(1).max(256).parse(b.password);
+  const name = deviceName.parse(b.name);
+  const keys = loginLockKeys(email, req);
+  if (loginLocked(keys))
+    throw new StudioError("잠시 후 다시 로그인해 주세요.", 429);
+  const u = await prisma.user.findUnique({
+    where: { email },
+    select: { id: true, password: true, isActive: true, role: true },
+  });
+  if (
+    !u?.password ||
+    !u.isActive ||
+    !(await bcrypt.compare(password, u.password)) ||
+    u.role !== "SELLER"
+  ) {
+    recordLoginFail(keys);
+    throw new StudioError("셀러 계정과 비밀번호를 확인해 주세요.", 401);
+  }
+  const { sellerId } = await checkSeller({ userId: u.id });
+  clearLoginFails(keys);
+  const tokens = issue();
+  await prisma.studioDevice.create({
+    data: { sellerId, name, ...tokens.fields },
+  });
+  return tokens.client;
+}
+export async function refresh(raw: unknown) {
+  const refreshHash = digest(secretSchema.parse(raw));
+  const device = await prisma.studioDevice.findUnique({
+    where: { refreshHash },
+  });
+  if (!device || device.expiresAt <= new Date()) throw expired();
+  await checkSeller({ id: device.sellerId });
+  const tokens = issue();
+  const result = await prisma.studioDevice.updateMany({
+    where: { id: device.id, refreshHash, expiresAt: { gt: new Date() } },
+    data: tokens.fields,
+  });
+  if (!result.count) throw expired();
+  return tokens.client;
+}
+const invalidPair = () =>
+  new StudioError(
+    "이미 사용했거나 만료된 QR입니다. 새 QR을 만들어 주세요.",
+    410,
+  );
+export async function newPair(sellerId: string, liveId: unknown) {
+  const id = liveId ? (await ownedLive(sellerId, liveId)).id : null;
+  const code = randomToken();
+  const [, , pair] = await prisma.$transaction([
+    prisma.studioPair.deleteMany({
+      where: {
+        sellerId,
+        OR: [{ expiresAt: { lte: new Date() } }, { liveId: id }],
+      },
+    }),
+    prisma.studioDevice.deleteMany({
+      where: { sellerId, expiresAt: { lte: new Date() } },
+    }),
+    prisma.studioPair.create({
+      data: {
+        sellerId,
+        liveId: id,
+        codeHash: digest(code),
+        expiresAt: plus(60),
+      },
+    }),
+  ]);
+  return {
+    code: "klive:v1:" + code,
+    id: pair.id,
+    expiresAt: pair.expiresAt.getTime(),
+  };
+}
+export async function claim(b: Record<string, unknown>) {
+  const code = z
+    .string()
+    .regex(/^klive:v1:[a-zA-Z0-9_-]{43}$/)
+    .parse(b.code);
+  const codeHash = digest(code.slice(9)),
+    claim = randomToken(),
+    name = deviceName.parse(b.name);
+  const result = await prisma.studioPair.updateMany({
+    where: { codeHash, expiresAt: { gt: new Date() }, claimHash: null },
+    data: { name, claimHash: digest(claim) },
+  });
+  if (!result.count) throw invalidPair();
+  const pair = await prisma.studioPair.findUnique({ where: { codeHash } });
+  if (!pair) throw invalidPair();
+  return {
+    sellerId: pair.sellerId,
+    claim,
+    match: digest(claim).slice(0, 6).toUpperCase(),
+  };
+}
+export async function redeem(raw: unknown) {
+  const claimHash = digest(secretSchema.parse(raw));
+  const pair = await prisma.studioPair.findUnique({ where: { claimHash } });
+  if (!pair || !pair.name || pair.expiresAt <= new Date()) throw invalidPair();
+  if (!pair.approved)
+    throw new StudioError(
+      "PC 화면의 확인 번호를 비교하고 연결을 승인해 주세요.",
+      409,
+    );
+  const { sellerId } = await checkSeller({ id: pair.sellerId });
+  if (pair.liveId) await ownedLive(sellerId, pair.liveId);
+  const tokens = issue();
+  await prisma.$transaction(async (tx) => {
+    const result = await tx.studioPair.deleteMany({
+      where: {
+        claimHash,
+        sellerId,
+        approved: true,
+        expiresAt: { gt: new Date() },
+      },
+    });
+    if (!result.count) throw invalidPair();
+    await tx.studioDevice.create({
+      data: { name: pair.name!, sellerId, ...tokens.fields },
+    });
+  });
+  return { sellerId, ...tokens.client, liveId: pair.liveId };
+}

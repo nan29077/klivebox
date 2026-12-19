@@ -1,4 +1,5 @@
 import { invalidateHotCache } from "@/lib/hotCache";
+import {notifyShow} from "@/lib/klive/events";
 import { prisma } from "@/lib/prisma";
 
 // 같은 서버의 시청 화면에 방송 변경 사실을 바로 알린다(다른 서버의 시청 화면은 8초 주기 조회로 받는다). 상품·가격은 기존 공개 조회에서 다시 받는다.
@@ -35,6 +36,7 @@ export function notifyRoomEffect(liveId: string) {
 }
 
 export function notifyLiveProducts(liveId: string) {
+  notifyShow(liveId,"products");
   invalidateHotCache("live-detail:");
   broadcast(liveId, "data: products\n\n");
 }

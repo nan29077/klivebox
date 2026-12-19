@@ -1,0 +1,313 @@
+.actions,
+.status,
+.foot,
+.title,
+.meta,
+.device,
+.hero,
+.download,
+.guide,
+.link,
+.light,
+.blue,
+.panel,
+.mark,
+.steps li,
+.nav {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.actions {
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: #142753;
+}
+.download,
+.guide,
+.light,
+.blue,
+.link {
+  justify-content: center;
+  white-space: nowrap;
+  line-height: 1.3;
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    box-shadow 0.15s;
+}
+.download,
+.guide {
+  height: 54px;
+  padding: 0 15px;
+  border-radius: 15px;
+}
+.download {
+  color: white !important;
+  background: linear-gradient(114deg, #173fae, #155cec 85%);
+  box-shadow: 0 4px 12px #165aea21;
+  gap: 10px;
+}
+.download:hover,
+.blue:hover {
+  background: #123bb4;
+}
+.download strong,
+.download small {
+  display: block;
+  letter-spacing: 0.03em;
+  font-size: 14px;
+}
+.download small {
+  font-size: 11px;
+  font-weight: 500;
+  color: #eef5ff;
+  letter-spacing: 0;
+}
+.download > svg {
+  margin-left: 4px;
+}
+.mark {
+  background: white;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  box-shadow: 0 1px 4px #122b691a;
+  flex: none;
+}
+.guide,
+.light {
+  background: #fff;
+  color: #192d4c;
+  border: 1px solid #d8e2f2;
+}
+.guide svg,
+.link {
+  color: #1855c7;
+}
+.link {
+  font-size: 12px;
+  padding: 6px;
+  gap: 5px;
+}
+.guide:hover,
+.light:hover,
+.link:hover {
+  background: #f0f6ff;
+}
+.body {
+  padding: 0 22px 16px;
+  color: #142753;
+}
+.title {
+  font-size: 17px;
+  color: #10224a;
+  font-weight: 800;
+}
+.foot {
+  width: 100%;
+  font-size: 12px;
+  color: #637394;
+}
+.foot > span {
+  margin-right: auto;
+}
+.blue,
+.light {
+  padding: 11px 15px;
+  border-radius: 11px;
+}
+.blue {
+  background: #1859db;
+  color: white;
+  min-width: 64px;
+}
+.blue:disabled {
+  opacity: 0.55;
+}
+.nav {
+  gap: 4px;
+  padding: 4px;
+  border-radius: 13px;
+  background: #eff3f9;
+  margin: 12px 0 16px;
+}
+.nav button {
+  flex: 1;
+  font-size: 13px;
+  min-height: 37px;
+  color: #536582;
+  font-weight: 700;
+  border-radius: 10px;
+}
+.nav button[aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 2px 7px #14255114;
+  color: #1756da;
+}
+.hero {
+  background: linear-gradient(120deg, #122348, #173d80);
+  border-radius: 16px;
+  padding: 21px;
+  gap: 17px;
+  color: white;
+}
+.hero svg {
+  color: #87d8ff;
+  flex: none;
+}
+.hero small {
+  color: #a9d7ff;
+  letter-spacing: 0.12em;
+  font-size: 10px;
+  font-weight: 800;
+}
+.hero h3 {
+  color: inherit;
+  font-size: 18px;
+  line-height: 1.4;
+  font-weight: 750;
+  margin-top: 3px;
+  word-break: keep-all;
+}
+.meta,
+.panel {
+  background: #f1f6ff;
+  padding: 14px;
+  border-radius: 14px;
+  margin: 14px 0;
+  font-size: 12px;
+  color: #1d4488;
+}
+.meta svg {
+  flex: none;
+}
+.meta > div {
+  flex: 1;
+}
+.panel {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 12px;
+}
+.panel p,
+.meta p {
+  line-height: 1.6;
+  margin: 5px 0;
+  font-size: 12px;
+  word-break: keep-all;
+}
+.pair img {
+  border: 1px solid #dee7f8;
+  border-radius: 14px;
+  margin: auto;
+}
+.status,
+.device {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.status small,
+.status button,
+.device button {
+  margin-left: auto;
+}
+.status small {
+  font-size: 12px;
+  color: #254b8d;
+}
+.device,
+.pair {
+  background: white;
+  border-radius: 12px;
+  padding: 10px;
+}
+.pair {
+  text-align: center;
+}
+.pair button {
+  margin: auto;
+}
+.pair strong {
+  font-size: 18px;
+}
+.pair .status {
+  justify-content: center;
+  margin-top: 8px;
+}
+.pair .status button {
+  margin: 0;
+}
+.steps li {
+  align-items: flex-start;
+  gap: 14px;
+  padding: 17px 2px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.steps li + li {
+  border-top: 1px solid #edf1f6;
+}
+.steps li > span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: #eaf2ff;
+  color: #1556ca;
+  font-weight: 800;
+  border-radius: 10px;
+  width: 29px;
+  height: 29px;
+}
+.steps li b {
+  display: block;
+  margin-top: 3px;
+}
+.steps p {
+  color: #50617b;
+  font-size: 13px;
+  line-height: 1.7;
+  word-break: keep-all;
+  margin-top: 5px;
+}
+.error {
+  color: #a02b21;
+}
+@media (max-width: 520px) {
+  .body {
+    padding: 0 14px 10px;
+  }
+  .hero {
+    padding: 16px;
+    gap: 10px;
+  }
+  .hero h3 {
+    font-size: 16px;
+  }
+  .nav button {
+    font-size: 12px;
+  }
+  .guide,
+  .download {
+    padding: 0 10px;
+    gap: 7px;
+  }
+  .actions {
+    gap: 7px;
+  }
+  .guide {
+    font-size: 12px;
+  }
+  .steps li {
+    gap: 10px;
+  }
+  .meta {
+    flex-wrap: wrap;
+  }
+  .meta > svg {
+    display: none;
+  }
+}

@@ -1,3 +1,4 @@
+import { GetApp } from "@/components/seller/klive/Connect";
 import { BrandSymbol } from "@/components/shared/BrandProvider";
 import { CREW_LABEL, HIDE_MAIN_DISTRIBUTOR, PARTNER_ENABLED } from "@/lib/accountLabels";
 import { Icon } from '@/components/shared/Icon';
@@ -245,6 +246,7 @@ export default async function SellerDashboard() {
       <PageHeader
         className="mb-0"
         title="대시보드"
+        actions={FEATURE_LIVE && !personalLiveOff && !session.user.impersonating && !session.user.channelSlotNo && seller.isApproved ? <GetApp /> : null}
         description={`${seller.shopName} · ${fmtMonthDay(new Date())} (${"일월화수목금토"[nowKST.getUTCDay()]})`}
         titleAddon={SHOW_MARKS ? <BrandSymbol alt="" width={48} height={48}
           className="w-11 h-11 object-contain opacity-70 pointer-events-none select-none hidden sm:block" aria-hidden="true" /> : undefined}

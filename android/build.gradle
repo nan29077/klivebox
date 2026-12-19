@@ -1,0 +1,92 @@
+import java.security.MessageDigest
+
+plugins {
+    id 'com.android.application' version '9.1.1'
+    id 'org.jetbrains.kotlin.plugin.compose' version '2.2.10'
+}
+
+def endpoint = providers.gradleProperty("kliveOrigin").getOrElse("http://127.0.0.1:3099")
+if (!(endpoint ==~ /https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?|http:\/\/127\.0\.0\.1:3099/)) throw new GradleException("잘못된 서비스 주소")
+def production = System.getenv("KLIVE_KEYSTORE")
+android {
+    namespace 'com.klivebox.klive'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.klivebox.klive'
+        minSdk 28
+        targetSdk 36
+        versionCode 1
+        versionName '0.1.0'
+        buildConfigField 'String', 'ORIGIN', '"'+endpoint+'"'
+    }
+    buildFeatures { compose true; buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    signingConfigs {
+        if (production) {
+            company {
+                storeFile file(production)
+                storePassword System.getenv('KLIVE_STORE_PASSWORD')
+                keyAlias System.getenv('KLIVE_KEY_ALIAS')
+                keyPassword System.getenv('KLIVE_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        debug { applicationIdSuffix ".debug" }
+        release { if (production) signingConfig signingConfigs.company }
+    }
+    sourceSets.main.assets.srcDir(layout.buildDirectory.dir("studio-assets").get().asFile)
+}
+dependencies {
+    implementation platform('androidx.compose:compose-bom:2025.08.01')
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.activity:activity-compose:1.11.0'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.9.3'
+    implementation 'com.amazonaws:ivs-broadcast:1.50.0'
+    implementation 'com.google.mediapipe:tasks-vision:0.10.26'
+    implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20250517'
+}
+
+tasks.register('prepareStudio', Copy) {
+    dependsOn 'faceModel', 'catalog'
+    from(layout.buildDirectory.dir("catalog"))
+    from(layout.buildDirectory.dir('models'))
+    from('../app/public/hq') { include 'chat-effects/*.webp', 'purchase-overlay/*.webp' }
+    into(layout.buildDirectory.dir("studio-assets"))
+}
+tasks.register('catalog',Exec) {
+    def target=layout.buildDirectory.file('catalog/studio.json').get().asFile
+    workingDir '../app'
+    inputs.files(fileTree('../app/src/lib/klive'),file('../app/scripts/klive-catalog.cjs'),fileTree('../app/src/lib/live'),file('../app/src/lib/purchaseOverlayDesign.ts'))
+    outputs.file(target)
+    doFirst { target.parentFile.mkdirs() }
+    commandLine 'node','--import','tsx','scripts/klive-catalog.cjs',target.absolutePath
+}
+tasks.register('faceModel') {
+    def model = layout.buildDirectory.file('models/face_landmarker.task').get().asFile
+    outputs.file(model)
+    doLast {
+        model.parentFile.mkdirs()
+        def cached = file('../app/tmp/k-live/face_landmarker.task')
+        byte[] bytes = cached.exists() ? cached.bytes : new URI('https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task').toURL().bytes
+        if (MessageDigest.getInstance("SHA-256").digest(bytes).encodeHex().toString() != '64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff') throw new GradleException("얼굴 모델 확인 실패")
+        model.bytes = bytes
+    }
+}
+// JVM 실행 인수는 Windows의 시스템 인코딩으로, 테스트 데이터는 UTF-8로 읽는다.
+tasks.withType(Test).configureEach {
+    dependsOn 'catalog'
+    defaultCharacterEncoding = 'UTF-8'
+}
+preBuild.dependsOn prepareStudio
+tasks.matching { it.name == "preReleaseBuild" }.configureEach {
+    doFirst {
+        if (!production || !endpoint.startsWith('https://')) throw new GradleException('정식 서명 키와 HTTPS 주소가 필요합니다')
+    }
+}

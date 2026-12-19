@@ -1,3 +1,5 @@
+import { drawPhoto, prints, printSticker, dieCuts } from "./stickerPrints";
+import type { PhotoBox, Placement } from "./stickerLayout";
 // 512 좌표계. 색·프레임·장식을 한곳에서 정하고, 썸네일과 저장 이미지를 같은 함수로 그린다.
 export const palettes = [
   ["로즈 핑크", "#ff91b2", "#de427c", "#ffe9f1"],
@@ -18,9 +20,22 @@ export const templates = [
   ["cloud", "밀크 클라우드", 2],
   ["pearl", "쥬얼 펄", 4],
   ["butterfly", "버터플라이", 3],
+  ...prints,
 ] as const;
-export type Crop = { template: number; color: number; x: number; y: number; zoom: number };
-export const defaultCrop: Crop = { template: 0, color: 4, x: 0, y: 0, zoom: 1 };
+export type Crop = Placement & { template: number; color: number; isolate?: boolean };
+export type Portrait = { face?: PhotoBox; subject?: HTMLCanvasElement };
+export function groupOf(i: number) {
+  return i < 10 ? "클래식" : dieCuts.has(templates[i][0]) ? "칼선 스티커" : "사진 액자";
+}
+export const defaultCrop: Crop = {
+  template: templates.findIndex(([id]) => id === "cut"),
+  color: 5,
+  x: 0,
+  y: 0,
+  zoom: 1,
+  fit: "face",
+  isolate: true,
+};
 export function surface(size = 512) {
   const c = document.createElement("canvas");
   c.width = c.height = size;
@@ -39,7 +54,13 @@ const tau = 2 * Math.PI;
 const heart = "M0 -25 C-36 -81 -95 -9 0 54 C95 -9 36 -81 0 -25Z";
 const shine = "M0 -53 Q5 -6 42 0 Q6 4 0 53 Q-5 5 -42 0 Q-5 -6 0 -53Z";
 const wing = "M-3 1 C-71 -82 -74 6 -33 7 C-65 34 -11 60 -3 1Z";
-export function paintSticker(canvas: HTMLCanvasElement, image: HTMLImageElement, crop: Crop, cutout = false) {
+export function paintSticker(
+  canvas: HTMLCanvasElement,
+  image: HTMLImageElement,
+  crop: Crop,
+  cutout = false,
+  portrait: Portrait = {},
+) {
   const [style] = templates[crop.template],
     [, base, deep, light] = palettes[crop.color];
   const sheet = surface(),
@@ -92,6 +113,12 @@ export function paintSticker(canvas: HTMLCanvasElement, image: HTMLImageElement,
       fill(new Path2D("M-39 -15Q-35 -42 -13 -31Q-29 -28 -34 -14Z"), "#fff9fa");
     });
   }
+  const subject = crop.isolate !== false && dieCuts.has(style) ? portrait.subject : undefined;
+  if (crop.template >= 10) {
+    printSticker(c, style, palettes[crop.color], subject ?? image, cutout || !!subject, crop, portrait.face);
+    finishSticker(canvas, sheet);
+    return;
+  }
   const cy = style === "crown" || style === "ribbon" ? 281 : cutout ? 277 : 256;
   const r = style === "classic" ? 211 : style === "pearl" ? 182 : style === "flower" || style === "cloud" ? 179 : 191;
   const rim = fade(100, 45, 406, 469, light, base, light, base, deep);
@@ -109,25 +136,48 @@ export function paintSticker(canvas: HTMLCanvasElement, image: HTMLImageElement,
     fill(circle(256, cy, 193), light);
   }
   fill(frame, light, rim, style === "classic" ? 13 : 26);
-  c.save();
-  c.clip(frame);
-  const k = ((2 * r + (style === "heart" ? 60 : 0)) * crop.zoom) / Math.min(image.naturalWidth, image.naturalHeight);
-  const w = image.naturalWidth * k,
-    h = image.naturalHeight * k;
-  const draw = () => c.drawImage(image, 256 - w / 2 + crop.x, cy - h / 2 + crop.y - (cutout ? 38 : 0), w, h);
-  c.imageSmoothingQuality = "high";
-  draw();
-  c.restore();
-  c.strokeStyle = "white";
-  c.lineWidth = 5;
-  c.stroke(frame);
-  if (cutout) {
+  if (crop.fit && crop.fit !== "cover") {
+    const radius = style === "classic" ? r - 8 : r - 32;
+    const width = radius * 1.35;
+    const height = style === "ribbon" ? 214 : width;
+    const safe =
+      style === "heart"
+        ? { x: 151, y: 151, w: 210, h: 185 }
+        : { x: 256 - width / 2, y: (style === "ribbon" ? 302 : cy) - height / 2, w: width, h: height };
+    drawPhoto(
+      c,
+      image,
+      frame,
+      safe,
+      crop,
+      (2 * r + (style === "heart" ? 60 : 0)) / Math.min(image.naturalWidth, image.naturalHeight),
+      portrait.face,
+      cutout,
+    );
+    c.strokeStyle = "white";
+    c.lineWidth = 5;
+    c.stroke(frame);
+  } else {
     c.save();
-    c.beginPath();
-    c.rect(38, 33, 436, cy - 35);
-    c.clip();
+    c.clip(frame);
+    const k = ((2 * r + (style === "heart" ? 60 : 0)) * crop.zoom) / Math.min(image.naturalWidth, image.naturalHeight);
+    const w = image.naturalWidth * k,
+      h = image.naturalHeight * k;
+    const draw = () => c.drawImage(image, 256 - w / 2 + crop.x, cy - h / 2 + crop.y - (cutout ? 38 : 0), w, h);
+    c.imageSmoothingQuality = "high";
     draw();
     c.restore();
+    c.strokeStyle = "white";
+    c.lineWidth = 5;
+    c.stroke(frame);
+    if (cutout) {
+      c.save();
+      c.beginPath();
+      c.rect(38, 33, 436, cy - 35);
+      c.clip();
+      draw();
+      c.restore();
+    }
   }
   if (style === "love") {
     charm(85, 135, 0.89, -0.34);
@@ -250,6 +300,9 @@ export function paintSticker(canvas: HTMLCanvasElement, image: HTMLImageElement,
     star(152, 438, 0.36);
     pearl(74, 320, 8);
   }
+  finishSticker(canvas, sheet);
+}
+function finishSticker(canvas: HTMLCanvasElement, sheet: HTMLCanvasElement) {
   // 흰색 칼선으로 장식까지 연결하고 그림자는 투명 여백 안에서만 그린다.
   const border = surface(),
     b = border.getContext("2d")!;

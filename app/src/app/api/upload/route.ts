@@ -158,6 +158,11 @@ export async function POST(req: NextRequest) {
     }
 
     const urls: string[] = [];
+    const studio = req.nextUrl.searchParams.get("use") === "klive";
+    const owner = studio ? await (await import("@/lib/klive/auth")).identify(req).catch(()=>null) : null;
+    if (studio && (!owner || files.length !== 1 || files[0].size > 6*1024*1024)) {
+      return NextResponse.json({error:"셀러 계정에서 6MB 이하 이미지 한 장을 올려 주세요."},{status:400});
+    }
     const errors: string[] = [];
     const processedNames = new Set<string>();
 
@@ -181,6 +186,13 @@ export async function POST(req: NextRequest) {
 
         // 파일 내용으로 종류 확인 (2026-11-26) — 허용하지 않은 종류는 저장하지 않는다
         const ext = detectFileType(buffer);
+        if (studio) {
+          if (!ext || !["png","webp","jpg"].includes(ext)) throw new Error("허용되지 않는 이미지");
+          const size = require("next/dist/compiled/image-size")(buffer);
+          if (!size.width || !size.height || size.width * size.height > 12000000 ||
+            (ext==="webp" && buffer.includes(Buffer.from("ANIM"))) ||
+            (ext==="png" && buffer.includes(Buffer.from("acTL")))) throw new Error("정지 이미지 크기 초과");
+        }
         const isImage = !!ext && (IMAGE_EXTS as readonly string[]).includes(ext);
         const isAdminMedia = !!ext && isAdmin && (ADMIN_MEDIA_EXTS as readonly string[]).includes(ext);
         if (!ext || (!isImage && !isAdminMedia)) {
@@ -208,6 +220,10 @@ export async function POST(req: NextRequest) {
           const filePath = join(uploadDir, uniqueName);
           await writeFile(filePath, buffer);
           urls.push(`/uploads/${uniqueName}`);
+        }
+        if(owner) {
+          const {prisma}=await import("@/lib/prisma");
+          await prisma.studioProject.create({data:{sellerId:owner.sellerId,scope:"asset-"+uniqueName,body:urls[0]}});
         }
       } catch (fileErr: any) {
         console.error(`[Upload] Error processing ${file.name}:`, fileErr?.message || fileErr);

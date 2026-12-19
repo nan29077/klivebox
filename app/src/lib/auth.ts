@@ -648,6 +648,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         session.user.brandId = token.brandId as string | null;
         session.user.middleAdminId = token.middleAdminId as string | null;
         session.user.mustResetPassword = Boolean(token.mustResetPassword);
+        session.user.impersonating = Boolean(token.impersonating);
         session.user.channelBack = (token.channelBack as string | null | undefined) ?? null;
         session.user.channelSlotNo = (token.channelSlotNo as number | null | undefined) ?? null;
         // OTP 도입 이전에 발급된 최고관리자 세션(mfaVerified 없음)은 관리자 권한을 내리고
