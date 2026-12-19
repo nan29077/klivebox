@@ -1,3 +1,4 @@
+import "../../app/scripts/klivebox-sim-guard.cjs";
 /**
  * 문의 접수 경로 · 도입문의 상세 시뮬레이션
  *
@@ -20,10 +21,21 @@ function ok(label: string, cond: boolean, detail?: string) {
   if (cond) { pass++; console.log(`  ✓ ${label}`); }
   else { fail++; console.log(`  ✗ ${label}${detail ? `\n      ${detail}` : ""}`); }
 }
+let visitor=0;
 const req = (url: string, body: unknown) =>
-  new Request(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  new Request(url, { method: "POST", headers: { "Content-Type": "application/json", "x-real-ip": "127.0.0."+ ++visitor }, body: JSON.stringify(body) });
 
 async function main() {
+  // 독립 실행에서는 Next 요청 세션이 없으므로 비로그인 문의로 확인하고 알림은 발송하지 않는다.
+  const authModule = require("../../app/src/lib/auth");
+  const alerts = require("../../app/src/lib/notifications");
+  const load = require("node:module");
+  const original = load._load;
+  load._load = function(name:string,...args:unknown[]) {
+    if(name==="@/lib/auth")return {...authModule,auth:async()=>null};
+    if(name==="@/lib/notifications")return {...alerts,notifyAdmins:async()=>{}};
+    return original.call(this,name,...args);
+  };
   const seller = await prisma.sellerProfile.findFirst({ where: { shopName: { contains: "테스트샵" } }, select: { slug: true, shopName: true } });
   if (!seller) throw new Error("테스트샵 셀러를 찾지 못함");
   console.log(`\n  기준 셀러: ${seller.shopName} (/shop/${seller.slug})`);
@@ -36,7 +48,7 @@ async function main() {
   const intro = await import("../../app/src/app/api/inquiries/route");
   const before = await prisma.inquiry.count();
 
-  const base = { type: "INTRO", name: "홍길동", channelType: "유튜브", channelName: "길동TV", contact: "010-1234-5678" };
+  const base = { type: "CONSULT", privacyAgreed:true, channelUrl:"https://youtube.com/@local-test", name: "홍길동", channelType: "유튜브", channelName: "길동TV", contact: "010-1234-5678" };
   const cases: [string, any, (d: any, status: number) => void][] = [
     ["셀러샵 하단 + 문의 내용", { ...base, message: "  수수료가 궁금합니다\r\n연락 주세요 ", source: "SHOP_FOOTER", shopSlug: seller.slug, pagePath: `/shop/${seller.slug}?ref=x` }, (d, st) => {
       ok("접수 성공", st === 200);
@@ -76,6 +88,8 @@ async function main() {
   const n0 = captured.length;
   const bad = await intro.POST(req("http://local/api/inquiries", { ...base, contact: "" }));
   ok("연락처 없으면 400 (기존 규칙 그대로)", bad.status === 400 && captured.length === n0);
+  const noConsent = await intro.POST(req("http://local/api/inquiries",{...base,privacyAgreed:false}));
+  ok("동의 없으면 거절",noConsent.status===400 && captured.length===n0);
   const bad2 = await intro.POST(req("http://local/api/inquiries", { ...base, contact: "abc" }));
   ok("연락처 형식 틀리면 400", bad2.status === 400 && captured.length === n0);
 

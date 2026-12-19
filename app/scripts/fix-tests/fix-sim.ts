@@ -189,6 +189,8 @@ async function main() {
   r = await call(ADMIN, "PUT", `/api/products/${mp0.id}`, { name: `${TAG} 몰상품2`, basePrice: 31000, supplyPrice: 18000, variants: [{ name: "S", price: 31000, stock: "3" }, { name: "M", price: 33000, stock: "1" }] });
   mall = await db.mallProduct.findUnique({ where: { linkedProductId: mp0.id } });
   ok(r.status === 200 && mall.name === `${TAG} 몰상품2` && Number(mall.listPrice) === 40000, "상품 이름 바꾸면 따라가고, 폐쇄몰 가격은 그대로", [mall.name, Number(mall.listPrice)]);
+  // 주문에는 회원가 계산에 쓰는 인터넷 최저가가 필요하다. 상품 옵션 재고를 검사할 가격을 준비한다.
+  await db.mallProductMarketPrice.create({ data: { productId: mall.id, coupangPrice: 40000, coupangSource: "MANUAL" } });
   // 재고 같이 쓰기
   const mUser = await mk("BUYER", "mall"); await db.mallMember.create({ data: { userId: mUser.id, entryType: "SELLER", captainSellerId: sellerA.id, inviteCode: TAG + "M" } });
   const optLabel = (JSON.parse(mall.options)[0]?.values || [])[0]?.label || "S";

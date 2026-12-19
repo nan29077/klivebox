@@ -247,7 +247,13 @@ async function main() {
       },
       bytes,
     );
+    await page.waitForFunction(() =>
+      [...document.querySelectorAll("button")].some((b) => b.innerText.trim() === "미리보기" && !b.disabled),
+    );
+    const previewResponse = page.waitForResponse((r: { url(): string }) => r.url().endsWith("/api/shipping/tracking"));
     await click("미리보기");
+    const preview = await (await previewResponse).json();
+    assert.equal(preview.counts?.new, 1, JSON.stringify(preview).slice(0, 450));
     const enabled = () =>
       [...document.querySelectorAll("button")].some(
         (b) => b.innerText.includes("반영하기") && !b.disabled,
