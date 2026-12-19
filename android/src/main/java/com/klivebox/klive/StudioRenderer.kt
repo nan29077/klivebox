@@ -69,10 +69,12 @@ class StudioRenderer(private val context:Context,private val target:Surface,priv
     fun controls(zoom:Float,ev:Float,switch:Boolean?=null)=handler.post{guard{
         feed?.let{it.zoom=zoom;it.ev=ev;if(switch==null)it.update() else it.open(switch)}
     }}
-    fun design(data:JSONObject,version:Int,delta:Long)=handler.post{
+    fun design(data:JSONObject,version:Int,delta:Long,readyImages:Map<String,android.graphics.Bitmap>)=handler.post{
+        if(closed)return@post
+        images.activate(readyImages)
         scene=data;revision=version;clockDelta=delta;last=0
         active=data.optInt("face")!=0||data.optInt("filter")!=0&&data.optBoolean("protect")||
-            data.getJSONObject("beauty").let{obj->obj.keys().asSequence().any{obj.optDouble(it)!=0.0}}
+            data.optInt("beautyStrength",100)>0&&data.getJSONObject("beauty").let{obj->obj.keys().asSequence().any{obj.optDouble(it)!=0.0}}
     }
     fun sales(data:JSONObject)=handler.post{guard{
         scene?.let{overlay?.receive(it,data,System.currentTimeMillis()+clockDelta)}

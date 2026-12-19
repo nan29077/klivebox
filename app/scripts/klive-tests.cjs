@@ -98,8 +98,13 @@ async function main() {
   const name = "K-LIVE QA " + randomUUID();
   const id = "qa-" + randomUUID();
   const pairIds = [];
+  const assets = ["poster", "frames"].map((suffix) => ({
+    sellerId,
+    scope: "asset-" + id + "-" + suffix,
+    body: "/uploads/" + id + "-" + suffix + ".png",
+  }));
   try {
-    await db.liveStream.create({
+    const show = await db.liveStream.create({
       data: {
         id,
         sellerId,
@@ -109,6 +114,31 @@ async function main() {
         status: "SCHEDULED",
       },
     });
+    const {
+      FEATURE_DEFAULTS,
+      FEATURE_SETTING_KEYS,
+    } = require("../src/lib/featureFlags");
+    const { getSellerFanCount } = require("../src/lib/sellerFans");
+    const setting = await db.setting.findUnique({
+      where: { key: FEATURE_SETTING_KEYS.referral },
+      select: { value: true },
+    });
+    const includeReferred = setting
+      ? ["true", "1"].includes(setting.value)
+      : FEATURE_DEFAULTS.referral;
+    const fanCount = await getSellerFanCount(sellerId, includeReferred);
+    const viewer = await (
+      await fetch(root + "/api/live?mode=detail&code=" + show.shareCode)
+    ).json();
+    assert.equal(viewer.live.seller.fanCount, fanCount);
+    assert.equal(viewer.live.viewerCount, 0);
+    assert.doesNotMatch(
+      JSON.stringify(viewer),
+      /streamKey|ivsStreamKey|rtmpUrl/,
+    );
+    console.log(
+      "공개 시청 화면 전체 팬 수와 대시보드 일치, 시청자 수 분리 통과",
+    );
     assert.equal(
       (await api(web, { action: "pair", liveId: "other" })).status,
       404,
@@ -186,6 +216,71 @@ async function main() {
       ).status,
       400,
     );
+    const layer = {
+      ...templates[0].layers[0],
+      depth: 7,
+      wrap: true,
+      gradientAngle: 60,
+      accent: "#ff0044",
+    };
+    const refined = { ...blankScene(), layers: [layer], beautyStrength: 47 };
+    refined.beauty.iris = 25;
+    const unowned = {
+      src: "/hq/chat-effects/clap.webp",
+      sheet: "/uploads/unauthorized.webp",
+      cols: 1,
+      delays: [80, 100],
+    };
+    const unauthorized = await api(web, {
+      ...draft,
+      revision: 1,
+      data: {
+        ...refined,
+        layers: [{ ...layer, src: unowned.src, clips: [unowned] }],
+      },
+    });
+    assert.equal(unauthorized.status, 400);
+    await db.studioProject.createMany({ data: assets });
+    const clip = { ...unowned, src: assets[0].body, sheet: assets[1].body };
+    refined.layers.push({
+      ...templates.find((d) => d.group === "프레임").layers[0],
+      id: "movie",
+      src: clip.src,
+      clips: [clip],
+      playback: "왕복",
+      playRate: 1.5,
+    });
+    assert.equal(
+      (await api(web, { ...draft, revision: 1, data: refined })).status,
+      200,
+    );
+    const restored = await api(mobile.access, undefined, "?liveId=" + id);
+    assert.deepEqual(restored.scene.data, refined);
+    const handset = structuredClone(restored.scene.data);
+    handset.beauty.iris = 42;
+    handset.layers[0].hidden = true;
+    const response = await api(mobile.access, {
+      ...draft,
+      revision: restored.scene.revision,
+      data: handset,
+    });
+    assert.equal(response.status, 200);
+    const pc = await api(web, undefined, "?liveId=" + id);
+    assert.equal(pc.scene.revision, response.revision);
+    assert.deepEqual(pc.scene.data, handset);
+    assert.equal(
+      (
+        await api(web, {
+          ...draft,
+          revision: restored.scene.revision,
+          data: refined,
+        })
+      ).status,
+      409,
+    );
+    console.log(
+      "PC ↔ 앱 문자·움직이는 이미지·뷰티 설정 왕복, 이전 버전 덮어쓰기 및 타인 프레임 파일 차단 통과",
+    );
     assert.equal((await api(mobile.access, { action: "pair" })).status, 403);
     assert.equal(
       (await api(mobile.access, { action: "take", liveId: id })).status,
@@ -222,7 +317,9 @@ async function main() {
       where: { id: { in: pairIds.filter(Boolean) }, sellerId, liveId: id },
     });
     await db.studioDevice.deleteMany({ where: { name, sellerId } });
-    await db.studioProject.deleteMany({ where: { sellerId, scope: id } });
+    await db.studioProject.deleteMany({
+      where: { sellerId, scope: { in: [id, ...assets.map((a) => a.scope)] } },
+    });
     await db.liveStream.deleteMany({
       where: { id, sellerId, status: "SCHEDULED" },
     });

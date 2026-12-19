@@ -82,7 +82,7 @@ interface LiveData extends EffectSource {
   ytUnavailable?: boolean; // 지난 방송인데 유튜브 영상이 삭제·비공개됨 (서버 oEmbed 확인)
   priceGraceUntil?: string | null; // 끝난 지 30분 안이면 특가 유예 끝 시각(2026-12-17)
   playbackUrl?: string | null; // 자체 송출(IVS): 진행 중이면 채널 HLS, 종료면 녹화 다시보기 URL
-  seller: { id: string; shopName: string; shopLogo: string | null; slug: string; totalFans: number; _count: { followers: number; liveStreams: number } };
+  seller: { id: string; shopName: string; shopLogo: string | null; slug: string; totalFans: number; fanCount?: number | null; _count: { followers: number; liveStreams: number } };
   products: { id: string; product: { id: string; name: string; thumbnail: string | null; basePrice: number; comparePrice: number | null; badges: any; hasVariants: boolean; shippingFee: number; freeShipping: boolean; freeShippingThreshold: number | null; description?: string }; livePrice: number | null; upcomingLivePrice?: number | null; sortOrder: number; isActive: boolean; saleState?: "ON" | "SOLD_OUT" | "ENDED" }[];
   chatMessages: { id: string; nickname: string; message: string; isManager: boolean; isSystem: boolean; isBot?: boolean; isYoutube?: boolean; isFacebook?: boolean; isSms?: boolean; createdAt: string; userId?: string | null; avatar?: string | null; avatarFallback?: string | null; isOwner?: boolean }[];
   coupons: LiveCoupon[];
@@ -1087,7 +1087,7 @@ export default function LiveWatchPage() {
           <div className="flex-1 min-w-0">
             <p className="text-[14px] font-bold text-gray-900">{live.seller.shopName}</p>
             <AppearSellerChip appear={(live as any).appearSeller} className="mt-1" />
-            <p className="text-[11px] text-gray-400 mt-0.5">팔로워 {formatNum(live.seller._count.followers)}명 · 라이브 {live.seller._count.liveStreams}회</p>
+            <p className="text-[11px] text-gray-400 mt-0.5">{live.seller.fanCount != null && <>전체 팬 {formatNum(live.seller.fanCount)}명 · </>}라이브 {live.seller._count.liveStreams}회</p>
           </div>
           <ChevronRight size={16} className="text-gray-300 flex-shrink-0" />
         </Link>
@@ -1356,7 +1356,7 @@ export default function LiveWatchPage() {
           <div className="flex-1 min-w-0">
             <p className="text-[14px] font-bold text-white/80">{live.seller.shopName}</p>
             <AppearSellerChip appear={(live as any).appearSeller} tone="dark" className="mt-1" />
-            <p className="text-[11px] text-white/30 mt-0.5">팔로워 {formatNum(live.seller._count.followers)}명 · 라이브 {live.seller._count.liveStreams}회</p>
+            <p className="text-[11px] text-white/30 mt-0.5">{live.seller.fanCount != null && <>전체 팬 {formatNum(live.seller.fanCount)}명 · </>}라이브 {live.seller._count.liveStreams}회</p>
           </div>
           <ChevronRight size={16} className="text-white/20 flex-shrink-0" />
         </Link>

@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState, type CSSProperties } from "react";
 import { type Layer, faceArt } from "@/lib/klive/model";
+import { Title } from "./Title";
+import { Motion, Picture } from "./Playback";
 import css from "./Editor.module.css";
 const anim = [
   "",
@@ -36,10 +38,14 @@ export function Artwork({
   l,
   elapsed = 0,
   small = false,
+  preview = false,
+  epoch = 0,
 }: {
   l: Layer;
   elapsed?: number;
   small?: boolean;
+  preview?: boolean;
+  epoch?: number;
 }) {
   const t = Math.max(0, elapsed - l.delay);
   const delayTime = elapsed < l.delay;
@@ -50,7 +56,7 @@ export function Artwork({
     ),
   );
   const phrases = l.text.split("|");
-  let text =
+  const text =
     l.kind === "clock"
       ? new Date().toLocaleTimeString("ko-KR", { hour12: false })
       : l.kind === "timer"
@@ -170,7 +176,8 @@ export function Artwork({
         }
       : {}),
   };
-  if (!small && (delayTime || (l.duration > 0 && t >= l.duration))) return null;
+  if (preview && (delayTime || (l.duration > 0 && t >= l.duration)))
+    return null;
   if (l.kind === "effect" && !src)
     return (
       <div style={{ ...style, overflow: "hidden" }}>
@@ -194,6 +201,29 @@ export function Artwork({
           </span>
         ))}
       </div>
+    );
+  if (!small)
+    return (
+      <Motion
+        preview={preview}
+        l={l}
+        epoch={epoch}
+        style={{
+          ...style,
+          background: l.style === 12 ? undefined : style.background,
+          filter: undefined,
+          padding: 0,
+        }}
+      >
+        {src ? (
+          <Picture l={l} epoch={epoch} />
+        ) : l.kind === "image" ? (
+          <span>사진 추가</span>
+        ) : null}
+        {l.kind !== "image" && l.kind !== "shape" && (
+          <Title l={l} text={text} epoch={epoch} />
+        )}
+      </Motion>
     );
   return (
     <div style={style}>

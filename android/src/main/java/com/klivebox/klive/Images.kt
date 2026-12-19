@@ -11,26 +11,35 @@ import kotlin.math.max
 
 class Images(private val context:Context){
     private val client=OkHttpClient.Builder().followRedirects(false).callTimeout(7,TimeUnit.SECONDS).build()
-    private val cache=object:android.util.LruCache<String,Bitmap>(24*1024*1024){
-        override fun sizeOf(key:String,value:Bitmap)=value.allocationByteCount
+    @Volatile private var active:Map<String,Bitmap> = emptyMap()
+    @Volatile private var sticker:Pair<String,Bitmap>?=null
+    operator fun get(url:String)=active[url]?:sticker?.takeIf{it.first==url}?.second
+
+    // 다음 디자인이 모두 준비되기 전에는 현재 방송의 이미지를 퇴출하지 않는다.
+    fun activate(next:Map<String,Bitmap>){active=next}
+    fun prepareSticker(url:String){
+        val bitmap=load(url)?:return
+        sticker=url to bitmap
     }
-    operator fun get(url:String)=cache.get(url)
-    fun prepare(scene:JSONObject,sticker:String=""):Boolean{
+    @Synchronized fun prepare(scene:JSONObject):Map<String,Bitmap>?{
         val urls=linkedSetOf<String>()
-        if(sticker.isNotEmpty())urls.add(sticker)
         for(item in scene.getJSONArray("layers").objects()){
             val slides=item.getJSONArray("slides")
             if(item.optBoolean("hidden"))continue
-            urls.add(item.optString("src"))
-            for(i in 0 until slides.length())urls.add(slides.getString(i))
+            val clips=item.optJSONArray("clips")?.objects().orEmpty().associate{it.getString("src") to it.getString("sheet")}
+            fun add(src:String){urls.add(clips[src]?:src)}
+            add(item.optString("src"))
+            for(i in 0 until slides.length())add(slides.getString(i))
         }
+        val ready=mutableMapOf<String,Bitmap>()
         var memory=0
         for(src in urls.filter{it.isNotBlank()}){
-            val bitmap=cache.get(src)?:load(src)?.also{cache.put(src,it)}?:return false
+            val bitmap=get(src)?:load(src)?:return null
             memory+=bitmap.allocationByteCount
-            if(memory>cache.maxSize())return false
+            if(memory>24*1024*1024)return null
+            ready[src]=bitmap
         }
-        return true
+        return ready
     }
     private fun load(src:String):Bitmap?{
         val bytes=if(src.matches(Regex("/hq/(chat-effects|purchase-overlay)/[a-zA-Z0-9_-]+[.]webp"))){

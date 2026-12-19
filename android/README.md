@@ -20,6 +20,14 @@ npm run dev
 3. **라이브 커머스 → 오버레이 관리 → K-LIVE 편집기**에서 연습 화면이나 방송을 선택한다. 다른 기기가 먼저 설정을 변경한 경우 보관함에 내 작업을 저장하고 최신본을 받는다.
 4. 시청자의 웹 구매 알림이 기본값이다. 앱 영상으로 보낸 자막과 가격 및 구매 알림은 녹화와 동시 송출에도 남으므로 적용 전 확인한다. 외부 송출의 구매 소스에만 표시하려면 외부 출력을 선택한다.
 
+## 0.2.0 편집과 송출
+
+- 안드로이드에서는 K-LIVE 앱을 설치하면 주소와 키를 입력하지 않고 방송을 선택할 수 있다. PC는 OBS 또는 PRISM, iPhone은 PRISM 등 외부 송출 앱에 송출 설정의 RTMPS 주소와 키를 사용한다. iPhone용 K-LIVE는 추후 출시 예정이다.
+- 한 셀러의 자체 채널은 한 번에 한 곳에서 송출한다. 기존 영상 신호가 있으면 앱의 새 연결을 거절한다. 앱 송출 권한이 유효할 때는 송출 설정에서 키 확인과 수동 재발급을 막는다. 기존 프로그램에 저장된 키는 계속 존재하므로 외부 프로그램에서 별도로 송출을 시작하지 않는다. 방송을 마치고 신호가 사라지면 다음 방송에서 방식을 바꿀 수 있다. 채팅·상품·효과 관리와 이미 수신한 영상의 외부 채널 동시 송출은 별개다.
+- 모바일 편집기에서는 추가, 편집, 레이어를 전환한다. 여러 개 선택을 켜면 Shift 없이도 그룹화할 수 있다. 글자 레이어의 고급 문자 효과에서 6가지 시안을 골라 깊이, 색, 발광, 강조 단어를 조절한다. 줄바꿈과 자동 맞춤을 따로 켤 수 있다. PC와 휴대폰의 기본 글꼴에 따라 획과 줄바꿈 위치는 약간 달라질 수 있다.
+- 프레임에 GIF 또는 움직이는 WebP를 올리면 브라우저가 첫 장과 투명 PNG 프레임 모음을 만든다. 원본 6MB, 90장, 한 장 400만 화소, 전체 6,400만 화소까지다. 프레임 모음은 최대 1200×1200으로 축소하고 각 프레임 시간은 40ms~60초로 제한한다. 브라우저에 ImageDecoder가 없으면 호환 안내가 나온다. 구버전 앱에는 첫 장이 보인다. 전체 레이어의 디코딩 이미지가 24MiB를 넘으면 기존 화면을 유지한다.
+- 뷰티에서 17개 항목과 보정 전체 강도, 볼과 입술 색상을 설정한다. 카메라 좌표는 얼굴 각도를 보정하고 눈과 입 주변은 피부 보정에서 제외한다. 상품 원색 보호는 추정 얼굴 영역으로 색감 적용을 제한한다. 얼굴 앞을 상품이 가릴 때의 결과는 실제 기기에서 확인한다.
+
 ## 구성 및 보호 동작
 
 - Camera2의 입력을 OpenGL ES에서 세로 720×1280으로 합성하고 [Amazon IVS Broadcast SDK의 사용자 이미지 입력](https://docs.aws.amazon.com/ivs/latest/LowLatencyUserGuide/broadcast-android-use-cases.html)으로 전달한다. 얼굴 추적기는 180×320 입력에서 별도 스레드로 동작한다. 발열이 올라가면 추적 및 애니메이션 갱신을 줄인다.
@@ -37,9 +45,12 @@ npm run dev
 node --env-file=.env --require=./scripts/klivebox-local-network.cjs --import tsx scripts/klive-tests.cjs
 node --env-file=.env --require=./scripts/klivebox-local-network.cjs --import tsx scripts/klive-signal-tests.cjs
 node --env-file=.env --require=./scripts/klivebox-local-network.cjs --import tsx scripts/klive-photo-tests.cjs
+node --import tsx scripts/klive-render-tests.cjs
 npm run test:group-stock
 npm run build
 ```
+
+렌더링 테스트는 Chrome(필요시 CHROME_PATH 지정)과 WebGL에서 카메라 대신 테스트용 색상 텍스처를 사용한다. 안드로이드 전용 카메라 텍스처와 실제 인물 추적은 기기 점검 대상이다.
 
 ## 정식 파일 준비
 

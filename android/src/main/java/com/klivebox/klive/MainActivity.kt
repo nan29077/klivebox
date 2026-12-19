@@ -147,7 +147,7 @@ class MainActivity:ComponentActivity(){
     BackHandler{exit()}
     if(confirm.isNotEmpty()){
         val end=confirm=="방송 종료"
-        AlertDialog(onDismissRequest={confirm=""},title={Text(confirm)},text={Text(if(end)"현재 휴대폰의 송출과 방송을 종료할까요?" else "신호가 확인되면 방송이 공개되고 포인트가 사용됩니다. 영상 효과는 녹화에도 포함됩니다.")},
+        AlertDialog(onDismissRequest={confirm=""},title={Text(confirm)},text={Text(if(end)"현재 휴대폰의 송출과 방송을 종료할까요?" else "같은 채널에서 PRISM·OBS와 동시에 송출할 수 없어요. 다른 기기의 송출이 끝났는지 확인하세요. PC에서 채팅·상품·효과는 계속 관리할 수 있습니다.\n\n신호가 확인되면 방송이 공개되고 포인트가 사용됩니다. 영상 효과는 녹화에도 남습니다.")},
             dismissButton={TextButton(onClick={confirm=""}){Text("취소")}},
             confirmButton={Button(onClick={confirm="";if(end)m.stop() else m.start()}){Text(confirm)}})
     }
@@ -177,7 +177,7 @@ class MainActivity:ComponentActivity(){
         }
         Surface(shape=RoundedCornerShape(topStart=22.dp,topEnd=22.dp)){
             Column(Modifier.padding(vertical=6.dp)){
-                Strip{listOf("카메라","뷰티","얼굴","색감","방송 효과","스티커","연출","보관함","즐겨찾기","적용 중").forEach{s->Control(s,s==tab){tab=s}}}
+                Strip{listOf("카메라","뷰티","얼굴","색감","텍스트","띠배너","가격표","공지","방송 효과","스티커","연출","보관함","즐겨찾기","적용 중").forEach{s->Control(s,s==tab){tab=s}}}
                 val data=m.scene
                 if(tab=="카메라"){
                     Tuning("확대",m.zoom,1f..4f,{m.zoom=it;m.settings()})
@@ -206,16 +206,45 @@ class MainActivity:ComponentActivity(){
                 for(i in 0 until names.length()){
                     val label=if(tab=="얼굴"&&i>0)catalog.getJSONArray("faceArt").getString(i-1)+" " else ""
                     Control(label+names.getString(i),if(tab=="뷰티")catalog.getJSONArray("presets").getJSONObject(i).similarValues(data.getJSONObject(field)) else data.optInt(field)==i){
-                        m.edit{it.put(field,if(tab=="뷰티")catalog.getJSONArray("presets").getJSONObject(i) else i)}
+                        m.edit{
+                            it.put(field,if(tab=="뷰티")catalog.getJSONArray("presets").getJSONObject(i) else i)
+                            if(tab=="뷰티")it.put("beautyStrength",100)
+                        }
                     }
                 }
             }
-            if(tab=="얼굴")Strip{Control("상품 원색 보호",data.optBoolean("protect")){m.edit{it.put("protect",!data.getBoolean("protect"))}}}
-            else{
-                val value=if(tab=="뷰티")data.getJSONObject("beauty").num("smooth") else data.num("intensity")
-                var amount by remember(value){mutableFloatStateOf(value)}
-                Tuning(if(tab=="뷰티")"피부 결" else "강도",amount,0f..100f,{amount=it}){
-                    m.edit{if(tab=="뷰티")it.getJSONObject("beauty").put("smooth",amount.toInt()) else it.put("intensity",amount.toInt())}
+            if(tab=="뷰티"){
+                val keys=catalog.getJSONArray("beautyKeys")
+                val labels=catalog.getJSONArray("beautyLabels")
+                var selected by remember{mutableIntStateOf(-1)}
+                Strip{
+                    Control("전체 강도",selected==-1){selected=-1}
+                    for(i in 0 until keys.length())Control(labels.getString(i),selected==i){selected=i}
+                    Control("볼 색상",selected==-2){selected=-2}
+                    Control("입술 색상",selected==-3){selected=-3}
+                }
+                if(selected<=-2){
+                    val key=if(selected==-2)"blushColor" else "lipColor"
+                    Strip{
+                        listOf("피치" to "#ff946e","로즈" to "#eb415d","코랄" to "#ff7892","베리" to "#be3069","살구" to "#de896e").forEach{(name,color)->
+                            Control(name,data.optString(key).equals(color,true)){m.edit{it.put(key,color)}}
+                        }
+                    }
+                }else{
+                    val key=if(selected<0)"beautyStrength" else keys.getString(selected)
+                    val value=if(selected<0)data.num(key,100.0) else data.getJSONObject("beauty").num(key)
+                    var amount by remember(key,value){mutableFloatStateOf(value)}
+                    val min=if(key=="tone"||key=="cheekLift")-100f else 0f
+                    Tuning(amount.toInt().toString(),amount,min..100f,{amount=it}){
+                        m.edit{if(key=="beautyStrength")it.put(key,amount.toInt()) else it.getJSONObject("beauty").put(key,amount.toInt())}
+                    }
+                }
+            }else{
+                Strip{Control("상품 원색 보호",data.optBoolean("protect")){m.edit{it.put("protect",!data.getBoolean("protect"))}}}
+                if(tab=="색감"){
+                    val value=data.num("intensity")
+                    var amount by remember(value){mutableFloatStateOf(value)}
+                    Tuning("강도 "+amount.toInt(),amount,0f..100f,{amount=it}){m.edit{it.put("intensity",amount.toInt())}}
                 }
             }
         }

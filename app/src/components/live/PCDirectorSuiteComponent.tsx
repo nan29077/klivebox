@@ -351,7 +351,7 @@ export default function PCDirectorSuiteComponent({
           <div className="flex-1 min-w-0">
             <p className="text-[14px] font-bold text-white truncate">{seller?.shopName}</p>
             <AppearSellerChip appear={(liveStream as any)?.appearSeller ?? (channel as any)?.appearSeller} tone="dark" className="mt-1" />
-            <p className="text-[11px] text-white/60 mt-0.5">팔로워 {fmt(seller?._count?.followers ?? 0)}명 · 라이브 {seller?._count?.liveStreams ?? 0}회</p>
+            <p className="text-[11px] text-white/60 mt-0.5">{seller?.fanCount != null && <>전체 팬 {fmt(seller.fanCount)}명 · </>}라이브 {seller?._count?.liveStreams ?? 0}회</p>
           </div>
           <ChevronRight size={16} className="text-white/60 flex-shrink-0" />
         </Link>
@@ -591,9 +591,12 @@ export default function PCDirectorSuiteComponent({
           <Link href={`/shop/${seller?.slug}`} className="flex-shrink-0">
             <LiveSellerAvatar seller={seller} className="h-8 w-8 ring-2 ring-brand-400/20" />
           </Link>
-          <div className="flex-1 min-w-0 flex items-center gap-1.5">
-            <Link href={`/shop/${seller?.slug}`} className="text-white font-bold text-[13px] hover:underline truncate" title={liveStream?.siteTitle || seller?.shopName}>{liveStream?.siteTitle || seller?.shopName}</Link>
-            <AppearSellerChip appear={(liveStream as any)?.appearSeller ?? (channel as any)?.appearSeller} tone="dark" className="flex-shrink min-w-0" />
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-1.5">
+              <Link href={`/shop/${seller?.slug}`} className="text-white font-bold text-[13px] hover:underline truncate" title={liveStream?.siteTitle || seller?.shopName}>{liveStream?.siteTitle || seller?.shopName}</Link>
+              <AppearSellerChip appear={(liveStream as any)?.appearSeller ?? (channel as any)?.appearSeller} tone="dark" className="flex-shrink min-w-0" />
+            </div>
+            {seller?.fanCount != null && <span className="block truncate text-[11px] tabular-nums text-white/75" title={`전체 팬 ${seller.fanCount.toLocaleString("ko-KR")}명`}>전체 팬 {fmt(seller.fanCount)}명</span>}
           </div>
           {subscribeSlot}
           <button

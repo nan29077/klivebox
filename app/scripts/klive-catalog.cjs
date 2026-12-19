@@ -1,5 +1,7 @@
 const {
   beautyNames,
+  beautyKeys,
+  beautyLabels,
   beautyPreset,
   colors,
   faceNames,
@@ -12,6 +14,8 @@ writeFileSync(
   process.argv[2],
   JSON.stringify({
     beautyNames,
+    beautyKeys,
+    beautyLabels,
     presets: beautyNames.map((_, i) => beautyPreset(i)),
     colors,
     faceNames,

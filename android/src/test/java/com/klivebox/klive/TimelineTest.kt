@@ -27,6 +27,35 @@ class TimelineTest{
             }
         }
     }
+    @Test fun animatedFrames(){
+        val l=JSONObject().put("src","a").put("slides",JSONArray())
+        assertEquals(Picture("a"),pictureAt(l,6f))
+        val clip=JSONObject().put("src","a").put("sheet","b").put("cols",2).put("delays",JSONArray("[100,200,300]"))
+        l.put("clips",JSONArray().put(clip))
+        fun frames()=listOf(0f,.11f,.31f,.61f,.81f).map{pictureAt(l,it).frame}
+        assertEquals(listOf(0,1,2,0,1),frames())
+        l.put("playback","왕복")
+        assertEquals(listOf(0,1,2,1,0),frames())
+        l.put("playback","역방향").put("loops",1)
+        assertEquals(listOf(2,2,1,0,0),frames())
+        l.put("playback","정지").put("still",90)
+        assertEquals(2,pictureAt(l,3f).frame)
+        l.put("playback","정방향").put("playRate",2).put("slides",JSONArray().put("c"))
+        assertEquals(2,pictureAt(l,.16f).frame)
+        assertEquals(Picture("c"),pictureAt(l,3.2f))
+        assertEquals(Picture("a","b",2,2,0),pictureAt(l,6f))
+    }
+    @Test fun beautyControls(){
+        val keys=catalog.getJSONArray("beautyKeys")
+        assertEquals(17,keys.length())
+        assertEquals(keys.length(),catalog.getJSONArray("beautyLabels").length())
+        for(i in 0 until keys.length()){
+            val key=keys.getString(i)
+            val values=catalog.getJSONArray("presets").objects().map{it.getInt(key)}
+            assertEquals(0,values.first())
+            assertTrue(values.any{it>0})
+        }
+    }
     @Test fun repeatAndDeadline(){
         val l=JSONObject().put("delay",3).put("duration",9).put("enter","페이드").put("exit","축소").put("repeat",1)
         assertNull(phase(l,2999))

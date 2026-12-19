@@ -319,7 +319,7 @@ function Editor({
         <div className="sticky top-0 z-10 bg-white p-3 pb-0 [@media(max-height:550px)]:static">
           <div className="mb-2 flex items-center justify-between px-1">
             <h3 className="text-base font-bold">내 사진 스티커 만들기</h3>
-            <button aria-label="닫기" onClick={close}>
+            <button className="grid h-10 w-10 place-items-center rounded-full bg-slate-50" aria-label="닫기" onClick={close}>
               <X size={21} />
             </button>
           </div>
@@ -401,7 +401,7 @@ function Editor({
           <div className="flex items-center gap-2 text-xs">
             <span>크기</span>
             <input
-              className="min-w-0 flex-1 accent-brand-600"
+              className="h-10 min-w-0 flex-1 accent-brand-600"
               aria-label="사진 크기"
               type="range"
               min=".35"
@@ -507,7 +507,7 @@ function Editor({
             완성된 스티커만 업로드해요. 본인 사진이나 사용할 권리가 있는 사진만 올려 주세요.
           </p>
         </div>
-        <div className="sticky bottom-0 bg-white p-3 border-t">
+        <div className="sticky bottom-0 bg-white p-3 pb-[max(.75rem,env(safe-area-inset-bottom))] border-t">
           <label className="mb-2 flex items-center gap-2 text-xs text-gray-600">
             <input
               type="checkbox"

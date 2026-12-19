@@ -297,6 +297,63 @@
   }
   .actions {
     gap: 7px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    width: 100%;
+    min-width: 0;
+  }
+  .actions:has(.link) {
+    width: calc(100vw - 2rem);
+    max-width: 100%;
+  }
+  .actions .download,
+  .actions .guide {
+    gap: 5px;
+    padding: 0 5px;
+  }
+  .actions .link {
+    grid-column: 1/-1;
+    min-height: 40px;
+    background: #eff5ff;
+    border-radius: 12px;
+  }
+  .device,
+  .status,
+  .foot {
+    flex-wrap: wrap;
+  }
+  .foot button,
+  .nav button,
+  .pair button {
+    min-height: 40px;
+  }
+  .panel,
+  .pair,
+  .device {
+    min-width: 0;
+  }
+  .pair img {
+    width: min(100%, 240px);
+    height: auto;
+  }
+  .steps li div,
+  .meta > div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .foot {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .actions .download > svg {
+    margin-left: 0;
+  }
+  @media (max-width: 360px) {
+    .actions .download > svg {
+      display: none;
+    }
+    .actions .guide {
+      font-size: 11px;
+    }
   }
   .guide {
     font-size: 12px;

@@ -20,6 +20,8 @@ import { createLiveStartNotifications } from "@/lib/notifications";
 import { forwardSiteChatToYoutube } from "@/lib/youtubeChatForward";
 import { detectLivePlatform, isFacebookMessage, isFacebookUrl } from "@/lib/livePlatform";
 import { facebookForwardFlags, forwardSiteChatToFacebook, resetFacebookSync, setFacebookForward } from "@/lib/facebook/chat";
+import { getSellerFanCount } from "@/lib/sellerFans";
+import { getFeatureFlags } from "@/lib/settings";
 import { sellerProfileImage } from "@/lib/sellerLive";
 import { getYoutubeVideoId, isYoutubeVideoAvailable } from "@/lib/youtubeAvailability";
 import { getYoutubeActualStart } from "@/lib/youtubeLiveTiming";
@@ -99,6 +101,12 @@ async function loadLiveDetail(code: string) {
     ? await prisma.sellerProfile.findUnique({ where: { id: chInfo.root.id }, select: { userId: true, shopName: true, slug: true, totalFans: true, shopLogo: true, user: { select: { avatar: true } }, _count: { select: { followers: true, liveStreams: true } } } }).catch(() => null)
     : null;
   // 채팅 프로필·방송 주인 표시(2026-12-16) — 주인은 그 방송의 셀러 계정(채널 방송이면 채널 대표 계정도)
+  // 대시보드의 실제 팬 집합을 기준으로 표시한다. 셀러별 집계 결과만 공유해 시청자 수에 비례한 재조회를 막는다.
+  const fanSellerId = chRoot && chInfo ? chInfo.root.id : live.sellerId;
+  const fanCount = await hotCached("watch:fans:" + fanSellerId, 60000, async () => {
+    const referral = await hotCached("watch:referral", 60000, async () => (await getFeatureFlags()).referral);
+    return getSellerFanCount(fanSellerId, referral);
+  }).catch(() => null);
   const shownShopName = chRoot?.shopName ?? live.seller.shopName;
   const shownShopImage = chRoot ? sellerProfileImage(chRoot as any) : sellerProfileImage(live.seller);
   const chatRows = live.chatMessages.map(m => ({
@@ -123,8 +131,8 @@ async function loadLiveDetail(code: string) {
     playbackUrl,
     priceGraceUntil,
     seller: chRoot
-      ? { ...sellerRest, shopName: chRoot.shopName, slug: chRoot.slug, totalFans: chRoot.totalFans, _count: chRoot._count, shopLogo: sellerProfileImage(chRoot as any) }
-      : { ...sellerRest, shopLogo: sellerProfileImage(live.seller) },
+      ? { ...sellerRest, fanCount, shopName: chRoot.shopName, slug: chRoot.slug, totalFans: chRoot.totalFans, _count: chRoot._count, shopLogo: sellerProfileImage(chRoot as any) }
+      : { ...sellerRest, fanCount, shopLogo: sellerProfileImage(live.seller) },
     // 2026-12-08 2차: 채널 방송이면 진행 셀러·채널 이름
     appearSeller: chInfo?.appear ? { shopName: chInfo.appear.shopName, image: chInfo.appear.image, slug: chInfo.appear.slug } : null,
     channelName: chInfo ? chInfo.root.shopName : null,

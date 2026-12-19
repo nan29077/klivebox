@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Ban, EyeOff, Eye, Loader2, MessageSquareReply, Pin, PinOff, Search, Send, Snowflake, Sparkles, Timer, UserX, X } from "lucide-react";
+import { Ban, EyeOff, Eye, Loader2, MessageSquareReply, Pin, PinOff, Search, Send, Snowflake, Sparkles, UserX, X } from "lucide-react";
+import SlowChatSelect from "./SlowChatSelect";
 import ChatAvatar from "@/components/live/ChatAvatar";
 import LiveChatEffect, { EffectSticker, type PlayingEffect } from "@/components/live/LiveChatEffect";
 import { useAppDialog } from "@/components/shared/AppDialog";
 import { useToast } from "@/components/ui/Toast";
 import {
-  BANNED_MAX, FLOOD_OPTIONS, MUTE_OPTIONS, PIN_MAX, QUICK_MAX, QUICK_TEXT_MAX, SLOW_OPTIONS, type MuteOptionId,
+  BANNED_MAX, FLOOD_OPTIONS, MUTE_OPTIONS, PIN_MAX, QUICK_MAX, QUICK_TEXT_MAX, type MuteOptionId,
 } from "@/lib/live/chatShared";
 import { CHAT_EFFECTS, EFFECT_COOLDOWN_MS, EFFECT_GROUPS, EFFECT_TEXT_MAX } from "@/lib/live/chatEffects";
 
@@ -65,7 +66,8 @@ export default function LiveChatManager({ liveId }: { liveId: string }) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { appAlert({ message: data.error || "잠시 후 다시 시도해 주세요.", type: "warning" }); return null; }
       if (okText) toast.success(okText);
-      void load();
+      if (action === "slow") await load();
+      else void load();
       return data;
     } catch {
       appAlert({ message: "연결을 확인한 뒤 다시 시도해 주세요.", type: "warning" });
@@ -168,16 +170,11 @@ function ChatTab({ liveId, state, busy, call, confirm, reload }: {
         <div className="flex flex-wrap items-center gap-2 text-[12px]">
           <button onClick={() => call("freeze", { frozen: !state.room.frozen }, state.room.frozen ? "채팅 얼리기를 풀었어요." : "이제 진행자만 채팅할 수 있어요.")}
             aria-pressed={state.room.frozen} disabled={!isLive}
-            className={`inline-flex items-center gap-1 rounded-full px-3 py-1 font-bold ${state.room.frozen ? "bg-sky-600 text-white" : "bg-gray-100 text-gray-600"} disabled:opacity-40`}>
+            className={`inline-flex min-h-9 items-center gap-1 rounded-full px-2 py-1 font-bold sm:px-3 ${state.room.frozen ? "bg-sky-600 text-white" : "bg-gray-100 text-gray-600"} disabled:opacity-40`}>
             <Snowflake size={12} /> 채팅 얼리기 {state.room.frozen ? "ON" : "OFF"}
           </button>
-          <label className="inline-flex items-center gap-1 text-gray-600">
-            <Timer size={12} /> 느린 채팅
-            <select value={state.room.slowSeconds} onChange={e => call("slow", { seconds: Number(e.target.value) })} disabled={!isLive}
-              className="rounded border border-gray-200 px-1.5 py-0.5 text-[12px]">
-              {SLOW_OPTIONS.map(s => <option key={s} value={s}>{s === 0 ? "끔" : `${s}초`}</option>)}
-            </select>
-          </label>
+          <SlowChatSelect seconds={state.room.slowSeconds} disabled={!isLive} pending={busy === "slow"}
+            onChange={seconds => call("slow", { seconds }, seconds ? `느린 채팅을 ${seconds}초로 설정했어요.` : "느린 채팅을 껐어요.")} />
         </div>
       </div>
 

@@ -17,6 +17,7 @@ import {
   ownedLive,
   secretSchema,
 } from "./auth";
+import { hasActiveLease } from "./active";
 import { notifyStudio } from "./events";
 
 type Tx = Prisma.TransactionClient;
@@ -41,16 +42,7 @@ async function validate(tx: Tx, actor: Actor, id: string, nonce: string) {
     throw conflict("휴대폰 송출 권한이 만료되었습니다.");
   return lease;
 }
-export async function hasActiveLease(tx: Tx, sellerId: string) {
-  try {
-    return !!(await tx.studioLease.findFirst({
-      where: { sellerId, expiresAt: { gt: new Date() } },
-    }));
-  } catch (e) {
-    if ((e as { code?: string }).code === "P2021") return false;
-    throw e;
-  }
-}
+export { hasActiveLease } from "./active";
 async function channel(sellerId: string) {
   if (!isIvsConfigured())
     throw new StudioError("전용 IVS 연결을 준비 중입니다.", 503);
@@ -84,12 +76,21 @@ export async function takeControl(a: Actor, b: Record<string, unknown>) {
   const conflictMessage = await startLiveProblem(liveId, sellerId);
   if (conflictMessage) throw conflict(conflictMessage);
   const { state, endpoint, key } = await channel(sellerId);
-  if (state.live || state.state !== "OFFLINE") throw conflict();
+  if (state.live || state.state !== "OFFLINE")
+    throw conflict(
+      "이미 송출 신호가 있습니다. PRISM·OBS 또는 다른 휴대폰의 송출을 종료한 뒤 신호가 사라지면 시작해 주세요.",
+    );
   if (!resume && !(await canIssueSellerStreamKey(sellerId)).ok)
     throw new StudioError("자체 송출 포인트가 부족합니다.", 402);
   const nonce = randomToken();
   await prisma.$transaction(async (tx) => {
     await lock(tx, sellerId);
+    const current = await tx.sellerProfile.findUnique({
+      where: { id: sellerId },
+      select: { ivsStreamKey: true },
+    });
+    if (current?.ivsStreamKey !== key)
+      throw conflict("스트림 키가 변경되었습니다. 송출 설정을 확인해 주세요.");
     const status = await lockLiveProducts(tx, liveId, sellerId);
     if (resume) {
       const previous = await validate(
@@ -178,7 +179,11 @@ export async function confirm(a: Actor, b: Record<string, unknown>) {
       if (!allowed.ok) throw new StudioError("포인트를 확인해 주세요.", 402);
       // 준비 취소·미수신 시 기존 계량 기준을 변경하지 않는다.
       await tx.sellerProfile.updateMany({
-        where: { id: sellerId, ivsMeteredUntil: null, selfStreamEnabledAt: null },
+        where: {
+          id: sellerId,
+          ivsMeteredUntil: null,
+          selfStreamEnabledAt: null,
+        },
         data: { selfStreamEnabledAt: new Date(signal) },
       });
       await tx.sellerProfile.update({

@@ -18,6 +18,8 @@ import {
   type Library,
 } from "@/lib/klive/model";
 import { CHAT_EFFECTS } from "@/lib/live/chatEffects";
+import { LetterStyles } from "./LetterStyles";
+import { selectSource } from "@/lib/klive/playback";
 import c from "./Editor.module.css";
 type Props = {
   layer?: Layer;
@@ -25,6 +27,7 @@ type Props = {
   lib: Library;
   change: (s: Partial<Scene>) => void;
   patch: (s: Partial<Layer>) => void;
+  uploading: boolean;
   upload: (f: File) => void;
 };
 export function Inspector({
@@ -34,6 +37,7 @@ export function Inspector({
   change,
   patch,
   upload,
+  uploading,
 }: Props) {
   const [tab, set] = useState("요소");
   const [trigger, choose] = useState(triggers[0]),
@@ -60,7 +64,7 @@ export function Inspector({
   );
   function field(k: keyof Layer, label: string, list?: string[]) {
     if (!l) return null;
-    const v = l[k];
+    const v = l[k] ?? (k === "accent" ? l.color2 : l.line);
     const commit = (val: unknown) => {
       const test = layerSchema.safeParse({ ...l, [k]: val });
       if (!test.success) return;
@@ -110,7 +114,16 @@ export function Inspector({
         ) : (
           <input
             type={
-              ["bg", "bg2", "line", "color", "color2"].includes(k)
+              [
+                "bg",
+                "bg2",
+                "line",
+                "color",
+                "color2",
+                "accent",
+                "shade",
+                "depthColor",
+              ].includes(k)
                 ? "color"
                 : "text"
             }
@@ -123,7 +136,7 @@ export function Inspector({
   }
   return (
     <div className={c.side}>
-      <div className={c.row}>
+      <div className={c.inspectorTabs}>
         {["요소", "뷰티", "얼굴·색감", "구매·자동"].map((t) => (
           <button key={t} aria-pressed={tab === t} onClick={() => set(t)}>
             {t}
@@ -132,7 +145,7 @@ export function Inspector({
       </div>
       {tab === "요소" &&
         (!l ? (
-          <p>왼쪽에서 요소를 추가하거나 하단에서 레이어를 선택하세요.</p>
+          <p>편집할 요소를 추가하거나 레이어를 선택하세요.</p>
         ) : (
           <>
             <h3>선택 요소 {l.locked ? " · 잠금" : ""}</h3>
@@ -152,7 +165,7 @@ export function Inspector({
               </>
             )}
             {l.kind === "banner" && field("label", "고정 제목")}
-            <details open>
+            <details open={l.kind !== "image"}>
               <summary>위치 · 크기</summary>
               {field("x", "가로 위치 %")}
               {field("y", "세로 위치 %")}
@@ -180,31 +193,50 @@ export function Inspector({
                 )}
               </div>
             </details>
-            <details>
-              <summary>글자 · 윤곽 · 그림자</summary>
-              {field("font", "글꼴", fonts)}
-              {field("size", "글자 크기")}
-              {field("bold", "굵게")}
-              {field("italic", "기울기")}
-              {field("underline", "밑줄")}
-              {field("strike", "취소선")}
-              {field("vertical", "세로쓰기")}
-              {field("color", "글자색")}
-              {field("gradient", "그라데이션")}
-              {field("color2", "강조색")}
-              {field("highlight", "강조 단어")}
-              {field("spacing", "글자 간격")}
-              {field("leading", "줄 간격")}
-              {field("align", "가로 정렬", ["left", "center", "right"])}
-              {field("valign", "세로 정렬", ["top", "middle", "bottom"])}
-              {field("outline", "외곽선")}
-              {field("outline2", "이중선")}
-              {field("line", "윤곽색")}
-              {field("shadow", "그림자")}
-              {field("dx", "좌우 그림자")}
-              {field("dy", "상하 그림자")}
-              {field("shine", "네온")}
-            </details>
+            {l.kind !== "image" && l.kind !== "shape" && (
+              <>
+                <details>
+                  <summary>고급 문자 효과</summary>
+                  <LetterStyles patch={patch} />
+                  <p>시안을 누르면 현재 문구에 스타일과 동작을 적용합니다.</p>
+                  {field("wrap", "자동 줄바꿈")}
+                  {field("fit", "크기에 맞춤")}
+                  {field("textAlpha", "글자 불투명도")}
+                  {field("depth", "입체 깊이 (0~16)")}
+                  {field("depthColor", "입체 옆면")}
+                  {field("gradient", "그라데이션")}
+                  {field("gradientAngle", "색상 각도 °")}
+                  {field("highlight", "강조 단어")}
+                  {field("accent", "단어 색상")}
+                  {field("shine", "네온")}
+                  {field("neon", "빛 번짐 (1~45)")}
+                </details>
+                <details>
+                  <summary>글자 · 윤곽 · 그림자</summary>
+                  {field("font", "글꼴", fonts)}
+                  {field("size", "글자 크기")}
+                  {field("bold", "굵게")}
+                  {field("italic", "기울기")}
+                  {field("underline", "밑줄")}
+                  {field("strike", "취소선")}
+                  {field("vertical", "세로쓰기")}
+                  {field("color", "글자색")}
+                  {field("color2", "강조색")}
+                  {field("spacing", "글자 간격")}
+                  {field("leading", "줄 간격")}
+                  {field("align", "가로 정렬", ["left", "center", "right"])}
+                  {field("valign", "세로 정렬", ["top", "middle", "bottom"])}
+                  {field("outline", "외곽선")}
+                  {field("outline2", "이중선")}
+                  {field("line", "윤곽색")}
+                  {field("shadow", "그림자")}
+                  {field("dx", "좌우 그림자")}
+                  {field("dy", "상하 그림자")}
+                  {field("shade", "그림자 색")}
+                  {field("shadeAlpha", "그림자 농도")}
+                </details>
+              </>
+            )}
             <details>
               <summary>배경 · 테두리</summary>
               {field("style", "형태", backdrops)}
@@ -219,36 +251,116 @@ export function Inspector({
             <details open={l.kind === "image"}>
               <summary>이미지 · 로고</summary>
               <label className={c.file}>
-                이미지 등록·교체
+                {uploading ? "이미지 준비 중…" : "이미지 등록·교체"}
                 <input
                   type="file"
-                  accept="image/png,image/jpeg,image/webp"
+                  disabled={uploading || l.locked}
+                  accept="image/png,image/jpeg,image/webp,image/gif"
                   onChange={(e) => {
                     if (e.target.files?.[0]) upload(e.target.files[0]);
                     e.target.value = "";
                   }}
                 />
               </label>
-              <p>정지 이미지 6MB 이하 · 위치와 크기는 유지됩니다.</p>
+              <p>
+                JPG · PNG · GIF · WebP 6MB 이하
+                <br />
+                움직이는 이미지는 최대 90장까지 지원합니다. 위치와 크기는
+                유지됩니다.
+              </p>
+              {l.clips.length > 0 && (
+                <div className={c.reel}>
+                  <h4>움직이는 이미지</h4>
+                  <p>
+                    {l.clips.find((a) => a.src === l.src)?.delays.length ?? 0}장
+                    · 0회는 계속 반복합니다.
+                  </p>
+                  {field("playback", "재생 방식", [
+                    "정방향",
+                    "역방향",
+                    "왕복",
+                    "정지",
+                  ])}
+                  {l.playback === "정지" ? (
+                    range(
+                      "정지 프레임",
+                      Math.min(
+                        l.still,
+                        l.clips.find((a) => a.src === l.src)?.delays.length ??
+                          90,
+                      ),
+                      (still) => patch({ still }),
+                      1,
+                      l.clips.find((a) => a.src === l.src)?.delays.length ?? 90,
+                    )
+                  ) : (
+                    <>
+                      {field("playRate", "배속 (0.1~4)")}
+                      {field("loops", "반복 횟수")}
+                    </>
+                  )}
+                </div>
+              )}
               <div className={c.row}>
                 {lib.images.map((src) => (
-                  <button key={src} onClick={() => patch({ src })}>
+                  <button
+                    key={src}
+                    aria-pressed={l.src === src}
+                    onClick={() =>
+                      patch({ ...selectSource(l, src, lib.clips), still: 1 })
+                    }
+                  >
                     <img className={c.thumb} alt="이미지 선택" src={src} />
+                    {lib.clips.some((a) => a.src === src) && "▶"}
                   </button>
                 ))}
               </div>
               <div className={c.row}>
                 <button
-                  disabled={!l.src || l.slides.length >= 12}
+                  disabled={
+                    !l.src || l.slides.includes(l.src) || l.slides.length >= 12
+                  }
                   onClick={() =>
                     patch({ slides: [...new Set([...l.slides, l.src])] })
                   }
                 >
                   슬라이드 추가 {l.slides.length}
                 </button>
-                <button onClick={() => patch({ slides: [] })}>비우기</button>
+                <button
+                  onClick={() => patch(selectSource(l, l.src, lib.clips, []))}
+                >
+                  비우기
+                </button>
               </div>
+              {l.slides.length > 0 && (
+                <>
+                  {field("slideTime", "교체 간격 (초)")}
+                  <div className={c.row}>
+                    {l.slides.map((s, i) => (
+                      <button
+                        key={i}
+                        aria-label={i + 1 + "번 슬라이드 삭제"}
+                        onClick={() =>
+                          patch(
+                            selectSource(
+                              l,
+                              l.src,
+                              lib.clips,
+                              l.slides.filter((_, n) => i !== n),
+                            ),
+                          )
+                        }
+                      >
+                        <img className={c.thumb} alt="" src={s} /> ×
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              {field("contain", "사진 전체 보기")}
               {field("crop", "확대 자르기")}
+              {range("가로 초점", l.focusX, (focusX) => patch({ focusX }))}
+              {range("세로 초점", l.focusY, (focusY) => patch({ focusY }))}
               {field("flip", "좌우 반전")}
               {field("brightness", "밝기")}
               {field("contrast", "대비")}
@@ -277,20 +389,64 @@ export function Inspector({
             {beautyNames.map((name, i) => (
               <button
                 key={name}
-                onClick={() => change({ beauty: beautyPreset(i) })}
+                onClick={() =>
+                  change({ beauty: beautyPreset(i), beautyStrength: 100 })
+                }
               >
                 {name}
               </button>
             ))}
           </div>
-          {beautyKeys.map((k, i) =>
-            range(
-              beautyLabels[i],
-              s.beauty[k],
-              (v) => change({ beauty: { ...s.beauty, [k]: v } }),
-              k === "tone" ? -100 : 0,
-            ),
-          )}
+          <div className={c.reel}>
+            {range("전체 강도", s.beautyStrength, (beautyStrength) =>
+              change({ beautyStrength }),
+            )}
+          </div>
+          {Object.entries({
+            "피부 · 조명": [
+              "smooth",
+              "blemish",
+              "light",
+              "tone",
+              "glow",
+              "vitality",
+            ],
+            "눈 · 얼굴 윤곽": [
+              "eye",
+              "iris",
+              "shadow",
+              "width",
+              "jaw",
+              "contour",
+              "nose",
+            ],
+            "볼 · 입술": ["blush", "cheekLift", "lip", "lipGloss"],
+          }).map(([name, keys]) => (
+            <details key={name} open={name === "피부 · 조명"}>
+              <summary>{name}</summary>
+              {beautyKeys.map((k, i) =>
+                keys.includes(k)
+                  ? range(
+                      beautyLabels[i],
+                      s.beauty[k],
+                      (v) => change({ beauty: { ...s.beauty, [k]: v } }),
+                      k === "tone" || k === "cheekLift" ? -100 : 0,
+                    )
+                  : null,
+              )}
+              {name === "볼 · 입술" &&
+                (["blushColor", "lipColor"] as const).map((k) => (
+                  <label className={c.line} key={k}>
+                    {k === "blushColor" ? "볼 색상" : "입술 색상"}
+                    <input
+                      type="color"
+                      value={s[k]}
+                      onChange={(e) => change({ [k]: e.target.value })}
+                    />
+                  </label>
+                ))}
+            </details>
+          ))}
           <p>실제 카메라 보정 결과는 연결된 휴대폰에서 확인하세요.</p>
         </>
       )}

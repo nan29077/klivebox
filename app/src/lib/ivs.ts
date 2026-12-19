@@ -16,6 +16,7 @@ import {
 } from "@aws-sdk/client-ivs";
 import { CloudWatchClient, GetMetricDataCommand } from "@aws-sdk/client-cloudwatch";
 import { prisma } from "@/lib/prisma";
+import { AppStreamBusy, hasActiveLease } from "@/lib/klive/active";
 import type { Prisma } from "@/generated/prisma";
 
 export const IVS_REGION = process.env.AWS_IVS_REGION || process.env.AWS_S3_REGION || "ap-northeast-2";
@@ -146,8 +147,8 @@ async function ensureSellerIvsChannelLocked(tx: Tx, sellerId: string): Promise<S
 }
 
 // 플랜 해지: 진행 중 송출을 끊고 스트림 키를 삭제해 더 이상 송출하지 못하게 한다. 채널(ARN)은 비용 이력 추적을 위해 남긴다.
-export async function revokeSellerIvsStreamKey(sellerId: string): Promise<void> {
-  const seller = await prisma.sellerProfile.findUnique({
+export async function revokeSellerIvsStreamKey(sellerId: string, db: Tx = prisma): Promise<void> {
+  const seller = await db.sellerProfile.findUnique({
     where: { id: sellerId },
     select: { ivsChannelArn: true, ivsStreamKeyArn: true },
   });
@@ -157,9 +158,9 @@ export async function revokeSellerIvsStreamKey(sellerId: string): Promise<void> 
   if (seller.ivsStreamKeyArn) {
     await client.send(new DeleteStreamKeyCommand({ arn: seller.ivsStreamKeyArn })).catch(() => {});
   }
-  await prisma.sellerProfile.update({ where: { id: sellerId }, data: { ivsStreamKey: null, ivsStreamKeyArn: null } });
+  await db.sellerProfile.update({ where: { id: sellerId }, data: { ivsStreamKey: null, ivsStreamKeyArn: null } });
   // 예정·진행 중 라이브에 복사해 둔 키도 비운다(무효 키가 송출 설정에 계속 보이지 않게)
-  await prisma.liveStream.updateMany({
+  await db.liveStream.updateMany({
     where: { sellerId, platform: "IVS", status: { in: ["SCHEDULED", "LIVE"] } },
     data: { streamKey: null },
   });
@@ -167,7 +168,12 @@ export async function revokeSellerIvsStreamKey(sellerId: string): Promise<void> 
 
 // 스트림 키 유출 시 재발급
 export async function rotateSellerIvsStreamKey(sellerId: string): Promise<SellerIvsChannel> {
-  await revokeSellerIvsStreamKey(sellerId);
+  // 앱 송출 권한 발급과 같은 셀러 행을 먼저 잠근다. 포인트 소진 시 회수는 기존 동작을 유지한다.
+  await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM seller_profiles WHERE id = ${sellerId} FOR UPDATE`;
+    if (await hasActiveLease(tx, sellerId)) throw new AppStreamBusy();
+    await revokeSellerIvsStreamKey(sellerId, tx);
+  }, { maxWait: 15000, timeout: 30000 });
   return ensureSellerIvsChannel(sellerId);
 }
 

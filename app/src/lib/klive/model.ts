@@ -27,6 +27,13 @@ export const beautyKeys = [
   "lip",
   "shadow",
   "width",
+  "blemish",
+  "iris",
+  "contour",
+  "nose",
+  "vitality",
+  "lipGloss",
+  "cheekLift",
 ] as const;
 export const beautyLabels = [
   "피부 결",
@@ -39,6 +46,13 @@ export const beautyLabels = [
   "입술",
   "다크서클",
   "얼굴 폭",
+  "잡티 완화",
+  "눈 밝기",
+  "윤곽 음영",
+  "콧대",
+  "피부 생기",
+  "입술 광택",
+  "볼 위치",
 ];
 const combinations = [
   [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
@@ -53,9 +67,26 @@ const combinations = [
   [20, 8, 0, 0, 0, 0, 0, 0, 9, 0],
   [38, 33, 0, 7, 29, 6, 9, 17, 27, 0],
 ];
+// 잡티, 눈, 음영, 콧대, 생기, 광택, 볼 위치
+const refinements = [
+  [],
+  [12, 8, 3, 0, 9, 4, 0],
+  [22, 14, 5, 2, 8, 6, 5],
+  [13, 9, 3, 0, 19, 17, 12],
+  [10, 20, 3, 0, 8, 6, 3],
+  [12, 7, 8, 4, 18, 12, 18],
+  [16, 17, 4, 2, 11, 7, 8],
+  [8, 10, 21, 12, 6, 13, 9],
+  [26, 22, 16, 10, 19, 22, 20],
+  [8, 4, 0, 0, 0, 0, 0],
+  [22, 17, 13, 8, 10, 9, 3],
+];
 export function beautyPreset(i: number) {
   return Object.fromEntries(
-    beautyKeys.map((key, j) => [key, combinations[i]?.[j] ?? 0]),
+    beautyKeys.map((key, j) => [
+      key,
+      combinations[i]?.[j] ?? refinements[i]?.[j - 10] ?? 0,
+    ]),
   ) as Record<(typeof beautyKeys)[number], number>;
 }
 export const colors = [
@@ -195,6 +226,21 @@ const number = (a: number, b: number) => z.number().finite().min(a).max(b);
 const percent = number(0, 100);
 const key = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
 const hex = z.string().regex(/^#[a-fA-F0-9]{6}$/);
+const clipSchema = z
+  .object({
+    src: z.string().min(1).max(600),
+    sheet: z.string().min(1).max(600),
+    cols: z.number().int().min(1).max(90),
+    delays: z.array(z.number().int().min(40).max(60000)).min(2).max(90),
+  })
+  .refine((c) => c.cols <= c.delays.length);
+export type Clip = z.infer<typeof clipSchema>;
+const clips = (max: number) =>
+  z
+    .array(clipSchema)
+    .max(max)
+    .refine((arr) => new Set(arr.map((a) => a.src)).size === arr.length)
+    .default([]);
 export const layerSchema = z.object({
   id: key,
   kind: z.enum([
@@ -212,6 +258,15 @@ export const layerSchema = z.object({
   text: z.string().max(500).default(""),
   src: z.string().max(600).default(""),
   slides: z.array(z.string().max(600)).max(12).default([]),
+  clips: clips(13),
+  playback: z.enum(["정방향", "역방향", "왕복", "정지"]).default("정방향"),
+  playRate: number(0.1, 4).default(1),
+  loops: z.number().int().min(0).max(1000).default(0),
+  still: z.number().int().min(1).max(90).default(1),
+  slideTime: number(0.5, 600).default(3),
+  contain: z.boolean().default(false),
+  focusX: percent.default(50),
+  focusY: percent.default(50),
   group: z.string().max(60).default(""),
   x: number(-100, 200).default(50),
   y: number(-100, 200).default(35),
@@ -247,6 +302,16 @@ export const layerSchema = z.object({
   shadow: number(0, 50).default(0),
   dx: number(-40, 40).default(0),
   dy: number(-40, 40).default(2),
+  depth: z.number().int().min(0).max(16).default(0),
+  depthColor: hex.default("#273474"),
+  shade: hex.optional(),
+  shadeAlpha: percent.default(85),
+  neon: number(1, 45).default(14),
+  gradientAngle: number(-360, 360).default(0),
+  accent: hex.optional(),
+  wrap: z.boolean().default(false),
+  fit: z.boolean().default(true),
+  textAlpha: percent.default(100),
   shine: z.boolean().default(false),
   gradient: z.boolean().default(false),
   style: z.number().int().min(0).max(12).default(2),
@@ -283,9 +348,18 @@ export const sceneSchema = z.object({
     .refine((ls) => new Set(ls.map((l) => l.id)).size === ls.length),
   beauty: z.object(
     Object.fromEntries(
-      beautyKeys.map((k) => [k, k === "tone" ? number(-100, 100) : percent]),
-    ) as Record<(typeof beautyKeys)[number], typeof percent>,
+      beautyKeys.map((k) => [
+        k,
+        (k === "tone" || k === "cheekLift"
+          ? number(-100, 100)
+          : percent
+        ).default(0),
+      ]),
+    ) as Record<(typeof beautyKeys)[number], z.ZodDefault<typeof percent>>,
   ),
+  blushColor: hex.default("#ff7892"),
+  lipColor: hex.default("#eb415d"),
+  beautyStrength: percent.default(100),
   protect: z.boolean(),
   face: z.number().int().min(0).max(50),
   filter: z
@@ -316,6 +390,9 @@ export type Layer = z.infer<typeof layerSchema>;
 export const blankScene = (): Scene => ({
   layers: [],
   beauty: beautyPreset(0),
+  blushColor: "#ff7892",
+  lipColor: "#eb415d",
+  beautyStrength: 100,
   protect: true,
   face: 0,
   filter: 0,
@@ -333,6 +410,7 @@ export const librarySchema = z.object({
     .array(z.object({ name: z.string().min(1).max(48), scene: sceneSchema }))
     .max(30),
   favorites: z.array(z.string().max(100)).max(330),
+  clips: clips(80),
   images: z.array(z.string().max(600)).max(80),
 });
 export type Library = z.infer<typeof librarySchema>;
@@ -340,6 +418,7 @@ export const emptyLibrary = (): Library => ({
   saved: [],
   favorites: [],
   images: [],
+  clips: [],
 });
 export const publicArt = new Set([
   ...CHAT_EFFECTS.map((e) => e.id),
@@ -350,7 +429,13 @@ export const stickers = PURCHASE_STICKERS.map((s) => ({
   src: s.src.split("?")[0],
 }));
 export function allImages(s: Scene) {
-  return s.layers.flatMap((l) => [l.src, ...l.slides]).filter(Boolean);
+  return s.layers
+    .flatMap((l) => [
+      l.src,
+      ...l.slides,
+      ...l.clips.flatMap((c) => [c.src, c.sheet]),
+    ])
+    .filter(Boolean);
 }
 export const studioId = key;
 export type Revision<T> = { revision: number; data: T };

@@ -232,7 +232,9 @@ export default function MobileImmersiveComponent({
               <LiveSellerAvatar seller={seller} className="h-8 w-8 shrink-0 ring-1 ring-white/40" />
               <div className="min-w-0 leading-tight drop-shadow">
                 <span className="block truncate text-[13px] font-bold" title={liveStream?.siteTitle || seller?.shopName}>{liveStream?.siteTitle || seller?.shopName}</span>
-                <span className="block text-[10px] text-white/85">팔로워 {fmt(seller?._count?.followers ?? 0)}명</span>
+                {seller?.fanCount != null && (
+                  <span className="block truncate text-[10px] tabular-nums text-white/85" aria-label={`전체 팬 ${seller.fanCount.toLocaleString("ko-KR")}명`}>전체 팬 {fmt(seller.fanCount)}명</span>
+                )}
                 <AppearSellerChip appear={(liveStream as any)?.appearSeller ?? (channel as any)?.appearSeller} tone="overlay" className="mt-0.5" />
               </div>
             </Link>

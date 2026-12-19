@@ -34,6 +34,8 @@ import {
 import { groups, templates } from "@/lib/klive/templates";
 import { requestStudio } from "./Connect";
 import { Artwork, Face, useTimer } from "./Stage";
+import { prepareMedia } from "./media";
+import { selectSource } from "@/lib/klive/playback";
 import { Inspector } from "./Inspector";
 import c from "./Editor.module.css";
 
@@ -82,6 +84,8 @@ function Workspace({ id }: { id: string }) {
   const [status, state] = useState("기기 연결 대기"),
     [preview, view] = useState(false),
     [name, title] = useState("");
+  const [panel, showPanel] = useState("추가");
+  const [multi, toggleMulti] = useState(false);
   const time = useTimer(seed);
   const past = useRef<Scene[]>([]),
     future = useRef<Scene[]>([]),
@@ -239,6 +243,7 @@ function Workspace({ id }: { id: string }) {
     }));
     change({ layers: [...old, ...items] });
     select(items.slice(0, 1).map((l) => l.id));
+    showPanel("편집");
     replay(Date.now());
   }
   function history(back: boolean) {
@@ -286,7 +291,10 @@ function Workspace({ id }: { id: string }) {
   const [snap, guides] = useState({ x: false, y: false });
   function start(e: PointerEvent<HTMLDivElement>, l: Layer) {
     if (preview) return;
-    if (e.shiftKey) {
+    if (
+      e.shiftKey ||
+      (multi && window.matchMedia("(max-width: 660px)").matches)
+    ) {
       mark(l, true);
       return;
     }
@@ -296,6 +304,7 @@ function Workspace({ id }: { id: string }) {
         ? scene.layers.filter((a) => a.group === l.group).map((a) => a.id)
         : [l.id];
     select(ids);
+    if (e.pointerType === "touch") showPanel("편집");
     if (l.locked) return;
     const rect = e.currentTarget.parentElement!.getBoundingClientRect();
     e.currentTarget.setPointerCapture(e.pointerId);
@@ -346,25 +355,29 @@ function Workspace({ id }: { id: string }) {
       latest.current === d.scene,
     );
   }
+  const [uploading, setUploading] = useState(false);
   async function upload(file: File) {
-    const form = new FormData();
-    form.append("file", file);
+    if (uploading || !current || current.locked) return;
+    setUploading(true);
+    say("이미지를 확인하고 있어요.");
     try {
-      const r = await fetch("/api/upload?use=klive", {
-        method: "POST",
-        body: form,
-      });
-      const result = await r.json();
-      if (!r.ok) throw new Error(result.error);
-      const src = result.urls[0];
-      await library({ ...lib, images: [src, ...lib.images].slice(0, 80) });
+      const { src, clip } = await prepareMedia(file);
+      const images = [src, ...lib.images].slice(0, 80);
+      const clips = [...(clip ? [clip] : []), ...lib.clips].filter((c) =>
+        images.includes(c.src),
+      );
       change({
         layers: latest.current.layers.map((l) =>
-          l.id === current?.id && !l.locked ? { ...l, src } : l,
+          l.id === current.id && !l.locked
+            ? { ...l, ...selectSource(l, src, clips), still: 1 }
+            : l,
         ),
       });
+      await library({ ...lib, images, clips });
     } catch (e) {
       say((e as Error).message);
+    } finally {
+      setUploading(false);
     }
   }
   const clip = () => {
@@ -385,6 +398,7 @@ function Workspace({ id }: { id: string }) {
     });
   return (
     <section
+      data-panel={panel}
       onKeyDown={(e) => {
         if (
           ["INPUT", "SELECT", "TEXTAREA"].includes(
@@ -606,7 +620,13 @@ function Workspace({ id }: { id: string }) {
                     pointerEvents: l.locked || preview ? "none" : "auto",
                   }}
                 >
-                  <Artwork l={l} elapsed={preview ? time : 0} />
+                  <Artwork
+                    key={seed}
+                    l={l}
+                    elapsed={time}
+                    preview={preview}
+                    epoch={seed}
+                  />
                   {!preview && selected.includes(l.id) && (
                     <span data-resize className={c.resize} />
                   )}
@@ -642,12 +662,25 @@ function Workspace({ id }: { id: string }) {
             </button>
           </div>
         </div>
+        <div className={c.mobileNav} role="group" aria-label="모바일 편집 메뉴">
+          {["추가", "편집", "레이어"].map((t) => (
+            <button
+              key={t}
+              aria-pressed={panel === t}
+              onClick={() => showPanel(t)}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
         <Inspector
+          key={current?.id}
           layer={current}
           lib={lib}
           scene={scene}
           change={change}
           patch={patch}
+          uploading={uploading}
           upload={upload}
         />
       </div>
@@ -678,13 +711,26 @@ function Workspace({ id }: { id: string }) {
           {current?.group ? "그룹 해제" : "그룹화"}
         </button>
         <small>Shift + 클릭으로 여러 개 선택</small>
+        <button
+          className={c.multi}
+          aria-pressed={multi}
+          onClick={() => toggleMulti(!multi)}
+        >
+          여러 개 선택
+        </button>
         <div className={c.row} style={{ width: "100%" }}>
           {[...scene.layers].reverse().map((l) => (
             <button
               style={{ flex: "0 1 auto" }}
               key={l.id}
               aria-pressed={selected.includes(l.id)}
-              onClick={(e) => mark(l, e.shiftKey)}
+              onClick={(e) =>
+                mark(
+                  l,
+                  e.shiftKey ||
+                    (multi && window.matchMedia("(max-width: 660px)").matches),
+                )
+              }
             >
               {l.locked && <Lock size={12} />}
               {l.hidden && <EyeOff size={12} />}

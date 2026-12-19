@@ -146,9 +146,10 @@ class StudioController(private val app:Application):AndroidViewModel(app){
         if(loaded==version)return
         prepare?.cancel()
         prepare=viewModelScope.launch{
-            val ok=withContext(Dispatchers.IO){runCatching{images.prepare(data)}.getOrDefault(false)}
-            if(!ok){notice="이미지를 불러오지 못했습니다. 이미지 수와 용량을 줄여 주세요.";return@launch}
-            draw.design(data,version,delta);loaded=version
+            val readyImages=withContext(Dispatchers.IO){runCatching{images.prepare(data)}.getOrNull()}
+            if(draw!==renderer)return@launch
+            if(readyImages==null){notice="이미지를 불러오지 못했습니다. 이미지 수와 용량을 줄여 주세요.";return@launch}
+            draw.design(data,version,delta,readyImages);loaded=version
         }
     }
     fun edit(modify:(JSONObject)->Unit)=task{
@@ -325,7 +326,7 @@ class StudioController(private val app:Application):AndroidViewModel(app){
                         lastSale=now
                         val data=api.get(id,true)
                         val sticker=data.optString("sticker")
-                        if(sticker.isNotEmpty()&&images[sticker]==null)withContext(Dispatchers.IO){runCatching{images.prepare(config!!,sticker)}}
+                        if(sticker.isNotEmpty()&&images[sticker]==null)withContext(Dispatchers.IO){runCatching{images.prepareSticker(sticker)}}
                         renderer?.sales(data)
                     }
                 }catch(e:ApiFailure){

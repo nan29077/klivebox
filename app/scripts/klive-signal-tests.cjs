@@ -30,6 +30,8 @@ function local(name, contents) {
   };
 }
 local("prisma", { prisma });
+const { rotateSellerIvsStreamKey } = require("../src/lib/ivs");
+const { AppStreamBusy, hasActiveLease } = require("../src/lib/klive/active");
 local("ivs", {
   getIvsStreamState: async () => state,
   isIvsConfigured: () => true,
@@ -108,6 +110,8 @@ async function main() {
       second = [other, actor][i];
     assert.equal(result[i].value.endpoint, "rtmps://qa.invalid/app");
     const first = { nonce: result[i].value.nonce, liveId };
+    assert.equal(await hasActiveLease(prisma, id), true);
+    await assert.rejects(rotateSellerIvsStreamKey(id), AppStreamBusy);
     await assert.rejects(confirm(owner, first), { status: 425 });
     assert.equal(await status(), "SCHEDULED");
     assert.equal((await prisma.sellerProfile.findUniqueOrThrow({where:{id}})).selfStreamEnabledAt,null);
@@ -117,6 +121,7 @@ async function main() {
     await confirm(owner, first);
     assert.equal(starts, 1);
     assert.equal(await status(), "LIVE");
+    await assert.rejects(rotateSellerIvsStreamKey(id), AppStreamBusy);
     await acknowledge(owner, { ...first, revision: 0 });
     await assert.rejects(finish(second, first), { status: 409 });
     await assert.rejects(takeControl(owner, { ...first, action: "resume" }), {
@@ -132,6 +137,8 @@ async function main() {
     await finish(owner, secondSignal);
     assert.equal(await status(), "ENDED");
     assert.equal(ends, 1);
+    assert.equal(await hasActiveLease(prisma, id), false);
+    console.log("앱 준비·송출 중 수동 키 재발급 차단 및 종료 후 해제 통과");
     await assert.rejects(finish(owner, secondSignal), { status: 409 });
     console.log(
       "모의 IVS 신호, 기기 경합, 미수신 비공개, 잔액 부족, 재연결, 종료, 중복 알림 방지 통과",

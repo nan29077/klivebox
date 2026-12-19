@@ -54,7 +54,9 @@ export async function saveProject(actor: Actor, b: Record<string, unknown>) {
   const urls = [
     ...new Set([
       ...scenes.flatMap(allImages),
-      ...("images" in data ? data.images : []),
+      ...("images" in data
+        ? [...data.images, ...data.clips.flatMap((c) => [c.src, c.sheet])]
+        : []),
     ]),
   ].filter(
     (u) =>

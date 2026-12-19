@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   const local =
     process.env.NODE_ENV === "development" && !process.env.KLIVE_APK_VERSION;
-  const version = local ? "0.1.0" : process.env.KLIVE_APK_VERSION;
-  const code = local ? 1 : Number(process.env.KLIVE_APK_CODE);
+  const version = local ? "0.2.0" : process.env.KLIVE_APK_VERSION;
+  const code = local ? 2 : Number(process.env.KLIVE_APK_CODE);
   const path = local
     ? join(process.cwd(), "../android/build/outputs/apk/debug/K-LIVE-debug.apk")
     : join(process.cwd(), ".klivebox/releases/K-LIVE-" + code + ".apk");

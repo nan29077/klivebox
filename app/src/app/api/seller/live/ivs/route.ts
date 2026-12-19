@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { integrationMessage, integrationNotReady } from "@/lib/integrations";
+import { AppStreamBusy, hasActiveLease } from "@/lib/klive/active";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { ensureSellerIvsChannel, getIvsStreamState, isIvsConfigured, ivsIngestUrl, rotateSellerIvsStreamKey } from "@/lib/ivs";
@@ -68,7 +69,8 @@ export async function GET(req: NextRequest) {
     guide: pointsPerHourGuide(rates, marginPct),
     recent: recent.map((r) => ({ ...r, amount: Number(r.amount), balanceAfter: Number(r.balanceAfter) })),
   };
-  const withPoints = { ...base, points };
+  const appActive = await hasActiveLease(prisma, seller!.id);
+  const withPoints = { ...base, points, appActive };
   if (!configured) return NextResponse.json({ ...withPoints, channelError: integrationMessage("ivs", "seller"), integration: "NOT_READY" });
 
   let channel = seller!.ivsChannelArn && seller!.ivsIngestEndpoint && seller!.ivsPlaybackUrl && seller!.ivsStreamKey
@@ -94,6 +96,7 @@ export async function GET(req: NextRequest) {
     stream = await getIvsStreamState(channel.channelArn).catch((e: any) => ({ live: false, error: String(e?.message || e) }));
   }
   const { channelArn: _arn, ...channelPublic } = channel;
+  if (appActive) channelPublic.streamKey = "";
   return NextResponse.json({ ...withPoints, channel: channelPublic, stream });
 }
 
@@ -118,6 +121,7 @@ export async function POST(req: NextRequest) {
       });
       return NextResponse.json({ ok: true, channel: { ingestUrl: c.ingestUrl, streamKey: c.streamKey, playbackUrl: c.playbackUrl } });
     } catch (e: any) {
+      if (e instanceof AppStreamBusy) return NextResponse.json({ error: e.message }, { status: 409 });
       return NextResponse.json({ error: `스트림 키 재발급 실패: ${e?.message || e}` }, { status: 500 });
     }
   }
