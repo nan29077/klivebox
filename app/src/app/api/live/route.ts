@@ -31,6 +31,7 @@ import { ensureSellerIvsChannel, isIvsConfigured } from "@/lib/ivs";
 import { getIvsRates } from "@/lib/ivsUsage";
 import { IVS_PLATFORM } from "@/lib/ivsRatesShared";
 import { canIssueSellerStreamKey, walletBalance } from "@/lib/livePoints";
+import { debtBlockMessage, debtOf } from "@/lib/live/pointDebt";
 import { channelLiveInfo, type ChannelLiveInfo, slotOf, walletMembers, appearanceOfLive, checkAppearSeller, LiveChannelError, personalLiveBlock, setAppearance, startLiveProblem, syncChannelOf } from "@/lib/liveChannel";
 import { hotCached, invalidateHotCache } from "@/lib/hotCache";
 import { canViewOriginalVod } from "@/lib/vodAccess";
@@ -493,7 +494,8 @@ async function handlePost(req: NextRequest) {
       if (!isIvsConfigured()) return integrationNotReady("ivs", "SELLER");
       const issuable = await canIssueSellerStreamKey(seller.id);
       if (!issuable.ok) {
-        return NextResponse.json({ error: `자체 송출 포인트가 부족합니다. (최소 ${issuable.minStartPoints.toLocaleString()}P 필요) K 라이브 박스 고객센터에 포인트 충전을 요청한 뒤 만들어 주세요.` }, { status: 402 });
+        if (debtOf(issuable.balance)) return NextResponse.json({ error: debtBlockMessage(debtOf(issuable.balance), issuable.minStartPoints) }, { status: 402 });
+        return NextResponse.json({ error: `자체 송출 포인트가 부족합니다. (최소 ${issuable.minStartPoints.toLocaleString()}P 필요) 방송 관리의 [충전 요청]을 누르거나 K 라이브 박스 고객센터에 포인트 충전을 요청한 뒤 만들어 주세요.` }, { status: 402 });
       }
       try {
         const ch = await ensureSellerIvsChannel(seller.id);
@@ -611,6 +613,9 @@ async function handlePost(req: NextRequest) {
     if (target?.platform === IVS_PLATFORM) {
       const rates = await getIvsRates();
       const balance = await walletBalance(owned.sellerId!);
+      if (debtOf(balance)) {
+        return NextResponse.json({ error: debtBlockMessage(debtOf(balance), rates.minStartPoints) }, { status: 402 });
+      }
       if (balance < rates.minStartPoints) {
         return NextResponse.json({ error: `자체 송출 포인트가 부족합니다. (잔액 ${Math.floor(balance).toLocaleString()}P / 시작에 필요한 최소 ${rates.minStartPoints.toLocaleString()}P)` }, { status: 402 });
       }

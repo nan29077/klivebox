@@ -7,11 +7,11 @@ import { recordLivePointsHeartbeat } from "@/lib/livePointsWatchdog";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
-// 자체 송출 포인트 계량 크론 — 5분마다.
+// 자체 송출 포인트 계량 크론 — 1분마다(2026-12-19). 방송 중인 방송실은 매번, 나머지는 약 5분에 한 번 계량한다.
 //  채널이 있는 셀러마다 [마지막 계량 시각, 지금-10분) 사용량을 CloudWatch 에서 읽어 포인트를 차감하고,
-//  잔액이 바닥나면 송출을 끊고 스트림 키를 회수한다(충전하면 다시 발급).
+//  공개 방송 중에는 잔액이 바닥나도 끊지 않고 미납으로 이어 가며(30·10·5분 전 경고), 방송 밖 송출만 끊고 키를 회수한다.
 // EC2 crontab 예)
-//   */5 * * * * curl -s -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3099/api/cron/live-points
+//   * * * * * curl -s -H "Authorization: Bearer $CRON_SECRET" http://127.0.0.1:3099/api/cron/live-points
 export async function GET(request: Request) {
   // 비밀번호는 머리글로만 받는다(2026-12-17, lib/cronAuth.ts)
   const denied = cronAuthError(request);

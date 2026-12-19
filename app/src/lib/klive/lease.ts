@@ -3,6 +3,7 @@ import { invalidateHotCache } from "@/lib/hotCache";
 import type { Prisma } from "@/generated/prisma";
 import { getIvsStreamState, isIvsConfigured } from "@/lib/ivs";
 import { canIssueSellerStreamKey } from "@/lib/livePoints";
+import { debtBlockMessage, debtOf } from "@/lib/live/pointDebt";
 import { startLiveProblem } from "@/lib/liveChannel";
 import { notifyLiveStartToFollowers } from "@/lib/liveNotify";
 import { createLiveStartNotifications } from "@/lib/notifications";
@@ -80,8 +81,19 @@ export async function takeControl(a: Actor, b: Record<string, unknown>) {
     throw conflict(
       "이미 송출 신호가 있습니다. PRISM·OBS 또는 다른 휴대폰의 송출을 종료한 뒤 신호가 사라지면 시작해 주세요.",
     );
-  if (!resume && !(await canIssueSellerStreamKey(sellerId)).ok)
-    throw new StudioError("자체 송출 포인트가 부족합니다.", 402);
+  if (!resume) {
+    const issuable = await canIssueSellerStreamKey(sellerId);
+    if (!issuable.ok) {
+      const debt = debtOf(Number(issuable.balance ?? 0));
+      const minStart = Number(issuable.minStartPoints ?? 0);
+      throw new StudioError(
+        debt
+          ? debtBlockMessage(debt, minStart)
+          : `자체 송출 포인트가 부족합니다.${minStart > 0 ? ` (최소 ${minStart.toLocaleString()}P 필요)` : ""} PC 방송 관리에서 충전을 요청해 주세요.`,
+        402,
+      );
+    }
+  }
   const nonce = randomToken();
   await prisma.$transaction(async (tx) => {
     await lock(tx, sellerId);

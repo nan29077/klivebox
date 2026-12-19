@@ -36,6 +36,8 @@ export function afterLiveEnd(live: { id: string; platform: string | null }) {
   if (live.platform === IVS_PLATFORM) {
     void stopSimulcast(live.id);
     collectLiveUsage(live.id).catch(e => console.error("[live:end] IVS 사용량 집계 실패:", e?.message || e));
+    // 2026-12-19: 방송 중에는 미납으로 이어 갔으니, 끝나면 미납이 있을 때 키를 회수하고 결제 안내를 보낸다
+    void import("@/lib/live/pointDebt").then(m => m.settleAfterLive(live.id)).catch(e => console.error("[live:end] 미납 처리 실패:", e?.message || e));
   }
 }
 

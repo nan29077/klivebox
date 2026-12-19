@@ -3,7 +3,7 @@
 // 자체 송출(IVS) 포인트·비용 (최고관리자).
 // - 셀러별 포인트 잔액, 마진, 월 차감 포인트·원가·마진 수익, AWS 확정 비용(Cost Explorer)을 나란히 보여 준다.
 // - 셀러 결제를 확인한 뒤 여기서 포인트를 지급하고, 셀러별 마진을 정한다(비우면 기본 마진).
-// - 차감은 계량 크론(/api/cron/live-points, 5분마다)이 채널 사용량 × 단가 × 환율 × (1+마진)으로 처리한다.
+// - 차감은 계량 크론(/api/cron/live-points, 1분마다 — 방송 중이 아닌 셀러는 약 5분마다)이 채널 사용량 × 단가 × 환율 × (1+마진)으로 처리한다.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ChevronLeft, ChevronRight, ChevronDown, ChevronUp, Loader2, RefreshCw, Save, CloudDownload, AlertTriangle, Gauge, Plus, Minus } from "lucide-react";
@@ -35,7 +35,10 @@ type Payload = {
   unprepared: {hostType:string;hostId:string;name:string}[];
   month: string; configured: boolean; rates: IvsRates; lastSyncedAt: string | null; sellers: SellerRow[];
   health?: { watched: number; lastRunAt: string | null; problems: string[] } | null;
+  debts?: DebtRow[];
 };
+// 2026-12-19 자체 송출 미납(잔액 마이너스) 지갑
+type DebtRow = { walletId: string; name: string; debt: number; balance: number; since: string | null; live: boolean; contact: string | null };
 type LedgerRow = {
   id: string; type: string; amount: number; balanceAfter: number; periodStart: string | null; periodEnd: string | null;
   liveStreamId: string | null; liveTitle: string | null; inputSeconds: number; deliveredSeconds: number; costUsd: number;
@@ -48,7 +51,7 @@ const krw = (n: number) => `₩${Math.round(n).toLocaleString()}`;
 const pt = (n: number) => `${(Math.round(n * 100) / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}P`;
 const dt = (s: string | null) => (s ? new Date(s).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "-");
 const hm = (s: string | null) => (s ? new Date(s).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }) : "-");
-const TYPE_LABEL: Record<string, string> = { GRANT: "지급", ADJUST: "조정", USAGE: "사용" };
+const TYPE_LABEL: Record<string, string> = { GRANT: "지급", ADJUST: "조정", USAGE: "사용", WAIVE: "면제" };
 
 function shiftMonth(month: string, delta: number): string {
   const [y, m] = month.split("-").map(Number);
@@ -63,7 +66,7 @@ const emptyRateForm = () => Object.fromEntries(RATE_KEYS.map((k) => [k, ""])) as
 
 export default function AdminLiveCostsClient() {
   const toast = useToast();
-  const { appAlert, appConfirm } = useAppDialog();
+  const { appAlert, appConfirm, appPrompt } = useAppDialog();
   const [month, setMonth] = useState(thisMonth);
   const [data, setData] = useState<Payload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -217,13 +220,60 @@ export default function AdminLiveCostsClient() {
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-[10px] text-gray-400">
-            차감 포인트 = (송출 시간 × 송출 단가 + 시청자 시간 × 시청 단가) × 환율 × (1 + 마진/100) · 1포인트 = 1원 · 계량 크론 5분마다, 최근 10분은 지표 지연 때문에 다음 계량으로 넘김
+            차감 포인트 = (송출 시간 × 송출 단가 + 시청자 시간 × 시청 단가) × 환율 × (1 + 마진/100) · 1포인트 = 1원 · 계량 크론 1분마다(방송 중), 공개 방송 중에는 잔액이 모자라도 끊지 않고 미납으로 남김, 최근 10분은 지표 지연 때문에 다음 계량으로 넘김
             <br />AWS 확정 비용 마지막 동기화: {data?.lastSyncedAt ? new Date(data.lastSyncedAt).toLocaleString("ko-KR") : "없음"}
           </p>
           <button onClick={saveRates} disabled={busy !== null} className="flex items-center gap-1 text-xs px-3 py-1.5 rounded-lg bg-brand-500 text-white hover:bg-brand-600 disabled:opacity-40">
             {busy === "rates" ? <Loader2 size={12} className="animate-spin" /> : <Save size={12} />} 저장
           </button>
         </div>
+      </div>
+
+      {/* 2026-12-19 미납 목록 — 공개 방송 중에는 끊지 않고(무제한 유예) 모자란 만큼 미납으로 남는다 */}
+      <div className="bg-white rounded-xl border border-red-100 p-4 space-y-2" data-testid="debt-list">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-bold text-gray-800">자체 송출 미납 목록 <span className="text-red-600">{data?.debts?.length ?? 0}건</span></p>
+          <p className="text-[11px] text-gray-500">충전(지급)하면 미납분이 먼저 빠져요. 미납이 있으면 새 자체 송출을 시작할 수 없어요.</p>
+        </div>
+        {!data?.debts?.length ? (
+          <p className="text-xs text-gray-400 py-2">미납이 없습니다.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs min-w-[640px]">
+              <thead><tr className="text-left text-gray-400 border-b"><th className="py-1.5 font-medium">계정</th><th className="font-medium text-right">미납 금액</th><th className="font-medium pl-3">발생일</th><th className="font-medium">연락처</th><th className="font-medium text-right">처리</th></tr></thead>
+              <tbody>
+                {data.debts.map((d) => (
+                  <tr key={d.walletId} className="border-b last:border-0">
+                    <td className="py-2">{d.name}{d.live && <span className="ml-1.5 px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold">방송 중</span>}</td>
+                    <td className="text-right font-bold text-red-600">{pt(d.debt)}</td>
+                    <td className="pl-3 text-gray-600">{dt(d.since)}</td>
+                    <td className="text-gray-600">{d.contact || "-"}</td>
+                    <td className="text-right whitespace-nowrap space-x-1">
+                      <button className="px-2 py-1 rounded border border-gray-200 hover:bg-gray-50 disabled:opacity-40" disabled={busy !== null} onClick={async () => {
+                        const r = await post({ action: "debt_remind", sellerId: d.walletId }, "debt");
+                        if (r) toast.success(r.message || "결제 안내를 보냈어요.");
+                      }}>독촉 알림</button>
+                      <button className="px-2 py-1 rounded border border-gray-200 hover:bg-gray-50 disabled:opacity-40" disabled={busy !== null} onClick={async () => {
+                        const amt = await appPrompt({ title: "입금 확인한 금액만큼 미납을 줄일까요?", message: `${d.name} 미납 ${pt(d.debt)}\n확인한 입금 금액(P)을 숫자로 입력하세요.`, placeholder: String(d.debt), required: true, confirmText: "차감" });
+                        if (amt == null) return;
+                        const n = parseFloat(amt.replace(/[^0-9.]/g, ""));
+                        if (!Number.isFinite(n) || n <= 0 || n > d.debt) { appAlert({ message: `1~${d.debt.toLocaleString()} 사이 숫자로 입력해 주세요.`, type: "warning" }); return; }
+                        const r = await post({ action: "debt_settle", sellerId: d.walletId, amount: n, memo: "관리자 입금 확인" }, "debt");
+                        if (r) { toast.success("미납을 줄였어요."); load(month); }
+                      }}>수동 차감</button>
+                      <button className="px-2 py-1 rounded border border-red-200 text-red-600 hover:bg-red-50 disabled:opacity-40" disabled={busy !== null} onClick={async () => {
+                        const memo = await appPrompt({ title: "미납을 면제할까요?", message: `${d.name} 미납 ${pt(d.debt)}을 회사 손실로 처리합니다. 사유를 남겨 주세요.`, placeholder: "면제 사유", required: true, confirmText: "면제" });
+                        if (!memo) return;
+                        const r = await post({ action: "debt_waive", sellerId: d.walletId, memo }, "debt");
+                        if (r) { toast.success("미납을 면제했어요."); load(month); }
+                      }}>면제</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       <div className="space-y-2">
@@ -426,7 +476,7 @@ function SellerDetail({ seller: s, month, rates, configured, busy, post, onChang
                 {ledger.map((r) => (
                   <tr key={r.id} className="border-t border-gray-50">
                     <td className="px-3 py-1.5 text-gray-500 whitespace-nowrap">{dt(r.type === "USAGE" ? r.periodStart : r.createdAt)}</td>
-                    <td className="px-2"><span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${r.type === "GRANT" ? "bg-green-50 text-green-700" : r.type === "ADJUST" ? "bg-brand-50 text-brand-700" : "bg-gray-100 text-gray-600"}`}>{TYPE_LABEL[r.type] || r.type}</span></td>
+                    <td className="px-2"><span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${r.type === "GRANT" ? "bg-green-50 text-green-700" : r.type === "WAIVE" ? "bg-red-50 text-red-600" : r.type === "ADJUST" ? "bg-brand-50 text-brand-700" : "bg-gray-100 text-gray-600"}`}>{TYPE_LABEL[r.type] || r.type}</span></td>
                     <td className="px-2 text-gray-600">
                       {r.type === "USAGE"
                         ? <>{hm(r.periodStart)}~{hm(r.periodEnd)} · 송출 {formatHours(r.inputSeconds)} · 시청 {formatHours(r.deliveredSeconds)} · 원가 {krw(r.costUsd * (r.usdKrw ?? rates.usdKrw))} · 마진 {r.marginPct}%{r.liveTitle ? ` · ${r.liveTitle}` : " · 라이브 밖"}</>

@@ -42,6 +42,28 @@ class StudioController(private val app:Application):AndroidViewModel(app){
     var slow by mutableStateOf(false)
     var paused by mutableStateOf(false)
     val started get()=status.isNotBlank()
+    // 2026-12-19 자체 송출 포인트: 남은 방송 가능 시간·미납(서버 /api/klive 응답의 points)
+    var points by mutableStateOf<JSONObject?>(null)
+    private val warned=mutableSetOf<Int>()
+    val pointDebt get()=points?.optInt("debt")?:0
+    val minutesLeft:Int? get()=points?.let{if(it.isNull("minutesLeft"))null else it.optInt("minutesLeft")}
+    val pointText:String get(){
+        val debt=pointDebt
+        if(debt>0)return "미납 ${"%,d".format(debt)}P"
+        val left=minutesLeft?:return ""
+        return "남은 방송 가능 시간 약 ${maxOf(0,left)}분"
+    }
+    private fun applyPoints(value:JSONObject?){
+        if(value==null)return
+        points=value
+        if(status!="방송 중")return
+        val left=minutesLeft?:return
+        if(left>=30){warned.clear();return}
+        val level=listOf(5,10,30).firstOrNull{left<it&&it !in warned}?:return
+        listOf(30,10,5).filter{it>=level}.forEach{warned.add(it)}
+        notice=if(left<=0)"포인트를 모두 사용했어요. 방송은 끊기지 않지만 사용분은 미납으로 남아요. PC에서 [바로 충전]을 눌러 주세요."
+            else "남은 방송 가능 시간이 약 ${left}분이에요. 방송은 끊기지 않지만 모자라면 미납으로 남아요. PC에서 [바로 충전]을 눌러 주세요."
+    }
     private var syncedId by mutableStateOf("")
     val scene get()=if(id.isNotBlank()&&id==syncedId)account?.optJSONObject("scene")?.optJSONObject("data") else null
     val library get()=account?.optJSONObject("library")?.optJSONObject("data")
@@ -128,6 +150,7 @@ class StudioController(private val app:Application):AndroidViewModel(app){
         val data=api.get(key)
         if(key==id){
             account=data;syncedId=key;delta=data.optLong("serverTime")-System.currentTimeMillis()
+            applyPoints(data.optJSONObject("points"))
             if(key.isNotEmpty()){
                 paused=data.optJSONObject("live")?.optBoolean("paused")?:false
                 if(status=="방송 중"){
@@ -298,6 +321,7 @@ class StudioController(private val app:Application):AndroidViewModel(app){
                     }
                     if(startedAt==0L)startedAt=SystemClock.elapsedRealtime()
                     status="방송 중";setCover(paused)
+                    if(!retry)warned.clear()
                     lastAck=0;lastSale=0;revision=-1
                     keepAlive()
                 }
@@ -317,6 +341,7 @@ class StudioController(private val app:Application):AndroidViewModel(app){
                         val ack=api.post("ack","nonce" to token,"liveId" to id,"revision" to applied)
                         lastContact=now;lastAck=now;revision=applied
                         paused=ack.optBoolean("paused");setCover(paused)
+                        applyPoints(ack.optJSONObject("points"))
                         if(ack.optInt("revision")!=loaded)reload()
                     }
                     val config=scene

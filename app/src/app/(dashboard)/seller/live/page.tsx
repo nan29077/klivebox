@@ -94,6 +94,8 @@ type IvsPoints = {
   minStartPoints: number;
   guide: { inputPerHour: number; perViewerHour: number };
   recent: { id: string; type: string; amount: number; balanceAfter: number; periodStart: string | null; periodEnd: string | null; inputSeconds: number; deliveredSeconds: number; createdAt: string }[];
+  // 2026-12-19 미납·남은 방송 가능 시간(방송실 관리 화면 전용)
+  status?: { balance: number; debt: number; debtSince: string | null; minutesLeft: number | null; perHour: number; minStartPoints: number; live: boolean } | null;
 };
 const fmtPoint = (n: number) => `${Math.floor(n).toLocaleString()}P`;
 
@@ -123,9 +125,10 @@ function IvsPointSummary({ points, compact = false }: { points: IvsPoints; compa
             {points.balance <= 0
               ? "자체 송출 포인트가 없어 지금은 방송할 수 없어요."
               : `자체 송출을 시작하려면 최소 ${fmtPoint(points.minStartPoints)}가 필요해요.`}
-            {" "}K 라이브 박스 고객센터에 충전을 요청하면 바로 쓸 수 있어요.
+            {(points.status?.debt ?? 0) > 0 && ` 미납 ${points.status!.debt.toLocaleString()}P가 있어 결제(충전)하면 미납이 먼저 빠져요.`}
+            {" "}충전을 요청하면 본사가 확인한 뒤 바로 쓸 수 있게 넣어 드려요.
           </p>
-          <a href="/support/contact" target="_blank" rel="noopener noreferrer" className="inline-block mt-1.5 text-[11px] font-bold text-brand-700 underline">충전 문의하기</a>
+          <ChargeRequestButton kind={(points.status?.debt ?? 0) > 0 ? "debt" : "charge"} className="inline-block mt-1.5 text-[11px] font-bold text-brand-700 underline" />
         </div>
       )}
     </div>
@@ -249,7 +252,7 @@ export default function SellerLivePage() {
   const [shopManualLive, setShopManualLive] = useState(false);
 
   // 라이브 시작 확인 팝업 (충돌 여부에 따라 안내 문구 변경)
-  const [startPrompt, setStartPrompt] = useState<{ liveId: string; conflict: boolean; replaceLiveId?: string } | null>(null);
+  const [startPrompt, setStartPrompt] = useState<{ liveId: string; conflict: boolean; replaceLiveId?: string; ivs?: boolean } | null>(null);
   const [startProcessing, setStartProcessing] = useState(false);
 
   // 알림톡 연동 안됨 경고 모달
@@ -803,8 +806,17 @@ export default function SellerLivePage() {
   // 라이브 시작 요청 — 충돌(진행 중 라이브 or 수동 라이브 ON) 여부를 확인하고 팝업을 띄운다.
   const requestStart = (liveId: string) => {
     const conflict = lives.some(l => l.status === "LIVE") || shopManualLive;
-    setStartPrompt({ liveId, conflict, replaceLiveId: lives.find(l => l.status === "LIVE")?.id });
+    // 2026-12-19 자체 송출은 시작 전에 남은 방송 가능 시간·미납을 다시 확인해 팝업에 보여 준다.
+    const ivs = lives.find(l => l.id === liveId)?.platform === "IVS";
+    if (ivs) loadIvsInfo();
+    setStartPrompt({ liveId, conflict, replaceLiveId: lives.find(l => l.status === "LIVE")?.id, ivs });
   };
+
+  const startPointDebt = ivsInfo?.points?.status?.debt ?? 0;
+  const startMinutesLeft = ivsInfo?.points?.status?.minutesLeft ?? null;
+  // 미납은 없지만 최소 시작 잔액(기본 3,000P)보다 적으면 서버가 시작을 막는다 → 팝업에서 미리 알려 준다
+  const startMinPoints = ivsInfo?.points?.status?.minStartPoints ?? 0;
+  const startBelowMin = startPointDebt <= 0 && !!ivsInfo?.points?.status && ivsInfo.points.status.balance < startMinPoints;
 
   // 팝업에서 "라이브 시작" 확정
   const confirmStart = async () => {
@@ -1944,6 +1956,27 @@ export default function SellerLivePage() {
                   라이브 방송을 시작하시겠습니까?<br />팔로워에게 시작 알림이 발송됩니다.
                 </p>
               )}
+              {startPrompt.ivs && startPointDebt > 0 && (
+                <div data-testid="start-point-debt" className="mt-3 rounded-lg bg-red-50 border border-red-200 px-3 py-2.5 text-[12px] text-red-700 leading-relaxed text-left">
+                  <p className="font-bold">자체 송출 포인트 미납 {fmtPoint(startPointDebt)}</p>
+                  <p className="mt-0.5">미납이 있으면 새 자체 송출 방송을 시작할 수 없어요. 충전(입금)하면 미납분이 먼저 빠지고 바로 시작할 수 있어요.</p>
+                  <ChargeRequestButton kind="debt" label="결제하기" className="mt-2 inline-flex items-center justify-center rounded-lg bg-red-600 px-3 py-1.5 text-[12px] font-bold text-white" />
+                </div>
+              )}
+              {startPrompt.ivs && startBelowMin && (
+                <div data-testid="start-point-min" className="mt-3 rounded-lg bg-red-50 border border-red-200 px-3 py-2.5 text-[12px] text-red-700 leading-relaxed text-left">
+                  <p className="font-bold">자체 송출은 잔액 {fmtPoint(startMinPoints)} 이상일 때 시작할 수 있어요.</p>
+                  <p className="mt-0.5">지금 잔액은 {fmtPoint(ivsInfo?.points?.status?.balance ?? 0)}이에요. 충전 후 시작해 주세요.</p>
+                  <ChargeRequestButton kind="charge" label="충전 요청" className="mt-2 inline-flex items-center justify-center rounded-lg bg-red-600 px-3 py-1.5 text-[12px] font-bold text-white" />
+                </div>
+              )}
+              {startPrompt.ivs && startPointDebt <= 0 && !startBelowMin && startMinutesLeft != null && startMinutesLeft < 30 && (
+                <div data-testid="start-point-low" className="mt-3 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2.5 text-[12px] text-amber-800 leading-relaxed text-left">
+                  <p className="font-bold">지금 포인트로는 약 {Math.max(0, startMinutesLeft)}분만 방송할 수 있어요.</p>
+                  <p className="mt-0.5">충전하고 시작하시겠어요? 그대로 시작해도 방송 중에는 끊기지 않고, 모자란 만큼은 미납으로 남아요.</p>
+                  <ChargeRequestButton kind="charge" label="충전 요청" className="mt-2 inline-flex items-center justify-center rounded-lg bg-amber-500 px-3 py-1.5 text-[12px] font-bold text-white" />
+                </div>
+              )}
             </div>
             <div className="p-4 pt-5 flex gap-2.5">
               <button
@@ -1955,10 +1988,10 @@ export default function SellerLivePage() {
               </button>
               <button
                 onClick={confirmStart}
-                disabled={startProcessing}
+                disabled={startProcessing || (!!startPrompt.ivs && (startPointDebt > 0 || startBelowMin))}
                 className={buttonClass("primary", "lg", { className: "flex-1" })}
               >
-                {startProcessing ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />} 라이브 시작
+                {startProcessing ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />} {startPrompt.ivs && startPointDebt <= 0 && !startBelowMin && startMinutesLeft != null && startMinutesLeft < 30 ? "그대로 시작" : "라이브 시작"}
               </button>
             </div>
           </div>
@@ -3158,7 +3191,7 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard, mobile }
                     {" · "}
                     {r.type === "USAGE"
                       ? `송출 ${Math.round(r.inputSeconds / 60)}분 · 시청 ${Math.round(r.deliveredSeconds / 60)}분`
-                      : r.type === "GRANT" ? "충전" : "조정"}
+                      : r.type === "GRANT" ? "충전" : r.type === "WAIVE" ? "면제" : "조정"}
                   </span>
                   <span className={`font-bold flex-shrink-0 ${r.amount > 0 ? "text-green-600" : "text-gray-700"}`}>
                     {r.amount > 0 ? "+" : ""}{Math.round(r.amount * 100) / 100}P
@@ -3669,9 +3702,35 @@ function LiveSiteSettingsPanel() {
 }
 
 // 라이브 목록 자리 표시(2026-12-08) — 글자 대신 카드 모양으로 보여 줘 화면이 덜 흔들린다
-// 자체 송출 포인트 알림 띠(2026-12-16)
+// 자체 송출 포인트 알림 띠(2026-12-16, 2026-12-19 무제한 유예로 변경)
 //  - 충전으로 새 스트림 키가 발급되면: OBS·PRISM에 새 키를 다시 넣어 달라는 안내([확인]으로 닫기)
-//  - 자체 송출 중 잔액이 30분 분량보다 적으면: 남은 시간 경고 + 충전 버튼(1분마다 다시 확인)
+//  - 자체 송출 방송 중: 남은 방송 가능 시간을 항상 표시, 30분 미만이면 빨간 경고 + [바로 충전](1분마다 다시 확인)
+//  - 방송 중 잔액이 바닥나면: 끊지 않고 미납으로 이어 간다는 안내. 방송이 끝난 뒤 미납이 남으면 [결제하기]
+//  방송실 관리 화면 전용이다(시청자 화면에는 보이지 않는다).
+function ChargeRequestButton({ kind, className, label }: { kind: "charge" | "debt"; className: string; label?: string }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  return (
+    <button
+      type="button"
+      disabled={busy}
+      data-testid={`point-${kind}-request`}
+      onClick={async () => {
+        setBusy(true);
+        try {
+          const res = await fetch("/api/seller/live/ivs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "charge_request", kind }) });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok) toast.success(data.message || "본사에 충전 요청을 보냈어요.");
+          else toast.error(data.error || "충전 요청을 보내지 못했어요.");
+        } catch { toast.error("충전 요청을 보내지 못했어요."); } finally { setBusy(false); }
+      }}
+      className={`${className} disabled:opacity-60`}
+    >
+      {label ?? (kind === "debt" ? "결제하기" : "충전 요청")}
+    </button>
+  );
+}
+
 function LivePointAlertBanner({ points, selfStreaming, onRefresh }: { points: IvsPoints | null; selfStreaming: boolean; onRefresh: () => void }) {
   useEffect(() => {
     if (!selfStreaming) return;
@@ -3679,12 +3738,15 @@ function LivePointAlertBanner({ points, selfStreaming, onRefresh }: { points: Iv
     return () => clearInterval(t);
   }, [selfStreaming, onRefresh]);
   const alert = points?.alert;
-  if (!alert) return null;
-  const low = selfStreaming && alert.minutesLeft != null && alert.minutesLeft < 30;
-  if (!alert.newKeyAt && !low) return null;
+  const st = points?.status;
+  const minutes = st?.minutesLeft ?? alert?.minutesLeft ?? null;
+  const debt = st?.debt ?? 0;
+  const showLive = selfStreaming && minutes != null;
+  const low = showLive && minutes! < 30;
+  if (!alert?.newKeyAt && !showLive && !debt) return null;
   return (
     <div className="mb-4 space-y-2" data-testid="live-point-alert">
-      {alert.newKeyAt && (
+      {alert?.newKeyAt && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3 text-[13px] text-brand-900" role="status">
           <Icon name="Warning" size={15} />
           <p className="min-w-0 flex-1 leading-relaxed"><b>새 스트림 키가 발급됐어요.</b> 예전 키로는 송출이 안 돼요. [송출 설정]에서 새 키를 복사해 OBS·PRISM에 다시 넣어 주세요.</p>
@@ -3693,11 +3755,27 @@ function LivePointAlertBanner({ points, selfStreaming, onRefresh }: { points: Iv
             className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-[12px] font-bold text-brand-700 ring-1 ring-brand-200">확인</button>
         </div>
       )}
-      {low && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-800" role="alert">
+      {selfStreaming && debt > 0 ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-800" role="alert" data-testid="live-point-debt-live">
           <Icon name="Warning" size={15} />
-          <p className="min-w-0 flex-1 leading-relaxed"><b>자체 송출 포인트가 약 {Math.max(0, alert.minutesLeft ?? 0)}분 분량 남았어요.</b> 다 떨어지면 송출이 끊겨요. 미리 충전해 주세요. (현재 {fmtPoint(points!.balance)})</p>
-          <a href="/support/contact" target="_blank" rel="noopener noreferrer" className="shrink-0 rounded-lg bg-red-600 px-3 py-1.5 text-[12px] font-bold text-white">충전하기</a>
+          <p className="min-w-0 flex-1 leading-relaxed"><b>포인트를 모두 써서 미납 {debt.toLocaleString()}P로 방송 중이에요.</b> 방송은 끊기지 않아요. 방송이 끝난 뒤 결제해야 다음 자체 송출을 시작할 수 있어요.</p>
+          <ChargeRequestButton kind="charge" label="바로 충전" className="shrink-0 rounded-lg bg-red-600 px-3 py-1.5 text-[12px] font-bold text-white" />
+        </div>
+      ) : showLive ? (
+        <div className={`flex flex-wrap items-center gap-2 rounded-xl border px-4 py-3 text-[13px] ${low ? "border-red-200 bg-red-50 text-red-800" : "border-brand-100 bg-brand-50/60 text-brand-900"}`} role={low ? "alert" : "status"} data-testid="live-point-remaining">
+          {low && <Icon name="Warning" size={15} />}
+          <p className="min-w-0 flex-1 leading-relaxed">
+            <b>남은 방송 가능 시간 약 {Math.max(0, minutes!).toLocaleString()}분</b> (현재 {fmtPoint(points!.balance)})
+            {low ? ". 포인트가 바닥나도 방송은 끊기지 않지만, 부족분은 방송이 끝난 뒤 결제해야 해요." : ""}
+          </p>
+          {low && <ChargeRequestButton kind="charge" label="바로 충전" className="shrink-0 rounded-lg bg-red-600 px-3 py-1.5 text-[12px] font-bold text-white" />}
+        </div>
+      ) : null}
+      {!selfStreaming && debt > 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-800" role="alert" data-testid="live-point-debt">
+          <Icon name="Warning" size={15} />
+          <p className="min-w-0 flex-1 leading-relaxed"><b>자체 송출 미납 {debt.toLocaleString()}P</b>가 있어 새 자체 송출 방송을 시작할 수 없어요. 결제(충전)하면 미납이 먼저 빠지고, 남은 잔액이 {(st?.minStartPoints ?? 0).toLocaleString()}P 이상이면 바로 시작할 수 있어요.</p>
+          <ChargeRequestButton kind="debt" className="shrink-0 rounded-lg bg-red-600 px-3 py-1.5 text-[12px] font-bold text-white" />
         </div>
       )}
     </div>

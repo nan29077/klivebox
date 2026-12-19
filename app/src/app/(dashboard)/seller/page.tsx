@@ -27,6 +27,7 @@ import { cardOrderNetAmount, orderNetAmount } from "@/lib/shopOrderSettlement";
 import { getSellerSettlementSummary, getPlatformFees } from "@/lib/settlement";
 import { productToRecent, cardToRecent, mergeRecentOrders, recentOrderHref } from "@/lib/recentOrders";
 import SalesCalendar from "@/components/shared/SalesCalendar";
+import PointDebtBanner from "@/components/shared/PointDebtBanner";
 
 
 export const dynamic = "force-dynamic";
@@ -241,6 +242,8 @@ export default async function SellerDashboard() {
 
   return (
     <div className="animate-fade-in space-y-6">
+      {/* 자체 송출 미납 빨간 안내(2026-12-19) */}
+      <PointDebtBanner liveHref="/seller/live" />
       {/* Header */}
       {/* 날짜는 한국 시간 기준(서버 UTC 라도 자정~오전 9시에 전날로 보이지 않게) */}
       <PageHeader

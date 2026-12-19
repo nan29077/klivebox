@@ -5,6 +5,7 @@ import Link from "next/link";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { BRAND_ACCOUNTS_ENABLED } from "@/lib/accountLabels";
+import PointDebtBanner from "@/components/shared/PointDebtBanner";
 
 export const dynamic = "force-dynamic";
 
@@ -220,6 +221,7 @@ export default async function MiddleDashboard() {
 function PartnerHome({ name, sellers, sellerCount, products, productCount }: { name: string; sellers: { id: string; shopName: string }[]; sellerCount: number; products: { id: string; name: string; state: string; price: number }[]; productCount: number }) {
   return (
     <div className="animate-fade-in space-y-6" data-testid="partner-home">
+      <PointDebtBanner liveHref="/middle/live" />
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-lg sm:text-xl font-bold text-gray-900">파트너 대시보드</h1>

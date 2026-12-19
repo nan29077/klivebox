@@ -16,7 +16,7 @@ import { getIvsRates } from "@/lib/ivsUsage";
 import { IVS_PLATFORM, LIVE_POINT_TYPES, canIssueStreamKey, costUsdToPoints,effectiveMarginPct, type IvsRates } from "@/lib/ivsRatesShared";
 // 2026-12-08 K 라이브 박스: 파트너·에이전시 채널 방송실은 채널 지갑(방송실 1) 하나의 포인트를 함께 쓴다.
 //   원장(LivePointLedger)은 방송실별로 남기고(구간 유니크 때문), 잔액은 지갑 셀러 행에서 더하고 뺀다.
-import { walletMembers, walletSellerId } from "@/lib/liveChannel";
+import { slotOf, walletMembers, walletSellerId } from "@/lib/liveChannel";
 import { alertKeyRevokedForPoints, updateLowBalanceAlert } from "@/lib/live/pointAlerts";
 
 type Tx = Prisma.TransactionClient;
@@ -29,6 +29,8 @@ const MAX_WINDOW_MS = 6 * 60 * MINUTE;
 // 1분 해상도 지표 보관 한도(15일)보다 오래된 구간은 5분 해상도로 조회
 const ONE_MIN_RETENTION_MS = 14 * 24 * 60 * MINUTE;
 const MAX_WINDOWS_PER_RUN = 12;
+const FULL_RUN_KEY = "ivs.meter.lastFullAt";
+const FULL_RUN_MS = 4.5 * MINUTE;
 
 const floorTo = (t: number, step: number) => Math.floor(t / step) * step;
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -75,12 +77,12 @@ export async function canIssueSellerStreamKey(sellerId: string, opts: { rates?: 
 
 // ── 지급·조정 ────────────────────────────────────────────────────
 // amount > 0 이면 지급(GRANT), < 0 이면 관리자 차감 조정(ADJUST). 잔액이 0 이하에서 양수가 되면 스트림 키를 다시 준비한다.
-export async function adjustLivePoints(opts: { sellerId: string; amount: number; memo?: string | null; adminId?: string | null }): Promise<{ balance: number; type: string }> {
+export async function adjustLivePoints(opts: { sellerId: string; amount: number; memo?: string | null; adminId?: string | null; waive?: boolean }): Promise<{ balance: number; type: string }> {
   const amount = round2(opts.amount);
   if (!Number.isFinite(amount) || amount === 0) throw new Error("포인트는 0이 아닌 숫자로 입력해 주세요.");
   // 채널 방송실에 지급하면 채널 지갑(방송실 1)으로 넣는다
   opts = { ...opts, sellerId: await walletSellerId(opts.sellerId) };
-  const type = amount > 0 ? LIVE_POINT_TYPES.GRANT : LIVE_POINT_TYPES.ADJUST;
+  const type = opts.waive && amount > 0 ? LIVE_POINT_TYPES.WAIVE : amount > 0 ? LIVE_POINT_TYPES.GRANT : LIVE_POINT_TYPES.ADJUST;
   const result = await prisma.$transaction(async (tx) => {
     await lockSeller(tx, opts.sellerId);
     const seller = await tx.sellerProfile.findUnique({ where: { id: opts.sellerId }, select: { livePointBalance: true, selfStreamEnabled: true } });
@@ -207,35 +209,41 @@ export async function meterSellerLivePoints(sellerId: string, opts: { now?: Date
     if (hasUsage) { out.chargedWindows += 1; out.points = round2(out.points + points); }
   }
 
-  // 잔액 통제: 확정 잔액이 0 이하이거나, 송출 중인데 아직 계량 안 된 구간(최대 약 15분)까지 치면 바닥나면 송출을 끊고 키를 회수한다.
+  // 잔액 통제(2026-12-19 구영 님 결정: 공개 방송 중에는 절대 끊지 않는다 — 무제한 유예)
+  //  · 이 방송실에서 자체 송출 방송이 공개 중이면 잔액이 0 아래로 내려가도 키를 회수하지 않는다. 내려간 만큼이 미납이다.
+  //  · 방송이 아닌 송출(시작 전 예열·종료 후 켜 둔 OBS 등)은 예전처럼 잔액(미계량 예상분 포함)이 바닥나면 끊는다.
+  //  · 방송이 끝났는데 미납이 남아 있으면 키를 회수한다(lib/liveEnd.ts 가 종료 즉시 한 번 더 처리).
   const s = await prisma.sellerProfile.findUnique({
     where: { id: sellerId },
-    select: { ivsChannelArn: true, ivsStreamKey: true, ivsMeteredUntil: true, livePointBalance: true, livePointMarginPct: true },
+    select: { ivsChannelArn: true, ivsStreamKey: true, ivsMeteredUntil: true, livePointBalance: true, livePointMarginPct: true, shopName: true },
   });
   if (s?.ivsChannelArn && s.ivsStreamKey) {
     const balance = walletId === sellerId ? num(s.livePointBalance) : await walletBalance(sellerId);
-    let shouldRevoke = balance <= 0;
+    const live = await prisma.liveStream.findFirst({ where: { sellerId, platform: IVS_PLATFORM, status: "LIVE" }, select: { id: true } });
+    const marginPct = effectiveMarginPct(s.livePointMarginPct == null ? null : Number(s.livePointMarginPct), rates);
+    let projected = balance;
     let minutesLeft: number | null = null;
-    if (!shouldRevoke) {
-      const state = await getIvsStreamState(s.ivsChannelArn).catch(() => null);
-      if (state?.live) {
-        const unmeteredSec = Math.max(0, (now.getTime() - (s.ivsMeteredUntil?.getTime() ?? now.getTime())) / 1000);
-        const marginPct = effectiveMarginPct(s.livePointMarginPct == null ? null : Number(s.livePointMarginPct), rates);
-        const usdPerHour = rates.inputPerHour + state.viewerCount * rates.outputPerViewerHour;
-        const projectedUsd = (unmeteredSec / 3600) * usdPerHour;
-        const pending = costUsdToPoints(projectedUsd, marginPct, rates.usdKrw);
-        shouldRevoke = balance - pending <= 0;
-        // 송출 중 남은 시간(분) — 30분 분량보다 적으면 미리 알린다(2026-12-16)
-        const perMinute = costUsdToPoints(usdPerHour / 60, marginPct, rates.usdKrw);
-        if (perMinute > 0) minutesLeft = Math.max(0, (balance - pending) / perMinute);
-      }
-    }
-    if (shouldRevoke) {
+    const state = await getIvsStreamState(s.ivsChannelArn).catch(() => null);
+    if (state?.live) {
+      const unmeteredSec = Math.max(0, (now.getTime() - (s.ivsMeteredUntil?.getTime() ?? now.getTime())) / 1000);
+      const usdPerHour = rates.inputPerHour + state.viewerCount * rates.outputPerViewerHour;
+      const pending = costUsdToPoints((unmeteredSec / 3600) * usdPerHour, marginPct, rates.usdKrw);
+      projected = balance - pending;
+      // 송출 중 남은 시간(분) — 30·10·5분 아래로 내려갈 때 경고한다
+      const perMinute = costUsdToPoints(usdPerHour / 60, marginPct, rates.usdKrw);
+      if (perMinute > 0) minutesLeft = Math.max(0, projected / perMinute);
+    } else if (live && balance <= 0) minutesLeft = 0;
+    if (live) {
+      const debt = balance < -0.5 ? Math.ceil(-balance) : 0;
+      const hourPoints = costUsdToPoints(rates.inputPerHour, marginPct, rates.usdKrw);
+      const label = (await slotOf(sellerId)) ? `[채널] ${s.shopName}` : s.shopName;
+      await updateLowBalanceAlert(sellerId, minutesLeft, { live: true, debt, hourPoints, label }).catch(() => {});
+    } else if (balance <= 0 || (state?.live && projected <= 0)) {
       await revokeSellerIvsStreamKey(sellerId);
       out.revoked = true;
-      await alertKeyRevokedForPoints(sellerId).catch(() => {});
+      await alertKeyRevokedForPoints(sellerId, balance < -0.5 ? Math.ceil(-balance) : 0).catch(() => {});
     } else {
-      await updateLowBalanceAlert(sellerId, minutesLeft).catch(() => {});
+      await updateLowBalanceAlert(sellerId, minutesLeft, { live: false }).catch(() => {});
     }
   }
   return out;
@@ -245,7 +253,16 @@ export async function meterSellerLivePoints(sellerId: string, opts: { now?: Date
 export async function meterAllLivePoints(): Promise<{ sellers: number; points: number; revoked: string[]; errors: { sellerId: string; error: string }[] }> {
   if (!isIvsConfigured()) throw new Error("AWS 자격증명 미설정");
   const rates = await getIvsRates();
-  const sellers = await prisma.sellerProfile.findMany({ where: { ivsChannelArn: { not: null } }, select: { id: true } });
+  // 2026-12-19: 방송 중 남은 시간 경고(30·10·5분)를 제때 보내려고 크론을 1분마다 돌린다.
+  //  방송 중인 방송실은 매번, 나머지는 예전처럼 약 5분에 한 번만 계량한다(5분 주기로 돌려도 그대로 동작).
+  const full = await prisma.setting.findUnique({ where: { key: FULL_RUN_KEY } }).catch(() => null);
+  const isFull = !full?.value || Date.now() - Number(full.value) >= FULL_RUN_MS;
+  const liveRooms = isFull ? [] : await prisma.liveStream.findMany({ where: { platform: IVS_PLATFORM, status: "LIVE" }, select: { sellerId: true } });
+  const sellers = await prisma.sellerProfile.findMany({
+    where: { ivsChannelArn: { not: null }, ...(isFull ? {} : { id: { in: [...new Set(liveRooms.map((l) => l.sellerId))] } }) },
+    select: { id: true },
+  });
+  if (isFull) await prisma.setting.upsert({ where: { key: FULL_RUN_KEY }, create: { key: FULL_RUN_KEY, value: String(Date.now()) }, update: { value: String(Date.now()) } }).catch(() => {});
   let points = 0;
   const revoked: string[] = [];
   const errors: { sellerId: string; error: string }[] = [];

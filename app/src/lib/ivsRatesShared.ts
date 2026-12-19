@@ -69,7 +69,8 @@ export function canIssueStreamKey(balance: number, rates: Pick<IvsRates, "minSta
   return balance > 0 && balance >= rates.minStartPoints;
 }
 
-export const LIVE_POINT_TYPES ={ GRANT: "GRANT", ADJUST: "ADJUST", USAGE: "USAGE" } as const;
+// WAIVE: 본사가 미납을 면제(2026-12-19) — 지급(GRANT) 합계·매출에 넣지 않는다
+export const LIVE_POINT_TYPES ={ GRANT: "GRANT", ADJUST: "ADJUST", USAGE: "USAGE", WAIVE: "WAIVE" } as const;
 
 export type IvsUsageInput = {
   inputSeconds: number;

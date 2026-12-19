@@ -147,9 +147,12 @@ class MainActivity:ComponentActivity(){
     BackHandler{exit()}
     if(confirm.isNotEmpty()){
         val end=confirm=="방송 종료"
-        AlertDialog(onDismissRequest={confirm=""},title={Text(confirm)},text={Text(if(end)"현재 휴대폰의 송출과 방송을 종료할까요?" else "같은 채널에서 PRISM·OBS와 동시에 송출할 수 없어요. 다른 기기의 송출이 끝났는지 확인하세요. PC에서 채팅·상품·효과는 계속 관리할 수 있습니다.\n\n신호가 확인되면 방송이 공개되고 포인트가 사용됩니다. 영상 효과는 녹화에도 남습니다.")},
+        val left=m.minutesLeft
+        val pointWarn=if(end)"" else if(m.pointDebt>0)"\n\n자체 송출 포인트 미납 ${"%,d".format(m.pointDebt)}P가 있어 시작할 수 없어요. PC에서 [결제하기]를 눌러 충전을 요청해 주세요."
+            else if(left!=null&&left<30)"\n\n지금 포인트로는 약 ${maxOf(0,left)}분만 방송할 수 있어요. 충전하고 시작하시겠어요? 그대로 시작해도 방송 중에는 끊기지 않고, 모자란 만큼은 미납으로 남아요." else ""
+        AlertDialog(onDismissRequest={confirm=""},title={Text(confirm)},text={Text((if(end)"현재 휴대폰의 송출과 방송을 종료할까요?" else "같은 채널에서 PRISM·OBS와 동시에 송출할 수 없어요. 다른 기기의 송출이 끝났는지 확인하세요. PC에서 채팅·상품·효과는 계속 관리할 수 있습니다.\n\n신호가 확인되면 방송이 공개되고 포인트가 사용됩니다. 영상 효과는 녹화에도 남습니다.")+pointWarn)},
             dismissButton={TextButton(onClick={confirm=""}){Text("취소")}},
-            confirmButton={Button(onClick={confirm="";if(end)m.stop() else m.start()}){Text(confirm)}})
+            confirmButton={Button(onClick={confirm="";if(end)m.stop() else m.start()}){Text(if(!end&&left!=null&&left<30&&m.pointDebt<=0)"그대로 시작" else confirm)}})
     }
     Column(Modifier.fillMaxSize()){
         Row(Modifier.fillMaxWidth().padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically){
@@ -166,7 +169,8 @@ class MainActivity:ComponentActivity(){
             else OutlinedButton(onClick=permission){Text("카메라 열기",color=Color.White)}
             val timer="%02d:%02d".format(m.seconds/60,m.seconds%60)
             Text((if(m.paused)"일시 정지" else m.status.ifEmpty{"미리보기"})+
-                (if(m.started)"   $timer   ·   신호 ${m.health}%" else "")+(if(m.slow)"   ·   발열 조절" else ""),
+                (if(m.started)"   $timer   ·   신호 ${m.health}%" else "")+(if(m.slow)"   ·   발열 조절" else "")+
+                (if(m.pointText.isNotEmpty())"\n${m.pointText}" else ""),
                 color=Color.White,fontSize=12.sp,modifier=Modifier.align(Alignment.TopCenter).background(Color(0x99000000),RoundedCornerShape(18.dp)).padding(10.dp,5.dp))
         }
         Strip{

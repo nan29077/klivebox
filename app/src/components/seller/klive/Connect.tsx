@@ -151,6 +151,7 @@ export function GetApp({ compact = false }: { compact?: boolean }) {
     version?: string;
     size: number;
     local: boolean;
+    href?: string | null;
   }>();
   const [page, go] = useState(-1);
   const [notice, show] = useState(false);
@@ -174,7 +175,7 @@ export function GetApp({ compact = false }: { compact?: boolean }) {
   const apk = (
     <a
       className={css.download}
-      href="/api/klive/apk"
+      href={info?.href || "/api/klive/apk"}
       download
       onClick={(e) => {
         if (!info?.ready || (info.local && page < 0)) {
@@ -296,7 +297,7 @@ export function GetApp({ compact = false }: { compact?: boolean }) {
               )}
             </div>
             {info?.ready && (
-              <a className={css.blue} href="/api/klive/apk" download>
+              <a className={css.blue} href={info?.href || "/api/klive/apk"} download>
                 받기 <Download size={15} />
               </a>
             )}

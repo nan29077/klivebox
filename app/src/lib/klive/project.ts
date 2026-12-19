@@ -1,3 +1,4 @@
+import { pointStatus } from "@/lib/live/pointDebt";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
 import { isOwnUploadUrl } from "@/lib/ownUploadUrl";
@@ -139,7 +140,9 @@ export async function acknowledge(a: Actor, b: Record<string, unknown>) {
     notifyStudio(a.sellerId, "applied");
     notifyLiveProducts(live.id);
   }
-  return { ok: true, revision: current.revision, paused: live.isPaused };
+  // 2026-12-19 앱 방송 화면에 남은 방송 가능 시간과 경고를 보여 준다(약 24초마다 갱신)
+  const points = await pointStatus(a.sellerId).catch(() => null);
+  return { ok: true, revision: current.revision, paused: live.isPaused, points };
 }
 export async function purchaseOutput(
   sellerId: string,

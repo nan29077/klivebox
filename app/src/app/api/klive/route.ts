@@ -22,6 +22,7 @@ import {
 } from "@/lib/klive/project";
 import { confirm, takeControl, finish } from "@/lib/klive/lease";
 import { salesSnapshot } from "@/lib/klive/sales";
+import { pointStatus } from "@/lib/live/pointDebt";
 
 export const dynamic = "force-dynamic";
 const json = (obj: unknown, status = 200) =>
@@ -132,6 +133,8 @@ export async function GET(req: NextRequest) {
             mine: deviceId === lease.deviceId,
           }
         : null,
+      // 2026-12-19 남은 방송 가능 시간·미납(셀러 기기 전용)
+      points: await pointStatus(sellerId).catch(() => null),
       serverTime: Date.now(),
     });
   } catch (e) {

@@ -9,8 +9,10 @@ import { effectiveMarginPct, pointsPerHourGuide } from "@/lib/ivsRatesShared";
 import { canIssueSellerStreamKey, walletBalance } from "@/lib/livePoints";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 import { dismissNewKeyNotice, readPointAlert } from "@/lib/live/pointAlerts";
+import { debtBlockMessage, debtOf, pointStatus, requestCharge } from "@/lib/live/pointDebt";
 
 function keyBlockedMessage(r: { balance: number; pending: number; minStartPoints: number }) {
+  if (debtOf(r.balance)) return debtBlockMessage(debtOf(r.balance), r.minStartPoints);
   const pendingNote = r.pending > 0 ? `, 정산 대기 중인 사용분 약 ${Math.ceil(r.pending).toLocaleString()}P` : "";
   return `포인트가 부족해 스트림 키를 발급하지 않았습니다. (잔액 ${Math.floor(r.balance).toLocaleString()}P${pendingNote} / 최소 ${r.minStartPoints.toLocaleString()}P 필요) 포인트를 충전하면 자동으로 발급됩니다.`;
 }
@@ -68,6 +70,8 @@ export async function GET(req: NextRequest) {
     minStartPoints: rates.minStartPoints,
     guide: pointsPerHourGuide(rates, marginPct),
     recent: recent.map((r) => ({ ...r, amount: Number(r.amount), balanceAfter: Number(r.balanceAfter) })),
+    // 2026-12-19 미납·남은 방송 가능 시간(방송실 관리 화면 전용, 시청 화면에는 내보내지 않는다)
+    status: await pointStatus(seller!.id).catch(() => null),
   };
   const appActive = await hasActiveLease(prisma, seller!.id);
   const withPoints = { ...base, points, appActive };
@@ -104,6 +108,11 @@ export async function POST(req: NextRequest) {
   const { error, seller } = await requireSeller();
   if (error) return error;
   const body = await req.json().catch(() => ({}));
+  // 2026-12-19 [바로 충전]·[결제하기] — 셀러 직접 결제가 생기기 전까지는 본사에 충전 요청 알림을 보낸다
+  if (body?.action === "charge_request") {
+    const r = await requestCharge(seller!.id, body.kind === "debt" ? "debt" : "charge");
+    return NextResponse.json({ ...r, message: r.again ? "이미 충전 요청을 보냈어요. 본사에서 확인하고 있어요." : "본사에 충전 요청을 보냈어요. 입금 안내를 받으면 결제해 주세요." });
+  }
   if (body?.action === "dismiss_new_key") {
     await dismissNewKeyNotice(seller!.id);
     return NextResponse.json({ ok: true });

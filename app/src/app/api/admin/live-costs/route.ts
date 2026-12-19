@@ -1,5 +1,6 @@
 import { channelSlotMap, ensureSlots, HOST_LABEL } from "@/lib/liveChannel";
 import { withdrawnSellerApplication } from "@/lib/buyerWithdrawal";
+import { listDebts, remindDebt } from "@/lib/live/pointDebt";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -198,7 +199,8 @@ export async function GET(req: NextRequest) {
   });
 
   const health = await checkLivePointsHealth().catch(() => null);
-  return NextResponse.json({ month: label, configured: isIvsConfigured(), rates, lastSyncedAt, sellers: rows, health, unprepared });
+  const debts = await listDebts().catch(() => []);
+  return NextResponse.json({ month: label, configured: isIvsConfigured(), rates, lastSyncedAt, sellers: rows, health, unprepared, debts });
 }
 
 // POST:
@@ -214,6 +216,28 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const action = body?.action;
 
+  // 2026-12-19 미납 관리 — 독촉 알림 / 수동 차감(입금 확인분만큼 미납 줄이기) / 면제(사유 필수, 회사 손실로 기록)
+  if (action === "debt_remind" || action === "debt_settle" || action === "debt_waive") {
+    const walletId = String(body?.sellerId || "");
+    const row = (await listDebts()).find((d) => d.walletId === walletId);
+    if (!row) return NextResponse.json({ error: "미납이 없거나 이미 정리됐어요. 목록을 새로고침해 주세요." }, { status: 409 });
+    if (action === "debt_remind") {
+      await remindDebt(walletId);
+      return NextResponse.json({ ok: true, message: "셀러와 채널 대표에게 결제 안내를 보냈어요." });
+    }
+    const memoIn = typeof body?.memo === "string" ? body.memo.trim().slice(0, 300) : "";
+    if (action === "debt_settle") {
+      const amount = parseFloat(String(body?.amount ?? ""));
+      if (!Number.isFinite(amount) || amount <= 0 || amount > row.debt) {
+        return NextResponse.json({ error: `차감할 금액은 1~${row.debt.toLocaleString()}P 사이로 입력해 주세요.` }, { status: 400 });
+      }
+      const r = await adjustLivePoints({ sellerId: walletId, amount, memo: `[미납 입금 확인] ${memoIn || "입금 확인"}`, adminId });
+      return NextResponse.json({ ok: true, ...r });
+    }
+    if (!memoIn) return NextResponse.json({ error: "면제 사유를 입력해 주세요." }, { status: 400 });
+    const r = await adjustLivePoints({ sellerId: walletId, amount: Math.abs(row.balance), memo: `[미납 면제] ${memoIn}`, adminId, waive: true });
+    return NextResponse.json({ ok: true, ...r });
+  }
   if (action === "prepare_wallet") {
     const host = (await availableHosts()).find(h=>h.hostType===body.hostType && h.hostId===body.hostId);
     if(!host) return NextResponse.json({error:"방송 가능한 채널을 확인해 주세요."},{status:400});

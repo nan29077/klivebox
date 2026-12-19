@@ -17,6 +17,7 @@ import { AGENCY_LABEL, MALL_NAME, SELLER_SERVICE_NAME } from "@/lib/accountLabel
 import OrgOccupationField from "@/components/account/OrgOccupationField";
 import AgencyPartnersTab from "@/components/agency/AgencyPartnersTab";
 import HostLiveChannel from "@/components/live/HostLiveChannel";
+import PointDebtBanner from "@/components/shared/PointDebtBanner";
 import { composeOrgOccupation, orgOccupationError, splitOrgOccupation, type OrgOccupationPick } from "@/lib/orgOccupation";
 
 const ACCENT = "#0050c8";
@@ -264,6 +265,7 @@ function HomeTab({ d, agency }: { d: Dash; agency: Agency }) {
   if (!d.sellers.length) todos.push({ text: "아직 소속 셀러가 없어요 — 가입 링크를 보내거나 직접 등록해 보세요", tab: "invite" });
   return (
     <section data-testid="agency-home">
+      <PointDebtBanner liveHref="/agency?tab=live" />
       <H title={`${AGENCY_LABEL} 대시보드`} desc={`${agency.name} · ${monthLabel(d.month)} 현황 · 코드 ${agency.code}`} />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3 lg:grid-cols-2 xl:grid-cols-4">
         <Stat icon={BarChart3} label="이번 달 소속 셀러 매출" value={won(totalSales)} sub={delta(totalSales, prevSales)} />

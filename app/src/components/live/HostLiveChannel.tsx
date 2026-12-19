@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { signIn } from "next-auth/react";
 import { ExternalLink, Package, Radio, Receipt, Search, Store, Users } from "lucide-react";
 import { useAppDialog } from "@/components/shared/AppDialog";
+import PointDebtBanner from "@/components/shared/PointDebtBanner";
 
 type HostType = "PARTNER" | "AGENCY";
 type Slot = {
@@ -128,6 +129,8 @@ export default function HostLiveChannel({ hostType }: { hostType: HostType }) {
 
   return (
     <div className="space-y-4" data-testid="host-live-channel">
+      {/* 채널 지갑 미납·방송 중 남은 시간(2026-12-19) */}
+      <PointDebtBanner showRemaining />
       <div className={card}>
         <div className="flex items-center gap-2">
           <Radio className="h-5 w-5 text-[#0050c8]" />

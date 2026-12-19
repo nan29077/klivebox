@@ -15,6 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { useAppDialog } from "@/components/shared/AppDialog";
 import {
   requestLabels,
   type ReviewData,
@@ -88,6 +89,7 @@ export default function SellerReviewDesk({
     [reject, setReject] = useState(false),
     [saving, save] = useState(false),
     [failure, fail] = useState("");
+  const { appAlert } = useAppDialog();
   useEffect(() => {
     const t = setTimeout(() => {
       query(search.trim());
@@ -143,10 +145,14 @@ export default function SellerReviewDesk({
     if (
       !item ||
       saving ||
-      item.status !== "PENDING" ||
-      (reject && !reason.trim())
+      item.status !== "PENDING"
     )
       return;
+    // 2026-12-19 반려 사유는 필수 — 비어 있으면 버튼을 막지 않고 안내 창으로 알려 준다
+    if (reject && !reason.trim()) {
+      appAlert({ title: "반려 사유를 입력해 주세요", message: "신청자가 확인하고 다시 신청할 수 있도록 반려 사유를 꼭 적어 주세요.", type: "warning" });
+      return;
+    }
     save(true);
     fail("");
     try {
@@ -448,7 +454,7 @@ export default function SellerReviewDesk({
                     (reject ? button + " bg-rose-600 text-white" : primary) +
                     " flex-[2]"
                   }
-                  disabled={saving || (reject && !reason.trim())}
+                  disabled={saving}
                   onClick={submit}
                 >
                   {saving ? "처리 중…" : reject ? "반려 확정" : "승인 확정"}
