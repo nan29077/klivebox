@@ -2,14 +2,14 @@
 export const LIVE_SLOGAN_MAX = 30;
 export const LIVE_SHARE_CARDS = {
   channel: {
-    image: "/klivebox/share/live-channel.png",
+    image: "/klivebox/site-imagery/live-channel-share.jpg",
     alt: "꽃이 핀 파란 가게 앞에서 셀러가 손을 흔드는 K 라이브 박스 채널",
     slogan: "오늘의 발견, 라이브로 만나요",
     detail: "방송 일정과 소개 상품을 미리 확인해 보세요.",
     background: "#f1f5ff", ink: "#142d56", accent: "#0050c8",
   },
   watch: {
-    image: "/klivebox/share/live-watch.png",
+    image: "/klivebox/site-imagery/live-watch-share.jpg",
     alt: "카메라 앞에서 셀러가 파란 가방을 소개하는 K 라이브 박스 방송",
     slogan: "바로 묻고, 함께 골라요",
     detail: "방송 중에는 채팅으로 궁금한 점을 물어보고 마음에 드는 상품을 담아 보세요.",

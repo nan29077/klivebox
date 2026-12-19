@@ -84,7 +84,15 @@ async function runPlanLocally(plan: FfmpegPlan, dir: string) {
   mkdirSync(dir, { recursive: true });
   for (const f of plan.files) writeFileSync(join(dir, f.name), f.content);
   const font = localFont();
-  for (const c of plan.commands) await run("ffmpeg", c.args.map((a) => a.replaceAll("{TMP}", dir).replaceAll("{FONT}", font)));
+  // 윈도우 드라이브 구분자는 필터 그래프와 drawtext 옵션에서 각각 이스케이프한다.
+  const filterPath = (path: string) => process.platform === "win32"
+    ? path.replaceAll("\\", "/").replace(/^([A-Za-z]):/, "$1\\\\:")
+    : path;
+  for (const c of plan.commands) {
+    await run("ffmpeg", c.args.map((a, i) => c.args[i - 1] === "-filter_complex"
+      ? a.replaceAll("{TMP}", filterPath(dir)).replaceAll("{FONT}", filterPath(font))
+      : a.replaceAll("{TMP}", dir).replaceAll("{FONT}", font)));
+  }
 }
 
 // ── 공개 함수 ───────────────────────────────────────────────────
