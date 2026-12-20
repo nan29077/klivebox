@@ -41,6 +41,7 @@ import LiveChatEffect from "@/components/live/LiveChatEffect";
 import { LikePlumeLayer, LIKE_PLUME_MAX, LIKE_PLUME_MS } from "@/components/live/WatchActions";
 import { useLiveChatEffects } from "@/lib/live/useLiveChatEffects";
 import { useLiveScreenWakeLock } from "@/lib/live/useLiveScreenWakeLock";
+import { closeMiniLive, openMiniLive, systemPipSupported, type MiniLiveInfo } from "@/lib/live/miniLive";
 import type { LiveChatEffectEvent } from "@/lib/live/productEvents";
 import type { PublicChatState } from "@/lib/live/chatShared";
 
@@ -253,6 +254,9 @@ export default function LiveWatchPage() {
   const [playerReady, setPlayerReady] = useState(false);
   // 자체 송출 방송 중 돌려보기(2026-12-20): 켜면 녹화 주소를 재생하고 [실시간 보기]로 돌아온다
   const [rewinding, setRewinding] = useState(false);
+  // 화면 속 작은 창을 쓸 수 있는 브라우저인지(처음 한 번 확인)
+  const [pipSupported, setPipSupported] = useState(false);
+  useEffect(() => { setPipSupported(systemPipSupported(document.createElement("video"))); }, []);
   useEffect(() => {
     setPlayerReady(false);
     setIsPaused(false);
@@ -780,6 +784,26 @@ export default function LiveWatchPage() {
 
   // ── 실시간 시청자 수: 방송 중이면 20초마다 "보는 중" 신호를 보내고, 떠날 때 알린다 ──
   const isLiveNow = live?.status === "LIVE";
+
+  // ── 방송 미니 플레이어(2026-12-20): 방송 중에 이 화면을 떠나 사이트 안 다른 화면으로 가면 구석 작은 창으로 이어 본다 ──
+  const miniRef = useRef<Omit<MiniLiveInfo, "openedAt"> | null>(null);
+  {
+    const ytEmbed = live?.externalUrl ? getYoutubeEmbedUrl(live.externalUrl) : null;
+    miniRef.current = live && live.status === "LIVE" && !live.isPaused
+      ? (live.platform === "IVS" && live.playbackUrl
+          ? { code, title: live.title, platform: "IVS", src: live.playbackUrl, sellerName: live.seller?.shopName ?? null }
+          : ytEmbed ? { code, title: live.title, platform: "YOUTUBE", src: ytEmbed, sellerName: live.seller?.shopName ?? null } : null)
+      : null;
+  }
+  useEffect(() => {
+    // 시청 화면에 들어오면 작은 창은 닫는다(같은 방송을 크게 보거나 다른 방송으로 옮김)
+    closeMiniLive();
+    return () => {
+      const info = miniRef.current;
+      if (info) openMiniLive({ ...info, muted: mutedRef.current });
+    };
+  }, [code]);
+
   // 방송 중 휴대폰 화면이 꺼지지 않게(2026-12-16) — 버튼 없이 자동, 방송이 끝나면 푼다
   useLiveScreenWakeLock(isLiveNow);
   useEffect(() => {
@@ -1001,6 +1025,8 @@ export default function LiveWatchPage() {
     </div>
   ) : null;
   const handleRewindToggle = canRewind ? () => { setIsPaused(false); setRewinding(r => !r); } : undefined;
+  // 휴대폰 홈·다른 앱 위 작은 창(화면 속 화면, 2026-12-20) — 자체 송출 방송 중, 지원하는 브라우저만
+  const handleSystemPip = ivsSrc && isLive && !livePaused && pipSupported ? () => { void ivsPlayerRef.current?.togglePip?.(); } : undefined;
   // Facebook 방송: 공식 삽입 플레이어. IVS 처럼 레이아웃이 정해진 뒤 한쪽에만 마운트한다(소리 겹침 방지). 같은 ref 로 소리·일시정지 제어.
   const fbUrl = !ivsNode && live.platform === "FACEBOOK" && live.externalUrl && isFacebookUrl(live.externalUrl) ? live.externalUrl : null;
   const videoPlayerNode = livePaused
@@ -1488,6 +1514,7 @@ export default function LiveWatchPage() {
             onPauseToggle={handlePauseToggle}
             onRewindToggle={handleRewindToggle}
             rewinding={timeshiftOn}
+            onSystemPip={handleSystemPip}
             cartCount={cartCount}
             cartLoading={cartLoading}
             couponClaimed={couponClaimed}
@@ -1534,6 +1561,7 @@ export default function LiveWatchPage() {
             onPauseToggle={handlePauseToggle}
             onRewindToggle={handleRewindToggle}
             rewinding={timeshiftOn}
+            onSystemPip={handleSystemPip}
             isPaused={isPaused}
             onOpenMobilePurchase={() => setShowMobilePurchase(true)}
             onOpenMobileInfoSheet={(type) => setMobileInfoSheet(type)}

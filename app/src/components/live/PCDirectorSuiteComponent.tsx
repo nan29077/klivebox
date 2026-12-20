@@ -1,6 +1,5 @@
 "use client";
 
-import { BrandSymbol } from "@/components/shared/BrandProvider";
 import { liveScheduleText } from "@/lib/live/scheduleText";
 import { shippingLabel } from "@/lib/shipping";
 import AppearSellerChip from "@/components/live/AppearSellerChip";
@@ -18,12 +17,12 @@ import {
   ShoppingBag, Star,
   ArrowLeft, Copy, Ticket, CheckCircle,
   ExternalLink, Store,
-  Youtube, Gamepad2,
+  Gamepad2,
 } from "lucide-react";
 import { LiveHeart, PlaybackControls, WaitingForVideo } from "./WatchControls";
+import ChatLine from "./ChatLine";
 import NoSignalScreen from "./NoSignalScreen";
 import { useChatAutoScroll } from "@/lib/useChatAutoScroll";
-import ChatAvatar from "./ChatAvatar";
 import ChatPinBar from "./ChatPinBar";
 import { FROZEN_NOTICE, type PublicChatState } from "@/lib/live/chatShared";
 
@@ -62,6 +61,8 @@ export interface PCDirectorSuiteProps {
   /** 자체 송출 방송 중 돌려보기 켜기/끄기(2026-12-20, 녹화 주소 있을 때만) */
   onRewindToggle?: () => void;
   rewinding?: boolean;
+  /** 화면 속 작은 창(2026-12-20, 자체 송출·지원 브라우저만) */
+  onSystemPip?: () => void;
   cartCount?: number;
   cartLoading?: string | null;
   couponClaimed?: Record<string, boolean>;
@@ -110,6 +111,7 @@ export default function PCDirectorSuiteComponent({
   onPauseToggle,
   onRewindToggle,
   rewinding = false,
+  onSystemPip,
   cartCount = 0,
   cartLoading = null,
   couponClaimed = {},
@@ -482,7 +484,7 @@ export default function PCDirectorSuiteComponent({
             </span>
           )}
           <h1 className="min-w-0 flex-1 truncate border-l border-white/15 pl-4 text-[15px] font-semibold" title={liveStream?.title}>{liveStream?.title}</h1>
-          {playbackReady && <PlaybackControls muted={muted} paused={isPaused} onPause={onPauseToggle} onMute={onMuteToggle} onRewind={onRewindToggle} rewinding={rewinding} />}
+          {playbackReady && <PlaybackControls muted={muted} paused={isPaused} onPause={onPauseToggle} onMute={onMuteToggle} onRewind={onRewindToggle} rewinding={rewinding} onPip={onSystemPip} />}
           {isLive && <LiveHeart count={fmt(liveStream?.likeCount ?? 0)} liked={liked} animations={likeAnim} onLike={onLike} />}
         </header>
         <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_center,#141d30_0%,#080a10_55%,#050609_100%)]">
@@ -660,7 +662,7 @@ export default function PCDirectorSuiteComponent({
           {/* 채팅 메시지 목록 */}
           <div
             ref={chatScrollRef}
-            className="flex-1 overflow-y-auto overscroll-contain px-4 py-2.5 space-y-1.5"
+            className="flex-1 overflow-y-auto overscroll-contain px-4 py-2.5 space-y-1"
             style={{ scrollbarWidth: "thin", scrollbarColor: "rgba(255,255,255,0.08) transparent" }}
           >
             {chatMessages.length === 0 && (
@@ -668,36 +670,7 @@ export default function PCDirectorSuiteComponent({
             )}
             {/* chatMessages 는 최신순(desc) — 최신 100개를 시간순으로 표시 */}
             {[...chatMessages].slice(0, 100).reverse().map((msg: any) => (
-              <div key={msg.id} className="text-[12px] leading-relaxed animate-fade-in">
-                {msg.isSystem ? (
-                  <span className="text-white/60 text-[11px]">{msg.message}</span>
-                ) : msg.isManager ? (
-                  <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md" style={{ backgroundColor: AMBER_BG }}>
-                    {msg.isOwner && <ChatAvatar avatar={msg.avatar} fallback={msg.avatarFallback} size={16} owner />}
-                    <span className="font-bold text-[10px]" style={{ color: msg.isOwner ? OWNER_NAME_COLOR : AMBER }}>{msg.isOwner ? msg.nickname : "매니저"}</span>
-                    <span className="text-white/90 ml-1">{msg.message}</span>
-                  </div>
-                ) : (
-                  <div className="flex items-start gap-1.5">
-                    {/* 출처 배지: YouTube 실시간 채팅 vs K 라이브 박스 앱 채팅 */}
-                    {msg.isFacebook ? (
-                      <span title="Facebook 댓글" className="inline-flex items-center justify-center h-[15px] px-1 rounded bg-[#1877F2] flex-shrink-0 mt-[1px] min-w-[15px] text-white text-[9px] font-black leading-none">f</span>
-                    ) : msg.isYoutube ? (
-                      <span title="YouTube 채팅" className="inline-flex items-center justify-center h-[15px] px-1 rounded bg-[#FF0000] flex-shrink-0 mt-[1px]">
-                        <Youtube size={10} className="text-white" />
-                      </span>
-                    ) : msg.avatar || msg.avatarFallback ? (
-                      <ChatAvatar avatar={msg.avatar} fallback={msg.avatarFallback} size={18} owner={msg.isOwner} className="mt-[1px]" />
-                    ) : (
-                      <BrandSymbol dark alt="K-livebox" title="K-livebox 채팅" className="w-[15px] h-[15px] object-contain flex-shrink-0 mt-[1px]" />
-                    )}
-                    <div className="min-w-0">
-                      <span className={msg.isOwner ? "font-bold" : "font-semibold text-white/60"} style={msg.isOwner ? { color: OWNER_NAME_COLOR } : undefined}>{msg.nickname}</span>
-                      <span className="text-white/80 ml-1">{msg.message}</span>
-                    </div>
-                  </div>
-                )}
-              </div>
+              <ChatLine key={msg.id} msg={msg} tone="panel" />
             ))}
             <div ref={chatEndRef} />
           </div>

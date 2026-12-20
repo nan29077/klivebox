@@ -20,6 +20,7 @@ import AnalyticsBeacon from "@/components/shared/AnalyticsBeacon";
 import { GA4_ID_KEY, GSC_VERIFICATION_KEY, cleanGa4Id, cleanGscCode } from "@/lib/analytics/settings";
 import { platformShareSlogan, shareCard } from "@/lib/klivebox/shareMetadata";
 import ThemeEffect from "@/components/shared/ThemeEffect";
+import MiniLivePlayer from "@/components/live/MiniLivePlayer";
 
 export const dynamic = "force-dynamic";
 
@@ -65,6 +66,8 @@ export default async function RootLayout({
               <AnalyticsBeacon gaId={gaId || undefined} />
             </Suspense>
             <ThemeEffect initial={readSeason(settings)}>{children}</ThemeEffect>
+            {/* 방송 미니 플레이어: 시청 화면을 떠나도 사이트 안에서 작은 창으로 방송을 이어 본다(2026-12-20) */}
+            <MiniLivePlayer />
           </Providers>
         </BrandProvider>
       </body>

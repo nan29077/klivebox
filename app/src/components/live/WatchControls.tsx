@@ -1,6 +1,6 @@
 "use client";
 
-import { Heart, Pause, Play, Radio, Rewind, Volume2, VolumeX } from "lucide-react";
+import { Heart, Pause, Play, PictureInPicture2, Radio, Rewind, Volume2, VolumeX } from "lucide-react";
 
 type PlaybackProps = {
   muted: boolean;
@@ -10,9 +10,11 @@ type PlaybackProps = {
   /** 자체 송출 방송 중 돌려보기(2026-12-20) — 녹화 주소가 있을 때만 넘어온다 */
   onRewind?: () => void;
   rewinding?: boolean;
+  /** 휴대폰 홈·다른 앱 위 작은 창(화면 속 화면) — 지원하는 브라우저의 자체 송출만(2026-12-20) */
+  onPip?: () => void;
 };
 
-export function PlaybackControls({ muted, paused, onMute, onPause, onRewind, rewinding = false }: PlaybackProps) {
+export function PlaybackControls({ muted, paused, onMute, onPause, onRewind, rewinding = false, onPip }: PlaybackProps) {
   if (!onMute || !onPause) return null;
   const button = "inline-flex h-9 w-9 items-center justify-center rounded-full text-white hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white lg:h-10 lg:w-10";
   return (
@@ -40,6 +42,14 @@ export function PlaybackControls({ muted, paused, onMute, onPause, onRewind, rew
       <button className={button} type="button" onClick={onMute} aria-label={muted ? "소리 켜기" : "소리 끄기"} title={muted ? "소리 켜기" : "소리 끄기"}>
         {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
       </button>
+      {onPip && (
+        <>
+          <span className="h-3.5 w-px bg-white/20" />
+          <button className={button} type="button" onClick={onPip} data-testid="live-system-pip" aria-label="작은 창으로 보기" title="작은 창으로 보기 (다른 앱을 써도 방송이 떠 있어요)">
+            <PictureInPicture2 size={17} />
+          </button>
+        </>
+      )}
     </div>
   );
 }

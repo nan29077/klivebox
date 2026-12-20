@@ -15,6 +15,7 @@ import { useBrandAsset } from "@/components/shared/BrandProvider";
 import { type ReactNode, forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Play, Radio, Volume2, VolumeX } from "lucide-react";
 import KliveboxLoader from "@/components/shared/KliveboxLoader";
+import { systemPipSupported, toggleSystemPip } from "@/lib/live/miniLive";
 
 const IVS_PLAYER_VERSION = process.env.NEXT_PUBLIC_IVS_PLAYER_VERSION || "1.40.0";
 const IVS_PLAYER_SRC = `https://player.live-video.net/${IVS_PLAYER_VERSION}/amazon-ivs-player.min.js`;
@@ -25,6 +26,10 @@ export type IvsPlayerHandle = {
   play: () => void;
   /** 방송 중이면 지금 방송 중인 장면으로 다시 연결해 재생한다(멈춘 장면에서 이어 틀지 않음) */
   goLive?: () => void;
+  /** 휴대폰 홈·다른 앱 위 작은 창(화면 속 화면) 켜기/끄기(2026-12-20) */
+  togglePip?: () => Promise<boolean>;
+  /** 화면 속 화면을 쓸 수 있는 브라우저인지 */
+  pipSupported?: () => boolean;
 };
 
 type Props = {
@@ -51,6 +56,8 @@ type Props = {
   timeshift?: boolean;
   /** 돌려보기 중 [실시간 보기]를 누르거나 녹화 끝까지 따라잡으면 부른다 */
   onGoLive?: () => void;
+  /** 미니 플레이어처럼 작은 창(2026-12-20): 이어보기 버튼을 작게, 소리 안내는 숨긴다 */
+  compact?: boolean;
 };
 
 /** 돌려보기 막대용 "1:05:09" / "3:07" 표시 */
@@ -109,7 +116,7 @@ function loadIvsSdk(): Promise<any> {
 
 const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
   { src, isVod = false, muted = false, title, className = "", bufferingIndicator, onTimeUpdate, onPlayingChange, onControlReady, preview = false,
-    watchMode = false, paused = false, onMutedChange, timeshift = false, onGoLive },
+    watchMode = false, paused = false, onMutedChange, timeshift = false, onGoLive, compact = false },
   ref,
 ) {
   const artwork = useBrandAsset("media-artwork-512.png");
@@ -273,7 +280,20 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
     },
     play: () => { playerRef.current?.play?.(); videoRef.current?.play().catch(() => {}); },
     goLive: () => resumeLive(false),
+    togglePip: () => toggleSystemPip(videoRef.current),
+    pipSupported: () => systemPipSupported(videoRef.current),
   }), []);
+
+  // 휴대폰 홈·다른 앱으로 나가면 자동으로 작은 창(화면 속 화면)으로 — 지원하는 브라우저만(2026-12-20)
+  //  · 아이폰 사파리: autopictureinpicture 속성 · 크롬: 재생 정보의 "작은 창" 동작
+  useEffect(() => {
+    if (!liveMode) return;
+    const v = videoRef.current as any;
+    if (v) { try { v.autoPictureInPicture = true; v.setAttribute("autopictureinpicture", ""); } catch {} }
+    const ms = typeof navigator !== "undefined" ? (navigator as any).mediaSession : null;
+    try { ms?.setActionHandler?.("enterpictureinpicture", () => { void toggleSystemPip(videoRef.current); }); } catch {}
+    return () => { try { ms?.setActionHandler?.("enterpictureinpicture", null); } catch {} };
+  }, [liveMode]);
 
   /**
    * 지금 방송 중인 장면으로 다시 연결(2026-12-20). 멈춘 장면에서 이어 틀면 몇 분 전 화면이 나오므로 주소를 다시 불러온다.
@@ -400,18 +420,18 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
         <button
           type="button"
           data-testid="ivs-resume-live"
-          onClick={() => resumeLive(true)}
+          onClick={(e) => { e.stopPropagation(); resumeLive(true); }}
           className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-black/45 text-white"
           aria-label="지금 방송 이어보기"
         >
-          <span className="flex h-20 w-20 items-center justify-center rounded-full bg-white/95 text-[#dd2448] shadow-2xl">
-            <Play size={38} fill="currentColor" className="ml-1" />
+          <span className={`flex items-center justify-center rounded-full bg-white/95 text-[#dd2448] shadow-2xl ${compact ? "h-11 w-11" : "h-20 w-20"}`}>
+            <Play size={compact ? 20 : 38} fill="currentColor" className="ml-0.5" />
           </span>
-          <span className="rounded-full bg-black/60 px-4 py-1.5 text-sm font-bold">지금 방송 이어보기</span>
+          {!compact && <span className="rounded-full bg-black/60 px-4 py-1.5 text-sm font-bold">지금 방송 이어보기</span>}
         </button>
       )}
       {/* 브라우저가 소리를 막아 음소거로 재생 중 → 한 번 눌러 소리 켜기 */}
-      {watchMode && autoMuted && muted && !stalled && !offline && !paused && mode !== "unsupported" && (
+      {watchMode && !compact && autoMuted && muted && !stalled && !offline && !paused && mode !== "unsupported" && (
         <button
           type="button"
           data-testid="ivs-unmute"

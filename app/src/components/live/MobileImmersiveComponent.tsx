@@ -1,6 +1,5 @@
 "use client";
 
-import { BrandSymbol } from "@/components/shared/BrandProvider";
 import { liveScheduleText } from "@/lib/live/scheduleText";
 import LiveSellerAvatar from "./LiveSellerAvatar";
 import AppearSellerChip from "@/components/live/AppearSellerChip";
@@ -13,17 +12,17 @@ import {
   Gift, Info,
   ShoppingBag,
   ArrowLeft, Ticket, CheckCircle,
-  ExternalLink, Clock, Youtube, Gamepad2, Minimize2,
+  ExternalLink, Clock, Gamepad2, Minimize2,
   EyeOff, Bell,
 } from "lucide-react";
 import { PCDirectorSuiteProps } from "./PCDirectorSuiteComponent";
 import { LiveHeart, PlaybackControls, WaitingForVideo } from "./WatchControls";
 import NoSignalScreen from "./NoSignalScreen";
 import { useChatAutoScroll } from "@/lib/useChatAutoScroll";
-import ChatAvatar from "./ChatAvatar";
 import ChatPinBar from "./ChatPinBar";
 import { OWNER_NAME_COLOR } from "./PCDirectorSuiteComponent";
 import { FROZEN_NOTICE } from "@/lib/live/chatShared";
+import ChatLine from "./ChatLine";
 
 const headerIconClass = "relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/25 bg-black/45 text-white backdrop-blur-sm";
 
@@ -67,6 +66,7 @@ export default function MobileImmersiveComponent({
   onPauseToggle,
   onRewindToggle,
   rewinding = false,
+  onSystemPip,
   playbackReady = false,
   isPaused = false,
   onOpenMobilePurchase,
@@ -264,7 +264,7 @@ export default function MobileImmersiveComponent({
               </div>
             )}
             <div className="ml-auto flex shrink-0 items-center gap-1">
-              {playbackReady && <PlaybackControls paused={isPaused} muted={muted} onPause={onPauseToggle} onMute={onMuteToggle} onRewind={onRewindToggle} rewinding={rewinding} />}
+              {playbackReady && <PlaybackControls paused={isPaused} muted={muted} onPause={onPauseToggle} onMute={onMuteToggle} onRewind={onRewindToggle} rewinding={rewinding} onPip={onSystemPip} />}
               <button type="button" onClick={toggleOverlay} className={headerIconClass} aria-label="화면 정리" title="화면 정리 (메뉴·채팅 숨기기)">
                 <EyeOff size={16} />
               </button>
@@ -346,12 +346,13 @@ export default function MobileImmersiveComponent({
           {/* 채팅 영역만 터치를 받아 위아래 드래그 스크롤 (바깥은 영상 조작이 되도록 pointer-events-none 유지) */}
           <div
             ref={chatScrollRef}
-            className={`space-y-0.5 overflow-y-auto overscroll-contain pointer-events-auto ${lowChat ? "" : "max-h-[120px]"}`}
+            className={`space-y-1 overflow-y-auto overscroll-contain pointer-events-auto ${lowChat ? "" : "max-h-[190px]"}`}
             style={{
               scrollbarWidth: "none", touchAction: "pan-y", WebkitOverflowScrolling: "touch",
               // 낮게 쌓을 때는 지난 채팅이 위로 갈수록 흐려지게(위쪽 16px 투명 처리)
               ...(lowChat ? {
-                maxHeight: "min(168px, 34vh)",
+                // 2026-12-20: 유튜브처럼 줄 사이를 넓힌 만큼 채팅 구역을 위로 높인다(보이는 줄 수 유지)
+                maxHeight: "min(250px, 40vh)",
                 WebkitMaskImage: "linear-gradient(to bottom, transparent 0, #000 16px)",
                 maskImage: "linear-gradient(to bottom, transparent 0, #000 16px)",
               } : {}),
@@ -359,34 +360,7 @@ export default function MobileImmersiveComponent({
           >
             {/* chatMessages 는 최신순(desc) — 최신 50개를 시간순으로 표시 */}
             {[...chatMessages].slice(0, 50).reverse().map((msg: any) => (
-              <div key={msg.id} className="text-[11px] leading-snug animate-fade-in">
-                {msg.isManager ? (
-                  <span className="inline-flex items-center gap-1 backdrop-blur-sm text-white px-2 py-0.5 rounded-md" style={{ backgroundColor: `${AMBER}CC` }}>
-                    {msg.isOwner && <ChatAvatar avatar={msg.avatar} fallback={msg.avatarFallback} size={16} owner />}
-                    <span className="font-bold" style={msg.isOwner ? { color: OWNER_NAME_COLOR } : undefined}>{msg.nickname}</span>
-                    <span className="ml-1">{msg.message}</span>
-                  </span>
-                ) : msg.isSystem ? (
-                  <span className="text-white/30">{msg.message}</span>
-                ) : (
-                  <span className="inline-flex items-baseline gap-1">
-                    {/* 출처 배지: YouTube 실시간 채팅 vs K 라이브 박스 앱 채팅 */}
-                    {msg.isFacebook ? (
-                      <span title="Facebook 댓글" className="inline-flex items-center justify-center h-[13px] px-0.5 rounded bg-[#1877F2] flex-shrink-0 self-center min-w-[13px] text-white text-[9px] font-black leading-none">f</span>
-                    ) : msg.isYoutube ? (
-                      <span title="YouTube 채팅" className="inline-flex items-center justify-center h-[13px] px-0.5 rounded bg-[#FF0000] flex-shrink-0 self-center">
-                        <Youtube size={9} className="text-white" />
-                      </span>
-                    ) : msg.avatar || msg.avatarFallback ? (
-                      <ChatAvatar avatar={msg.avatar} fallback={msg.avatarFallback} size={16} owner={msg.isOwner} className="self-center" />
-                    ) : (
-                      <BrandSymbol dark alt="K-livebox" title="K-livebox 채팅" className="w-[13px] h-[13px] object-contain flex-shrink-0 self-center" />
-                    )}
-                    <span className={msg.isOwner ? "font-bold drop-shadow" : "font-semibold text-white/70"} style={msg.isOwner ? { color: OWNER_NAME_COLOR } : undefined}>{msg.nickname}</span>
-                    <span className="text-white/50">{msg.message}</span>
-                  </span>
-                )}
-              </div>
+              <ChatLine key={msg.id} msg={msg} tone="overlay" />
             ))}
           </div>
         </div>
