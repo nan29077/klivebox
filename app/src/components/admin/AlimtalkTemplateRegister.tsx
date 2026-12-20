@@ -10,7 +10,7 @@ type Draft = { name: string; content: string; buttons: DraftButton[] };
 /**
  * 알리고 템플릿 신청 — 알리고 관리자 페이지에 들어가지 않고 여기서 등록 + 카카오 검수 요청까지 한다.
  * 용도를 고르면 코드가 준비한 초안이 채워지고, 문구를 다듬어 신청하면 해당 용도에 (비활성으로) 자동 연결된다.
- * 승인(4~5일)되면 위 "템플릿 연결 설정"에서 활성화 + 테스트 발송.
+ * 승인되면 "용도별 연결" 탭에서 활성화 + 테스트 발송.
  */
 export default function AlimtalkTemplateRegister({
   purposes,
@@ -19,7 +19,7 @@ export default function AlimtalkTemplateRegister({
   purposes: PurposeOption[];
   onRegistered?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [purpose, setPurpose] = useState("");
   const [name, setName] = useState("");
@@ -79,29 +79,31 @@ export default function AlimtalkTemplateRegister({
 
   return (
     <div className="bg-white rounded-lg shadow-sm overflow-hidden mb-6">
-      <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between gap-3">
-        <div>
-          <h2 className="font-semibold text-gray-800">템플릿 신청 (알리고 등록 + 카카오 검수 요청)</h2>
+      <div className="p-4 md:px-5 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-48">
+          <h2 className="font-semibold text-gray-800">템플릿 신청</h2>
           <p className="text-xs text-gray-500 mt-0.5">
-            용도를 고르면 초안이 채워집니다. 문구를 다듬어 신청하면 알리고에 등록되고 검수가 요청되며, 해당 용도에 비활성 상태로 연결됩니다.
-            승인 후 위에서 활성화하세요. 자동 발송과 무관한 안내문은 "자유형식"으로 만들어 아래 자유 발송에서 보냅니다.
+            용도를 고르면 초안이 채워집니다. 등록한 템플릿은 승인 후 ‘용도별 연결’에서 활성화하세요.
+            직접 보낼 안내문은 ‘자유형식’으로 신청하세요.
           </p>
         </div>
         <button
           type="button"
+          aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
           className="flex-shrink-0 flex items-center gap-1.5 px-3 py-2 bg-brand-500 text-white rounded-lg text-xs font-semibold hover:bg-brand-600"
         >
-          <FilePlus2 size={13} /> {open ? "닫기" : "템플릿 신청"}
+          {open ? "접기" : "펼치기"}
         </button>
       </div>
 
       {open && (
-        <div className="p-5 space-y-4">
+        <div className="p-4 md:p-5 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-gray-600 mb-1.5">용도</label>
               <select
+                aria-label="신청 용도"
                 value={purpose}
                 onChange={(e) => applyDraft(e.target.value)}
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400"
@@ -121,7 +123,7 @@ export default function AlimtalkTemplateRegister({
               )}
               {isFree && (
                 <p className="text-[11px] text-gray-400 mt-1.5 leading-relaxed">
-                  변수는 자유롭게 넣을 수 있습니다. 승인 후 아래 "자유 발송"에서 변수 값을 입력해 보냅니다.
+                  변수는 자유롭게 넣을 수 있습니다. 승인 후 ‘자유 발송’ 탭에서 변수 값을 입력해 보냅니다.
                   #{"{고객명}"} 또는 #{"{이름}"} 은 수신자 이름으로 자동 채워집니다.
                 </p>
               )}
@@ -165,24 +167,24 @@ export default function AlimtalkTemplateRegister({
             ) : (
               <div className="space-y-2">
                 {buttons.map((b, i) => (
-                  <div key={i} className="grid grid-cols-1 md:grid-cols-[160px_1fr_1fr_auto] gap-2 items-center">
+                  <div key={i} className="grid grid-cols-1 md:grid-cols-[140px_minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 items-center">
                     <input
                       value={b.name}
                       onChange={(e) => setButtons((arr) => arr.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
                       placeholder="버튼명"
-                      className="border border-gray-300 rounded-lg px-3 py-2 text-sm"
+                      className="min-w-0 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm"
                     />
                     <input
                       value={b.linkMo}
                       onChange={(e) => setButtons((arr) => arr.map((x, j) => (j === i ? { ...x, linkMo: e.target.value } : x)))}
                       placeholder="모바일 URL (https://...)"
-                      className="border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono"
+                      className="min-w-0 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono"
                     />
                     <input
                       value={b.linkPc}
                       onChange={(e) => setButtons((arr) => arr.map((x, j) => (j === i ? { ...x, linkPc: e.target.value } : x)))}
                       placeholder="PC URL (https://...)"
-                      className="border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono"
+                      className="min-w-0 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono"
                     />
                     <button
                       type="button"

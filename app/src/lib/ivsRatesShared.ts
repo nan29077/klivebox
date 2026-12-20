@@ -106,8 +106,9 @@ export function usdToKrw(usd: number, rates: Pick<IvsRates, "usdKrw">): number {
 
 export function formatHours(seconds: number): string {
   if (!seconds) return "0분";
-  const h = Math.floor(seconds / 3600);
-  const m = Math.round((seconds % 3600) / 60);
+  const minutes = Math.round(seconds / 60);
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
   if (h === 0) return `${m}분`;
   return m ? `${h}시간 ${m}분` : `${h}시간`;
 }

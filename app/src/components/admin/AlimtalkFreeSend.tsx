@@ -26,15 +26,18 @@ const NAME_VARS = ["고객명", "이름"];
  */
 export default function AlimtalkFreeSend({
   templates,
+  loading,
   onSent,
 }: {
   templates: TemplateInfo[];
+  loading: boolean;
   onSent?: () => void;
 }) {
   const { appConfirm } = useAppDialog();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(true);
   const [tplCode, setTplCode] = useState("");
-  const [variables, setVariables] = useState<string[]>([]);
+  const [variables, setVariables] = useState<string[] | null>(null);
+  const [variableError, setVariableError] = useState(false);
   const [values, setValues] = useState<Record<string, string>>({});
   const [audience, setAudience] = useState<Audience>("MANUAL");
   const [phonesText, setPhonesText] = useState("");
@@ -46,14 +49,16 @@ export default function AlimtalkFreeSend({
 
   // 템플릿을 고르면 변수 목록을 서버에서 읽는다 (버튼 URL 변수까지 포함)
   useEffect(() => {
-    if (!tplCode) {
-      setVariables([]);
-      return;
-    }
+    if (!tplCode) return;
+    let current = true;
     fetch(`/api/admin/alimtalk/free-send?tplCode=${encodeURIComponent(tplCode)}`)
       .then((r) => r.json())
-      .then((d) => setVariables(Array.isArray(d?.variables) ? d.variables : []))
-      .catch(() => setVariables([]));
+      .then((d) => {
+        if (!Array.isArray(d?.variables)) throw new Error();
+        if (current) setVariables(d.variables);
+      })
+      .catch(() => { if (current) setVariableError(true); });
+    return () => { current = false; };
   }, [tplCode]);
 
   // 대상 인원 미리보기
@@ -62,11 +67,13 @@ export default function AlimtalkFreeSend({
       setCount(null);
       return;
     }
+    let current = true;
     setCount(null);
     fetch(`/api/admin/alimtalk/free-send?audience=${audience}`)
       .then((r) => r.json())
-      .then((d) => setCount(typeof d?.count === "number" ? d.count : 0))
-      .catch(() => setCount(0));
+      .then((d) => { if (current) setCount(typeof d?.count === "number" ? d.count : 0); })
+      .catch(() => { if (current) setCount(0); });
+    return () => { current = false; };
   }, [audience]);
 
   const manualPhones = phonesText
@@ -74,7 +81,7 @@ export default function AlimtalkFreeSend({
     .map((p) => p.trim())
     .filter(Boolean);
   const targetCount = audience === "MANUAL" ? manualPhones.length : count ?? 0;
-  const inputVars = variables.filter((v) => !NAME_VARS.includes(v));
+  const inputVars = (variables ?? []).filter((v) => !NAME_VARS.includes(v));
 
   // 미리보기 — 이름 변수는 예시로 채운다
   const preview = tpl
@@ -87,7 +94,7 @@ export default function AlimtalkFreeSend({
 
   const send = async () => {
     setMsg(null);
-    if (!tplCode) return setMsg({ ok: false, text: "템플릿을 선택해 주세요." });
+    if (!tpl || !variables) return setMsg({ ok: false, text: "템플릿을 선택해 주세요." });
     const missing = inputVars.filter((v) => !(values[v] ?? "").trim());
     if (missing.length) return setMsg({ ok: false, text: `변수 값을 입력해 주세요: ${missing.join(", ")}` });
     if (targetCount === 0) return setMsg({ ok: false, text: "수신 대상이 없습니다." });
@@ -117,8 +124,8 @@ export default function AlimtalkFreeSend({
 
   return (
     <div className="bg-white rounded-lg shadow-sm overflow-hidden mb-6">
-      <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between gap-3">
-        <div>
+      <div className="p-4 md:px-5 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 flex-1 basis-48">
           <h2 className="font-semibold text-gray-800">자유 발송</h2>
           <p className="text-xs text-gray-500 mt-0.5">
             승인된 템플릿을 골라 변수 값을 채우고 직접 보냅니다. 플랫폼 명의 발송이라 셀러 크레딧은 차감되지 않습니다.
@@ -126,23 +133,28 @@ export default function AlimtalkFreeSend({
         </div>
         <button
           type="button"
+          aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
           className="flex-shrink-0 flex items-center gap-1.5 px-3 py-2 bg-gray-900 text-white rounded-lg text-xs font-semibold hover:bg-gray-800"
         >
-          <Send size={13} /> {open ? "닫기" : "자유 발송"}
+          {open ? "접기" : "펼치기"}
         </button>
       </div>
 
       {open && (
-        <div className="p-5 space-y-4">
+        <div className="p-4 md:p-5 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-gray-600 mb-1.5">템플릿 (승인완료만)</label>
               <select
+                aria-label="승인된 템플릿"
+                disabled={loading || sending}
                 value={tplCode}
                 onChange={(e) => {
                   setTplCode(e.target.value);
                   setValues({});
+                  setVariables(null);
+                  setVariableError(false);
                   setMsg(null);
                 }}
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400"
@@ -154,13 +166,14 @@ export default function AlimtalkFreeSend({
                   </option>
                 ))}
               </select>
-              {templates.length === 0 && (
+              {!loading && templates.length === 0 && (
                 <p className="text-[11px] text-gray-400 mt-1.5">승인된 템플릿이 없습니다. 먼저 템플릿을 신청하고 승인을 받아 주세요.</p>
               )}
             </div>
             <div>
               <label className="block text-xs font-medium text-gray-600 mb-1.5">수신 대상</label>
               <select
+                aria-label="수신 대상"
                 value={audience}
                 onChange={(e) => setAudience(e.target.value as Audience)}
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-400"
@@ -186,6 +199,7 @@ export default function AlimtalkFreeSend({
                 전화번호 <span className="text-gray-400 font-normal">(줄바꿈·쉼표 구분, 최대 500개 · {manualPhones.length}개 입력됨)</span>
               </label>
               <textarea
+                aria-label="수신 전화번호"
                 value={phonesText}
                 onChange={(e) => setPhonesText(e.target.value)}
                 rows={4}
@@ -199,7 +213,11 @@ export default function AlimtalkFreeSend({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2.5">
                 <p className="text-xs font-medium text-gray-600">변수 값</p>
-                {variables.length === 0 ? (
+                {variableError ? (
+                  <p role="alert" className="text-xs text-red-600">변수를 불러오지 못했습니다. 템플릿을 다시 선택해 주세요.</p>
+                ) : !variables ? (
+                  <p className="text-xs text-gray-500">변수 확인 중…</p>
+                ) : variables.length === 0 ? (
                   <p className="text-xs text-gray-400">이 템플릿에는 변수가 없습니다.</p>
                 ) : (
                   <>
@@ -243,7 +261,7 @@ export default function AlimtalkFreeSend({
             <button
               type="button"
               onClick={send}
-              disabled={sending || !tplCode}
+              disabled={sending || loading || !tpl || !variables || (audience !== "MANUAL" && count === null)}
               className="flex items-center gap-1.5 px-4 py-2 bg-gray-900 text-white rounded-lg text-sm font-semibold hover:bg-gray-800 disabled:opacity-50"
             >
               {sending ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}

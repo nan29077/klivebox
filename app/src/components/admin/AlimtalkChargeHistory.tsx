@@ -2,7 +2,7 @@
 
 // 최고관리자 — 알림톡 충전 결제 내역(2026-12-20 구영 님 지시).
 // 셀러가 카드로 알림톡 크레딧을 충전한 기록을 모든 셀러 한 목록으로 본다(날짜·셀러·충전 건수·결제 금액·부가세·결제번호·상태).
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, RefreshCw, Search } from "lucide-react";
 import { StatusBadge, type StatusTone } from "@/components/ui/StatusBadge";
 import { fmtDateTime } from "@/lib/format";
@@ -37,7 +37,8 @@ export function chargeStatusBadge(status: string, createdAt: string): { label: s
   return Date.now() - new Date(createdAt).getTime() > 30 * 60_000 ? { label: "결제 미완료", tone: "neutral" } : { label: "결제 중", tone: "pending" };
 }
 
-export default function AlimtalkChargeHistory() {
+export default function AlimtalkChargeHistory({ active }: { active: boolean }) {
+  const latestRequest = useRef(0);
   const [preset, setPreset] = useState<Preset>("30D");
   const [status, setStatus] = useState("ALL");
   const [q, setQ] = useState("");
@@ -50,6 +51,7 @@ export default function AlimtalkChargeHistory() {
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
+    const request = ++latestRequest.current;
     setLoading(true);
     setError("");
     try {
@@ -57,16 +59,17 @@ export default function AlimtalkChargeHistory() {
       const res = await fetch(`/api/admin/alimtalk/charges?${qs}`, { cache: "no-store" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || "충전 내역을 불러오지 못했어요.");
+      if (latestRequest.current !== request) return;
       setRows(data.rows);
       setSummary(data.summary);
       setPages({ total: data.pagination.total, totalPages: data.pagination.totalPages });
     } catch (e: any) {
-      setError(e?.message || "충전 내역을 불러오지 못했어요.");
+      if (latestRequest.current === request) setError(e?.message || "충전 내역을 불러오지 못했어요.");
     } finally {
-      setLoading(false);
+      if (latestRequest.current === request) setLoading(false);
     }
   }, [preset, status, page, query]);
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { if (active) load(); }, [active, load]);
 
   return (
     <div className="space-y-4" data-testid="alimtalk-charge-history">
@@ -82,23 +85,23 @@ export default function AlimtalkChargeHistory() {
             className="border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs">
             {STATUSES.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
-          <form className="flex items-center gap-1 ml-auto" onSubmit={(e) => { e.preventDefault(); setQuery(q.trim()); setPage(1); }}>
+          <form className="flex min-w-0 items-center gap-1 ml-auto max-sm:w-full" onSubmit={(e) => { e.preventDefault(); setQuery(q.trim()); setPage(1); }}>
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="상호·이름·이메일" aria-label="셀러 검색"
-              className="border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs w-40" />
-            <button type="submit" className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50" aria-label="검색"><Search size={14} /></button>
-            <button type="button" onClick={load} className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-50" aria-label="새로고침"><RefreshCw size={14} /></button>
+              className="border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs min-w-0 flex-1 sm:w-40" />
+            <button type="submit" className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50" aria-label="검색"><Search size={14} /></button>
+            <button type="button" onClick={load} className="p-2 rounded-lg border border-gray-200 hover:bg-gray-50" aria-label="새로고침"><RefreshCw size={14} /></button>
           </form>
         </div>
         {summary && (
           <div className="grid grid-cols-2 md:grid-cols-5 gap-2" data-testid="alimtalk-charge-summary">
             {[
               { label: "결제 완료", value: `${summary.paidCount.toLocaleString()}건` },
-              { label: "결제 금액(부가세 포함)", value: won(summary.paidTotal) },
+              { label: "결제액(부가세 포함)", value: won(summary.paidTotal) },
               { label: "부가세", value: won(summary.paidVat) },
               { label: "충전된 알림톡", value: `${summary.paidCredits.toLocaleString()}건` },
               { label: "실패·미완료", value: `${summary.failedCount.toLocaleString()}건 · ${summary.pendingCount.toLocaleString()}건` },
             ].map((c) => (
-              <div key={c.label} className="rounded-lg bg-gray-50 px-3 py-2">
+              <div key={c.label} className="rounded-lg bg-gray-50 px-3 py-2 max-md:last:col-span-2">
                 <p className="text-[11px] text-gray-500">{c.label}</p>
                 <p className="text-sm font-bold text-gray-900">{c.value}</p>
               </div>
@@ -135,8 +138,10 @@ export default function AlimtalkChargeHistory() {
                     <tr key={r.id} data-testid="alimtalk-charge-row">
                       <td className="px-4 py-2.5 text-xs text-gray-600 whitespace-nowrap">{fmtDateTime(r.createdAt)}</td>
                       <td className="px-4 py-2.5">
-                        <p className="font-medium text-gray-900">{r.shopName}</p>
-                        <p className="text-[11px] text-gray-400">{r.sellerName ?? ""}{r.email ? ` · ${r.email}` : ""} · 지금 잔여 {r.balance.toLocaleString()}건</p>
+                        <div>
+                          <p className="font-medium text-gray-900">{r.shopName}</p>
+                          <p className="text-[11px] text-gray-400">{r.sellerName ?? ""}{r.email ? ` · ${r.email}` : ""} · 지금 잔여 {r.balance.toLocaleString()}건</p>
+                        </div>
                       </td>
                       <td className="px-4 py-2.5 text-right whitespace-nowrap">{r.credits.toLocaleString()}건</td>
                       <td className="px-4 py-2.5 text-right whitespace-nowrap font-semibold">{won(r.totalAmount)}</td>
