@@ -82,6 +82,7 @@ interface LiveData extends EffectSource {
   ytUnavailable?: boolean; // 지난 방송인데 유튜브 영상이 삭제·비공개됨 (서버 oEmbed 확인)
   priceGraceUntil?: string | null; // 끝난 지 30분 안이면 특가 유예 끝 시각(2026-12-17)
   playbackUrl?: string | null; // 자체 송출(IVS): 진행 중이면 채널 HLS, 종료면 녹화 다시보기 URL
+  rewindUrl?: string | null; // 자체 송출 방송 중 돌려보기용 녹화 주소(2026-12-20, 녹화 공개 주소 설정 시만)
   seller: { id: string; shopName: string; shopLogo: string | null; slug: string; totalFans: number; fanCount?: number | null; _count: { followers: number; liveStreams: number } };
   products: { id: string; product: { id: string; name: string; thumbnail: string | null; basePrice: number; comparePrice: number | null; badges: any; hasVariants: boolean; shippingFee: number; freeShipping: boolean; freeShippingThreshold: number | null; description?: string }; livePrice: number | null; upcomingLivePrice?: number | null; sortOrder: number; isActive: boolean; saleState?: "ON" | "SOLD_OUT" | "ENDED" }[];
   chatMessages: { id: string; nickname: string; message: string; isManager: boolean; isSystem: boolean; isBot?: boolean; isYoutube?: boolean; isFacebook?: boolean; isSms?: boolean; createdAt: string; userId?: string | null; avatar?: string | null; avatarFallback?: string | null; isOwner?: boolean }[];
@@ -239,6 +240,8 @@ export default function LiveWatchPage() {
   // (주소가 바뀌면 결제 중이던 창이 처음 화면으로 돌아가 버린다)
   const [buySheetLiveId, setBuySheetLiveId] = useState<string | null>(null);
   const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  // 장바구니 주문 창(2026-12-20): 방송을 보면서 장바구니 상품을 결제한다(방송 화면을 떠나지 않음)
+  const [cartCheckoutUrl, setCartCheckoutUrl] = useState<string | null>(null);
   const [cartFetching, setCartFetching] = useState(false);
   const [cartItemLoading, setCartItemLoading] = useState<string | null>(null);
   // 공지사항
@@ -248,11 +251,17 @@ export default function LiveWatchPage() {
   // 하울링 방지: PC/모바일 중 하나만 iframe 마운트
   const [isDesktop, setIsDesktop] = useState<boolean | null>(null);
   const [playerReady, setPlayerReady] = useState(false);
+  // 자체 송출 방송 중 돌려보기(2026-12-20): 켜면 녹화 주소를 재생하고 [실시간 보기]로 돌아온다
+  const [rewinding, setRewinding] = useState(false);
   useEffect(() => {
     setPlayerReady(false);
     setIsPaused(false);
     setYtPlayerError(false);
   }, [isDesktop, live?.id, live?.externalUrl, live?.playbackUrl]);
+  // 방송이 끝나거나 녹화 주소가 없어지면 돌려보기를 끝낸다
+  useEffect(() => {
+    if (rewinding && (live?.status !== "LIVE" || !live?.rewindUrl || live?.isPaused)) setRewinding(false);
+  }, [rewinding, live?.status, live?.rewindUrl, live?.isPaused]);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
   const pcIframeRef = useRef<HTMLIFrameElement>(null);
@@ -678,7 +687,7 @@ export default function LiveWatchPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ productId, sellerId: live.seller.id, quantity, liveStreamId: live.id }),
       });
-      if (res.ok) showToast("장바구니에 담았습니다.");
+      if (res.ok) { showToast("장바구니에 담았어요."); void fetchCart(); }
       else if (res.status === 401) showToast("로그인이 필요합니다.");
       else { const d = await res.json().catch(() => ({})); showToast(d.error || "장바구니 추가에 실패했습니다."); }
     } catch { showToast("장바구니 추가 중 오류가 발생했습니다."); }
@@ -694,6 +703,23 @@ export default function LiveWatchPage() {
   };
 
   const openCart = () => { setShowCart(true); fetchCart(); };
+  // 장바구니 숫자(2026-12-20): 들어오자마자 한 번 읽어 두고, 구매 창(끼워 넣은 상품 화면)에서 담으면 바로 다시 읽는다
+  const signedInUserId = session?.user?.id ?? null;
+  useEffect(() => {
+    if (!signedInUserId) return;
+    void fetchCart();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signedInUserId]);
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== window.location.origin || (e.data as any)?.type !== "klb:cart-added") return;
+      showToast("장바구니에 담았어요.");
+      void fetchCart();
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showToast]);
 
   const handleCartQtyChange = async (itemId: string, quantity: number) => {
     if (quantity < 1) return;
@@ -732,10 +758,17 @@ export default function LiveWatchPage() {
     } else {
       sendYouTubeCommand("playVideo");
       if (!muted) sendYouTubeCommand("unMute");
-      ivsPlayerRef.current?.play();
-      ivsPlayerRef.current?.setMuted(muted);
+      // 자체 송출 방송 중이면 멈춘 장면이 아니라 지금 방송 중인 장면으로 이어 보고, 소리도 함께 켠다(2026-12-20)
+      if (live?.platform === "IVS" && live?.status === "LIVE" && !rewinding && ivsPlayerRef.current?.goLive) {
+        setMuted(false);
+        ivsPlayerRef.current.setMuted(false);
+        ivsPlayerRef.current.goLive();
+      } else {
+        ivsPlayerRef.current?.play();
+        ivsPlayerRef.current?.setMuted(muted);
+      }
     }
-  }, [isPaused, sendYouTubeCommand, muted]);
+  }, [isPaused, sendYouTubeCommand, muted, live?.platform, live?.status, rewinding]);
 
   // 일시정지 신호(2026-12-16): 다시 읽기 전에 영상·소리를 바로 끈다
   stopPlayersNow.current = () => {
@@ -945,19 +978,29 @@ export default function LiveWatchPage() {
   const externalLinkUrl = !youtubeVideoUrl && live.externalUrl ? live.externalUrl : null;
   // 자체 송출(IVS): 유튜브 iframe 대신 IVS 플레이어. 하울링 방지를 위해 레이아웃이 정해진 뒤 한쪽에만 마운트한다.
   const ivsSrc = live.platform === "IVS" && live.playbackUrl ? live.playbackUrl : null;
+  // 방송 중 돌려보기(2026-12-20): 녹화 주소가 있을 때만 버튼을 보여 준다
+  const canRewind = !!ivsSrc && live.status === "LIVE" && !live.isPaused && !!live.rewindUrl;
+  const timeshiftOn = canRewind && rewinding;
   const ivsNode = ivsSrc ? (
     <div className="absolute inset-0" data-mall-live-video>
       <IvsPlayer
+        key={timeshiftOn ? "timeshift" : "live"}
         ref={ivsPlayerRef}
-        src={ivsSrc}
+        src={timeshiftOn ? live.rewindUrl! : ivsSrc}
         isVod={isEnded}
         onControlReady={setPlayerReady}
         muted={muted}
         title={live.title}
         bufferingIndicator={<LiveLoading compact label="영상을 불러오는 중" />}
+        watchMode
+        paused={isPaused}
+        onMutedChange={setMuted}
+        timeshift={timeshiftOn}
+        onGoLive={() => { setRewinding(false); setIsPaused(false); }}
       />
     </div>
   ) : null;
+  const handleRewindToggle = canRewind ? () => { setIsPaused(false); setRewinding(r => !r); } : undefined;
   // Facebook 방송: 공식 삽입 플레이어. IVS 처럼 레이아웃이 정해진 뒤 한쪽에만 마운트한다(소리 겹침 방지). 같은 ref 로 소리·일시정지 제어.
   const fbUrl = !ivsNode && live.platform === "FACEBOOK" && live.externalUrl && isFacebookUrl(live.externalUrl) ? live.externalUrl : null;
   const videoPlayerNode = livePaused
@@ -1443,6 +1486,8 @@ export default function LiveWatchPage() {
             onChatSend={handleSendChat}
             onMuteToggle={handleMuteToggle}
             onPauseToggle={handlePauseToggle}
+            onRewindToggle={handleRewindToggle}
+            rewinding={timeshiftOn}
             cartCount={cartCount}
             cartLoading={cartLoading}
             couponClaimed={couponClaimed}
@@ -1487,6 +1532,8 @@ export default function LiveWatchPage() {
             onChatSend={handleSendChat}
             onMuteToggle={handleMuteToggle}
             onPauseToggle={handlePauseToggle}
+            onRewindToggle={handleRewindToggle}
+            rewinding={timeshiftOn}
             isPaused={isPaused}
             onOpenMobilePurchase={() => setShowMobilePurchase(true)}
             onOpenMobileInfoSheet={(type) => setMobileInfoSheet(type)}
@@ -1619,8 +1666,9 @@ export default function LiveWatchPage() {
                 const dp = lp.livePrice ? Math.round(((lp.product.basePrice - Number(lp.livePrice)) / lp.product.basePrice) * 100) : 0;
                 const price = Number(lp.livePrice) || lp.product.basePrice;
                 return (
-                  <button key={lp.id} onClick={() => { setShowMobilePurchase(false); openBuySheet(lp.product.id); }}
-                    className="w-full text-left flex items-center gap-3 px-4 py-3.5 border-b border-gray-50 hover:bg-gray-50">
+                  <div key={lp.id} role="button" tabIndex={0} onClick={() => { setShowMobilePurchase(false); openBuySheet(lp.product.id); }}
+                    onKeyDown={e => { if (e.key === "Enter") { setShowMobilePurchase(false); openBuySheet(lp.product.id); } }}
+                    className="w-full text-left flex items-center gap-3 px-4 py-3.5 border-b border-gray-50 hover:bg-gray-50 cursor-pointer">
                     <div className="relative flex-shrink-0">
                       {lp.product.thumbnail
                         ? <img src={lp.product.thumbnail} alt="" className="w-16 h-16 rounded-lg object-cover border border-gray-100" />
@@ -1645,8 +1693,23 @@ export default function LiveWatchPage() {
                       )}
                       <span className="text-[10px] text-gray-400 mt-0.5 block">{shippingLabel(lp.product, price)}</span>
                     </div>
-                    <ChevronRight size={16} className="text-gray-300 flex-shrink-0" />
-                  </button>
+                    {/* 상품마다 담기·구매 버튼(2026-12-20) — 상품을 누르면 상세 구매 창이 열린다 */}
+                    <div className="flex flex-col gap-1.5 flex-shrink-0" onClick={e => e.stopPropagation()}>
+                      {LIVE_CART_ENABLED && (
+                        <button type="button" data-testid="live-list-cart" onClick={() => handleAddToCart(lp.product.id)}
+                          disabled={cartLoading === lp.product.id}
+                          className="h-8 px-3 rounded-lg inline-flex items-center justify-center gap-1 text-[12px] font-bold whitespace-nowrap disabled:opacity-60"
+                          style={{ backgroundColor: HONEY_BG, color: PRIMARY }}>
+                          {cartLoading === lp.product.id ? <Loader2 size={13} className="animate-spin" /> : <ShoppingCart size={13} />}담기
+                        </button>
+                      )}
+                      <button type="button" onClick={() => { setShowMobilePurchase(false); openBuySheet(lp.product.id); }}
+                        className="h-8 px-3 rounded-lg text-white text-[12px] font-bold whitespace-nowrap"
+                        style={{ backgroundColor: PRIMARY }}>
+                        구매하기
+                      </button>
+                    </div>
+                  </div>
                 );
               })}
             </div>
@@ -1792,11 +1855,23 @@ export default function LiveWatchPage() {
                     {cartItems.reduce((sum, item) => sum + (item.livePrice ?? item.variant?.price ?? item.product.basePrice) * item.quantity, 0).toLocaleString()}원
                   </span>
                 </div>
-                <Link href="/cart" onClick={() => setShowCart(false)}
-                  className="w-full h-12 rounded-xl flex items-center justify-center text-white font-bold text-[14px] transition-opacity hover:opacity-90 gap-2"
-                  style={{ backgroundColor: PRIMARY }}>
-                  <ShoppingCart size={16} /> 장바구니로 이동
-                </Link>
+                {(() => {
+                  // 이 방송 셀러의 상품은 방송을 보면서 바로 주문한다(결제 화면은 셀러 한 곳씩만 받는다)
+                  const mine = cartItems.filter(item => item.sellerId === live.seller.id);
+                  return mine.length > 0 ? (
+                    <button type="button" data-testid="live-cart-checkout"
+                      onClick={() => { setShowCart(false); setCartCheckoutUrl(`/checkout?cart=${encodeURIComponent(mine.map(item => item.id).join(","))}&embedded=true`); }}
+                      className="w-full h-12 rounded-xl flex items-center justify-center text-white font-bold text-[14px] transition-opacity hover:opacity-90 gap-2"
+                      style={{ backgroundColor: PRIMARY }}>
+                      <ShoppingCart size={16} /> 이 방송 상품 {mine.reduce((n, item) => n + item.quantity, 0)}개 주문하기
+                    </button>
+                  ) : null;
+                })()}
+                <a href="/cart" target="_blank" rel="noopener"
+                  className="mt-2 w-full h-10 rounded-xl flex items-center justify-center text-[13px] font-semibold text-gray-600 border border-gray-200 hover:bg-gray-50">
+                  장바구니 전체 보기 (새 창)
+                </a>
+                <p className="mt-2 text-center text-[11px] text-gray-400">방송은 그대로 계속 볼 수 있어요</p>
               </div>
             )}
           </div>
@@ -1839,6 +1914,27 @@ export default function LiveWatchPage() {
                 className="w-full py-3 bg-gray-100 text-gray-600 text-sm font-medium rounded-xl hover:bg-gray-200 transition-colors">
                 닫기
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 장바구니 주문 창(2026-12-20) — 구매 창과 같은 모양, 방송은 뒤에서 계속 나온다 */}
+      {cartCheckoutUrl && (
+        <div className="fixed inset-0 z-[75] lg:z-[86]">
+          <div className="absolute inset-0 bg-black/50" onClick={() => { setCartCheckoutUrl(null); void fetchCart(); }} />
+          <div className="fixed bottom-0 left-0 right-0 bg-white rounded-t-2xl h-[75vh] flex flex-col lg:left-1/2 lg:right-auto lg:bottom-auto lg:top-1/2 lg:-translate-x-1/2 lg:-translate-y-1/2 lg:w-[480px] lg:h-[88vh] lg:rounded-2xl lg:overflow-hidden lg:shadow-2xl">
+            <div className="flex justify-center pt-2 pb-1 flex-shrink-0 lg:hidden">
+              <div className="w-9 h-1 bg-gray-200 rounded-full" />
+            </div>
+            <div className="px-4 pb-2 lg:pt-3 flex items-center gap-2 flex-shrink-0">
+              <p className="flex-1 text-[13px] font-bold text-gray-900 truncate pr-2">장바구니 주문</p>
+              <button onClick={() => { setCartCheckoutUrl(null); void fetchCart(); }} aria-label="닫기" className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0 text-gray-500">
+                <X size={18} />
+              </button>
+            </div>
+            <div className="flex-1 min-h-0 border-t border-gray-100">
+              <iframe src={cartCheckoutUrl} data-testid="live-cart-checkout-frame" className="w-full h-full border-0" title="장바구니 주문" />
             </div>
           </div>
         </div>

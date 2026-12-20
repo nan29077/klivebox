@@ -59,6 +59,9 @@ export interface PCDirectorSuiteProps {
   onChatSend?: (message: string) => Promise<boolean>;
   onMuteToggle?: () => void;
   onPauseToggle?: () => void;
+  /** 자체 송출 방송 중 돌려보기 켜기/끄기(2026-12-20, 녹화 주소 있을 때만) */
+  onRewindToggle?: () => void;
+  rewinding?: boolean;
   cartCount?: number;
   cartLoading?: string | null;
   couponClaimed?: Record<string, boolean>;
@@ -105,6 +108,8 @@ export default function PCDirectorSuiteComponent({
   onChatSend,
   onMuteToggle,
   onPauseToggle,
+  onRewindToggle,
+  rewinding = false,
   cartCount = 0,
   cartLoading = null,
   couponClaimed = {},
@@ -247,11 +252,11 @@ export default function PCDirectorSuiteComponent({
             <div className="self-center flex-shrink-0">
               <button
                 onClick={e => { e.stopPropagation(); onAddToCart?.(lp.product.id); }}
-                className="w-9 h-9 rounded-full flex items-center justify-center text-white shadow-md hover:opacity-80 transition-opacity"
+                className="h-9 px-3 rounded-full flex items-center justify-center gap-1 text-white text-[11px] font-bold shadow-md hover:opacity-80 transition-opacity whitespace-nowrap"
                 style={{ backgroundColor: AMBER }}
                 title="장바구니 담기"
               >
-                <ShoppingCart size={14} />
+                <ShoppingCart size={14} />담기
               </button>
             </div>
             )}
@@ -477,7 +482,7 @@ export default function PCDirectorSuiteComponent({
             </span>
           )}
           <h1 className="min-w-0 flex-1 truncate border-l border-white/15 pl-4 text-[15px] font-semibold" title={liveStream?.title}>{liveStream?.title}</h1>
-          {playbackReady && <PlaybackControls muted={muted} paused={isPaused} onPause={onPauseToggle} onMute={onMuteToggle} />}
+          {playbackReady && <PlaybackControls muted={muted} paused={isPaused} onPause={onPauseToggle} onMute={onMuteToggle} onRewind={onRewindToggle} rewinding={rewinding} />}
           {isLive && <LiveHeart count={fmt(liveStream?.likeCount ?? 0)} liked={liked} animations={likeAnim} onLike={onLike} />}
         </header>
         <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_center,#141d30_0%,#080a10_55%,#050609_100%)]">
@@ -566,10 +571,10 @@ export default function PCDirectorSuiteComponent({
               {onAddToCart && (
               <button
                 onClick={() => onAddToCart?.(lp.product.id)}
-                className="text-brand-400 flex-shrink-0 hover:text-brand-300 transition-colors"
+                className="inline-flex items-center gap-1 rounded-full border border-brand-400/60 px-3 py-1.5 text-[13px] font-bold text-brand-400 flex-shrink-0 whitespace-nowrap hover:bg-brand-400/10 transition-colors"
                 title="장바구니 담기"
               >
-                <ShoppingCart size={18} />
+                <ShoppingCart size={15} />담기
               </button>
               )}
               <button

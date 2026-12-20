@@ -65,6 +65,8 @@ export default function MobileImmersiveComponent({
   onChatSend,
   onMuteToggle,
   onPauseToggle,
+  onRewindToggle,
+  rewinding = false,
   playbackReady = false,
   isPaused = false,
   onOpenMobilePurchase,
@@ -147,7 +149,8 @@ export default function MobileImmersiveComponent({
   const externalLinkUrl = !youtubeUrl && !videoNode && !noSignal && liveStream?.externalUrl ? liveStream.externalUrl : null;
   // 2026-12-16: 영상 아래쪽에 재생 막대가 있는 경우(유튜브·페이스북·다시보기)만 채팅을 막대 위로 띄운다.
   // 자체 송출 방송 중이거나 영상이 없으면 상품 카드 바로 위(바닥 10px)부터 쌓는다.
-  const hasPlayerBar = !noSignal && !liveStream?.isPaused && (!!youtubeUrl || (!!videoNode && (liveStream?.platform === "FACEBOOK" || isEnded)));
+  // 2026-12-20: 자체 송출 돌려보기 중에도 아래쪽에 돌려보기 막대가 생긴다
+  const hasPlayerBar = !noSignal && !liveStream?.isPaused && (!!youtubeUrl || (!!videoNode && (liveStream?.platform === "FACEBOOK" || isEnded || rewinding)));
   const lowChat = !hasPlayerBar;
   // 채팅 얼리기 중에는 진행자만 입력할 수 있다(2026-12-16)
   const chatFrozen = isLive && !!chatState?.frozen && !isHost;
@@ -261,7 +264,7 @@ export default function MobileImmersiveComponent({
               </div>
             )}
             <div className="ml-auto flex shrink-0 items-center gap-1">
-              {playbackReady && <PlaybackControls paused={isPaused} muted={muted} onPause={onPauseToggle} onMute={onMuteToggle} />}
+              {playbackReady && <PlaybackControls paused={isPaused} muted={muted} onPause={onPauseToggle} onMute={onMuteToggle} onRewind={onRewindToggle} rewinding={rewinding} />}
               <button type="button" onClick={toggleOverlay} className={headerIconClass} aria-label="화면 정리" title="화면 정리 (메뉴·채팅 숨기기)">
                 <EyeOff size={16} />
               </button>
@@ -424,10 +427,11 @@ export default function MobileImmersiveComponent({
                 title="장바구니 담기"
                 onClick={() => onAddToCart?.(exposedProduct.product.id)}
                 disabled={cartLoading === exposedProduct.product.id}
-                className="w-9 h-9 rounded-lg flex items-center justify-center disabled:opacity-60"
+                className="h-9 px-2.5 rounded-lg flex items-center justify-center gap-1 text-[12px] font-bold whitespace-nowrap disabled:opacity-60"
                 style={{ backgroundColor: AMBER_BG, color: AMBER }}
               >
                 {cartLoading === exposedProduct.product.id ? <Loader2 size={16} className="animate-spin" /> : <ShoppingCart size={16} />}
+                담기
               </button>
               )}
               <button

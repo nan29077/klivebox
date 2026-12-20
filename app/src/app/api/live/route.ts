@@ -28,7 +28,7 @@ import { getYoutubeActualStart } from "@/lib/youtubeLiveTiming";
 import { countLiveViewers } from "@/lib/liveViewers";
 import { endFields, endedData, afterLiveEnd, endRunningLive } from "@/lib/liveEnd";
 import { ensureSellerIvsChannel, isIvsConfigured } from "@/lib/ivs";
-import { getIvsRates } from "@/lib/ivsUsage";
+import { getIvsRates, recordingPlaybackUrl } from "@/lib/ivsUsage";
 import { IVS_PLATFORM } from "@/lib/ivsRatesShared";
 import { canIssueSellerStreamKey, walletBalance } from "@/lib/livePoints";
 import { debtBlockMessage, debtOf } from "@/lib/live/pointDebt";
@@ -55,7 +55,7 @@ async function loadLiveDetail(code: string) {
   const live = await prisma.liveStream.findUnique({
     where: { shareCode: code },
     select: {
-      ...publicLiveFields, externalUrl: true, isVodSaved: true, vodUrl: true,
+      ...publicLiveFields, externalUrl: true, isVodSaved: true, vodUrl: true, ivsRecordPrefix: true,
       offThumbnailUrl: true, offLinkUrl: true, offLinkText: true,
       seller: { select: { id: true, userId: true, shopName: true, shopLogo: true, user: { select: { avatar: true } }, slug: true, totalFans: true, liveSiteSettings: true, ivsPlaybackUrl: true, _count: { select: { followers: true, liveStreams: true } } } },
       // 셀러가 노출을 끈 상품은 시청 화면에 내려보내지 않는다(2026-12-03)
@@ -72,7 +72,7 @@ async function loadLiveDetail(code: string) {
     },
   });
   if (!live || live.status === "CANCELLED") return null;
-  const { vodUrl, ...liveSafe } = live;
+  const { vodUrl, ivsRecordPrefix, ...liveSafe } = live;
   const { user: _sellerUser, ivsPlaybackUrl, liveSiteSettings, userId: sellerUserId, ...sellerRest } = live.seller;
   const { siteTitle } = parseLiveSiteSettings(liveSiteSettings);
   // 지난 방송: 유튜브에서 영상을 내렸으면(삭제·비공개) 시청 페이지가 노시그널 화면을 띄운다
@@ -83,6 +83,10 @@ async function loadLiveDetail(code: string) {
   const paused = live.status === "LIVE" && live.isPaused;
   const playbackUrl = live.platform === IVS_PLATFORM && !paused
     ? (live.status === "ENDED" ? (vodUrl && /^https?:\/\//.test(vodUrl) ? vodUrl : null) : ivsPlaybackUrl)
+    : null;
+  // 방송 중 돌려보기(2026-12-20): 방송하면서 함께 저장되는 녹화(S3)를 재생한다. 녹화 공개 주소가 설정돼 있을 때만.
+  const rewindUrl = live.platform === IVS_PLATFORM && live.status === "LIVE" && !paused && ivsPlaybackUrl && ivsRecordPrefix
+    ? recordingPlaybackUrl(ivsRecordPrefix)
     : null;
   // 방송 특가(2026-12-02) — 시청자에게는 "방송 중이고 결제에도 실제로 적용되는 값"만 내려준다.
   // 예정 방송은 정가로 팔고 upcomingLivePrice(방송 중 특가 예정)로만 알린다.
@@ -130,6 +134,7 @@ async function loadLiveDetail(code: string) {
     chatState,
     ytUnavailable,
     playbackUrl,
+    rewindUrl,
     priceGraceUntil,
     seller: chRoot
       ? { ...sellerRest, fanCount, shopName: chRoot.shopName, slug: chRoot.slug, totalFans: chRoot.totalFans, _count: chRoot._count, shopLogo: sellerProfileImage(chRoot as any) }

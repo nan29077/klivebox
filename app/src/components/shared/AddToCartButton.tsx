@@ -57,6 +57,10 @@ export default function AddToCartButton({
         }),
       });
       if (res.ok) {
+        // 라이브 구매 창(방송 화면 안에 끼워 넣은 상품 화면)이면 방송 화면에 알려 장바구니 숫자를 바로 올린다(2026-12-20)
+        try {
+          if (window.parent !== window) window.parent.postMessage({ type: "klb:cart-added", productId }, window.location.origin);
+        } catch {}
         setAdded(true);
         setTimeout(() => setAdded(false), 2000);
         router.refresh();

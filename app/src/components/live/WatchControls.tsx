@@ -1,19 +1,38 @@
 "use client";
 
-import { Heart, Pause, Play, Radio, Volume2, VolumeX } from "lucide-react";
+import { Heart, Pause, Play, Radio, Rewind, Volume2, VolumeX } from "lucide-react";
 
 type PlaybackProps = {
   muted: boolean;
   paused: boolean;
   onMute?: () => void;
   onPause?: () => void;
+  /** 자체 송출 방송 중 돌려보기(2026-12-20) — 녹화 주소가 있을 때만 넘어온다 */
+  onRewind?: () => void;
+  rewinding?: boolean;
 };
 
-export function PlaybackControls({ muted, paused, onMute, onPause }: PlaybackProps) {
+export function PlaybackControls({ muted, paused, onMute, onPause, onRewind, rewinding = false }: PlaybackProps) {
   if (!onMute || !onPause) return null;
   const button = "inline-flex h-9 w-9 items-center justify-center rounded-full text-white hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-white lg:h-10 lg:w-10";
   return (
     <div role="group" aria-label="영상 재생 조작" className="inline-flex shrink-0 items-center rounded-full bg-black/60 ring-1 ring-inset ring-white/20 backdrop-blur-sm">
+      {onRewind && (
+        <>
+          {rewinding ? (
+            <button type="button" onClick={onRewind} data-testid="live-go-live" aria-label="실시간 보기" title="실시간 보기"
+              className="inline-flex h-9 items-center gap-1 rounded-full bg-[#dd2448] px-2.5 text-[11px] font-bold text-white lg:h-10 lg:px-3 lg:text-xs">
+              <span className="h-1.5 w-1.5 rounded-full bg-white" />실시간
+            </button>
+          ) : (
+            <button type="button" onClick={onRewind} data-testid="live-rewind" aria-label="돌려보기" title="돌려보기 (지난 장면 다시 보기)"
+              className="inline-flex h-9 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold text-white hover:bg-white/15 lg:h-10 lg:px-3 lg:text-xs">
+              <Rewind size={15} />돌려보기
+            </button>
+          )}
+          <span className="h-3.5 w-px bg-white/20" />
+        </>
+      )}
       <button className={button} type="button" onClick={onPause} aria-label={paused ? "재생" : "일시정지"} title={paused ? "재생" : "일시정지"}>
         {paused ? <Play size={17} fill="currentColor" /> : <Pause size={17} />}
       </button>

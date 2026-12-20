@@ -14,6 +14,7 @@ export const dynamic = "force-dynamic";
 // 처리:
 //  - Stream Start    → 셀러의 진행 중/예정 자체송출 라이브에 streamId·신호 시각 기록 (방송 시작/종료 자체는 셀러가 앱에서 누른다)
 //  - Stream End      → 그 streamId 의 라이브가 이미 종료 상태면 사용량 집계
+//  - Recording Start → 녹화 S3 prefix 만 먼저 저장(2026-12-20, 방송 중 돌려보기가 이 녹화를 재생한다)
 //  - Recording End   → 녹화 S3 prefix 저장 + 다시보기 URL 연결 + 사용량 재집계(녹화 용량 반영)
 export async function POST(req: NextRequest) {
   const secret = process.env.IVS_WEBHOOK_SECRET;
@@ -90,6 +91,19 @@ export async function POST(req: NextRequest) {
 
   if (detailType === "IVS Recording State Change") {
     const status: string = detail.recording_status || "";
+    if (status === "Recording Start") {
+      const prefix: string | null = detail.recording_s3_key_prefix || null;
+      if (!prefix) return NextResponse.json({ ok: true, skipped: "녹화 경로 없음" });
+      const live = await findByStreamId();
+      // Stream Start 매핑이 아직이면 EventBridge 재시도로 기다린다(Recording End 와 같은 방식)
+      if (!live) return NextResponse.json({ error: "녹화 세션의 방송 연결을 기다리는 중" }, { status: 503 });
+      if (live.status !== "LIVE" && live.status !== "SCHEDULED") return NextResponse.json({ ok: true, skipped: "진행 중 방송 아님" });
+      const r = await prisma.liveStream.updateMany({
+        where: { id: live.id, OR: [{ ivsStreamId: streamId }, { ivsRecordPrefix: null }] },
+        data: { ivsRecordPrefix: prefix },
+      });
+      return NextResponse.json({ ok: true, liveId: live.id, event: status, saved: r.count > 0 });
+    }
     if (status !== "Recording End") return NextResponse.json({ ok: true, event: status, skipped: "무시" });
     const prefix: string | null = detail.recording_s3_key_prefix || null;
     if (!prefix) return NextResponse.json({ ok: true, skipped: "녹화 경로 없음" });
