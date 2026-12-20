@@ -2619,11 +2619,15 @@ function LiveCard({ live, onAction, actionLoading, onDetail, productControls, on
                 <Icon name="Tag" size={12} /> 쿠폰 관리
               </button>
             )}
-            {live.platform === "YOUTUBE" && (
+            {/* 자체 송출도 YouTube 동시 송출 중이면 같은 방식으로 전달한다(2026-12-20) */}
+            {(live.platform === "YOUTUBE" || live.platform === "IVS") && (
               <button
                 onClick={() => onAction("toggle_yt_forward", live.id, { enabled: !live.ytChatForward })}
                 disabled={isLoading}
-                title="사이트 채팅을 YouTube 라이브 채팅으로 전달합니다 (연결된 YouTube 계정 명의로 게시)"
+                data-testid="live-yt-forward"
+                title={live.platform === "IVS"
+                  ? "YouTube 동시 송출 중일 때 사이트 채팅을 YouTube 라이브 채팅으로 전달합니다 (연결된 YouTube 계정 명의로 게시)"
+                  : "사이트 채팅을 YouTube 라이브 채팅으로 전달합니다 (연결된 YouTube 계정 명의로 게시)"}
                 className={buttonClass("secondary", "sm", { className: `h-9 text-[12px] gap-1 ${live.ytChatForward ? "border-brand-300 bg-brand-50 text-brand-800 hover:bg-brand-100" : ""}` })}
               >
                 <MonitorPlay size={12} /> YT채팅전달 {live.ytChatForward ? "ON" : "OFF"}

@@ -189,7 +189,8 @@ export async function handleInboundMo(
 
       // 유튜브 채팅 — API 제약으로 배지 불가, "[K 라이브 박스] 8412님: 내용" 텍스트로 게시.
       // 유튜브 게시는 OAuth·쿼터 등 여러 조건에서 조용히 생략될 수 있어 성공을 단정하지 않는다.
-      if (live.platform === "YOUTUBE" && live.ytChatForward) {
+      // 유튜브 링크 방송·자체 송출 유튜브 동시 송출(2026-12-20) — 동시 송출이 아니면 forward 함수가 알아서 건너뛴다
+      if ((live.platform === "YOUTUBE" || live.platform === "IVS") && live.ytChatForward) {
         await forwardSiteChatToYoutube(live.id, nickname, body).catch(() => {});
       } else if (live.platform === "FACEBOOK") {
         // Facebook 방송: 셀러 페이지 이름으로 "[8412님] 내용" 댓글 (방송별 스위치가 꺼져 있으면 보내지 않음)

@@ -5,6 +5,7 @@ import {
   fetchLiveChatIdWithToken,
   sendYoutubeChatMessage,
 } from "@/lib/youtubeOAuth";
+import { simulcastVideoId } from "@/lib/simulcast";
 
 // 사이트 라이브 채팅 → YouTube 라이브 채팅 전달.
 // 전달 실패는 사이트 채팅 저장에 영향을 주지 않는다.
@@ -79,7 +80,8 @@ export async function forwardSiteChatToYoutube(
       sellerId: true,
     },
   });
-  if (!live || live.status !== "LIVE" || live.platform !== "YOUTUBE") return;
+  // 유튜브 링크 방송, 또는 자체 송출(IVS)을 셀러 유튜브로 동시 송출 중인 방송(2026-12-20)
+  if (!live || live.status !== "LIVE" || (live.platform !== "YOUTUBE" && live.platform !== "IVS")) return;
   if (!live.ytChatForward) return;
   if (!underRateLimit(liveId)) return;
   // 사이트 채팅 → YouTube 전달은 1건에 50단위 — 서비스 쿼터가 80% 넘게 쓰였으면 잠시 멈춘다(사이트 채팅은 그대로).
@@ -88,10 +90,14 @@ export async function forwardSiteChatToYoutube(
   const accessToken = await getValidYoutubeAccessToken(live.sellerId);
   if (!accessToken) return; // 셀러 YouTube OAuth 미연결
 
+  // 자체 송출은 동시 송출로 만든 유튜브 방송이 있을 때만(없으면 보낼 곳이 없다)
+  const simulcastId = live.platform === "IVS" ? await simulcastVideoId(liveId) : null;
+  if (live.platform === "IVS" && !simulcastId) return;
+
   // liveChatId: 채팅 폴링(youtube-sync)이 캐시해둔 값 우선, 없으면 OAuth로 조회 후 캐시
   let liveChatId = live.ytLiveChatId;
-  if (!liveChatId && live.externalUrl) {
-    const videoId = extractYoutubeVideoId(live.externalUrl);
+  if (!liveChatId) {
+    const videoId = simulcastId ?? (live.externalUrl ? extractYoutubeVideoId(live.externalUrl) : null);
     if (!videoId) return;
     liveChatId = await fetchLiveChatIdWithToken(videoId, accessToken);
     if (!liveChatId) return;
