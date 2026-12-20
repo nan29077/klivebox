@@ -65,6 +65,7 @@ app/src/generated/prisma/*.node.tmp*
 # PM2
 .pm2/
 logs/
+!/app/src/app/api/seller/mt/logs/
 pids/
 app/public/uploads/*
 !app/public/uploads/.gitkeep
