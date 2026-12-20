@@ -1806,12 +1806,16 @@ export default function LiveWatchPage() {
         </BottomSheet>
       )}
 
-      {/* 장바구니 슬라이드 패널 */}
+      {/* 장바구니 — 휴대폰은 아래에서 올라오는 시트(2026-12-20, 방송이 위에 계속 보인다), PC는 오른쪽 패널 */}
       {showCart && (
-        <div className="fixed inset-0 z-[80] flex justify-end">
+        <div className="fixed inset-0 z-[80] flex items-end lg:items-stretch lg:justify-end">
           <div className="absolute inset-0 bg-black/40" onClick={() => setShowCart(false)} />
-          <div className="relative w-full max-w-[360px] h-full bg-white flex flex-col shadow-2xl">
-            <div className="flex items-center justify-between px-5 py-4 border-b border-gray-100 flex-shrink-0">
+          <div data-testid="live-cart-sheet" role="dialog" aria-label="장바구니"
+            className="relative w-full h-[72vh] rounded-t-2xl overflow-hidden bg-white flex flex-col shadow-2xl animate-[klb-sheet-up_.22s_ease-out] lg:h-full lg:max-w-[360px] lg:rounded-none lg:animate-none">
+            <div className="flex justify-center pt-2 flex-shrink-0 lg:hidden">
+              <div className="w-9 h-1 bg-gray-200 rounded-full" />
+            </div>
+            <div className="flex items-center justify-between px-5 py-3 lg:py-4 border-b border-gray-100 flex-shrink-0">
               <div className="flex items-center gap-2">
                 <ShoppingCart size={17} className="text-gray-700" />
                 <span className="text-[15px] font-bold text-gray-900">장바구니</span>

@@ -234,6 +234,11 @@ async function run() {
     ok("[m] 다시 들어와도 장바구니 숫자 3 (들어오자마자 읽음)");
     await clickVisible('[aria-label="장바구니"]');
     await visible('[data-testid="live-cart-checkout"]');
+    // 휴대폰은 아래에서 올라오는 시트: 화면 맨 아래에 붙고, 위쪽엔 방송이 보인다
+    await pause(400);
+    const sheet = await page.$eval('[data-testid="live-cart-sheet"]', el => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, w: r.width }; });
+    assert.ok(Math.abs(sheet.bottom - 844) < 2 && sheet.top > 150 && sheet.w === 390, "장바구니 아래 시트 위치 " + JSON.stringify(sheet));
+    ok("[m] 장바구니 버튼 → 아래에서 올라오는 시트(위쪽에 방송 보임)");
     await snap("m-7-cart-panel");
     await clickVisible('[data-testid="live-cart-checkout"]');
     const ch = await (await page.waitForSelector('[data-testid="live-cart-checkout-frame"]')).contentFrame();

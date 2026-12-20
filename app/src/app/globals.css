@@ -310,3 +310,6 @@ html.klb-home-locked [data-home-lock] {
   min-height: 0;
   overflow: hidden;
 }
+
+/* 라이브 장바구니 아래 시트가 올라오는 움직임(2026-12-20) */
+@keyframes klb-sheet-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
