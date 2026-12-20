@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { clearKeyChange, pendingKeyChange } from "@/lib/live/pointAlerts";
 import { prisma } from "@/lib/prisma";
 import { collectLiveUsage, recordingPlaybackUrl } from "@/lib/ivsUsage";
 import { IVS_PLATFORM } from "@/lib/ivsRatesShared";
@@ -50,6 +51,9 @@ export async function POST(req: NextRequest) {
   if (detailType === "IVS Stream State Change") {
     const name: string = detail.event_name || "";
     if (name === "Stream Start") {
+      // 2026-12-20 키가 바뀐 뒤 송출 신호가 들어왔다 = 새 키를 넣었다(예전 키는 지워져 신호가 못 들어온다) → 키 바뀜 안내 끝
+      const changedAt = await pendingKeyChange(seller.id).catch(() => null);
+      if (changedAt && when.getTime() >= changedAt - 1000) await clearKeyChange(seller.id).catch(() => {});
       const known = await findByStreamId();
       // AWS 이벤트 시각은 초 단위다. 이미 연결된 세션은 재전송돼도 다른 방송에 붙이지 않는다.
       const endOfSecond = new Date(Math.floor(when.getTime() / 1000) * 1000 + 999);

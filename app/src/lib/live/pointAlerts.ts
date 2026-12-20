@@ -20,9 +20,12 @@ export type PointAlertState = {
   debtStep: number;           // 방송 중 본사에 알린 미납 단계(1시간분 단위)
   minutesLeft: number | null; // 마지막 계량 때 추정한 남은 송출 시간(분)
   checkedAt: number | null;
+  // 2026-12-20 스트림 키가 바뀐 시각(직접 재발급·충전 후 재발급). 새 키로 송출 신호가 들어오거나 방송을 시작하면 비운다.
+  //  이 값이 있는 동안에는 새 자체 송출 라이브를 만들 때도 "OBS·PRISM에 새 키를 넣어 주세요" 안내를 함께 보낸다.
+  keyChangedAt?: number | null;
 };
 
-const EMPTY: PointAlertState = { revokedAt: null, newKeyAt: null, lowWarnedAt: null, warned: [], debtStep: 0, minutesLeft: null, checkedAt: null };
+const EMPTY: PointAlertState = { revokedAt: null, newKeyAt: null, lowWarnedAt: null, warned: [], debtStep: 0, minutesLeft: null, checkedAt: null, keyChangedAt: null };
 const key = (sellerId: string) => `livePoints.alert.${sellerId}`;
 
 export async function readPointAlert(sellerId: string): Promise<PointAlertState> {
@@ -62,11 +65,45 @@ export async function alertStreamKeyReissued(sellerId: string) {
   const s = await readPointAlert(sellerId);
   if (!s.revokedAt) return;
   const now = Date.now();
-  await writePointAlert(sellerId, { ...s, revokedAt: null, newKeyAt: now, lowWarnedAt: null, warned: [], debtStep: 0, minutesLeft: null, checkedAt: now });
+  await writePointAlert(sellerId, { ...s, revokedAt: null, newKeyAt: now, keyChangedAt: now, lowWarnedAt: null, warned: [], debtStep: 0, minutesLeft: null, checkedAt: now });
   await notifyPointRecipients(sellerId,
     "새 스트림 키가 발급됐어요",
     "포인트가 충전돼 새 스트림 키를 발급했어요. 예전 키로는 송출이 안 되니 OBS·PRISM에 새 키를 다시 넣어 주세요. (방송실 > 송출 설정) K-LIVE 앱은 따로 입력하지 않아도 돼요.",
     `points-newkey-${now}`);
+}
+
+const KEY_GUIDE = "예전 키로는 송출이 안 되니 OBS·PRISM에 새 키를 다시 넣어 주세요. (방송실 > 송출 설정) K-LIVE 앱은 새 키를 자동으로 받아 따로 입력하지 않아도 돼요.";
+
+/** 2026-12-20 셀러가 [스트림 키 재발급]을 직접 눌렀을 때 — 방송실 셀러와 채널 대표에게 알린다 */
+export async function alertStreamKeyRotated(sellerId: string) {
+  const s = await readPointAlert(sellerId);
+  const now = Date.now();
+  await writePointAlert(sellerId, { ...s, revokedAt: null, newKeyAt: now, keyChangedAt: now, checkedAt: now });
+  await notifyPointRecipients(sellerId,
+    "스트림 키가 새로 발급됐어요",
+    `방송실에서 스트림 키를 재발급했어요. ${KEY_GUIDE}`,
+    `stream-key-rotated-${now}`);
+}
+
+/** 2026-12-20 키가 바뀐 뒤 아직 새 키로 방송하지 않았으면 그 시각(없으면 null) */
+export async function pendingKeyChange(sellerId: string): Promise<number | null> {
+  const s = await readPointAlert(sellerId);
+  return s.keyChangedAt ?? null;
+}
+
+/** 2026-12-20 새 키로 송출 신호가 들어왔거나 방송을 시작했으면 '키 바뀜' 안내를 끝낸다 */
+export async function clearKeyChange(sellerId: string) {
+  const s = await readPointAlert(sellerId);
+  if (!s.keyChangedAt) return;
+  await writePointAlert(sellerId, { ...s, keyChangedAt: null });
+}
+
+/** 2026-12-20 키가 바뀐 뒤 새 자체 송출 라이브를 만들 때 함께 보내는 안내 */
+export async function alertKeyChangedOnCreate(sellerId: string, liveId: string, title: string) {
+  await notifyPointRecipients(sellerId,
+    "스트림 키가 바뀌었어요 — 새 라이브 송출 전 확인",
+    `"${title}" 방송을 만들었어요. 최근 스트림 키가 바뀌어서 ${KEY_GUIDE}`,
+    `stream-key-on-create-${liveId}`);
 }
 
 /** 셀러가 방송실에서 새 키 안내를 확인했을 때 */

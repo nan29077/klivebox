@@ -174,7 +174,11 @@ export async function rotateSellerIvsStreamKey(sellerId: string): Promise<Seller
     if (await hasActiveLease(tx, sellerId)) throw new AppStreamBusy();
     await revokeSellerIvsStreamKey(sellerId, tx);
   }, { maxWait: 15000, timeout: 30000 });
-  return ensureSellerIvsChannel(sellerId);
+  const ch = await ensureSellerIvsChannel(sellerId);
+  // 2026-12-20 직접 재발급도 셀러·채널 대표에게 알린다(새 라이브를 만들 때도 다시 안내)
+  const { alertStreamKeyRotated } = await import("@/lib/live/pointAlerts");
+  await alertStreamKeyRotated(sellerId).catch(() => {});
+  return ch;
 }
 
 export type IvsStreamState = {

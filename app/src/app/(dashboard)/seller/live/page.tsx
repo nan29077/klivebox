@@ -91,7 +91,7 @@ type IvsInfo = {
 };
 type IvsPoints = {
   balance: number;
-  alert?: { revokedAt: number | null; newKeyAt: number | null; lowWarnedAt: number | null; minutesLeft: number | null } | null;
+  alert?: { revokedAt: number | null; newKeyAt: number | null; lowWarnedAt: number | null; minutesLeft: number | null; keyChangedAt?: number | null } | null;
   minStartPoints: number;
   guide: { inputPerHour: number; perViewerHour: number };
   recent: { id: string; type: string; amount: number; balanceAfter: number; periodStart: string | null; periodEnd: string | null; inputSeconds: number; deliveredSeconds: number; createdAt: string }[];
@@ -420,6 +420,8 @@ export default function SellerLivePage() {
 
   // 생성 다이얼로그가 닫히면 A/B 방식 선택 상태를 항상 초기화(url)로 되돌린다.
   // openCreate/resetCreate 외 경로로 닫혀도 다음 열람 시 방식이 남지 않도록 보강.
+  // 2026-12-20 생성 창을 열 때 키 바뀜 상태를 새로 받아 둔다(다른 기기·대표가 재발급했을 수 있음)
+  useEffect(() => { if (showCreate) loadIvsInfo(); }, [showCreate, loadIvsInfo]);
   useEffect(() => {
     if (!showCreate) {
       setForm(prev => ({ ...prev, liveMode: "link", waitPlatform: null, externalUrl: "", youtubeMode: "url", youtubeChannelInput: "", youtubeStreamKey: "" }));
@@ -687,7 +689,15 @@ export default function SellerLivePage() {
         resetCreate();
         fetchLives();
         if (couponFailed > 0) {
-          appAlert({ message: `라이브는 만들어졌지만 쿠폰 ${couponFailed}개 등록에 실패했습니다. 쿠폰 관리에서 다시 등록해 주세요.`, type: "warning" });
+          await appAlert({ message: `라이브는 만들어졌지만 쿠폰 ${couponFailed}개 등록에 실패했습니다. 쿠폰 관리에서 다시 등록해 주세요.`, type: "warning" });
+        }
+        // 2026-12-20 스트림 키가 바뀐 뒤 아직 새 키로 방송하지 않았으면 만들 때도 안내한다
+        if (data?.keyChanged) {
+          appAlert({
+            title: "스트림 키가 바뀌었어요",
+            message: "최근 스트림 키가 새로 발급됐어요. 예전 키로는 송출이 안 되니 방송 전에 [송출 설정]에서 새 키를 복사해 OBS·PRISM에 다시 넣어 주세요.\n(K-LIVE 앱은 새 키를 자동으로 받아 따로 입력하지 않아도 돼요.)",
+            type: "warning",
+          });
         }
       } else {
         const data = await res.json().catch(() => ({}));
@@ -1153,6 +1163,10 @@ export default function SellerLivePage() {
           </div>
 
           <div className="p-5 space-y-4 max-h-[60vh] overflow-y-auto">
+            {/* 2026-12-20 스트림 키가 바뀐 뒤 아직 새 키로 방송하지 않았으면 생성 창 맨 위에 크게 알린다 */}
+            {ivsEnabled && ivsInfo?.points?.alert?.keyChangedAt && (
+              <StreamKeyChangedNotice changedAt={ivsInfo.points.alert.keyChangedAt} streamKey={ivsInfo.channel?.streamKey || ""} />
+            )}
             {createStep === 1 && (
               <>
                 <ChannelAppearancePicker value={appearSellerId} onChange={setAppearSellerId} />
@@ -3716,6 +3730,36 @@ function LiveSiteSettingsPanel() {
 // 2026-12-20 카드로 바로 충전 + 계좌 입금 충전 요청을 고르는 충전 창(components/shared/LivePointCharge.tsx)
 function ChargeRequestButton({ kind, className, label }: { kind: "charge" | "debt"; className: string; label?: string }) {
   return <LivePointChargeButton kind={kind} label={label} className={className} />;
+}
+
+// 2026-12-20 새 라이브 생성 창: 스트림 키가 바뀌었다는 눈에 띄는 안내(+새 키 복사)
+function StreamKeyChangedNotice({ changedAt, streamKey }: { changedAt: number; streamKey: string }) {
+  const [copied, setCopied] = useState(false);
+  const when = new Date(changedAt).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return (
+    <div className="rounded-xl border-2 border-red-400 bg-red-50 p-4 text-red-900 shadow-sm" role="alert" data-testid="create-key-changed">
+      <div className="flex items-center gap-2">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-red-600 text-white"><Icon name="Warning" size={15} /></span>
+        <p className="text-[15px] font-extrabold">스트림 키가 바뀌었어요!</p>
+      </div>
+      <p className="mt-2 text-[13px] leading-relaxed">
+        {when}에 자체 송출 스트림 키가 새로 발급됐어요. <b>예전 키로는 송출이 안 돼요.</b> 자체 송출로 방송한다면 OBS·PRISM에 아래 새 키를 다시 넣어 주세요.
+      </p>
+      {streamKey ? (
+        <div className="mt-2 flex items-center gap-2 rounded-lg bg-white px-3 py-2 ring-1 ring-red-200">
+          <code className="min-w-0 flex-1 truncate text-[12px] text-gray-800">{streamKey.slice(0, 6)}{"•".repeat(10)}{streamKey.slice(-4)}</code>
+          <button
+            type="button"
+            data-testid="create-key-copy"
+            onClick={async () => { try { await navigator.clipboard.writeText(streamKey); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch {} }}
+            className="shrink-0 rounded-md bg-red-600 px-3 py-1.5 text-[12px] font-bold text-white">{copied ? "복사됨" : "새 키 복사"}</button>
+        </div>
+      ) : (
+        <p className="mt-2 text-[12px] text-red-700">새 키는 라이브 카드의 [송출 설정]에서 확인할 수 있어요.</p>
+      )}
+      <p className="mt-2 text-[12px] text-red-700">K-LIVE 앱은 새 키를 자동으로 받아 따로 입력하지 않아도 돼요. 새 키로 송출이 들어오면 이 안내는 사라져요.</p>
+    </div>
+  );
 }
 
 function LivePointAlertBanner({ points, selfStreaming, onRefresh }: { points: IvsPoints | null; selfStreaming: boolean; onRefresh: () => void }) {

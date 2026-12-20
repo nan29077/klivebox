@@ -28,6 +28,7 @@ import { getYoutubeActualStart } from "@/lib/youtubeLiveTiming";
 import { countLiveViewers } from "@/lib/liveViewers";
 import { endFields, endedData, afterLiveEnd, endRunningLive } from "@/lib/liveEnd";
 import { ensureSellerIvsChannel, isIvsConfigured } from "@/lib/ivs";
+import { alertKeyChangedOnCreate, clearKeyChange, pendingKeyChange } from "@/lib/live/pointAlerts";
 import { getIvsRates, recordingPlaybackUrl } from "@/lib/ivsUsage";
 import { IVS_PLATFORM } from "@/lib/ivsRatesShared";
 import { canIssueSellerStreamKey, walletBalance } from "@/lib/livePoints";
@@ -494,6 +495,7 @@ async function handlePost(req: NextRequest) {
     // 자체 송출(IVS): 포인트가 있는 셀러만. 셀러 채널(1개 재사용)의 RTMPS 주소·스트림 키를 라이브에 복사해 송출 설정에 보여 준다.
     // 2026-12-16: 자체 송출·유튜브 키 방식이 아닌 외부 방송(Facebook 등)에는 쓰지 않는 송출 주소·가짜 키를 저장하지 않는다
     let rtmpUrl: string | null = isYoutube ? YOUTUBE_RTMP_URL : null;
+    let keyChangedAt: number | null = null;
     let streamKey: string | null = isYoutube ? youtubeStreamKey : null;
     if (isIvs) {
       if (!isIvsConfigured()) return integrationNotReady("ivs", "SELLER");
@@ -506,6 +508,8 @@ async function handlePost(req: NextRequest) {
         const ch = await ensureSellerIvsChannel(seller.id);
         rtmpUrl = ch.ingestUrl;
         streamKey = ch.streamKey;
+        // 2026-12-20 키가 바뀐 뒤 아직 새 키로 방송하지 않았으면 새 라이브를 만들 때도 안내한다
+        keyChangedAt = await pendingKeyChange(seller.id).catch(() => null);
       } catch (e: any) {
         return NextResponse.json({ error: `송출 채널 준비 실패: ${e?.message || e}` }, { status: 500 });
       }
@@ -588,7 +592,8 @@ async function handlePost(req: NextRequest) {
       });
     }
 
-    return NextResponse.json({ live });
+    if (keyChangedAt) await alertKeyChangedOnCreate(seller.id, live.id, live.title).catch(() => {});
+    return NextResponse.json({ live, keyChanged: keyChangedAt ? { at: keyChangedAt } : null });
   }
 
   if (action === "start") {
@@ -677,6 +682,8 @@ async function handlePost(req: NextRequest) {
     });
     // 자체 송출 → YouTube 동시 송출(셀러가 켜 둔 경우만). 응답을 기다리지 않고, 실패해도 방송 시작에는 영향 없음.
     if (live.platform === IVS_PLATFORM) void startSimulcast(live.id);
+    // 2026-12-20 새 키로 방송을 시작했으면 '키 바뀜' 안내를 끝낸다
+    if (live.platform === IVS_PLATFORM) await clearKeyChange(live.sellerId).catch(() => {});
     return NextResponse.json({ live, notify });
   }
 
