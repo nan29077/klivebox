@@ -10,7 +10,7 @@ export default function ShopContextSync({ shop }: { shop: ShopMini }) {
     const value = encodeURIComponent(JSON.stringify(shop));
     // 30일 유지, lax (셀러 세계 내 이동 유지용)
     document.cookie = `${KLB_SHOP_COOKIE}=${value}; path=/; max-age=2592000; samesite=lax`;
-  }, [shop.slug, shop.name, shop.logo, shop.mode]);
+  }, [shop.slug, shop.name, shop.logo, shop.mode, shop.orderFormVisible]);
 
   return null;
 }

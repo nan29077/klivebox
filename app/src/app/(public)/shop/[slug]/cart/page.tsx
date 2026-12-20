@@ -8,7 +8,7 @@ import { cartLineLivePrice } from "@/lib/cartLive";
 import SellerShopBottomNav from "@/components/shared/SellerShopBottomNav";
 import SellerShopHeader from "@/components/shared/SellerShopHeader";
 import { Icon } from "@/components/shared/Icon";
-import { getShopSalesMode } from "@/lib/shopSalesModeServer";
+import { getShopSalesPresentation } from "@/lib/shopSalesModeServer";
 import { SHOP_SALES_MODE } from "@/lib/shopSalesMode";
 import { isInfluencerShop } from "@/lib/kliveboxGuard";
 
@@ -45,8 +45,9 @@ export default async function ShopCartPage({
 
   // 셀러샵 판매 방식 — "주문서로 받기" 셀러샵은 장바구니 메뉴가 없다.
   // 그 전에 담아 둔 상품은 그대로 결제할 수 있게 두고, 주문서로 가는 길만 안내한다.
-  const salesMode = await getShopSalesMode({ id: seller.id });
+  const { salesMode, orderFormVisible } = await getShopSalesPresentation({ id: seller.id });
   const orderOnly = salesMode === SHOP_SALES_MODE.ORDER_FORM;
+  const showOrderFormLink = orderOnly && orderFormVisible;
 
   // ★ 이 셀러샵 상품만 — sellerId 로 묶어서 조회한다
   const cartItems = await prisma.cartItem.findMany({
@@ -126,7 +127,7 @@ export default async function ShopCartPage({
         </div>
       </div>
 
-      {orderOnly && (
+      {showOrderFormLink && (
         <div className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-xl border border-brand-200 bg-brand-50 px-4 py-3">
           <p className="text-[12.5px] leading-relaxed text-brand-800">
             {seller.shopName}은(는) 지금 주문서로 주문받고 있어요.
@@ -154,14 +155,14 @@ export default async function ShopCartPage({
             href={`/shop/${slug}`}
             className="mt-5 px-5 py-2.5 rounded-xl bg-brand-500 hover:bg-brand-600 text-white text-[13px] font-bold transition-colors"
           >
-            {orderOnly ? "주문서 작성하러 가기" : "쇼핑하러 가기"}
+            {!orderOnly ? "쇼핑하러 가기" : showOrderFormLink ? "주문서 작성하러 가기" : "셀러샵으로 돌아가기"}
           </Link>
         </div>
       ) : (
         <CartClient initialItems={items} />
       )}
 
-      <SellerShopBottomNav sellerSlug={slug} mode={salesMode} />
+      <SellerShopBottomNav sellerSlug={slug} mode={salesMode} orderFormVisible={orderFormVisible} />
     </div>
   );
 }

@@ -8,6 +8,8 @@ import SellerOrdersTabs from "@/components/shared/SellerOrdersTabs";
 import SalesChannelBar from "@/components/seller/SalesChannelBar";
 import { cardOrderNetAmount } from "@/lib/shopOrderSettlement";
 import { installmentMonthsFromAuthData } from "@/lib/seedpayCancelHint";
+import { normalizeShopSalesMode, showsOrderForm } from "@/lib/shopSalesMode";
+import { getShopOrderFormExposure } from "@/lib/shopSalesModeServer";
 
 export const dynamic = "force-dynamic";
 
@@ -24,6 +26,8 @@ export default async function SellerOrdersPage({
     where: { userId: session!.user!.id },
   });
   if (!seller) redirect("/");
+  const orderFormAvailable = !channelRoom && showsOrderForm(normalizeShopSalesMode(seller.shopSalesMode));
+  const orderFormVisible = orderFormAvailable && await getShopOrderFormExposure(seller.id);
 
   // 방치된 미결제 주문 정리 (이탈 PENDING 이 목록·DB 에 남지 않도록)
   await cleanupStalePendingOrders().catch(() => {});
@@ -213,6 +217,8 @@ export default async function SellerOrdersPage({
         sellerName={seller.shopName}
         cartItems={serializedCart}
         socialSales={socialSales}
+        orderFormAvailable={orderFormAvailable}
+        orderFormVisible={orderFormVisible}
         // 셀러샵 주문서 — 송장 입력 시 구매자 배송 시작 알림톡 스위치 초기값
         shippingAlimtalkEnabled={seller.shippingAlimtalkEnabled === true}
         // 결제 완료 시 셀러 본인에게 주문 접수 알림톡 스위치 초기값

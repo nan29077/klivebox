@@ -30,6 +30,7 @@ export interface ShopSalesModeStatus {
   directProductCount: number;
   /** 라이브 탭 — 샵 기능 관리의 라이브 커머스 */
   liveTabOn: boolean;
+  orderFormExposureOn: boolean;
   /** 주문서 상품 입력 방식 이름 (예: "간편 상품 선택") */
   orderInputLabel: string;
   quickProductCount: number;
@@ -43,7 +44,7 @@ const ICONS = {
 
 const CONFIRM_LINES: Record<ShopSalesMode, string[]> = {
   ORDER_FORM: [
-    "셀러샵에 들어오면 바로 주문서가 보여요.",
+    "주문서 노출을 켜면 셀러샵 홈에 주문서가 펼쳐져요.",
     "상품 탭과 장바구니는 구매자에게 보이지 않아요.",
     "이미 받은 주문과 라이브 방송 화면의 판매는 그대로예요.",
   ],
@@ -53,7 +54,7 @@ const CONFIRM_LINES: Record<ShopSalesMode, string[]> = {
     "상품 번호가 들어간 구매링크는 그대로 주문서로 받아요.",
     "이미 받은 주문서는 지금처럼 처리돼요.",
   ],
-  BOTH: ["주문서 버튼과 상품 진열을 함께 보여줘요. 예전 셀러샵과 같아요."],
+  BOTH: ["상품을 진열하고 주문서 노출을 켰을 때 주문서 버튼도 보여줘요."],
 };
 
 export default function ShopSalesModePicker({
@@ -187,15 +188,18 @@ export default function ShopSalesModePicker({
         <ul className="mt-2 space-y-1.5">
           {orderOn && (
             <StatusRow
-              on
+              on={status.orderFormExposureOn}
               title="주문서"
               detail={
-                status.quickProductCount > 0
-                  ? `${status.orderInputLabel} · 주문서 상품 ${status.quickProductCount}개`
-                  : status.orderInputLabel
+                status.orderFormExposureOn
+                  ? [
+                      status.orderInputLabel,
+                      status.quickProductCount > 0 ? `주문서 상품 ${status.quickProductCount}개` : null,
+                    ].filter(Boolean).join(" · ")
+                  : "주문서 노출이 꺼져 있어요."
               }
-              href="/seller/quick-products"
-              linkLabel="주문서 상품 설정"
+              href="/seller/orders"
+              linkLabel="주문 관리"
             />
           )}
           {productsOn && (

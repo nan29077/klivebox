@@ -3,7 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
 import SellerShopBottomNav from "@/components/shared/SellerShopBottomNav";
 import SellerShopHeader from "@/components/shared/SellerShopHeader";
-import { getShopSalesMode } from "@/lib/shopSalesModeServer";
+import { getShopSalesPresentation } from "@/lib/shopSalesModeServer";
 import AddressesClient from "@/app/(public)/my/addresses/AddressesClient";
 import { isInfluencerShop } from "@/lib/kliveboxGuard";
 
@@ -22,7 +22,7 @@ export default async function ShopAddressesPage({
 }) {
   const { slug } = await Promise.resolve(params);
   // 셀러샵 판매 방식 — "주문서로 받기" 면 상단 장바구니 아이콘·하단 장바구니 메뉴를 숨긴다
-  const salesMode = await getShopSalesMode({ slug });
+  const { salesMode, orderFormVisible } = await getShopSalesPresentation({ slug });
 
   const seller = await prisma.sellerProfile.findUnique({
     where: { slug },
@@ -68,7 +68,7 @@ export default async function ShopAddressesPage({
         stickyTopClass="top-14"
       />
 
-      <SellerShopBottomNav sellerSlug={slug} mode={salesMode} />
+      <SellerShopBottomNav sellerSlug={slug} mode={salesMode} orderFormVisible={orderFormVisible} />
     </div>
   );
 }

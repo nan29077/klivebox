@@ -16,6 +16,7 @@ import ShopThemeColorPicker from "@/components/shared/ShopThemeColorPicker";
 import { getFeatureFlags } from "@/lib/settings";
 import ShopSalesModePicker from "@/components/seller/ShopSalesModePicker";
 import { isShopSalesModeChosen, normalizeShopSalesMode } from "@/lib/shopSalesMode";
+import { getShopOrderFormExposure } from "@/lib/shopSalesModeServer";
 import { productInputModeLabel } from "@/lib/quickProduct";
 import { parseJsonArray } from "@/lib/utils";
 import { isReadonlyPreview } from "@/lib/hq/readonly";
@@ -77,7 +78,7 @@ export default async function SellerShopPage() {
   // ── 셀러샵 판매 방식 카드 아래 "지금 구매자에게 보이는 것" 점검용 숫자 ──
   // 셀러샵(/shop/[slug]) 의 탭 노출 조건과 같은 기준으로 센다.
   const salesModeRaw = (seller as any).shopSalesMode;
-  const [productTabCount, directExposure, quickProductCount, shopMargin] = await Promise.all([
+  const [productTabCount, directExposure, quickProductCount, shopMargin, orderFormExposureOn] = await Promise.all([
     // 구매자 셀러샵의 "상품" 탭과 같은 조건 (shop/[slug]/page.tsx 의 shopProducts where)
     prisma.sellerShopProduct.count({
       where: {
@@ -98,6 +99,7 @@ export default async function SellerShopPage() {
     }),
     prisma.sellerQuickProduct.count({ where: { sellerId: seller.userId, isActive: true } }),
     getSellerShopMargin(seller.id),
+    getShopOrderFormExposure(seller.id),
   ]);
   const selectedDirectIds = parseJsonArray(directExposure?.productIds);
   const directProductCount = directExposure?.isEnabled
@@ -122,6 +124,7 @@ export default async function SellerShopPage() {
           directTabOn: Boolean(directExposure?.isEnabled) && directProductCount > 0,
           directProductCount,
           liveTabOn: flags.liveCommerce && Boolean(seller.featureLiveCommerce),
+          orderFormExposureOn,
           orderInputLabel: productInputModeLabel(seller.productInputMode),
           quickProductCount,
         }}

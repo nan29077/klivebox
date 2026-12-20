@@ -8,7 +8,7 @@ import ShopContextSync from "@/components/shared/ShopContextSync";
 import SellerShopHeader from "@/components/shared/SellerShopHeader";
 import SellerShopBottomNav from "@/components/shared/SellerShopBottomNav";
 import { DEFAULT_SHOP_BANNER } from "@/lib/defaults";
-import { getShopSalesMode } from "@/lib/shopSalesModeServer";
+import { getShopSalesPresentation } from "@/lib/shopSalesModeServer";
 import { parseMoLinkSegment } from "@/lib/moLink";
 import { SHOP_NOTICE_NO_ORDER_FORM, showsOrderForm } from "@/lib/shopSalesMode";
 import { isInfluencerShop } from "@/lib/kliveboxGuard";
@@ -72,7 +72,7 @@ export default async function ShopOrderPage({
 
   // 셀러샵 판매 방식이 "상품 진열해서 팔기" 면 빈 주문서는 받지 않는다 → 셀러샵 홈으로 안내.
   // 평생번호 구매링크(상품 번호가 붙은 링크)는 셀러가 직접 만든 것이므로 그대로 주문서를 연다.
-  const salesMode = await getShopSalesMode({ id: seller.id });
+  const { salesMode, orderFormVisible } = await getShopSalesPresentation({ id: seller.id });
   if (!showsOrderForm(salesMode) && parseMoLinkSegment(moPreset).length === 0) {
     redirect(`${shopHref}?notice=${SHOP_NOTICE_NO_ORDER_FORM}`);
   }
@@ -80,7 +80,7 @@ export default async function ShopOrderPage({
   return (
     <div className="min-h-screen bg-white">
       <ShopContextSync
-        shop={{ slug: seller.slug, name: seller.shopName, logo: seller.shopLogo ?? null, mode: salesMode }}
+        shop={{ slug: seller.slug, name: seller.shopName, logo: seller.shopLogo ?? null, mode: salesMode, orderFormVisible }}
       />
       <ShopLoginGate sellerName={seller.shopName} sellerSlug={seller.slug} />
 
@@ -113,7 +113,7 @@ export default async function ShopOrderPage({
         </div>
       </main>
 
-      <SellerShopBottomNav sellerSlug={seller.slug} mode={salesMode} />
+      <SellerShopBottomNav sellerSlug={seller.slug} mode={salesMode} orderFormVisible={orderFormVisible} />
     </div>
   );
 }

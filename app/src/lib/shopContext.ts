@@ -14,6 +14,7 @@ export interface ShopMini {
    * 서브페이지 하단 메뉴가 "주문서로 받기" 셀러에게 장바구니를 숨길 때 쓴다. 없으면 BOTH 로 본다.
    */
   mode?: string;
+  orderFormVisible?: boolean;
 }
 
 // 쿠키 raw 문자열 → ShopMini (실패 시 null)
@@ -27,6 +28,7 @@ export function parseShopCookie(raw: string | undefined | null): ShopMini | null
         name: obj.name,
         logo: typeof obj.logo === "string" ? obj.logo : null,
         ...(typeof obj.mode === "string" ? { mode: obj.mode } : {}),
+        ...(typeof obj.orderFormVisible === "boolean" ? { orderFormVisible: obj.orderFormVisible } : {}),
       };
     }
   } catch {

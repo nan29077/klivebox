@@ -45,6 +45,7 @@ export default function ShopOrderOnlyHome({
   productCount,
   footerInfo,
   showJoinCta,
+  orderFormVisible,
   againKey,
 }: {
   seller: ShopOrderOnlySeller;
@@ -54,6 +55,7 @@ export default function ShopOrderOnlyHome({
   productCount: number;
   footerInfo: React.ComponentProps<typeof SellerShopFooter>["sellerInfo"];
   showJoinCta: boolean;
+  orderFormVisible: boolean;
   /** 제출 후 "하나 더 작성하기" 를 누를 때마다 1씩 올라가 주문서를 새로 그린다 */
   againKey: number;
 }) {
@@ -62,7 +64,7 @@ export default function ShopOrderOnlyHome({
   return (
     <div className="animate-fade-in min-h-screen supports-[height:100dvh]:min-h-[100dvh] bg-gray-50">
       <ShopContextSync
-        shop={{ slug: seller.slug, name: seller.shopName, logo: seller.shopLogo, mode: SHOP_SALES_MODE.ORDER_FORM }}
+        shop={{ slug: seller.slug, name: seller.shopName, logo: seller.shopLogo, mode: SHOP_SALES_MODE.ORDER_FORM, orderFormVisible }}
       />
       <ShopLoginGate sellerName={seller.shopName} sellerSlug={seller.slug} />
       <ShopAddressPopup sellerSlug={seller.slug} />
@@ -87,16 +89,18 @@ export default function ShopOrderOnlyHome({
         productCount={productCount}
       >
         {/* 주문 순서 — 처음 온 구매자도 무엇을 하면 되는지 한눈에 */}
-        <ol className="mt-4 grid grid-cols-3 gap-1.5" aria-label="주문 순서">
-          {STEPS.map((label, i) => (
-            <li key={label} className="rounded-xl bg-brand-50 px-1.5 py-2.5 text-center">
-              <span className="mx-auto mb-1 flex h-5 w-5 items-center justify-center rounded-full bg-brand-600 text-[11px] font-bold text-white">
-                {i + 1}
-              </span>
-              <span className="block text-[11.5px] font-semibold leading-tight text-gray-700">{label}</span>
-            </li>
-          ))}
-        </ol>
+        {orderFormVisible && (
+          <ol className="mt-4 grid grid-cols-3 gap-1.5" aria-label="주문 순서">
+            {STEPS.map((label, i) => (
+              <li key={label} className="rounded-xl bg-brand-50 px-1.5 py-2.5 text-center">
+                <span className="mx-auto mb-1 flex h-5 w-5 items-center justify-center rounded-full bg-brand-600 text-[11px] font-bold text-white">
+                  {i + 1}
+                </span>
+                <span className="block text-[11.5px] font-semibold leading-tight text-gray-700">{label}</span>
+              </li>
+            ))}
+          </ol>
+        )}
 
         {seller.csPhone && (
           <a
@@ -119,16 +123,18 @@ export default function ShopOrderOnlyHome({
 
       {/* ───── 주문서 — 셀러샵 본문에 바로 펼친다 ───── */}
       <main className="px-4 pt-3 pb-2">
-        <div id="order-form" className="rounded-2xl border border-gray-100 bg-white shadow-sm overflow-hidden flex flex-col">
-          <ShopOrderForm
-            key={`order-form-${againKey}`}
-            sellerId={seller.id}
-            sellerName={seller.shopName}
-            variant="page"
-            shopHref={`${shopPath}?again=${againKey + 1}`}
-            shopHrefLabel="주문서 하나 더 작성하기"
-          />
-        </div>
+        {orderFormVisible && (
+          <div id="order-form" className="rounded-2xl border border-gray-100 bg-white shadow-sm overflow-hidden flex flex-col">
+            <ShopOrderForm
+              key={`order-form-${againKey}`}
+              sellerId={seller.id}
+              sellerName={seller.shopName}
+              variant="page"
+              shopHref={`${shopPath}?again=${againKey + 1}`}
+              shopHrefLabel="주문서 하나 더 작성하기"
+            />
+          </div>
+        )}
 
         {showJoinCta && (
           <div className="mt-3">
@@ -141,7 +147,7 @@ export default function ShopOrderOnlyHome({
 
       {/* 셀러샵 전용 하단 네비 높이만큼 여백 */}
       <div className="h-16" style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }} />
-      <SellerShopBottomNav sellerSlug={seller.slug} mode={SHOP_SALES_MODE.ORDER_FORM} />
+      <SellerShopBottomNav sellerSlug={seller.slug} mode={SHOP_SALES_MODE.ORDER_FORM} orderFormVisible={orderFormVisible} />
 
       <style>{`
         @keyframes heartbeat {

@@ -5,7 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { formatPrice } from "@/lib/utils";
 import SellerShopBottomNav from "@/components/shared/SellerShopBottomNav";
 import SellerShopHeader from "@/components/shared/SellerShopHeader";
-import { getShopSalesMode } from "@/lib/shopSalesModeServer";
+import { getShopSalesPresentation } from "@/lib/shopSalesModeServer";
 import ShopLogoutButton from "@/components/shared/ShopLogoutButton";
 import { auth } from "@/lib/auth";
 import { pickBuyerAvatar } from "@/lib/defaults";
@@ -35,7 +35,7 @@ export default async function ShopMyPage({
 }) {
   const { slug } = await Promise.resolve(params);
   // 셀러샵 판매 방식 — "주문서로 받기" 면 상단 장바구니 아이콘·하단 장바구니 메뉴를 숨긴다
-  const salesMode = await getShopSalesMode({ slug });
+  const { salesMode, orderFormVisible } = await getShopSalesPresentation({ slug });
 
   const seller = await prisma.sellerProfile.findUnique({
     where: { slug },
@@ -248,7 +248,7 @@ export default async function ShopMyPage({
         </div>
       </div>
 
-      <SellerShopBottomNav sellerSlug={slug} mode={salesMode} />
+      <SellerShopBottomNav sellerSlug={slug} mode={salesMode} orderFormVisible={orderFormVisible} />
     </div>
   );
 }

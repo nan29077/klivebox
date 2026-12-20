@@ -1,12 +1,15 @@
 "use client";
 
 import { useEffect, useState, useCallback } from "react";
+import Link from "next/link";
 import QuickProductManager from "@/components/shared/QuickProductManager";
 import QuickProductGuide from "@/components/shared/QuickProductGuide";
 import type { QuickFan } from "@/components/shared/QuickProductFanSelector";
 import { normalizeProductInputMode, type ProductInputMode } from "@/lib/quickProduct";
 import { Modal } from "@/components/ui/Modal";
 import { ErrorState, LoadingState } from "@/components/ui/States";
+import { Switch } from "@/components/ui/Switch";
+import { useToast } from "@/components/ui/Toast";
 
 /**
  * 간편 상품 설정(내부 이름: 주문서 상품) — PC 는 가운데 팝업, 모바일은 아래에서 올라오는 시트(공용 Modal).
@@ -27,13 +30,41 @@ import { ErrorState, LoadingState } from "@/components/ui/States";
 export default function QuickProductModal({
   open,
   onClose,
+  orderFormAvailable,
+  initialOrderFormVisible,
 }: {
   open: boolean;
   onClose: () => void;
+  orderFormAvailable: boolean;
+  initialOrderFormVisible: boolean;
 }) {
   const [fans, setFans] = useState<QuickFan[] | null>(null);
   const [initialMode, setInitialMode] = useState<ProductInputMode | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [orderFormVisible, setOrderFormVisible] = useState(initialOrderFormVisible);
+  const [savingVisibility, setSavingVisibility] = useState(false);
+  const toast = useToast();
+
+  const saveVisibility = async (enabled: boolean) => {
+    setSavingVisibility(true);
+    try {
+      const res = await fetch("/api/seller/shop-orders/visibility", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || "주문서 노출 설정을 저장하지 못했습니다.");
+      }
+      setOrderFormVisible(enabled);
+      toast.success(enabled ? "셀러샵에 주문서를 표시합니다." : "셀러샵에서 주문서를 숨겼습니다.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "주문서 노출 설정을 저장하지 못했습니다.");
+    } finally {
+      setSavingVisibility(false);
+    }
+  };
 
   // 팝업을 열 때만 구매자 명단과 현재 상품등록방식을 가져온다 — 주문 관리 화면을 무겁게 하지 않는다
   const loadFans = useCallback(async () => {
@@ -70,11 +101,31 @@ export default function QuickProductModal({
       open={open}
       onClose={onClose}
       title="주문서 설정"
-      description="구매자 주문서에 상품을 어떻게 남길지 고르고, 필요하면 간편 상품을 미리 등록해 둡니다."
+      description="셀러샵 주문서 노출과 상품 입력 방식을 설정합니다."
       size="2xl"
       bodyClassName="px-5 py-4 space-y-4"
     >
       <div style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }} className="space-y-4">
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-gray-100 bg-gray-50 px-4 py-3">
+          <div>
+            <p className="text-sm font-bold text-gray-900">셀러샵에 주문서 표시</p>
+            <p className="mt-1 text-xs leading-relaxed text-gray-600">
+              {orderFormAvailable ? (
+                "끄면 셀러샵에서 주문서 작성 버튼과 홈에 펼쳐진 주문서를 숨겨요."
+              ) : (
+                <><Link href="/seller/shop" className="font-semibold text-brand-700 underline">샵 관리</Link>에서 주문서를 사용하는 판매 방식을 선택하면 켤 수 있어요.</>
+              )}
+            </p>
+          </div>
+          <Switch
+            checked={orderFormAvailable && orderFormVisible}
+            onChange={saveVisibility}
+            label="셀러샵에 주문서 표시"
+            disabled={!orderFormAvailable}
+            loading={savingVisibility}
+          />
+        </div>
+
         <QuickProductGuide />
 
         {error ? (

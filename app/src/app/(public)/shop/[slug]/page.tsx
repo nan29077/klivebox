@@ -30,6 +30,7 @@ import {
   normalizeShopSalesMode,
   showsOrderForm,
 } from "@/lib/shopSalesMode";
+import { getShopOrderFormExposure } from "@/lib/shopSalesModeServer";
 import { isInfluencerShop } from "@/lib/kliveboxGuard";
 import { auth } from "@/lib/auth";
 import { ShopNotReady, ShopPreviewBanner } from "@/components/shared/ShopNotReady";
@@ -194,7 +195,8 @@ export default async function SellerShopPage({
   const showProfileLive = manualLiveOn || !!currentLiveRaw;
 
   // ───── 셀러샵 판매 방식 (샵 관리에서 셀러가 고름. 비어 있으면 "둘 다" = 예전 화면 그대로) ─────
-  const salesMode = normalizeShopSalesMode((seller as any).shopSalesMode);
+  const salesMode = normalizeShopSalesMode(seller.shopSalesMode);
+  const orderFormVisible = showsOrderForm(salesMode) && await getShopOrderFormExposure(seller.id);
   const sp = (await Promise.resolve(searchParams)) ?? {};
   const spOne = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
   const footerInfo = {
@@ -408,6 +410,7 @@ export default async function SellerShopPage({
         liveHref={profileLiveHref}
         footerInfo={footerInfo}
         showJoinCta={FEATURE_REFERRAL}
+        orderFormVisible={orderFormVisible}
         againKey={againKey}
       />
       </>
@@ -452,9 +455,8 @@ export default async function SellerShopPage({
         fanCount={fanCount}
         productCount={visibleProductCount}
       >
-        {/* 주문서 작성하기 — 계좌이체 / 카드결제 2탭.
-            판매 방식이 "상품 진열해서 팔기" 면 숨긴다. */}
-        {showsOrderForm(salesMode) && (
+        {/* 주문서 작성하기 — 계좌이체 / 카드결제 2탭. */}
+        {orderFormVisible && (
           <ShopOrderFormButton
             sellerId={seller.id}
             sellerName={seller.shopName}

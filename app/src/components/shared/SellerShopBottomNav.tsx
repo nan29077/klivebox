@@ -17,6 +17,7 @@ import { SHOP_SALES_MODE, normalizeShopSalesMode } from "@/lib/shopSalesMode";
 export default function SellerShopBottomNav({
   sellerSlug,
   mode,
+  orderFormVisible,
 }: {
   sellerSlug: string;
   /**
@@ -24,6 +25,7 @@ export default function SellerShopBottomNav({
    * 넘기지 않으면 셀러샵 쿠키(ShopContextSync 가 저장)에 기억된 값을, 그것도 없으면 "둘 다" 를 쓴다.
    */
   mode?: string;
+  orderFormVisible?: boolean;
 }) {
   const pathname = usePathname() ?? "";
   const router = useRouter();
@@ -53,16 +55,16 @@ export default function SellerShopBottomNav({
 
   // "주문서로 받기" 셀러샵은 홈이 곧 주문서이고 장바구니가 없다.
   const { shop: chromeShop } = useShopChrome();
-  const effectiveMode = normalizeShopSalesMode(
-    mode ?? (chromeShop && chromeShop.slug === sellerSlug ? chromeShop.mode : undefined),
-  );
+  const currentShop = chromeShop?.slug === sellerSlug ? chromeShop : null;
+  const effectiveMode = normalizeShopSalesMode(mode ?? currentShop?.mode);
   const orderOnly = effectiveMode === SHOP_SALES_MODE.ORDER_FORM;
+  const orderFormHome = orderOnly && (orderFormVisible ?? currentShop?.orderFormVisible ?? true);
 
   const allItems = [
     {
       href: `/shop/${sellerSlug}`,
-      icon: orderOnly ? "File" : "Home",
-      label: orderOnly ? "주문서" : "홈",
+      icon: orderFormHome ? "File" : "Home",
+      label: orderFormHome ? "주문서" : "홈",
       active: pathname === `/shop/${sellerSlug}`,
       key: "home",
     },

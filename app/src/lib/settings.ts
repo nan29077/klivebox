@@ -8,6 +8,7 @@ import { groupBackdropPrefix, groupFeaturedPrefix } from "@/lib/klivebox/storefr
 import { prisma } from "@/lib/prisma";
 import { findSideBackground, SIDE_BACKGROUND_SETTING_KEY } from "@/lib/sideBackgrounds";
 import { SELLER_SHOP_MARGIN_PREFIX } from "@/lib/shopAppearance";
+import { SELLER_SHOP_ORDER_FORM_VISIBILITY_PREFIX } from "@/lib/shopSalesMode";
 import { PLATFORM_INFO } from "@/lib/platformInfo";
 import {
   FEATURE_DEFAULTS,
@@ -68,7 +69,14 @@ export const getSettingsMap = cache(async (): Promise<Record<string, string>> =>
   if (process.env.NODE_ENV !== "production" && process.env.KLIVEBOX_LOCAL_PREVIEW === "1") return {};
   try {
     const rows = await prisma.setting.findMany({
-      where: { NOT: [{ key: { startsWith: SELLER_SHOP_MARGIN_PREFIX } }, { key: { startsWith: groupFeaturedPrefix } }, { key: { startsWith: groupBackdropPrefix } }] },
+      where: {
+        NOT: [
+          { key: { startsWith: SELLER_SHOP_MARGIN_PREFIX } },
+          { key: { startsWith: SELLER_SHOP_ORDER_FORM_VISIBILITY_PREFIX } },
+          { key: { startsWith: groupFeaturedPrefix } },
+          { key: { startsWith: groupBackdropPrefix } },
+        ],
+      },
       select: { key: true, value: true },
     });
     return Object.fromEntries(rows.map((r) => [r.key, r.value]));

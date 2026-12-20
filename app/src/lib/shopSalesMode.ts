@@ -21,6 +21,7 @@ export const SHOP_SALES_MODE = {
 export type ShopSalesMode = (typeof SHOP_SALES_MODE)[keyof typeof SHOP_SALES_MODE];
 
 export const SHOP_SALES_MODE_VALUES: string[] = Object.values(SHOP_SALES_MODE);
+export const SELLER_SHOP_ORDER_FORM_VISIBILITY_PREFIX = "seller.shopOrderFormVisible.";
 
 /** 알 수 없는 값·빈 값은 모두 BOTH(예전 화면 그대로) */
 export function normalizeShopSalesMode(raw: unknown): ShopSalesMode {
@@ -56,7 +57,7 @@ export const SHOP_SALES_MODE_OPTIONS: {
     value: SHOP_SALES_MODE.ORDER_FORM,
     label: "주문서로 받기",
     short: "주문서만",
-    desc: "셀러샵에 들어오면 바로 주문서가 보여요. 상품 목록과 장바구니는 없어요.",
+    desc: "노출을 켜면 셀러샵 홈에 주문서가 펼쳐져요. 상품 목록과 장바구니는 숨겨요.",
   },
   {
     value: SHOP_SALES_MODE.PRODUCTS,
@@ -68,7 +69,7 @@ export const SHOP_SALES_MODE_OPTIONS: {
     value: SHOP_SALES_MODE.BOTH,
     label: "둘 다",
     short: "둘 다",
-    desc: "주문서 버튼과 상품 진열을 함께 보여줘요. 지금까지의 셀러샵과 같아요.",
+    desc: "상품을 진열하고 노출을 켰을 때 주문서 버튼도 보여줘요.",
   },
 ];
 

@@ -10,7 +10,7 @@ import SellerShopHeader from "@/components/shared/SellerShopHeader";
 import BuyerShopOrders from "@/components/shared/BuyerShopOrders";
 import { Icon } from "@/components/shared/Icon";
 import { NO_IMAGE } from "@/lib/defaults";
-import { getShopSalesMode } from "@/lib/shopSalesModeServer";
+import { getShopSalesPresentation } from "@/lib/shopSalesModeServer";
 import { SHOP_SALES_MODE } from "@/lib/shopSalesMode";
 import { isInfluencerShop } from "@/lib/kliveboxGuard";
 
@@ -76,7 +76,7 @@ export default async function ShopOrdersPage({
   const sp = (await Promise.resolve(searchParams)) ?? {};
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
   // 셀러샵 판매 방식 — "주문서로 받기" 면 주문서 탭이 먼저 열리고 앞에 놓인다.
-  const salesMode = await getShopSalesMode({ id: seller.id });
+  const { salesMode, orderFormVisible } = await getShopSalesPresentation({ id: seller.id });
   const orderFirstMode = salesMode === SHOP_SALES_MODE.ORDER_FORM;
   const rawTab = one(sp.tab);
   const tab =
@@ -259,7 +259,7 @@ export default async function ShopOrdersPage({
         </div>
       )}
 
-      <SellerShopBottomNav sellerSlug={slug} mode={salesMode} />
+      <SellerShopBottomNav sellerSlug={slug} mode={salesMode} orderFormVisible={orderFormVisible} />
     </div>
   );
 }

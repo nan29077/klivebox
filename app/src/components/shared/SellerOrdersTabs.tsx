@@ -157,6 +157,8 @@ interface Props {
   sellerId: string;
   sellerName: string;
   cartItems: CartItem[];
+  orderFormAvailable: boolean;
+  orderFormVisible: boolean;
   // 카드결제 주문서(SocialOrder PAID) 매출 합산용 (주문관리 상단 집계 카드에 반영)
   socialSales?: { amount: number; paidAt: string }[];
   /** 셀러샵 주문서 — 송장을 처음 저장할 때 구매자에게 배송 시작 알림톡을 보내는지 (SellerProfile.shippingAlimtalkEnabled) */
@@ -178,7 +180,20 @@ type OrdersTabKey = "orders" | "cart" | "account" | "card";
 
 const ORDERS_TAB_KEYS: OrdersTabKey[] = ["orders", "cart", "account", "card"];
 
-export default function SellerOrdersTabs({ orders, sellerId, sellerName, cartItems, socialSales = [], shippingAlimtalkEnabled = false, orderPlacedAlimtalkEnabled = true, initialTab, initialQuery = "", channelRoom = false }: Props) {
+export default function SellerOrdersTabs({
+  orders,
+  sellerId,
+  sellerName,
+  cartItems,
+  orderFormAvailable,
+  orderFormVisible,
+  socialSales = [],
+  shippingAlimtalkEnabled = false,
+  orderPlacedAlimtalkEnabled = true,
+  initialTab,
+  initialQuery = "",
+  channelRoom = false,
+}: Props) {
   const { appAlert } = useAppDialog();
   const toast = useToast();
   // 2026-12-09 채널 방송실은 주문서(계좌 입금·카드 결제)를 만들 수 없어 그 두 탭을 두지 않는다(장바구니 탭은 둔다)
@@ -409,7 +424,12 @@ export default function SellerOrdersTabs({ orders, sellerId, sellerName, cartIte
       )}
 
       {/* 간편 상품 등록방식 선택 — PC 팝업 / 모바일 바텀시트 */}
-      <QuickProductModal open={quickProductOpen} onClose={() => setQuickProductOpen(false)} />
+      <QuickProductModal
+        open={quickProductOpen}
+        onClose={() => setQuickProductOpen(false)}
+        orderFormAvailable={orderFormAvailable}
+        initialOrderFormVisible={orderFormVisible}
+      />
     </div>
   );
 }

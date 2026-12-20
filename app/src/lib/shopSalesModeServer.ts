@@ -1,5 +1,8 @@
 import { prisma } from "@/lib/prisma";
-import { normalizeShopSalesMode, SHOP_SALES_MODE, type ShopSalesMode } from "@/lib/shopSalesMode";
+import { normalizeShopSalesMode, SELLER_SHOP_ORDER_FORM_VISIBILITY_PREFIX, showsOrderForm } from "@/lib/shopSalesMode";
+import { setSettings } from "@/lib/settings";
+
+type SellerLookup = { id: string } | { slug: string };
 
 /**
  * 셀러샵 판매 방식을 DB 에서 읽는다 (서버 전용).
@@ -9,21 +12,40 @@ import { normalizeShopSalesMode, SHOP_SALES_MODE, type ShopSalesMode } from "@/l
  */
 let warned = false;
 
-export async function getShopSalesMode(
-  where: { id: string } | { slug: string },
-): Promise<ShopSalesMode> {
+async function findShopSalesProfile(where: SellerLookup) {
   try {
-    const row = await prisma.sellerProfile.findUnique({
+    return await prisma.sellerProfile.findUnique({
       where,
-      // prisma generate 전에도 타입 검사가 통과하도록 as any — 실제 칸 이름은 schema.prisma 의 shopSalesMode
-      select: { shopSalesMode: true } as any,
+      select: { id: true, shopSalesMode: true },
     });
-    return normalizeShopSalesMode((row as any)?.shopSalesMode);
   } catch (e: any) {
     if (!warned) {
       warned = true;
       console.warn("[shopSalesMode] 판매 방식을 읽지 못해 '둘 다'로 처리합니다:", e?.message || e);
     }
-    return SHOP_SALES_MODE.BOTH;
+    return null;
   }
+}
+
+export async function getShopSalesMode(where: SellerLookup) {
+  return normalizeShopSalesMode((await findShopSalesProfile(where))?.shopSalesMode);
+}
+
+export async function getShopOrderFormExposure(sellerId: string) {
+  const setting = await prisma.setting.findUnique({
+    where: { key: SELLER_SHOP_ORDER_FORM_VISIBILITY_PREFIX + sellerId },
+    select: { value: true },
+  });
+  return setting?.value !== "false";
+}
+
+export async function setShopOrderFormExposure(sellerId: string, enabled: boolean) {
+  await setSettings({ [SELLER_SHOP_ORDER_FORM_VISIBILITY_PREFIX + sellerId]: String(enabled) });
+}
+
+export async function getShopSalesPresentation(where: SellerLookup) {
+  const seller = await findShopSalesProfile(where);
+  const salesMode = normalizeShopSalesMode(seller?.shopSalesMode);
+  const orderFormVisible = showsOrderForm(salesMode) && (!seller || await getShopOrderFormExposure(seller.id));
+  return { salesMode, orderFormVisible };
 }
