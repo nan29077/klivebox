@@ -16,7 +16,7 @@ import {
   SELLER_REF_COOKIE,
   SELLER_REF_COOKIE_OPTIONS,
   isValidSellerSlug,
-} from "@/lib/referral";
+} from "@/lib/referralCookie";
 import { KLB_SHOP_COOKIE } from "@/lib/shopContext";
 import { ENTRY_SELLER_COOKIE, ENTRY_SELLER_COOKIE_OPTIONS, entryFromLiveCode, entryFromSlug } from "@/lib/entrySellerCookie";
 

@@ -8,28 +8,15 @@
 // - 쿠키는 httpOnly 이며, 클라이언트는 /api/seller/lookup 을 통해 서버에서 값을 읽는다.
 
 import type { PrismaClient } from "@/generated/prisma";
+import { isValidSellerSlug } from "@/lib/referralCookie";
 import { syncSellerFanCount } from "@/lib/sellerFans";
 
-export const SELLER_REF_COOKIE = "klb_ref";
-export const SELLER_REF_COOKIE_MAX_AGE = 60 * 60 * 24 * 7; // 7일
-
-export const SELLER_REF_COOKIE_OPTIONS = {
-  maxAge: SELLER_REF_COOKIE_MAX_AGE,
-  path: "/",
-  sameSite: "lax" as const,
-  httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
-};
-
-/**
- * 셀러 slug 정합성 검사.
- * SellerProfile.slug 는 가입 시 a-z0-9- 패턴으로 생성됨.
- */
-export function isValidSellerSlug(value: unknown): value is string {
-  if (typeof value !== "string") return false;
-  if (value.length === 0 || value.length > 64) return false;
-  return /^[a-z0-9][a-z0-9-_]*$/i.test(value);
-}
+export {
+  isValidSellerSlug,
+  SELLER_REF_COOKIE,
+  SELLER_REF_COOKIE_MAX_AGE,
+  SELLER_REF_COOKIE_OPTIONS,
+} from "@/lib/referralCookie";
 
 /**
  * 신규 구매회원 가입 시 추천인(셀러) 귀속을 처리하는 공통 헬퍼.
