@@ -1,5 +1,7 @@
 "use client";
 
+import { useRoomLinks } from "@/components/live/useHostRoom";
+import { roomFetch } from "@/lib/live/roomClient";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Loader2 } from "lucide-react";
@@ -24,6 +26,7 @@ type Overview = {
 const n = (v: number) => v.toLocaleString("ko-KR");
 
 export default function LiveNoticePanel({ liveId, status }: { liveId: string; status: string }) {
+  const links = useRoomLinks();
   const toast = useToast();
   const isLive = status === "LIVE";
   const [open, setOpen] = useState(isLive);
@@ -34,7 +37,7 @@ export default function LiveNoticePanel({ liveId, status }: { liveId: string; st
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/seller/live/notice?liveId=${encodeURIComponent(liveId)}`, { cache: "no-store" });
+      const res = await roomFetch(`/api/seller/live/notice?liveId=${encodeURIComponent(liveId)}`, { cache: "no-store" });
       if (res.ok) setData(await res.json());
     } catch { /* 다음에 다시 */ } finally { setLoading(false); }
   }, [liveId]);
@@ -52,7 +55,7 @@ export default function LiveNoticePanel({ liveId, status }: { liveId: string; st
     if (busy) return;
     setBusy(true);
     try {
-      const res = await fetch("/api/seller/live/notice", {
+      const res = await roomFetch("/api/seller/live/notice", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ liveId, action, ...extra }),
@@ -107,7 +110,7 @@ export default function LiveNoticePanel({ liveId, status }: { liveId: string; st
           {plan.state === "WAITING_BALANCE" && (
             <p className="font-semibold text-amber-800">
               잔액이 부족해 멈췄어요. {plan.autoResume ? "충전하면 1분 안에 자동으로 이어서 보내요." : "충전한 뒤 [이어서 보내기]를 눌러 주세요."}{" "}
-              <Link href="/seller/alimtalk" className="underline underline-offset-2">알림톡 충전하기</Link>
+              <Link href={links.tool("alimtalk")} className="underline underline-offset-2">알림톡 충전하기</Link>
             </p>
           )}
           {plan.state === "FAILED" && <p className="font-semibold text-red-700">보내지 못했어요: {plan.reason}</p>}
@@ -146,7 +149,7 @@ export default function LiveNoticePanel({ liveId, status }: { liveId: string; st
           {short && (
             <p className="font-semibold text-amber-800">
               잔액이 {n(target - balance)}건 모자라요. 방송을 시작하면 {n(balance)}명에게 먼저 보내고, 나머지는 충전하면 이어서 보내요.{" "}
-              <Link href="/seller/alimtalk" className="underline underline-offset-2">알림톡 충전하기</Link>
+              <Link href={links.tool("alimtalk")} className="underline underline-offset-2">알림톡 충전하기</Link>
             </p>
           )}
           {target > 0 && autoToggle}

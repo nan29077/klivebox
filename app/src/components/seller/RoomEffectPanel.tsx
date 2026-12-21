@@ -1,4 +1,5 @@
 "use client";
+import { roomFetch } from "@/lib/live/roomClient";
 import { useEffect, useRef, useState } from "react";
 import { EffectScene, Motif } from "@/components/live/RoomEffect";
 import { categories, durations, durationLabel, roomEffects, strengths, type RoomEffect } from "@/lib/live/roomEffects";
@@ -51,7 +52,7 @@ function Controls({ live }: { live?: Show }) {
     async function load() {
       const token = ++seq.current;
       try {
-        const res = await fetch("/api/live/room-effect?liveId=" + encodeURIComponent(liveId!), { cache: "no-store" });
+        const res = await roomFetch("/api/live/room-effect?liveId=" + encodeURIComponent(liveId!), { cache: "no-store" });
         if (!res.ok) throw Error();
         const d = await res.json();
         if (cancelled || seq.current !== token) return;
@@ -88,7 +89,7 @@ function Controls({ live }: { live?: Show }) {
     seq.current++;
     setBusy(true);
     try {
-      const res = await fetch("/api/live/room-effect", {
+      const res = await roomFetch("/api/live/room-effect", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ liveId, id: on ? id : null, level, seconds }),

@@ -2,6 +2,7 @@
 // 조회에 실패해도 취소 흐름을 막지 않도록 항상 문자열(실패 시 빈 문자열)을 돌려준다.
 // 취소 자체는 절대 막지 않는다 — 안내만 한다(2026-11-16 결정).
 
+import { roomFetch } from "@/lib/live/roomClient";
 import { useCallback, useState } from "react";
 
 export type CancelImpactKind = "ORDER" | "SOCIAL";
@@ -16,7 +17,7 @@ export async function fetchCancelImpactMessage(
     if (partialAmount != null && Number.isFinite(partialAmount) && partialAmount > 0) {
       qs.set("amount", String(Math.round(partialAmount)));
     }
-    const res = await fetch(`/api/settlement/cancel-impact?${qs.toString()}`, { cache: "no-store" });
+    const res = await roomFetch(`/api/settlement/cancel-impact?${qs.toString()}`, { cache: "no-store" });
     if (!res.ok) return "";
     const data = await res.json().catch(() => null);
     return typeof data?.message === "string" ? data.message : "";

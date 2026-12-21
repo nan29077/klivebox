@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { studioAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { getAlimtalkPricePerMsg } from "@/lib/settings";
 import { logPayment } from "@/lib/paymentLog";
@@ -80,6 +80,6 @@ export async function POST(request: Request) {
     credits,
     totalAmount,
     pricePerMsg,
-    launchUrl: `/api/seller/alimtalk/charge/launch?chargeId=${charge.id}`,
+    launchUrl: `/api/seller/alimtalk/charge/launch?chargeId=${charge.id}${session.user.channelBack ? "&room=" + user.sellerProfile.id : ""}`,
   });
 }

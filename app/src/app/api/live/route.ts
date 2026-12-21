@@ -14,7 +14,7 @@ import { lockLiveProducts } from "@/lib/live/productLock";
 import { liveProductEvents, notifyLiveProducts, publishLivePause, recentChatEffects } from "@/lib/live/productEvents";
 import { livePriceInputProblem, livePriceToSave, hasLivePriceInput, viewerLivePrices, livePriceIssues } from "@/lib/live/priceServer";
 import { startSimulcast } from "@/lib/simulcast";
-import { auth } from "@/lib/auth";
+import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { notifyLiveStartToFollowers, type LiveNotifyResult } from "@/lib/liveNotify";
 import { createLiveStartNotifications } from "@/lib/notifications";

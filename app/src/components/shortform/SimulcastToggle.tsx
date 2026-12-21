@@ -1,6 +1,8 @@
 "use client";
 // 자체 송출 → 내 YouTube 채널 동시 송출 스위치.
 // 켜 두면 방송을 시작할 때 서비스가 내 채널에 YouTube 방송을 자동으로 만들고 같은 영상을 보내요(YouTube 채팅도 함께 모아요).
+import { useRoomLinks } from "@/components/live/useHostRoom";
+import { roomFetch } from "@/lib/live/roomClient";
 import { useEffect, useState } from "react";
 import { Switch } from "@/components/ui/Switch";
 
@@ -12,11 +14,12 @@ type State = {
 };
 
 export default function SimulcastToggle({ compact = false }: { compact?: boolean }) {
+  const links = useRoomLinks();
   const [s, setS] = useState<State | null>(null);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
   useEffect(() => {
-    fetch("/api/seller/simulcast", { cache: "no-store" })
+    roomFetch("/api/seller/simulcast", { cache: "no-store" })
       .then(async (r) => (r.ok ? setS(await r.json()) : setErr("동시 송출 설정을 불러오지 못했어요.")))
       .catch(() => setErr("동시 송출 설정을 불러오지 못했어요."));
   }, []);
@@ -27,7 +30,7 @@ export default function SimulcastToggle({ compact = false }: { compact?: boolean
     setSaving(true);
     setS({ ...s, enabled: next });
     try {
-      const r = await fetch("/api/shortform/studio/setting", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ytSimulcastEnabled: next }) });
+      const r = await roomFetch("/api/shortform/studio/setting", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ytSimulcastEnabled: next }) });
       if (!r.ok) throw new Error();
     } catch {
       setS((p) => (p ? { ...p, enabled: !next } : p));
@@ -51,7 +54,7 @@ export default function SimulcastToggle({ compact = false }: { compact?: boolean
         <p className="mt-2 text-[10.5px] text-amber-700">
           먼저 YouTube 채널을 연결해 주세요.{" "}
           {s.youtube.envReady && (
-            <a href="/api/auth/youtube/connect" className="font-bold underline">
+            <a href={links.connect("/api/auth/youtube/connect")} className="font-bold underline">
               YouTube 채널 연결하기
             </a>
           )}

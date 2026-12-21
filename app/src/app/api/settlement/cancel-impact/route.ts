@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { estimateCancelImpact, type CancelImpactKind } from "@/lib/cancelImpactServer";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";

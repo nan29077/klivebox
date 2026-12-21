@@ -1,6 +1,6 @@
 import { channelMemberIds } from "@/lib/liveChannel";
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { normalizeCoupon } from "@/lib/gameCoupon";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";

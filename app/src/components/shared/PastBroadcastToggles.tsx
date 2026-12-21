@@ -1,5 +1,6 @@
 "use client";
 
+import { roomFetch } from "@/lib/live/roomClient";
 import { Icon } from '@/components/shared/Icon';
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -40,7 +41,7 @@ export default function PastBroadcastToggles({ initialItems }: { initialItems: P
     setItems((prev) => prev.map((i) => (i.id === id ? { ...i, showPastInShop: next } : i)));
     setSavingId(id);
     try {
-      const res = await fetch("/api/live", {
+      const res = await roomFetch("/api/live", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "toggle_past_in_shop", liveId: id, show: next }),

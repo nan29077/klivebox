@@ -1,6 +1,7 @@
 import "server-only";
 
 import { getHostSettings, slotOf } from "@/lib/liveChannel";
+import { ROOM_CHANNEL_PREFIX } from "./share";
 import { prisma } from "@/lib/prisma";
 
 // 채널 스튜디오가 모든 방에 복사하는 사이트 설정과 분리한다.
@@ -41,3 +42,12 @@ export async function resolveLiveRoom(roomId: string) {
 }
 
 export type LiveRoomState = NonNullable<Awaited<ReturnType<typeof resolveLiveRoom>>>;
+
+// 공지·주문·팔로우는 실제 방송이 한 번도 없어도 사용한다. 공개 가능한 방만 조회한다.
+export async function resolveChannelSeller(code: string) {
+  if (code.startsWith(ROOM_CHANNEL_PREFIX)) {
+    const sellerId = code.slice(ROOM_CHANNEL_PREFIX.length);
+    return await resolveLiveRoom(sellerId) ? { sellerId } : null;
+  }
+  return prisma.liveStream.findUnique({ where: { shareCode: code }, select: { sellerId: true } });
+}

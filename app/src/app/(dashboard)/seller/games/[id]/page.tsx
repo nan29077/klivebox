@@ -1,5 +1,5 @@
 import { redirect, notFound } from "next/navigation";
-import { auth } from "@/lib/auth";
+import { hostRoomSession } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { parseJsonArray } from "@/lib/utils";
 import SellerGameDetailClient from "@/components/shared/SellerGameDetailClient";
@@ -7,11 +7,12 @@ import SellerGameDetailClient from "@/components/shared/SellerGameDetailClient";
 export const dynamic = "force-dynamic";
 
 export default async function SellerGameDetailPage({
-  params,
+  params, searchParams,
 }: {
+  searchParams?: { room?: string };
   params: Promise<{ id: string }> | { id: string };
 }) {
-  const session = await auth();
+  const session = await hostRoomSession(typeof searchParams?.room === "string" ? searchParams.room : "");
   if (session?.user?.role !== "SELLER") redirect("/");
 
   const seller = await prisma.sellerProfile.findUnique({

@@ -1,3 +1,5 @@
+import { readRoomTitle } from "@/lib/live/room";
+import { channelLiveInfo } from "@/lib/liveChannel";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -41,9 +43,9 @@ function fail(e: unknown) {
 }
 export async function GET(req: NextRequest) {
   try {
-    const a = await identify(req),
-      { sellerId, deviceId } = a;
     const q = req.nextUrl.searchParams;
+    const a = await identify(req, q.has("events") ? q.get("room") || "" : ""),
+      { sellerId, deviceId } = a;
     const id = q.get("liveId");
     const live = id && id !== "draft" ? await ownedLive(sellerId, id) : null;
     if (q.has("events"))
@@ -112,9 +114,13 @@ export async function GET(req: NextRequest) {
       id ? readScene(sellerId, id) : null,
       readLibrary(sellerId),
     ]);
+    const [roomTitle, presenters] = await Promise.all([
+      readRoomTitle(sellerId), channelLiveInfo(shows.map(show => ({ id: show.id, sellerId }))),
+    ]);
     return json({
       name: a.name,
-      shows,
+      roomTitle,
+      shows: shows.map(show => ({ ...show, presenter: presenters.get(show.id)?.appear?.shopName ?? null })),
       devices,
       pairs: pairs.map(({ claimHash, ...r }) => ({
         ...r,

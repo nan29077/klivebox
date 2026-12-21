@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { hostRoomSession, studioReturnPath } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { exchangeYoutubeCode, fetchMyYoutubeChannel } from "@/lib/youtubeOAuth";
 import { absoluteUrl } from "@/lib/appUrl";
@@ -11,12 +11,12 @@ import { absoluteUrl } from "@/lib/appUrl";
 // nginx 뒤에서는 req.url 의 호스트가 내부 주소(localhost:3000)로 잡혀
 // 사용자가 접근할 수 없는 주소로 돌아가게 된다.
 
-function redirectWith(param: string) {
-  return NextResponse.redirect(absoluteUrl(`/seller/live?youtube=${param}`));
-}
-
 export async function GET(req: NextRequest) {
-  const session = await auth();
+  const cookieState = req.cookies.get("yt_oauth_state")?.value;
+  const room = cookieState?.split(".")[1] || "";
+  const session = await hostRoomSession(room, true);
+  const target = await studioReturnPath(room, "channels");
+  const redirectWith = (param: string) => NextResponse.redirect(absoluteUrl(target + "youtube=" + param));
   if (!session || session.user?.role !== "SELLER") {
     return NextResponse.redirect(absoluteUrl("/auth/login"));
   }
@@ -26,7 +26,6 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const code = searchParams.get("code");
   const state = searchParams.get("state");
-  const cookieState = req.cookies.get("yt_oauth_state")?.value;
 
   // 사용자가 동의 취소 or state 불일치(CSRF)
   if (!code || !state || !cookieState || state !== cookieState) {

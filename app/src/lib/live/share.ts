@@ -33,6 +33,9 @@ export function liveRoomPath(roomId: string, kind: LiveShareKind) {
   return `/live-room/${encodeURIComponent(roomId)}${kind === "watch" ? "/watch" : ""}`;
 }
 
+// 첫 방송 전 대문 API에서만 사용한다. 방송 공유 코드에는 ~가 들어가지 않는다.
+export const ROOM_CHANNEL_PREFIX = "room~";
+
 export function liveShareTitle(kind: LiveShareKind, channel?: string, broadcast?: string) {
   const name = channel?.trim() || "K 라이브 박스";
   const title = broadcast?.trim().replace(/\s+/g, " ");

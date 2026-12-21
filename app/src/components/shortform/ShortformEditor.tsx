@@ -1,5 +1,7 @@
 "use client";
 // 숏폼 편집기 — 구간 자르기·이어 붙이기, 9:16 화면, 자막(음성 자동), 텍스트, 배경음악, 표지, 상품 연결, 영상 만들기·다운로드
+import { useRoomLinks } from "@/components/live/useHostRoom";
+import { roomFetch } from "@/lib/live/roomClient";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
@@ -43,9 +45,10 @@ const parseTc = (v: string) => {
 const won = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
 
 export default function ShortformEditor({ id, scope = "seller" }: { id: string; scope?: "seller" | "admin" }) {
+  const links = useRoomLinks();
   const admin = scope === "admin";
   const q = admin ? "?scope=admin" : "";
-  const back = admin ? "/admin/shortform?tab=create" : "/seller/shortform";
+  const back = admin ? "/admin/shortform?tab=create" : links.tool("shortform");
   const [item, setItem] = useState<Detail | null>(null);
   const [spec, setSpec] = useState<EditSpec | null>(null);
   const [title, setTitle] = useState("");
@@ -68,7 +71,7 @@ export default function ShortformEditor({ id, scope = "seller" }: { id: string; 
   const [frameW, setFrameW] = useState(300);
 
   const load = useCallback(async () => {
-    const r = await fetch(`/api/shortform/studio/${id}${q}`, { cache: "no-store" });
+    const r = await roomFetch(`/api/shortform/studio/${id}${q}`, { cache: "no-store" });
     const d = await r.json();
     if (!r.ok) throw new Error(d.error || "불러오지 못했어요.");
     setItem(d.item);
@@ -83,7 +86,7 @@ export default function ShortformEditor({ id, scope = "seller" }: { id: string; 
         setSpec(it.editSpec);
         setTitle(it.title);
         setDesc(it.description ?? "");
-        const list = await fetch(`/api/shortform/studio${q}`).then((r) => r.json());
+        const list = await roomFetch(`/api/shortform/studio${q}`).then((r) => r.json());
         setMusic(list.music ?? []);
         setCaps(list.capabilities ?? { worker: "none", transcribe: "off" });
       } catch (e) {
@@ -165,7 +168,7 @@ export default function ShortformEditor({ id, scope = "seller" }: { id: string; 
     if (!spec) return false;
     setSaving(true);
     try {
-      const r = await fetch(`/api/shortform/studio/${id}${q}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, description: desc, editSpec: spec }) });
+      const r = await roomFetch(`/api/shortform/studio/${id}${q}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title, description: desc, editSpec: spec }) });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "저장하지 못했어요.");
       setDirty(false);
@@ -181,7 +184,7 @@ export default function ShortformEditor({ id, scope = "seller" }: { id: string; 
   const render = async () => {
     if (!(await save(true))) return;
     try {
-      const r = await fetch(`/api/shortform/studio/${id}/render${q}`, { method: "POST" });
+      const r = await roomFetch(`/api/shortform/studio/${id}/render${q}`, { method: "POST" });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "영상 만들기를 시작하지 못했어요.");
       setToast("영상을 만들기 시작했어요. 보통 1~3분 걸려요.");
@@ -192,7 +195,7 @@ export default function ShortformEditor({ id, scope = "seller" }: { id: string; 
     }
   };
   const publish = async (on: boolean) => {
-    const r = await fetch(`/api/shortform/studio/${id}/action${q}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: on ? "publish" : "unpublish" }) });
+    const r = await roomFetch(`/api/shortform/studio/${id}/action${q}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: on ? "publish" : "unpublish" }) });
     const d = await r.json();
     if (!r.ok) return setToast(d.error || "바꾸지 못했어요.");
     setItem((it) => (it ? { ...it, isPublished: on } : it));
@@ -452,7 +455,7 @@ function CutPanel({ spec, update, srcTime, duration, seek, item, q }: PanelProps
     if (!item.sourceId) return;
     setAiBusy(true);
     try {
-      const r = await fetch(`/api/shortform/studio/highlights${q ? q + "&" : "?"}sourceType=${item.sourceType}&sourceId=${item.sourceId}&clip=30`);
+      const r = await roomFetch(`/api/shortform/studio/highlights${q ? q + "&" : "?"}sourceType=${item.sourceType}&sourceId=${item.sourceId}&clip=30`);
       const d = await r.json();
       setAi(r.ok ? d.candidates : []);
     } finally {
@@ -580,7 +583,7 @@ function SubsPanel({ spec, update, transcript, setTranscript, item, q, caps, out
     setBusy(true);
     try {
       const url = `/api/shortform/studio/transcript${q}${method === "GET" ? `${q ? "&" : "?"}sourceType=${item.sourceType}&sourceId=${item.sourceId}` : ""}`;
-      const r = await fetch(url, method === "POST" ? { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sourceType: item.sourceType, sourceId: item.sourceId }) } : undefined);
+      const r = await roomFetch(url, method === "POST" ? { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sourceType: item.sourceType, sourceId: item.sourceId }) } : undefined);
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "음성 자막을 처리하지 못했어요.");
       setTranscript(d);
@@ -811,7 +814,7 @@ function ProductsPanel({ item, setItem, q, admin, outTime, total, onToast }: { i
   const [saving, setSaving] = useState(false);
   const [changed, setChanged] = useState(false);
   const search = useCallback(async () => {
-    const r = await fetch(`/api/shortform/studio/products${q}${q ? "&" : "?"}tab=${tab}&q=${encodeURIComponent(qText)}`);
+    const r = await roomFetch(`/api/shortform/studio/products${q}${q ? "&" : "?"}tab=${tab}&q=${encodeURIComponent(qText)}`);
     const d = await r.json().catch(() => ({}));
     setResults(d.items ?? []);
   }, [q, tab, qText]);
@@ -835,7 +838,7 @@ function ProductsPanel({ item, setItem, q, admin, outTime, total, onToast }: { i
   const save = async () => {
     setSaving(true);
     try {
-      const r = await fetch(`/api/shortform/studio/${item.id}/products${q}`, {
+      const r = await roomFetch(`/api/shortform/studio/${item.id}/products${q}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ products: rows.map((r) => ({ kind: r.kind, productId: r.productId, discountRate: r.wanted, costPrice: r.cost === "" ? null : r.cost, showAtSec: r.showAtSec })) }),

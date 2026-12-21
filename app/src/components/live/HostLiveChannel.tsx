@@ -4,8 +4,10 @@
 //  - 채널 상품 담기: 모든 방송실에 똑같이 담긴다.
 //  - 소속 셀러 설정: 개인 방송 허용(기본값 + 셀러별) · 진행 셀러 출연 수수료(기본값 + 셀러별)
 import { useCallback, useEffect, useState } from "react";
-import { signIn } from "next-auth/react";
-import { Package, Radio, Receipt, Search, Store, Users } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useTransition } from "react";
+import { hostRoomPath } from "@/lib/live/roomClient";
+import { Loader2, Package, Radio, Receipt, Search, Store, Users } from "lucide-react";
 import { useAppDialog } from "@/components/shared/AppDialog";
 import PointDebtBanner from "@/components/shared/PointDebtBanner";
 import LiveRoomLinks from "./LiveRoomLinks";
@@ -106,15 +108,14 @@ export default function HostLiveChannel({ hostType }: { hostType: HostType }) {
     }
   };
 
-  const enter = (slotNo: number, to = "/seller/live") =>
-    run(async () => {
-      const r = await fetch("/api/live-channel/enter", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ slotNo }) });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || "방송실에 들어가지 못했어요.");
-      const res = await signIn("channel", { token: j.token, redirect: false });
-      if (!res?.ok || res.error) throw new Error("방송실에 들어가지 못했어요. 다시 시도해 주세요.");
-      window.location.href = to;
-    });
+  const router = useRouter();
+  const [pending, startTransition] = useTransition();
+  const [entering, setEntering] = useState("");
+  const enter = (slot: Slot, studio = false) => {
+    if (pending || slot.locked) return;
+    setEntering(studio ? "studio" : slot.sellerId);
+    startTransition(() => router.push(hostRoomPath(hostType, slot.sellerId, studio ? "shop" : "live")));
+  };
 
   if (err) return <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{err}</p>;
   if (!d) return <p className="text-sm text-gray-500">불러오는 중…</p>;
@@ -144,7 +145,7 @@ export default function HostLiveChannel({ hostType }: { hostType: HostType }) {
           <li>
             방송실 <b>{s.maxConcurrent}개</b>에서 동시에 따로 방송할 수 있어요(방송마다 진행 셀러·상품·송출이 따로예요). 동시 방송 수는 최고관리자가 정해요.
           </li>
-          <li>[방송실 들어가기]를 누르면 셀러 라이브 스튜디오 화면이 열려요. 방송을 만들 때 소속 셀러 중 진행 셀러를 고르고(없어도 돼요), 끝나면 위쪽 [채널로 돌아가기]를 눌러요.</li>
+          <li>[방송실 들어가기]를 누르면 현재 대시보드에서 선택한 방송실이 열려요. 방송을 만들 때 소속 셀러 중 진행 셀러를 고르고(없어도 돼요), 끝나면 위쪽 [채널로 돌아가기]를 눌러요.</li>
           <li>
             채널 방송 매출은 {who} 것이고 플랫폼 수수료(판매가의 5.5%)도 {who}가 내요.{" "}
             {hostType === "PARTNER" ? "본사 공급 상품을 팔면 본사 추가 수수료 3%가 붙고, 에이전시 수수료 2%는 붙지 않아요." : "에이전시 채널 매출에는 파트너 몫과 에이전시 수수료 2%가 붙지 않아요."}
@@ -160,8 +161,8 @@ export default function HostLiveChannel({ hostType }: { hostType: HostType }) {
             <Store className="h-5 w-5 text-[#0050c8]" />
             <h3 className="text-base font-bold text-gray-900">채널 스튜디오</h3>
           </div>
-          <button className={`${btn} ${PRIMARY}`} disabled={busy} onClick={() => enter(1, "/seller/shop")} data-testid="host-live-studio-open">
-            채널 스튜디오 열기
+          <button className={`${btn} ${PRIMARY}`} disabled={!slots[0] || (pending && entering === "studio")} onClick={() => enter(slots[0], true)} data-testid="host-live-studio-open">
+            {pending && entering === "studio" ? "여는 중…" : "채널 스튜디오 열기"}
           </button>
         </div>
         <p className="mt-1.5 text-[13px] leading-relaxed text-gray-600">
@@ -171,13 +172,13 @@ export default function HostLiveChannel({ hostType }: { hostType: HostType }) {
       </div>
 
       <div className={card}>
-        <h3 className="text-base font-bold text-gray-900">방송실</h3>
+        <h3 className="flex items-center gap-2 text-base font-bold text-slate-900"><Radio size={18} className="text-[#0050c8]" />방송실 <span className="rounded-md bg-blue-50 px-2 py-1 text-xs text-blue-700">{slots.length}개</span></h3>
         <p className="mt-1 text-xs leading-5 text-gray-600">방송실마다 대문과 시청 주소가 따로 있어요. 새 라이브를 시작하면 같은 주소에서 방송만 바뀝니다.</p>
-        <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-3 grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
           {slots.map((sl) => (
-            <div key={sl.slotNo} className={`rounded-xl border p-3.5 ${sl.live?.status === "LIVE" ? "border-rose-300 bg-rose-50/40" : "border-gray-200"}`} data-testid="host-live-slot">
+            <div key={sl.slotNo} className={`flex min-w-0 flex-col rounded-xl border p-3.5 ${sl.live?.status === "LIVE" ? "border-rose-300 bg-rose-50/40" : "border-gray-200"}`} data-testid="host-live-slot">
               <div className="flex items-center justify-between">
-                <p className="text-sm font-bold text-gray-900">방송실 {sl.slotNo}{sl.slotNo === 1 ? " · 채널 스튜디오" : ""}{sl.slotNo > s.maxConcurrent ? " (방송 끝나면 숨겨져요)" : ""}</p>
+                <p className="text-sm font-bold text-gray-900">방송실 {sl.slotNo}{sl.slotNo > s.maxConcurrent ? " (방송 끝나면 숨겨져요)" : ""}</p>
                 {sl.locked ? (
                   <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-500">사용 안 함</span>
                 ) : sl.live?.status === "LIVE" ? (
@@ -190,18 +191,20 @@ export default function HostLiveChannel({ hostType }: { hostType: HostType }) {
               </div>
               {!sl.locked && <LiveRoomTitle roomId={sl.sellerId} title={sl.roomTitle} onSaved={roomTitle =>
                 setD(prev => prev && ({ ...prev, slots: prev.slots?.map(item => item.sellerId === sl.sellerId ? { ...item, roomTitle } : item) }))} />}
-              <div className="mt-3 flex items-center gap-2">
+              <div className="mb-2 mt-2 flex flex-1 items-center gap-2 border-t border-gray-100 pt-2">
                 {sl.appearSeller && <LiveSellerAvatar appear={sl.appearSeller} className="h-9 w-9 shrink-0 ring-1 ring-slate-200" />}
                 <div className="min-w-0">
                   <p className="truncate text-[13px] font-semibold text-gray-800" title={sl.live?.title}>{sl.live ? sl.live.title : "만든 방송이 없어요"}</p>
-                  <p className="truncate text-xs text-gray-500">진행 셀러 {sl.appearSeller?.shopName || "없음"}</p>
+                  {sl.live && <p className="truncate text-xs text-gray-500">진행 셀러 {sl.appearSeller?.shopName || "없음"}</p>}
                 </div>
               </div>
-              <div className="mt-3 grid gap-2">
-                <button className={`${btn} ${PRIMARY}`} disabled={busy || sl.locked} onClick={() => enter(sl.slotNo)} data-testid="host-live-enter">
-                  방송실 들어가기
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button className={`${btn} ${SOFT} min-h-9 !px-2 !text-[13px]`}
+                  disabled={sl.locked || (pending && entering === sl.sellerId)}
+                  aria-busy={pending && entering === sl.sellerId} onClick={() => enter(sl)} data-testid="host-live-enter">
+                  {pending && entering === sl.sellerId ? <><Loader2 size={14} className="animate-spin" />입장 중…</> : "방송실 들어가기"}
                 </button>
-                <LiveRoomLinks roomId={sl.sellerId} roomNo={sl.slotNo} />
+                {!sl.locked && <LiveRoomLinks roomId={sl.sellerId} roomNo={sl.slotNo} card compact />}
               </div>
             </div>
           ))}

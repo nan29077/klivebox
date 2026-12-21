@@ -1,5 +1,7 @@
 "use client";
 
+import { useRoomLinks, useHostRoom } from "@/components/live/useHostRoom";
+import { roomFetch } from "@/lib/live/roomClient";
 import Link from "next/link";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -72,6 +74,8 @@ export default function ShopSalesModePicker({
   const router = useRouter();
   const toast = useToast();
   const { appConfirm } = useAppDialog();
+  const links = useRoomLinks();
+  const hostRoom = useHostRoom();
   const [mode, setMode] = useState<ShopSalesMode>(initialMode);
   const [isChosen, setIsChosen] = useState(chosen);
   const [saving, setSaving] = useState<ShopSalesMode | null>(null);
@@ -83,7 +87,7 @@ export default function ShopSalesModePicker({
     if (exposureSaving) return;
     setExposureSaving(true);
     try {
-      const res = await fetch("/api/seller/shop-orders/visibility", {
+      const res = await roomFetch("/api/seller/shop-orders/visibility", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ enabled: true }),
@@ -113,7 +117,7 @@ export default function ShopSalesModePicker({
 
     setSaving(next);
     try {
-      const res = await fetch("/api/seller/shop-mode", {
+      const res = await roomFetch("/api/seller/shop-mode", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ mode: next }),
@@ -223,7 +227,7 @@ export default function ShopSalesModePicker({
                     ].filter(Boolean).join(" · ")
                   : "주문서 노출이 꺼져 있어요."
               }
-              href={exposureOn ? "/seller/orders" : undefined}
+              href={exposureOn ? links.tool("orders") : undefined}
               linkLabel={exposureOn ? "주문 관리" : undefined}
               action={exposureOn ? undefined : { label: "켜기", onClick: turnOnExposure, busy: exposureSaving }}
             />
@@ -234,14 +238,14 @@ export default function ShopSalesModePicker({
                 on={status.productTabOn}
                 title="상품 탭"
                 detail={status.productTabOn ? `등록·신청한 상품 ${status.productTabCount}개` : "꺼져 있어요"}
-                href="/seller/products"
+                href={hostRoom ? undefined : "/seller/products"}
                 linkLabel={status.productTabOn ? "상품 관리" : "켜러 가기"}
               />
               <StatusRow
                 on={status.directTabOn}
                 title="일반상품 탭"
                 detail={status.directTabOn ? `간편 상품 ${status.directProductCount}개` : "꺼져 있어요"}
-                href="/seller/products?tab=direct"
+                href={hostRoom ? undefined : "/seller/products?tab=direct"}
                 linkLabel={status.directTabOn ? "간편 상품" : "켜러 가기"}
               />
               <StatusRow

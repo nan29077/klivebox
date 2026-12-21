@@ -18,11 +18,13 @@ export default function ShopLoginGate({
   sellerName,
   sellerSlug,
   callbackPath,
+  clearBackdrop = false,
 }: {
   sellerName?: string;
   sellerSlug?: string;
   /** 로그인 뒤 돌아갈 내부 경로(없으면 지금 화면). 시청 링크로 왔다가 대문으로 온 경우 시청 화면으로 돌려보낸다(2026-12-16) */
   callbackPath?: string;
+  clearBackdrop?: boolean;
 }) {
   const { status } = useSession();
   const [providers, setProviders] = useState<Record<string, unknown> | null>(null);
@@ -70,7 +72,7 @@ export default function ShopLoginGate({
   return (
     <div className="fixed inset-0 z-[120] flex items-end sm:items-center justify-center">
       {/* 닫기 없음 — 로그인해야 셀러샵을 이용할 수 있다 */}
-      <div className="absolute inset-0 bg-black/55 backdrop-blur-[2px]" />
+      <div className={clearBackdrop ? "absolute inset-0 bg-slate-950/40" : "absolute inset-0 bg-black/55 backdrop-blur-[2px]"} />
 
       <div className="relative w-full sm:max-w-[360px] bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-gate-up">
         <div className="px-6 pt-8 pb-6 text-center">

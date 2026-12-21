@@ -1,5 +1,6 @@
 "use client";
 
+import { roomFetch } from "@/lib/live/roomClient";
 import { useState } from "react";
 import { Loader2, Pause, Play } from "lucide-react";
 import { buttonClass } from "@/components/ui/Button";
@@ -39,7 +40,7 @@ export default function LivePauseControls({ liveId, isPaused, isSelfStream, onCh
     }
     setBusy(true);
     try {
-      const res = await fetch("/api/live", {
+      const res = await roomFetch("/api/live", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: pause ? "pause" : "resume", liveId }),

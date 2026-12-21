@@ -1,7 +1,7 @@
 import { sanitizeBannedWords } from "@/lib/live/chatShared";
 import { syncChannelOf } from "@/lib/liveChannel";
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { roomAuth, studioAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { DB_MIGRATION_WARNING } from "@/lib/prismaErrors";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
@@ -76,7 +76,7 @@ const LEGACY_CONFIG_SELECT = {
 
 // GET: 봇 설정 조회 (mode=logs 이면 최근 봇 발송 메시지 로그)
 export async function GET(req: NextRequest) {
-  const session = await auth();
+  const session = await roomAuth();
   { const __inf = await influencerApiBlock(session); if (__inf) return __inf; }
   if (!session || session.user?.role !== "SELLER") {
     return NextResponse.json({ error: "라이브 셀러만 접근 가능" }, { status: 403 });

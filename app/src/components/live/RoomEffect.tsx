@@ -113,7 +113,7 @@ export function EffectScene({
   );
 }
 
-export type EffectSource = { id: string; status: string; roomEffect?: RoomEffect | null; effectTime?: number };
+export type EffectSource = { id: string | null; status: string; roomEffect?: RoomEffect | null; effectTime?: number };
 export function RoomLayer({ live, lobby = false }: { live: EffectSource; lobby?: boolean }) {
   const { site } = useSeason();
   const [hidden, setHidden] = useState(false);

@@ -1,5 +1,6 @@
 "use client";
 
+import { roomFetch } from "@/lib/live/roomClient";
 import { useCallback, useEffect, useState } from "react";
 import { Bell, Copy, ExternalLink, ListOrdered, RefreshCw, RotateCcw, Volume2 } from "lucide-react";
 import StickerStudio from "./StickerStudio";
@@ -41,7 +42,7 @@ export default function PurchaseOverlayPanel() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      const res = await fetch("/api/seller/purchase-overlay", { cache: "no-store" });
+      const res = await roomFetch("/api/seller/purchase-overlay", { cache: "no-store" });
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "오버레이 설정을 불러오지 못했습니다.");
       setData(d);
@@ -58,7 +59,7 @@ export default function PurchaseOverlayPanel() {
     if (busy) return false;
     setBusy(action);
     try {
-      const res = await fetch("/api/seller/purchase-overlay", {
+      const res = await roomFetch("/api/seller/purchase-overlay", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, ...extra }),

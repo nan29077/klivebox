@@ -7,16 +7,16 @@ export const LIVE_MARGIN_PATTERN = {
 };
 
 export const LIVE_MARGIN_DESIGNS = [
-  { id: "satin-light", label: "리본과 솜인형", style: "실사", asset: "plush-bunny-ribbon" },
-  { id: "glass-reflection", label: "유리의 빛", style: "실사" },
-  { id: "pink-tulips", label: "고양이와 분홍 튤립", style: "실사", asset: "kitten-tulip" },
-  { id: "dusk-clouds", label: "고래와 유리방울", style: "실사", asset: "whale-bubble" },
-  { id: "sheer-studio", label: "물개와 딸기 접시", style: "실사", asset: "seal-berry" },
-  { id: "boutique-street", label: "구름 위 쇼핑 산책", style: "일러스트", asset: "bunny-cloud-shopping" },
-  { id: "paper-petals", label: "종이 꽃잎", style: "일러스트" },
-  { id: "hydrangea", label: "펭귄의 풍선 우편", style: "일러스트", asset: "penguin-mail" },
-  { id: "glass-waves", label: "분홍 고양이의 구름 상점", style: "일러스트", asset: "kitten-cloud-clay" },
-  { id: "dawn-ribbons", label: "강아지의 파스텔 연날리기", style: "일러스트", asset: "puppy-pastel-kites" },
+  { id: "satin-light", label: "리본과 솜인형", style: "실사", asset: "plush-bunny-ribbon", matte: "#eee4da" },
+  { id: "glass-reflection", label: "유리의 빛", style: "실사", matte: "#eee5e7" },
+  { id: "pink-tulips", label: "고양이와 분홍 튤립", style: "실사", asset: "kitten-tulip", matte: "#f2e9e5" },
+  { id: "dusk-clouds", label: "고래와 유리방울", style: "실사", asset: "whale-bubble", matte: "#e9ebf1" },
+  { id: "sheer-studio", label: "물개와 딸기 접시", style: "실사", asset: "seal-berry", matte: "#f8e6e7" },
+  { id: "boutique-street", label: "구름 위 쇼핑 산책", style: "일러스트", asset: "bunny-cloud-shopping", matte: "#edf1ff" },
+  { id: "paper-petals", label: "종이 꽃잎", style: "일러스트", matte: "#f9eced" },
+  { id: "hydrangea", label: "펭귄의 풍선 우편", style: "일러스트", asset: "penguin-mail", matte: "#fff1e5" },
+  { id: "glass-waves", label: "분홍 고양이의 구름 상점", style: "일러스트", asset: "kitten-cloud-clay", matte: "#f9e4ee" },
+  { id: "dawn-ribbons", label: "강아지의 파스텔 연날리기", style: "일러스트", asset: "puppy-pastel-kites", matte: "#e9f1ff" },
 ].map(({ asset, ...design }) => {
   const name = asset ?? design.id;
   return {

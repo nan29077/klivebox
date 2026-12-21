@@ -86,12 +86,12 @@ interface ChannelData extends EffectSource {
   roomTitle: string;
   appearSeller: AppearSeller;
   shareSlogan: string | null;
-  id: string;
+  id: string | null;
   title: string;
   description: string | null;
   thumbnailImage: string | null;
-  status: "SCHEDULED" | "LIVE" | "ENDED" | "CANCELLED";
-  shareCode: string;
+  status: "WAITING" | "SCHEDULED" | "LIVE" | "ENDED" | "CANCELLED";
+  shareCode: string | null;
   scheduledAt: string | null;
   viewerCount: number;
   peakViewerCount: number;
@@ -267,7 +267,7 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
   useLiveScreenWakeLock(channel?.status === "LIVE");
 
   useEffect(() => {
-    if (channel?.status !== "LIVE" && channel?.status !== "SCHEDULED") return;
+    if (channel?.status !== "LIVE" && channel?.status !== "SCHEDULED" && channel?.status !== "WAITING") return;
     const refresh = () => { if (!document.hidden) void fetchChannel(); };
     const timer = setInterval(refresh, channel.status === "LIVE" ? 20000 : 8000);
     document.addEventListener("visibilitychange", refresh);
@@ -421,7 +421,7 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
   }
 
   const isLive = channel.status === "LIVE";
-  const isScheduled = channel.status === "SCHEDULED";
+  const scheduledId = channel.status === "SCHEDULED" ? channel.id : null;
   const isOff = channel.status === "ENDED" || channel.status === "CANCELLED";
   const mainThumbnail = isOff
     ? (channel.offThumbnailUrl || channel.thumbnailImage)
@@ -460,7 +460,7 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
       <RoomLayer live={channel} lobby />
       <LiveMarginBackdrop designId={siteSettings.marginDesign} />
       {/* 비로그인 사용자: 소셜 로그인 유도 */}
-      <ShopLoginGate sellerName={roomName} sellerSlug={channel.seller.slug} callbackPath={fromWatchLink ? watchUrl : undefined} />
+      <ShopLoginGate clearBackdrop sellerName={roomName} sellerSlug={channel.seller.slug} callbackPath={fromWatchLink ? watchUrl : undefined} />
       {/* 배송지 미등록 사용자: 배송지 입력 팝업 (1회, DB에 저장된 사용자는 표시 안 함) */}
       <ShopAddressPopup sellerSlug={channel.seller.slug} />
       <div className="max-w-[480px] mx-auto min-h-screen flex flex-col bg-white/60 shadow-[0_0_24px_rgba(212,160,23,0.08)]">
@@ -488,9 +488,9 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
             </button>
           </div>
           <div className="flex items-start gap-2 px-3 pb-3 pt-2.5 sm:px-4">
-            <span className={`mt-0.5 flex h-[19px] shrink-0 items-center gap-1 rounded-md px-1.5 text-[10px] font-extrabold ${isLive ? "bg-rose-600 text-white" : isOff ? "bg-slate-100 text-slate-600" : "bg-blue-50 text-blue-700"}`}>
+            {channel.status !== "WAITING" && <span className={`mt-0.5 flex h-[19px] shrink-0 items-center gap-1 rounded-md px-1.5 text-[10px] font-extrabold ${isLive ? "bg-rose-600 text-white" : isOff ? "bg-slate-100 text-slate-600" : "bg-blue-50 text-blue-700"}`}>
               {isLive && <span className="h-1 w-1 rounded-full bg-white" />}{isLive ? "LIVE" : isOff ? "종료" : "예정"}
-            </span>
+            </span>}
             <h2 className="line-clamp-2 min-w-0 break-words text-[17px] font-extrabold leading-[23px] tracking-tight text-slate-950" title={channel.title}>{channel.title}</h2>
           </div>
         </header>
@@ -559,7 +559,7 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
                     />
                     {/* 대기 텍스트 */}
                     {/* 2026-12-16: 노이즈 위에서도 읽히도록 깜빡임 없이 어두운 반투명 카드에 큰 글씨로. 예정 방송은 아래 안내와 겹치지 않게 조금 위로 */}
-                    <div className={`absolute inset-0 flex flex-col items-center ${isScheduled ? "justify-start pt-[24%]" : "justify-center"}`} style={{ zIndex: 3 }}>
+                    <div className={`absolute inset-0 flex flex-col items-center ${scheduledId ? "justify-start pt-[24%]" : "justify-center"}`} style={{ zIndex: 3 }}>
                       <div className="flex flex-col items-center gap-1 rounded-2xl bg-black/70 px-6 py-3.5 shadow-[0_6px_24px_rgba(0,0,0,0.45)] ring-1 ring-white/15 backdrop-blur-sm">
                         <div className="flex items-center gap-2 text-[18px] font-extrabold tracking-[0.08em] text-white">
                           <span className="h-2 w-2 rounded-full" style={{ backgroundColor: "#4D8EFF" }} />
@@ -628,7 +628,7 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
               )}
 
               {/* 예약된 방송 */}
-              {isScheduled && (
+              {scheduledId && (
                 <div className="absolute inset-0">
                   <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-black/30" />
                   <span className="absolute top-3 left-3 text-white text-[10px] font-bold px-2.5 py-1 rounded-full bg-blue-500/90 shadow flex items-center gap-1">
@@ -638,11 +638,11 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
                     <p className="text-white/80 text-[11px] font-medium">{formatDateTime(channel.scheduledAt)}</p>
                     <p className="text-white text-[14px] font-extrabold mt-1 line-clamp-2">{channel.title}</p>
                     <button
-                      disabled={alarmPending} aria-pressed={!!alarmSet[channel.id]} onClick={() => toggleAlarm(channel.id, channel.title)}
-                      className={`mt-3 w-full py-2.5 rounded-full text-[12px] font-bold flex items-center justify-center gap-1.5 shadow-lg transition-all ${alarmSet[channel.id] ? "bg-white/20 text-white backdrop-blur" : ""}`}
-                      style={!alarmSet[channel.id] ? { backgroundColor: "#e8f1ff", color: "#0050C8", boxShadow: "inset 0 0 0 1px #c9dcfb" } : {}}
+                      disabled={alarmPending} aria-pressed={!!alarmSet[scheduledId]} onClick={() => toggleAlarm(scheduledId, channel.title)}
+                      className={`mt-3 w-full py-2.5 rounded-full text-[12px] font-bold flex items-center justify-center gap-1.5 shadow-lg transition-all ${alarmSet[scheduledId] ? "bg-white/20 text-white backdrop-blur" : ""}`}
+                      style={!alarmSet[scheduledId] ? { backgroundColor: "#e8f1ff", color: "#0050C8", boxShadow: "inset 0 0 0 1px #c9dcfb" } : {}}
                     >
-                      {alarmSet[channel.id] ? <><BellRing size={13} /> 알림 신청 완료</> : <><Bell size={13} /> 예약 알림 설정</>}
+                      {alarmSet[scheduledId] ? <><BellRing size={13} /> 알림 신청 완료</> : <><Bell size={13} /> 예약 알림 설정</>}
                     </button>
                   </div>
                 </div>
@@ -721,7 +721,7 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
             <Icon name="Broadcast" size={16} /> 방송 소개
           </h2>
           <p className={`text-[12.5px] leading-relaxed text-gray-600 whitespace-pre-wrap ${descExpanded ? "" : "line-clamp-3"}`}>
-            {(isLive && siteSettings.liveIntro) || channel.description || channel.seller.shopDescription || `${channel.seller.shopName} 채널에 오신 것을 환영합니다! 달콤한 혜택 가득한 라이브 방송을 만나보세요.`}
+            {(isLive && siteSettings.liveIntro) || channel.description || channel.seller.shopDescription || `${roomName} 채널에 오신 것을 환영합니다! 달콤한 혜택 가득한 라이브 방송을 만나보세요.`}
           </p>
           {(channel.description || channel.seller.shopDescription || "").length > 60 && (
             <button onClick={() => setDescExpanded(!descExpanded)} className="mt-1.5 text-[11px] font-bold flex items-center gap-0.5" style={{ color: GOLD }}>

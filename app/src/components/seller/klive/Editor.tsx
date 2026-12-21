@@ -1,4 +1,5 @@
 "use client";
+import { studioEventsPath } from "@/lib/live/roomClient";
 import {
   useCallback,
   useEffect,
@@ -145,9 +146,7 @@ function Workspace({ id }: { id: string }) {
     [id],
   );
   useEffect(() => {
-    const es = new EventSource(
-      "/api/klive?events&liveId=" + encodeURIComponent(id),
-    );
+    const es = new EventSource(studioEventsPath(id));
     es.onmessage = () => void refresh();
     es.onerror = () => state("연결 복구 중");
     void refresh();

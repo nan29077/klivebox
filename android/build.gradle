@@ -9,34 +9,34 @@ def endpoint = providers.gradleProperty("kliveOrigin").getOrElse("http://127.0.0
 if (!(endpoint ==~ /https:\/\/[A-Za-z0-9.-]+(:[0-9]+)?|http:\/\/127\.0\.0\.1:3099/)) throw new GradleException("잘못된 서비스 주소")
 def production = System.getenv("KLIVE_KEYSTORE")
 android {
-    namespace 'com.klivebox.klive'
-    compileSdk 36
+    namespace = 'com.klivebox.klive'
+    compileSdk = 36
     defaultConfig {
-        applicationId 'com.klivebox.klive'
-        minSdk 28
-        targetSdk 36
-        versionCode 2
-        versionName '0.2.0'
+        applicationId = 'com.klivebox.klive'
+        minSdk = 28
+        targetSdk = 36
+        versionCode = 3
+        versionName = '0.3.0'
         buildConfigField 'String', 'ORIGIN', '"'+endpoint+'"'
     }
-    buildFeatures { compose true; buildConfig true }
+    buildFeatures { compose = true; buildConfig = true }
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
     signingConfigs {
         if (production) {
             company {
-                storeFile file(production)
-                storePassword System.getenv('KLIVE_STORE_PASSWORD')
-                keyAlias System.getenv('KLIVE_KEY_ALIAS')
-                keyPassword System.getenv('KLIVE_KEY_PASSWORD')
+                storeFile = file(production)
+                storePassword = System.getenv('KLIVE_STORE_PASSWORD')
+                keyAlias = System.getenv('KLIVE_KEY_ALIAS')
+                keyPassword = System.getenv('KLIVE_KEY_PASSWORD')
             }
         }
     }
     buildTypes {
-        debug { applicationIdSuffix ".debug" }
-        release { if (production) signingConfig signingConfigs.company }
+        debug { applicationIdSuffix = ".debug" }
+        release { if (production) signingConfig = signingConfigs.company }
     }
     sourceSets.main.assets.srcDir(layout.buildDirectory.dir("studio-assets").get().asFile)
 }

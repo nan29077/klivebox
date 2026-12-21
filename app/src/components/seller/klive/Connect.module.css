@@ -550,3 +550,16 @@
     gap: 3px;
   }
 }
+
+.toolbar.actions { gap: 6px; }
+.toolbar .download, .toolbar .guide, .toolbar .loginButton { height: 40px; border-radius: 12px; font-size: 12px; padding: 0 11px; gap: 6px; }
+.toolbar .loginButton { color: #be185d; background: #fff1f5; border-color: #ffe4ed; }
+.toolbar .loginButton:hover { background: #ffe4ed; }
+.toolbar .mark { width: 26px; height: 26px; border-radius: 8px; }
+.toolbar .mark img { width: 22px; height: 22px; }
+@media (max-width: 639px) {
+  .toolbar.actions:has(.loginButton) { gap: 4px; grid-template-columns: 1.1fr 1fr 1.15fr; }
+  .toolbar.actions:has(.loginButton) > * { font-size: clamp(10px, 2.9vw, 12px); padding: 0 2px; gap: 3px; }
+  .toolbar.actions:has(.loginButton) .mark { width: 20px; height: 20px; }
+  .toolbar.actions:has(.loginButton) .mark img { width: 17px; height: 17px; }
+}

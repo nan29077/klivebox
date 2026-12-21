@@ -1,5 +1,6 @@
 "use client";
 
+import { roomFetch } from "@/lib/live/roomClient";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Ban, EyeOff, Eye, Loader2, MessageSquareReply, Pin, PinOff, Search, Send, Snowflake, Sparkles, UserX, X } from "lucide-react";
 import SlowChatSelect from "./SlowChatSelect";
@@ -43,7 +44,7 @@ export default function LiveChatManager({ liveId }: { liveId: string }) {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/live/chat-admin?liveId=${encodeURIComponent(liveId)}`, { cache: "no-store" });
+      const res = await roomFetch(`/api/live/chat-admin?liveId=${encodeURIComponent(liveId)}`, { cache: "no-store" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setLoadError(data.error || "채팅을 불러오지 못했어요."); return; }
       setState(data);
@@ -59,7 +60,7 @@ export default function LiveChatManager({ liveId }: { liveId: string }) {
   const call = useCallback(async (action: string, payload: Record<string, unknown> = {}, okText?: string) => {
     setBusy(action);
     try {
-      const res = await fetch("/api/live/chat-admin", {
+      const res = await roomFetch("/api/live/chat-admin", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, liveId, ...payload }),
       });
@@ -135,7 +136,7 @@ function ChatTab({ liveId, state, busy, call, confirm, reload }: {
     if (msg.length > 300) { setError("메시지는 300자까지 보낼 수 있어요."); return; }
     setSending(true); setError("");
     try {
-      const res = await fetch("/api/live", {
+      const res = await roomFetch("/api/live", {
         method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "chat", liveId, message: msg, nickname: asNotice ? "공지사항" : "매니저", isManager: !asNotice, isSystem: asNotice }),
       });

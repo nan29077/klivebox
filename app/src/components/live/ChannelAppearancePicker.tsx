@@ -1,5 +1,6 @@
 "use client";
 // 채널 방송 만들기 › 진행 셀러 고르기 (2026-12-08, K 라이브 박스) — 파트너·에이전시 방송실에서만 보인다(일반 셀러는 아무것도 그리지 않음)
+import { roomFetch } from "@/lib/live/roomClient";
 import { useEffect, useState } from "react";
 import LiveSellerAvatar from "./LiveSellerAvatar";
 
@@ -8,7 +9,7 @@ type Me = { slot: { hostType: "PARTNER" | "AGENCY"; slotNo: number } | null; hos
 export default function ChannelAppearancePicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [me, setMe] = useState<Me | null>(null);
   useEffect(() => {
-    fetch("/api/live-channel/me", { cache: "no-store" })
+    roomFetch("/api/live-channel/me", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : { slot: null }))
       .then(setMe)
       .catch(() => setMe({ slot: null }));
@@ -51,7 +52,7 @@ export default function ChannelAppearancePicker({ value, onChange }: { value: st
 export function PersonalLiveNotice() {
   const [msg, setMsg] = useState<string | null>(null);
   useEffect(() => {
-    fetch("/api/live-channel/me", { cache: "no-store" })
+    roomFetch("/api/live-channel/me", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => setMsg(j?.personalBlock ?? null))
       .catch(() => setMsg(null));

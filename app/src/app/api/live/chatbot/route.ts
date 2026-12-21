@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sendBotMessagesToFacebook } from "@/lib/facebook/chat";
-import { auth } from "@/lib/auth";
+import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { viewerLivePrices } from "@/lib/live/priceServer";
 import { liveSaleStates } from "@/lib/productAccess";

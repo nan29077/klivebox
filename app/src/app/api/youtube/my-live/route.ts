@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { recordYoutubeQuota, YT_COST, youtubeApiKey, youtubeQuotaRatio } from "@/lib/youtube/quota";
-import { auth } from "@/lib/auth";
+import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { getValidYoutubeAccessToken, fetchMyActiveBroadcast } from "@/lib/youtubeOAuth";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";

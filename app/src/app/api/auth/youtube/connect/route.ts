@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { hostRoomSession, studioReturnPath } from "@/lib/live/hostRoom";
 import { buildYoutubeAuthUrl } from "@/lib/youtubeOAuth";
 import { absoluteUrl } from "@/lib/appUrl";
 
@@ -7,16 +7,18 @@ import { absoluteUrl } from "@/lib/appUrl";
 // state 값을 쿠키에 저장해 callback 에서 CSRF 검증
 
 export async function GET(req: NextRequest) {
-  const session = await auth();
+  const room = req.nextUrl.searchParams.get("room") || "";
+  const session = await hostRoomSession(room, true);
+  const target = await studioReturnPath(room, "channels");
   if (!session || session.user?.role !== "SELLER") {
     return NextResponse.redirect(absoluteUrl("/auth/login"));
   }
 
-  const state = crypto.randomUUID();
+  const state = crypto.randomUUID() + (room ? "." + room : "");
   const authUrl = buildYoutubeAuthUrl(state);
   if (!authUrl) {
     // GOOGLE_CLIENT_ID 미설정
-    return NextResponse.redirect(absoluteUrl("/seller/live?youtube=env_missing"));
+    return NextResponse.redirect(absoluteUrl(target + "youtube=env_missing"));
   }
 
   const res = NextResponse.redirect(authUrl);

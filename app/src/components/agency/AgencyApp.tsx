@@ -86,8 +86,9 @@ async function api(path: string, body?: unknown) {
 }
 
 export default function AgencyApp({
-  user,
+  user, children,
 }: {
+  children?: React.ReactNode;
   user: { name?: string | null; email?: string | null; avatar?: string | null };
 }) {
   const [me, setMe] = useState<Me | null>(null);
@@ -148,7 +149,7 @@ export default function AgencyApp({
         {tab === "sales" && <SalesTab mainChannel={d.mainChannel} />}
         {tab === "payouts" && <PayoutsTab d={d} agency={agency} />}
         {tab === "partners" && <AgencyPartnersTab reload={load} />}
-        {tab === "live" && <HostLiveChannel hostType="AGENCY" />}
+        {tab === "live" && (children || <HostLiveChannel hostType="AGENCY" />)}
         {tab === "settings" && <SettingsTab agency={agency} occupation={me.occupation ?? null} rates={d.rates} mainChannel={d.mainChannel} partnerAgency={d.partnerAgency ?? null} partners={d.partners ?? []} reload={load} />}
       </DashboardShell>
     </div>

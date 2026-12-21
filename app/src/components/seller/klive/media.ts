@@ -1,3 +1,4 @@
+import { roomFetch } from "@/lib/live/roomClient";
 import type { Clip } from "@/lib/klive/model";
 
 type Decoder = {
@@ -14,7 +15,7 @@ const limit = 6 * 1024 * 1024;
 async function upload(file: File): Promise<string> {
   const form = new FormData();
   form.append("file", file);
-  const r = await fetch("/api/upload?use=klive", {
+  const r = await roomFetch("/api/upload?use=klive", {
     method: "POST",
     body: form,
   });

@@ -37,7 +37,10 @@ local("ivs", {
   isIvsConfigured: () => true,
 });
 local("livePoints", { canIssueSellerStreamKey: async () => ({ ok: allow }) });
-local("liveChannel", { startLiveProblem: async () => null });
+local("liveChannel", {
+  startLiveProblem: async () => null,
+  walletSellerId: async (sellerId) => sellerId,
+});
 local("liveNotify", {
   notifyLiveStartToFollowers: async () => {
     starts++;
@@ -119,6 +122,8 @@ async function main() {
         ivsChannelArn: id,
         ivsIngestEndpoint: "qa.invalid",
         ivsStreamKey: id,
+        // 키 발급 제한은 allow로 검증한다. 종료 처리는 미납이 없는 개인 지갑을 사용한다.
+        livePointBalance: 1000,
       },
     });
     await prisma.liveStream.create({

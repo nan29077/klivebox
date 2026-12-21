@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { Radio } from "lucide-react";
 import ShopLoginGate from "@/components/shared/ShopLoginGate";
 import type { LiveRoomState } from "@/lib/live/room";
-import { liveRoomPath, type LiveShareKind } from "@/lib/live/share";
+import { liveRoomPath, ROOM_CHANNEL_PREFIX, type LiveShareKind } from "@/lib/live/share";
 
 const Channel = dynamic(() => import("../../../live/[code]/LiveChannelPage"));
 const Watch = dynamic(() => import("../../../live/[code]/watch/page"));
@@ -51,9 +51,9 @@ export default function LiveRoom({ roomId, view, initial }: {
   }, [roomId]);
 
   // 코드가 바뀔 때 플레이어와 채팅·상품·주문 상태를 함께 새 방송으로 교체한다.
-  if (room?.code) return view === "watch"
-    ? <Watch key={room.code} params={{ roomId, code: room.code, roomTitle: room.title }} />
-    : <Channel key={room.code} roomId={roomId} code={room.code} roomTitle={room.title} />;
+  if (room && view === "channel")
+    return <Channel key={room.code ?? roomId} roomId={roomId} code={room.code ?? ROOM_CHANNEL_PREFIX + roomId} roomTitle={room.title} />;
+  if (room?.code) return <Watch key={room.code} params={{ roomId, code: room.code, roomTitle: room.title }} />;
 
   return (
     <main className="grid min-h-dvh place-items-center bg-[#f1f5ff] px-6 text-center text-[#142d56]">

@@ -1,5 +1,6 @@
 "use client";
 
+import { roomFetch } from "@/lib/live/roomClient";
 import { Icon } from '@/components/shared/Icon';
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -46,7 +47,7 @@ export default function ShopExposeManager({ initialDirectExpose, initialNumberin
   const saveToggle = async (patch: { shopDirectExpose?: boolean; shopNumbering?: boolean }, key: string, revert: () => void) => {
     setSavingToggle(key);
     try {
-      const res = await fetch("/api/seller/shop-expose", {
+      const res = await roomFetch("/api/seller/shop-expose", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(patch),
@@ -90,7 +91,7 @@ export default function ShopExposeManager({ initialDirectExpose, initialNumberin
       const payload = {
         numbers: products.map((p) => ({ id: p.id, shopNumber: numbers[p.id]?.trim() ? Number(numbers[p.id]) : null })),
       };
-      const res = await fetch("/api/seller/shop-expose", {
+      const res = await roomFetch("/api/seller/shop-expose", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),

@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
+import { hostRoomSession } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { parseJsonArray } from "@/lib/utils";
 import { getSellerVisibleTypes } from "@/lib/gameSettings";
@@ -16,8 +16,8 @@ function safeParse(raw: string): Record<string, unknown> | null {
   }
 }
 
-export default async function SellerGamesPage() {
-  const session = await auth();
+export default async function SellerGamesPage({ searchParams }: { searchParams?: { room?: string } }) {
+  const session = await hostRoomSession(typeof searchParams?.room === "string" ? searchParams.room : "");
   if (session?.user?.role !== "SELLER") redirect("/");
 
   const seller = await prisma.sellerProfile.findUnique({

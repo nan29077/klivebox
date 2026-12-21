@@ -1,3 +1,4 @@
+import { studioAuth } from "@/lib/live/hostRoom";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -8,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 // 로그인 셀러의 직접 등록 일반상품 목록 조회
 export async function GET() {
-  const session = await auth();
+  const session = await studioAuth();
   { const __inf = await influencerApiBlock(session); if (__inf) return __inf; }
   if (!session) return NextResponse.json({ error: "인증 필요" }, { status: 401 });
   if (session.user?.role !== "SELLER") return NextResponse.json({ error: "셀러만 접근 가능" }, { status: 403 });

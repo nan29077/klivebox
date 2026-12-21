@@ -1,5 +1,6 @@
 "use client";
 
+import { roomFetch } from "@/lib/live/roomClient";
 import { NO_IMAGE } from "@/lib/defaults";
 import { Icon } from '@/components/shared/Icon';
 import { useState, useEffect, useCallback } from "react";
@@ -57,7 +58,7 @@ export default function SellerReviewManager() {
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await fetch(`/api/seller/reviews?page=${page}&limit=${limit}`);
+      const res = await roomFetch(`/api/seller/reviews?page=${page}&limit=${limit}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setLoadError(data.error || "리뷰를 불러오지 못했어요.");
@@ -78,7 +79,7 @@ export default function SellerReviewManager() {
     const comment = commentEditing[reviewId] ?? "";
     setSavingId(reviewId);
     try {
-      const res = await fetch("/api/seller/reviews", {
+      const res = await roomFetch("/api/seller/reviews", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reviewId, sellerComment: comment }),
@@ -117,7 +118,7 @@ export default function SellerReviewManager() {
         prev.map((r) => (r.id === reviewId ? { ...r, isHidden: current } : r))
       );
     try {
-      const res = await fetch("/api/seller/reviews", {
+      const res = await roomFetch("/api/seller/reviews", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ reviewId, isHidden: !current }),

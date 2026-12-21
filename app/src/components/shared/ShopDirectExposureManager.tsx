@@ -1,5 +1,6 @@
 "use client";
 
+import { roomFetch } from "@/lib/live/roomClient";
 import ProductGuideNote from "@/components/seller/ProductGuideNote";
 import { useState, useEffect, useCallback } from "react";
 import { Package, Check, Store } from "lucide-react";
@@ -38,8 +39,8 @@ export default function ShopDirectExposureManager() {
     setLoadError(false);
     try {
       const [expRes, prodRes] = await Promise.all([
-        fetch("/api/seller/shop-exposure"),
-        fetch("/api/seller/direct-products"),
+        roomFetch("/api/seller/shop-exposure"),
+        roomFetch("/api/seller/direct-products"),
       ]);
       // 설정을 못 읽었는데 "꺼짐"으로 보이면 셀러가 잘못 켜고 끌 수 있어 오류 화면을 보여준다
       if (!expRes.ok) setLoadError(true);
@@ -65,7 +66,7 @@ export default function ShopDirectExposureManager() {
     const next = !isEnabled;
     setSavingToggle(true);
     try {
-      const res = await fetch("/api/seller/shop-exposure", {
+      const res = await roomFetch("/api/seller/shop-exposure", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ isEnabled: next }),
@@ -96,7 +97,7 @@ export default function ShopDirectExposureManager() {
   const handleSaveSelection = async () => {
     setSavingSelection(true);
     try {
-      const res = await fetch("/api/seller/shop-exposure", {
+      const res = await roomFetch("/api/seller/shop-exposure", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ productIds: Array.from(selectedIds) }),

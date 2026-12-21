@@ -1,5 +1,6 @@
 "use client";
 
+import { roomFetch } from "@/lib/live/roomClient";
 import NoImagePlaceholder from "@/components/shared/NoImagePlaceholder";
 import { Icon } from '@/components/shared/Icon';
 import { useState, useMemo } from "react";
@@ -372,7 +373,7 @@ function DeliveryModal({
     setSaving(true);
     setErr(null);
     try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/delivery`, {
+      const res = await roomFetch(`/api/orders/${encodeURIComponent(orderId)}/delivery`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ deliveryStatus: nextStatus, deliveryCourier: courierValue || null, deliveryTracking: normalized }),
@@ -551,7 +552,7 @@ function PartialCancelModal({
       return;
     }
     try {
-      const res = await fetch("/api/payments/seedpay/cancel", {
+      const res = await roomFetch("/api/payments/seedpay/cancel", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -588,7 +589,7 @@ function PartialCancelModal({
     setPgFailedData(null);
     setErr(null);
     try {
-      const res = await fetch("/api/payments/seedpay/cancel", {
+      const res = await roomFetch("/api/payments/seedpay/cancel", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -764,7 +765,7 @@ function PartialCancelRequestModal({
       return;
     }
     try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(order.id)}/partial-cancel-request`, {
+      const res = await roomFetch(`/api/orders/${encodeURIComponent(order.id)}/partial-cancel-request`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ amount: num, reason: reason.trim() }),
@@ -895,7 +896,7 @@ function CancelRequestModal({
     setDepositing(true);
     setErr(null);
     try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/cancel-deposit`, { method: "POST" });
+      const res = await roomFetch(`/api/orders/${encodeURIComponent(orderId)}/cancel-deposit`, { method: "POST" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setErr(data.error || "처리에 실패했습니다."); return; }
       onDepositConfirmed();
@@ -1399,7 +1400,7 @@ export default function OrderManagementClient({
     if (!ok) return;
     setCancelRequesting(order.id);
     try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(order.id)}/cancel-request`, { method: "POST" });
+      const res = await roomFetch(`/api/orders/${encodeURIComponent(order.id)}/cancel-request`, { method: "POST" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { appAlert({ type: "warning", title: "결제취소 요청 실패", message: data.error || "결제취소 요청에 실패했습니다." }); return; }
       const { cancelType, cancelStatus, cancelAmount, cancelFromSettlement } = data;
@@ -1426,7 +1427,7 @@ export default function OrderManagementClient({
     })) return;
     setCancelWithdrawing(order.id);
     try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(order.id)}/cancel-withdraw`, { method: "POST" });
+      const res = await roomFetch(`/api/orders/${encodeURIComponent(order.id)}/cancel-withdraw`, { method: "POST" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { appAlert({ type: "warning", message: data.error || "취소 요청 철회에 실패했습니다." }); return; }
       setCancelUpdates(prev => {
@@ -1454,7 +1455,7 @@ export default function OrderManagementClient({
     })) return;
     setPartialReqProcessing(order.id);
     try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(order.id)}/partial-cancel-request`, { method: "DELETE" });
+      const res = await roomFetch(`/api/orders/${encodeURIComponent(order.id)}/partial-cancel-request`, { method: "DELETE" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { appAlert({ type: "warning", message: data.error || "부분취소 요청 철회에 실패했습니다." }); return; }
       refreshAfter("부분취소 요청이 철회되었습니다.");
@@ -1479,7 +1480,7 @@ export default function OrderManagementClient({
     if (rejectReason === null) return;
     setPartialReqProcessing(order.id);
     try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(order.id)}/partial-cancel-request`, {
+      const res = await roomFetch(`/api/orders/${encodeURIComponent(order.id)}/partial-cancel-request`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ rejectReason }),
@@ -1503,7 +1504,7 @@ export default function OrderManagementClient({
     if (!rejectReason?.trim()) return;
     setCancelApproving(order.id);
     try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(order.id)}/cancel-approve`, {
+      const res = await roomFetch(`/api/orders/${encodeURIComponent(order.id)}/cancel-approve`, {
         method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rejectReason }),
       });
       const data = await res.json().catch(() => ({}));
@@ -1537,7 +1538,7 @@ export default function OrderManagementClient({
     if (!confirmed) return;
     setCancelApproving(order.id);
     try {
-      let res = await fetch(`/api/orders/${encodeURIComponent(order.id)}/cancel-approve`, { method: "POST" });
+      let res = await roomFetch(`/api/orders/${encodeURIComponent(order.id)}/cancel-approve`, { method: "POST" });
       let data = await res.json().catch(() => ({}));
       let skippedPg = false;
       // PG 환불 실패 시: 이미 시드페이에서 직접 환불된 건이면 환불 없이 승인만 재시도
@@ -1550,7 +1551,7 @@ export default function OrderManagementClient({
           cancelText: "닫기",
         });
         if (!skipOk) return;
-        res = await fetch(`/api/orders/${encodeURIComponent(order.id)}/cancel-approve`, {
+        res = await roomFetch(`/api/orders/${encodeURIComponent(order.id)}/cancel-approve`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ skipPgCancel: true }),

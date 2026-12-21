@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { studioAuth as auth } from "@/lib/live/hostRoom";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 import { prisma } from "@/lib/prisma";
 import { normalizeShopSalesMode, showsOrderForm } from "@/lib/shopSalesMode";

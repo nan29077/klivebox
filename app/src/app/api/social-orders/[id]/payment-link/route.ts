@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { ORDER_TYPE, buildOrderTitle, generatePayToken, normalizeOrderType } from "@/lib/shopOrderForm";
 import { getAppOrigin } from "@/lib/appOrigin";

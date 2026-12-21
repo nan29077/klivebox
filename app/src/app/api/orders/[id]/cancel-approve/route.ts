@@ -1,6 +1,6 @@
 import { buyerCancelRequestFrom, readOrderPaymentData } from "@/lib/orderCancelData";
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { sendNotifications, writeNotifications } from "@/lib/notifications";
 import { refundNotices } from "@/lib/refundNotifications";

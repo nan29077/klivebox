@@ -1,5 +1,7 @@
 "use client";
 
+import { useRoomLinks } from "@/components/live/useHostRoom";
+import { roomFetch } from "@/lib/live/roomClient";
 import { Icon as CustomIcon } from '@/components/shared/Icon';
 import { useState, useEffect } from "react";
 import Link from "next/link";
@@ -44,6 +46,7 @@ export default function SellerGamesClient({
   games: Game[];
   visibleTypes?: string[];
 }) {
+  const links = useRoomLinks();
   const router = useRouter();
   const { appAlert, appConfirm } = useAppDialog();
   const [origin, setOrigin] = useState("");
@@ -102,7 +105,7 @@ export default function SellerGamesClient({
 
     setSaving(true);
     try {
-      const res = await fetch("/api/seller/games", {
+      const res = await roomFetch("/api/seller/games", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type, title: title.trim(), items: cleanItems, config: payloadConfig }),
@@ -114,7 +117,7 @@ export default function SellerGamesClient({
         if (coupons.length > 0 && data.game?.id) {
           const results = await Promise.all(
             coupons.map((c) =>
-              fetch(`/api/seller/games/${data.game.id}/coupons`, {
+              roomFetch(`/api/seller/games/${data.game.id}/coupons`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(c),
@@ -149,7 +152,7 @@ export default function SellerGamesClient({
     const ok = await appConfirm({ message: "이 게임을 삭제하시겠습니까?", type: "warning", confirmText: "삭제" });
     if (!ok) return;
     try {
-      const res = await fetch(`/api/seller/games/${id}`, { method: "DELETE" });
+      const res = await roomFetch(`/api/seller/games/${id}`, { method: "DELETE" });
       if (res.ok) {
         showToast("삭제되었습니다");
         router.refresh();
@@ -319,7 +322,7 @@ export default function SellerGamesClient({
 
                 <div className="flex items-center gap-1.5">
                   <Link
-                    href={`/seller/games/${g.id}`}
+                    href={links.tool("games", g.id)}
                     className={buttonClass("primary", "sm", { className: "flex-1 gap-1" })}
                   >
                     <Settings2 size={13} /> 관리

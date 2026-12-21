@@ -1,3 +1,4 @@
+import { resolveChannelSeller } from "@/lib/live/room";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
@@ -7,10 +8,7 @@ export async function GET(
   { params }: { params: { code: string } }
 ) {
   try {
-    const live = await prisma.liveStream.findUnique({
-      where: { shareCode: params.code },
-      select: { sellerId: true },
-    });
+    const live = await resolveChannelSeller(params.code);
     if (!live) {
       return NextResponse.json({ error: "라이브 채널을 찾을 수 없습니다." }, { status: 404 });
     }

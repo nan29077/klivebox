@@ -1,5 +1,6 @@
 "use client";
 
+import { roomFetch } from "@/lib/live/roomClient";
 import { useEffect, useState } from "react";
 import IntegrationNotice from "@/components/shared/IntegrationNotice";
 import {Bell, CreditCard, Send, Radio, Truck, ShoppingCart, FileText, Inbox, Landmark, UserPlus} from 'lucide-react';
@@ -176,7 +177,7 @@ export default function AlimtalkClient() {
     setLoading(true);
     setLoadError(null);
     try {
-      const res = await fetch("/api/seller/alimtalk");
+      const res = await roomFetch("/api/seller/alimtalk");
       const json = await res.json().catch(() => ({}));
       if (res.ok) setData(json);
       else setLoadError(json.error || "알림톡 정보를 불러오지 못했습니다.");
@@ -203,7 +204,8 @@ export default function AlimtalkClient() {
     } else {
       setChargeMsg({ ok: false, text: params.get("msg") || "결제에 실패했습니다." });
     }
-    window.history.replaceState(null, "", window.location.pathname);
+    for (const key of ["charge", "credits", "msg"]) params.delete(key);
+    window.history.replaceState(window.history.state, "", window.location.pathname + (params.size ? "?" + params : ""));
   }, []);
 
   // PC 결제창(iframe)은 인증 결과를 이 화면으로 넘긴다 — 받아 줄 스크립트·콜백이 없으면
@@ -223,7 +225,7 @@ export default function AlimtalkClient() {
     setCharging(true);
     setChargeMsg(null);
     try {
-      const res = await fetch("/api/seller/alimtalk/charge", {
+      const res = await roomFetch("/api/seller/alimtalk/charge", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ amount: selectedAmount }),

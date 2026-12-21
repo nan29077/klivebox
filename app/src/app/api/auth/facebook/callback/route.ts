@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { hostRoomSession, studioReturnPath } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { absoluteUrl } from "@/lib/appUrl";
 import { appCredsFor, enc, facebookRedirectUri, getFbConnection, saveFbConnection, type FbMode } from "@/lib/facebook/connection";
@@ -9,14 +9,17 @@ import { exchangeFacebookCode, listFacebookPages } from "@/lib/facebook/graph";
 // code → 장기 사용자 토큰 → 내 페이지 목록. 페이지가 1개면 바로 연결, 여러 개면 화면에서 고르게 한다.
 // 리다이렉트는 공개 주소(NEXTAUTH_URL) 기준으로 만든다(nginx 뒤 내부 주소 방지).
 
-const back = (q: string) => {
-  const res = NextResponse.redirect(absoluteUrl(`/seller/live?tab=channels&ch=facebook&facebook=${q}`));
-  res.cookies.delete("fb_oauth_state");
-  return res;
-};
-
 export async function GET(req: NextRequest) {
-  const session = await auth();
+  const cookieState = req.cookies.get("fb_oauth_state")?.value;
+  const parts = cookieState?.split(".");
+  const room = parts?.length === 3 ? parts[1] : "";
+  const session = await hostRoomSession(room, true);
+  const target = await studioReturnPath(room, "channels");
+  const back = (q: string) => {
+    const res = NextResponse.redirect(absoluteUrl(`${target}ch=facebook&facebook=${q}`));
+    res.cookies.delete("fb_oauth_state");
+    return res;
+  };
   if (!session || session.user?.role !== "SELLER") return NextResponse.redirect(absoluteUrl("/auth/login"));
   const seller = await prisma.sellerProfile.findUnique({ where: { userId: session.user!.id }, select: { id: true } });
   if (!seller) return back("error");
@@ -24,7 +27,6 @@ export async function GET(req: NextRequest) {
   const sp = new URL(req.url).searchParams;
   const code = sp.get("code");
   const state = sp.get("state");
-  const cookieState = req.cookies.get("fb_oauth_state")?.value;
   if (!code || !state || !cookieState || state !== cookieState) return back("cancelled");
   const mode: FbMode = state.endsWith(".OWN") ? "OWN" : "SERVICE";
 

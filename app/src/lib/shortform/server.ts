@@ -2,7 +2,7 @@ import "server-only";
 // 숏폼 서버 공용 — 준비 여부, 권한, 화면용 데이터(상품·할인 포함), 성과 집계, 미리보기 예시.
 import { randomBytes } from "crypto";
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { studioAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { isMissingDbColumnError } from "@/lib/prismaErrors";
 import { sellerProfileImage } from "@/lib/sellerLive";

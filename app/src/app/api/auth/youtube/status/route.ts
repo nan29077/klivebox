@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { roomAuth, studioAuth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 
 // GET    /api/auth/youtube/status — YouTube OAuth 연결 상태 조회 (셀러 전용)
 // DELETE /api/auth/youtube/status — 연결 해제 (저장된 토큰 삭제)
 
-async function getSeller() {
-  const session = await auth();
+async function getSeller(edit = false) {
+  const session = await (edit ? studioAuth() : roomAuth());
   if (!session || session.user?.role !== "SELLER") return null;
   return prisma.sellerProfile.findUnique({ where: { userId: session.user!.id } });
 }
@@ -25,7 +25,7 @@ export async function GET() {
 }
 
 export async function DELETE() {
-  const seller = await getSeller();
+  const seller = await getSeller(true);
   if (!seller) return NextResponse.json({ error: "라이브 셀러만 접근 가능" }, { status: 403 });
 
   await prisma.sellerProfile.update({

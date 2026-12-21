@@ -1,6 +1,8 @@
 "use client";
 // 숏폼 스튜디오 — 내 숏폼 관리 · 새로 만들기(방송 VOD / 영상 올리기 / AI 추천 구간) · 컬렉션
 // scope="admin" 이면 최고관리자의 몰 숏폼(영상 올리기로 만들고, 몰 상품을 연결)
+import { useRoomLinks } from "@/components/live/useHostRoom";
+import { roomFetch } from "@/lib/live/roomClient";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -43,9 +45,10 @@ const hms = (s: number | null) => {
 const num = (n: number) => n.toLocaleString("ko-KR");
 
 export default function ShortformStudio({ scope = "seller" }: { scope?: "seller" | "admin" }) {
+  const links = useRoomLinks();
   const admin = scope === "admin";
   const q = admin ? "?scope=admin" : "";
-  const base = admin ? "/admin/shortform" : "/seller/shortform";
+  const editPath = (id: string) => admin ? "/admin/shortform/" + id : links.tool("shortform", id);
   const router = useRouter();
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState("");
@@ -59,7 +62,7 @@ export default function ShortformStudio({ scope = "seller" }: { scope?: "seller"
 
   const load = useCallback(async () => {
     try {
-      const r = await fetch(`/api/shortform/studio${q}`, { cache: "no-store" });
+      const r = await roomFetch(`/api/shortform/studio${q}`, { cache: "no-store" });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "불러오지 못했어요.");
       setData(d);
@@ -92,7 +95,7 @@ export default function ShortformStudio({ scope = "seller" }: { scope?: "seller"
   const act = async (id: string, action: string, value?: number) => {
     setBusy(id + action);
     try {
-      const r = await fetch(`/api/shortform/studio/${id}/action${q}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, value }) });
+      const r = await roomFetch(`/api/shortform/studio/${id}/action${q}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action, value }) });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "처리하지 못했어요.");
       await load();
@@ -107,7 +110,7 @@ export default function ShortformStudio({ scope = "seller" }: { scope?: "seller"
     if (!confirm(`'${it.title}' 숏폼을 삭제할까요? 삭제하면 되돌릴 수 없어요.`)) return;
     setBusy(it.id + "del");
     try {
-      const r = await fetch(`/api/shortform/studio/${it.id}${q}`, { method: "DELETE" });
+      const r = await roomFetch(`/api/shortform/studio/${it.id}${q}`, { method: "DELETE" });
       if (!r.ok) throw new Error((await r.json()).error || "삭제하지 못했어요.");
       await load();
     } catch (e) {
@@ -119,10 +122,10 @@ export default function ShortformStudio({ scope = "seller" }: { scope?: "seller"
   const create = async (source: { type: "VOD" | "UPLOAD"; id: string }, segments?: { start: number; end: number }[], title?: string) => {
     setBusy("create" + source.id);
     try {
-      const r = await fetch(`/api/shortform/studio${q}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source, segments, title }) });
+      const r = await roomFetch(`/api/shortform/studio${q}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ source, segments, title }) });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "만들지 못했어요.");
-      router.push(`${base}/${d.id}`);
+      router.push(editPath(d.id));
     } catch (e) {
       setToast((e as Error).message);
       setBusy(null);
@@ -131,7 +134,7 @@ export default function ShortformStudio({ scope = "seller" }: { scope?: "seller"
   const openHighlights = async (vod: Vod) => {
     setHighlights({ vod, items: null, error: "" });
     try {
-      const r = await fetch(`/api/shortform/studio/highlights${q ? q + "&" : "?"}sourceType=VOD&sourceId=${vod.id}&clip=30`);
+      const r = await roomFetch(`/api/shortform/studio/highlights${q ? q + "&" : "?"}sourceType=VOD&sourceId=${vod.id}&clip=30`);
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "추천을 불러오지 못했어요.");
       setHighlights({ vod, items: d.candidates, error: "", signals: d.signals });
@@ -143,7 +146,7 @@ export default function ShortformStudio({ scope = "seller" }: { scope?: "seller"
     if (!f) return;
     setUpload({ name: f.name, pct: 0 });
     try {
-      const prep = await fetch(`/api/shortform/studio/upload${q}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fileName: f.name, size: f.size, contentType: f.type }) });
+      const prep = await roomFetch(`/api/shortform/studio/upload${q}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fileName: f.name, size: f.size, contentType: f.type }) });
       const p = await prep.json();
       if (!prep.ok) throw new Error(p.error || "올리기를 준비하지 못했어요.");
       await new Promise<void>((resolve, reject) => {
@@ -162,7 +165,7 @@ export default function ShortformStudio({ scope = "seller" }: { scope?: "seller"
         v.onerror = () => resolve(0);
         v.src = URL.createObjectURL(f);
       });
-      const done = await fetch(`/api/shortform/studio/upload/complete${q}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mediaId: p.mediaId, durationSec }) });
+      const done = await roomFetch(`/api/shortform/studio/upload/complete${q}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mediaId: p.mediaId, durationSec }) });
       if (!done.ok) throw new Error((await done.json()).error || "마무리하지 못했어요.");
       setToast("영상을 올렸어요. '편집하기'로 숏폼을 만들어 보세요.");
       await load();
@@ -202,7 +205,7 @@ export default function ShortformStudio({ scope = "seller" }: { scope?: "seller"
           </p>
         </div>
         {!admin && (
-          <Link href="/seller/shop" className="text-[12px] font-semibold text-brand-600 hover:underline">
+          <Link href={links.tool("shop")} className="text-[12px] font-semibold text-brand-600 hover:underline">
             셀러샵 숏폼 탭 노출 설정 →
           </Link>
         )}
@@ -254,7 +257,7 @@ export default function ShortformStudio({ scope = "seller" }: { scope?: "seller"
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {data.items.map((it) => (
               <div key={it.id} className="flex gap-3 rounded-2xl border border-gray-100 bg-white p-3">
-                <Link href={`${base}/${it.id}`} className="relative h-36 w-20 shrink-0 overflow-hidden rounded-xl bg-gray-900">
+                <Link href={editPath(it.id)} className="relative h-36 w-20 shrink-0 overflow-hidden rounded-xl bg-gray-900">
                   {it.coverUrl && (
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={it.coverUrl} alt="" className="h-full w-full object-cover" />
@@ -268,7 +271,7 @@ export default function ShortformStudio({ scope = "seller" }: { scope?: "seller"
                 </Link>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start justify-between gap-2">
-                    <Link href={`${base}/${it.id}`} className="line-clamp-2 text-[14px] font-bold text-gray-900 hover:underline">
+                    <Link href={editPath(it.id)} className="line-clamp-2 text-[14px] font-bold text-gray-900 hover:underline">
                       {it.title}
                     </Link>
                     <span className={"shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-bold " + STATUS[it.status].cls}>
@@ -297,7 +300,7 @@ export default function ShortformStudio({ scope = "seller" }: { scope?: "seller"
                     <span className="text-[11px] text-gray-500">{it.isPublished ? (admin ? "몰에 공개" : "셀러샵에 공개") : "비공개"}</span>
                   </div>
                   <div className="mt-2 flex flex-wrap gap-1">
-                    <Btn onClick={() => router.push(`${base}/${it.id}`)}>편집</Btn>
+                    <Btn onClick={() => router.push(editPath(it.id))}>편집</Btn>
                     <Btn onClick={() => setStatsFor({ id: it.id, title: it.title })} disabled={data.demo}>
                       <BarChart3 className="h-3 w-3" /> 성과
                     </Btn>
@@ -477,7 +480,7 @@ function Collections({ q, items, demo, admin, onToast }: { q: string; items: Ite
   const [edit, setEdit] = useState<{ id?: string; title: string; subtitle: string; isActive: boolean; shortFormIds: string[] } | null>(null);
   const load = useCallback(async () => {
     if (demo) return setList([]);
-    const r = await fetch(`/api/shortform/studio/collections${q}`);
+    const r = await roomFetch(`/api/shortform/studio/collections${q}`);
     const d = await r.json().catch(() => ({}));
     setList(Array.isArray(d.items) ? d.items : []);
   }, [q, demo]);
@@ -486,7 +489,7 @@ function Collections({ q, items, demo, admin, onToast }: { q: string; items: Ite
   }, [load]);
   const save = async () => {
     if (!edit) return;
-    const r = await fetch(`/api/shortform/studio/collections${q}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(edit) });
+    const r = await roomFetch(`/api/shortform/studio/collections${q}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(edit) });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) return onToast(d.error || "저장하지 못했어요.");
     setEdit(null);
@@ -494,7 +497,7 @@ function Collections({ q, items, demo, admin, onToast }: { q: string; items: Ite
   };
   const del = async (id: string) => {
     if (!confirm("컬렉션을 삭제할까요?")) return;
-    await fetch(`/api/shortform/studio/collections${q}${q ? "&" : "?"}id=${id}`, { method: "DELETE" });
+    await roomFetch(`/api/shortform/studio/collections${q}${q ? "&" : "?"}id=${id}`, { method: "DELETE" });
     load();
   };
   return (
@@ -605,7 +608,7 @@ function StatsModal({ id, title, q, onClose }: { id: string; title: string; q: s
   const [d, setD] = useState<StatsData | null>(null);
   const [err, setErr] = useState("");
   useEffect(() => {
-    fetch(`/api/shortform/studio/${id}/stats${q}`)
+    roomFetch(`/api/shortform/studio/${id}/stats${q}`)
       .then(async (r) => {
         const j = await r.json();
         if (!r.ok) throw new Error(j.error || "성과를 불러오지 못했어요.");

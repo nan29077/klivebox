@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { roomAuth, studioAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { normalizeShopImage, sellerShopMarginKey } from "@/lib/shopAppearance";
 import { writePreviewSellerDesign } from "@/lib/hq/seller-preview-design";
@@ -8,7 +8,7 @@ import { getSellerShopMargin } from "@/lib/shopAppearanceSettings";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 
 export async function GET() {
-  const session = await auth();
+  const session = await roomAuth();
   { const __inf = await influencerApiBlock(session); if (__inf) return __inf; }
   if (!session || session.user?.role !== "SELLER") {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

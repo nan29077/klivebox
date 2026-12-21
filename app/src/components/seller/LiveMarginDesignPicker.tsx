@@ -1,8 +1,19 @@
+"use client";
+
+import { useEffect, useState } from "react";
 import { Check, Palette, Monitor } from "lucide-react";
 import { getLiveMarginDesign, LIVE_MARGIN_DESIGNS, LIVE_MARGIN_PATTERN } from "@/lib/liveSiteSettings";
 
 export default function LiveMarginDesignPicker({ value, onChange, disabled }: { value: string; onChange: (id: string) => void; disabled: boolean }) {
   const selected = getLiveMarginDesign(value);
+  const [screen, setScreen] = useState({ w: 1440, h: 900 });
+  useEffect(() => {
+    const resize = () => setScreen(window.innerWidth >= 1024 ? { w: window.innerWidth, h: window.innerHeight } : { w: 1440, h: 900 });
+    resize();
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  const scale = Math.min(screen.w / 1536, screen.h / 1024, 1);
   return (
     <section aria-labelledby="live-margin-heading" className="space-y-4 rounded-xl border border-gray-100 bg-white p-4">
       <div>
@@ -14,10 +25,13 @@ export default function LiveMarginDesignPicker({ value, onChange, disabled }: { 
       </div>
 
       <figure className="overflow-hidden rounded-xl border border-gray-200 bg-gray-50">
-        <div className="relative mx-auto flex aspect-[3/1] max-h-48 items-stretch justify-center overflow-hidden"
-          style={selected ? { ...LIVE_MARGIN_PATTERN, backgroundImage: `url("${selected.thumbnail}")`, backgroundPosition: "center", backgroundSize: "cover" } : LIVE_MARGIN_PATTERN}
+        <div className="relative mx-auto flex max-w-full items-stretch justify-center overflow-hidden"
+          style={{ ...(selected ? { backgroundColor: selected.matte } : LIVE_MARGIN_PATTERN),
+            width: 230 * screen.w / screen.h, aspectRatio: `${screen.w} / ${screen.h}` }}
           aria-hidden="true">
-          <div className="flex w-[38%] max-w-48 flex-col gap-[9%] bg-white px-[3%] pb-[3%] pt-[3%] shadow-sm">
+          {selected && <img alt="" src={selected.src} className="absolute inset-0 m-auto h-auto"
+            style={{ width: `${1536 * scale / screen.w * 100}%` }} />}
+          <div className="relative flex flex-col gap-[9%] bg-white px-[2%] py-[2%] shadow-sm" style={{ width: `${480 / screen.w * 100}%` }}>
             <span className="h-[10%] w-2/3 rounded-full bg-brand-200" />
             <span className="min-h-0 flex-1 rounded-md bg-gradient-to-br from-brand-50 to-gray-100" />
             <span className="h-[8%] w-1/2 rounded-full bg-gray-200" />

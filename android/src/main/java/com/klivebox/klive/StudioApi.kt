@@ -1,6 +1,7 @@
 package com.klivebox.klive
 
 import android.content.Context
+import androidx.core.content.edit
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -39,7 +40,7 @@ class StudioApi(context:Context) {
         val cipher=Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE,key)
         val secret=cipher.iv+cipher.doFinal(data.getString("refresh").toByteArray())
-        prefs.edit().putString("auth",Base64.encodeToString(secret,Base64.NO_WRAP)).apply()
+        prefs.edit { putString("auth",Base64.encodeToString(secret,Base64.NO_WRAP)) }
         access=data.getString("access")
         until=System.currentTimeMillis()+13*60_000
     }
@@ -50,7 +51,7 @@ class StudioApi(context:Context) {
         return String(cipher.doFinal(bytes,12,bytes.size-12))
     }
     fun remembered()=prefs.contains("auth")
-    fun clear(){prefs.edit().remove("auth").apply();access="";until=0}
+    fun clear(){prefs.edit { remove("auth") };access="";until=0}
     suspend fun auth(action:String,vararg entries:Pair<String,Any?>):JSONObject=withContext(Dispatchers.IO){
         val result=fetch("",payload("action" to action,"name" to Build.MODEL.take(64),*entries),"")
         if(result.has("refresh"))save(result)
@@ -76,11 +77,17 @@ class StudioApi(context:Context) {
     suspend fun post(action:String,vararg values: Pair<String,Any?>)=withContext(Dispatchers.IO){
         fetch("",payload("action" to action,*values),bearer())
     }
+    // 모바일 브라우저와 로그인 상태가 다르므로 눌렀을 때만 이 기기의 다운로드 링크를 발급한다.
+    suspend fun updateUrl():String=withContext(Dispatchers.IO){
+        val path=fetch("/apk?version",null,bearer()).optString("href")
+        if(!path.startsWith("/api/klive/apk?t="))throw ApiFailure(503,"설치 파일을 준비 중입니다. 잠시 후 다시 시도해 주세요.")
+        BuildConfig.ORIGIN+path
+    }
     suspend fun update():Boolean=withContext(Dispatchers.IO){
         val now=System.currentTimeMillis()
         if(now-prefs.getLong("checked",0)>86400000){
             val info=fetch("/apk?version",null,"")
-            prefs.edit().putLong("checked",now).putInt("code",if(info.optBoolean("ready"))info.optInt("code") else 0).apply()
+            prefs.edit { putLong("checked",now);putInt("code",if(info.optBoolean("ready"))info.optInt("code") else 0) }
         }
         prefs.getInt("code",0)>BuildConfig.VERSION_CODE
     }

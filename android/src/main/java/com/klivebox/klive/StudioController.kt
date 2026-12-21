@@ -104,6 +104,7 @@ class StudioController(private val app:Application):AndroidViewModel(app){
             try{block()}catch(e:Exception){fail(e)}finally{busy=false}
         }
     }
+    fun downloadUpdate(open:(String)->Unit)=task { open(api.updateUrl()) }
     fun claim(value:String)=task{qr=api.auth("claim","code" to value)}
     fun redeem()=task{
         val data=api.auth("redeem","claim" to qr!!.getString("claim"))

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { roomAuth, studioAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 import { dec, enc, facebookStatus, facebookTablesReady, getFbConnection, saveFbConnection } from "@/lib/facebook/connection";
@@ -13,8 +13,8 @@ import { listFacebookPages } from "@/lib/facebook/graph";
 //      { action: "settings", maskName?, botSend? }     이름 가리기·챗봇 메시지 보내기
 //      { action: "disconnect" }                        연결 끊기
 
-async function sellerOf() {
-  const session = await auth();
+async function sellerOf(readOnly = false) {
+  const session = await (readOnly ? roomAuth() : auth());
   if (!session || session.user?.role !== "SELLER") return { error: NextResponse.json({ error: "라이브 셀러만 이용할 수 있어요." }, { status: 403 }) };
   const blocked = await influencerApiBlock(session);
   if (blocked) return { error: blocked };
@@ -24,7 +24,7 @@ async function sellerOf() {
 }
 
 export async function GET() {
-  const s = await sellerOf();
+  const s = await sellerOf(true);
   if ("error" in s) return s.error;
   const status = await facebookStatus(s.sellerId);
   let pages: { id: string; name: string }[] = [];

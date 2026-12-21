@@ -1,5 +1,6 @@
 "use client";
 
+import { roomFetch } from "@/lib/live/roomClient";
 import { Icon } from '@/components/shared/Icon';
 import { useState } from "react";
 import { useAppDialog } from "@/components/shared/AppDialog";
@@ -39,7 +40,7 @@ export default function ShopThemeColorPicker({ currentColor, className = "" }: S
     }
     setSaving(true);
     try {
-      const res = await fetch("/api/sellers/shop-settings", {
+      const res = await roomFetch("/api/sellers/shop-settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ shopThemeColor: selected }),

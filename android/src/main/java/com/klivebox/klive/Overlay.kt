@@ -1,6 +1,11 @@
 package com.klivebox.klive
 
 import android.graphics.*
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.toColorInt
+import androidx.core.graphics.withClip
+import androidx.core.graphics.withSave
+import androidx.core.graphics.withTranslation
 import android.media.ToneGenerator
 import android.media.AudioManager
 import org.json.JSONObject
@@ -9,10 +14,10 @@ import java.util.Locale
 import java.util.Date
 import kotlin.math.*
 
-private fun JSONObject.color(name:String)=Color.parseColor(getString(name))
+private fun JSONObject.color(name:String)=getString(name).toColorInt()
 private const val TAU=6.2831853f
 class Overlay(private val images:Images,private val catalog:JSONObject):AutoCloseable{
-    val bitmap=Bitmap.createBitmap(720,1280,Bitmap.Config.ARGB_8888)
+    val bitmap=createBitmap(720,1280,Bitmap.Config.ARGB_8888)
     private val c=Canvas(bitmap)
     private val p=Paint()
     private val typography=Typography()
@@ -50,8 +55,7 @@ class Overlay(private val images:Images,private val catalog:JSONObject):AutoClos
             val start=stamps[id]?:now
             next[id]=start
             val a=phase(l,now-start)?:continue
-            c.save()
-            try{draw(l,a,slow,now)}finally{c.restore()}
+            c.withSave { draw(l,a,slow,now) }
         }
         stamps=next
         if(scene.optString("purchase")!="app"){
@@ -79,35 +83,37 @@ class Overlay(private val images:Images,private val catalog:JSONObject):AutoClos
     }
     private fun decoration(f:Face,index:Int){
         if(index==0||index==49&&!f.smile||index==50&&!f.blink)return
-        c.save();c.translate(f.x*720,f.y*1280);c.rotate(f.angle*57.29578f)
-        val w=f.w*720;val h=f.h*1280
-        val symbol=catalog.getJSONArray("faceArt").getString(index-1)
-        paint();p.textAlign=Paint.Align.CENTER;p.textSize=w*.46f
-        when(index){
-            34->{p.textSize=w*.89f;c.drawText(symbol,0f,f.eyes*h+w*.29f,p)}
-            35,36->{p.textSize=w*.3f;c.drawText(symbol,f.mouthX*w,f.lips*h,p)}
-            37,38,49,50->{p.textSize=w*.19f;for(i in listOf(-1,1))c.drawText(symbol,i*w*.29f,h*.16f,p)}
-            in 1..16,22,23,24->{
-                val animal=when(index){22->1;23->2;24->4;else->index}
-                val shades=intArrayOf(0xfffbcde5.toInt(),0xff937460.toInt(),0xffffcf93.toInt(),0xffce946a.toInt(),0xff30384b.toInt(),0xfff78548.toInt(),0xffefc18f.toInt(),0xffa7acbd.toInt(),0xffffa3b7.toInt(),0xffffaf27.toInt(),0xffda9768.toInt(),0xffffdf52.toInt(),0xff27324e.toInt(),0xff8fd476.toInt(),0xfffff2e5.toInt(),0xffdfedfc.toInt())
-                for(i in listOf(-1,1)){
-                    c.save();c.translate(w*.32f*i,-h*.39f);c.rotate(18f*i)
-                    val height=w*when(animal){1->.54f;3->.33f;else->.22f}
-                    paint(shades[animal-1])
-                    if(animal in listOf(2,6,10)){
-                        c.drawPath(Path().apply{moveTo(-w*.18f,0f);lineTo(0f,-w*.33f);lineTo(w*.18f,0f);close()},p)
-                    }else c.drawOval(-w*.15f,-height,w*.15f,w*.1f,p)
-                    paint(0xffff9bb2.toInt());c.drawOval(-w*.07f,-height*.74f,w*.07f,0f,p)
-                    c.restore()
+        c.withTranslation(f.x*720,f.y*1280) {
+            c.rotate(f.angle*57.29578f)
+            val w=f.w*720;val h=f.h*1280
+            val symbol=catalog.getJSONArray("faceArt").getString(index-1)
+            paint();p.textAlign=Paint.Align.CENTER;p.textSize=w*.46f
+            when(index){
+                34->{p.textSize=w*.89f;c.drawText(symbol,0f,f.eyes*h+w*.29f,p)}
+                35,36->{p.textSize=w*.3f;c.drawText(symbol,f.mouthX*w,f.lips*h,p)}
+                37,38,49,50->{p.textSize=w*.19f;for(i in listOf(-1,1))c.drawText(symbol,i*w*.29f,h*.16f,p)}
+                in 1..16,22,23,24->{
+                    val animal=when(index){22->1;23->2;24->4;else->index}
+                    val shades=intArrayOf(0xfffbcde5.toInt(),0xff937460.toInt(),0xffffcf93.toInt(),0xffce946a.toInt(),0xff30384b.toInt(),0xfff78548.toInt(),0xffefc18f.toInt(),0xffa7acbd.toInt(),0xffffa3b7.toInt(),0xffffaf27.toInt(),0xffda9768.toInt(),0xffffdf52.toInt(),0xff27324e.toInt(),0xff8fd476.toInt(),0xfffff2e5.toInt(),0xffdfedfc.toInt())
+                    for(i in listOf(-1,1)){
+                        c.withTranslation(w*.32f*i,-h*.39f) {
+                            c.rotate(18f*i)
+                            val height=w*when(animal){1->.54f;3->.33f;else->.22f}
+                            paint(shades[animal-1])
+                            if(animal in listOf(2,6,10)){
+                                c.drawPath(Path().apply{moveTo(-w*.18f,0f);lineTo(0f,-w*.33f);lineTo(w*.18f,0f);close()},p)
+                            }else c.drawOval(-w*.15f,-height,w*.15f,w*.1f,p)
+                            paint(0xffff9bb2.toInt());c.drawOval(-w*.07f,-height*.74f,w*.07f,0f,p)
+                        }
+                    }
+                    if(index<=16){
+                        paint(0xff5d3541.toInt());c.drawOval(-w*.065f,h*.05f,w*.065f,h*.12f,p)
+                        paint(0x88ff87a3.toInt());for(i in listOf(-1,1))c.drawCircle(i*w*.28f,h*.12f,w*.07f,p)
+                    }
                 }
-                if(index<=16){
-                    paint(0xff5d3541.toInt());c.drawOval(-w*.065f,h*.05f,w*.065f,h*.12f,p)
-                    paint(0x88ff87a3.toInt());for(i in listOf(-1,1))c.drawCircle(i*w*.28f,h*.12f,w*.07f,p)
-                }
+                else->c.drawText(symbol,0f,-h*.39f,p)
             }
-            else->c.drawText(symbol,0f,-h*.39f,p)
         }
-        c.restore()
     }
     private fun draw(l:JSONObject,a:Phase,slow:Boolean,now:Long){
         val w=l.num("w")*7.2f;val h=l.num("h")*12.8f
@@ -194,19 +200,20 @@ class Overlay(private val images:Images,private val catalog:JSONObject):AutoClos
                 val x=(pic.frame%pic.cols)*sw;val y=(pic.frame/pic.cols)*sh
                 val factor=(if(kind=="effect"||l.optBoolean("contain"))min(w/sw,height/sh) else max(w/sw,height/sh))*l.num("crop")
                 val bw=factor*sw/2;val bh=factor*sh/2
-                c.save();c.clipRect(0f,0f,w,height)
-                c.translate(bw+(w-2*bw)*l.num("focusX",50.0)/100,bh+(height-2*bh)*l.num("focusY",50.0)/100)
-                if(l.optBoolean("flip"))c.scale(-1f,1f)
-                paint()
-                val k=l.num("contrast")/100
-                val d=128*(1-k)+(l.num("brightness")-100)*2.55f
-                if(k!=1f||d!=0f||l.optInt("saturation")!=100){
-                    p.colorFilter=ColorMatrixColorFilter(ColorMatrix().apply{
-                        setSaturation(l.num("saturation")/100)
-                        postConcat(ColorMatrix(floatArrayOf(k,0f,0f,0f,d,0f,k,0f,0f,d,0f,0f,k,0f,d,0f,0f,0f,1f,0f)))
-                    })
+                c.withClip(0f,0f,w,height) {
+                    c.translate(bw+(w-2*bw)*l.num("focusX",50.0)/100,bh+(height-2*bh)*l.num("focusY",50.0)/100)
+                    if(l.optBoolean("flip"))c.scale(-1f,1f)
+                    paint()
+                    val k=l.num("contrast")/100
+                    val d=128*(1-k)+(l.num("brightness")-100)*2.55f
+                    if(k!=1f||d!=0f||l.optInt("saturation")!=100){
+                        p.colorFilter=ColorMatrixColorFilter(ColorMatrix().apply{
+                            setSaturation(l.num("saturation")/100)
+                            postConcat(ColorMatrix(floatArrayOf(k,0f,0f,0f,d,0f,k,0f,0f,d,0f,0f,k,0f,d,0f,0f,0f,1f,0f)))
+                        })
+                    }
+                    c.drawBitmap(b,Rect(x,y,x+sw,y+sh),RectF(-bw,-bh,bw,bh),p)
                 }
-                c.drawBitmap(b,Rect(x,y,x+sw,y+sh),RectF(-bw,-bh,bw,bh),p);c.restore()
             }
             if(l.num("border")>0){
                 paint(l.color("line"));p.style=Paint.Style.STROKE;p.strokeWidth=l.num("border")*2;c.drawPath(shape,p)

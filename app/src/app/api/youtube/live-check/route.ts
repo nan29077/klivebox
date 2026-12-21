@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { integrationMessage, integrationNotReady } from "@/lib/integrations";
 import { recordYoutubeQuota, YT_COST, youtubeApiKey, youtubeQuotaRatio } from "@/lib/youtube/quota";
-import { auth } from "@/lib/auth";
+import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 
 /** 유튜브 채널 URL 또는 @handle → 채널 ID 추출 */

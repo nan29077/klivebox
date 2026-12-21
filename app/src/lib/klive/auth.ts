@@ -1,6 +1,6 @@
-import { auth } from "@/lib/auth";
+import { requireApprovedAgency } from "@/lib/agencyAccount";
 import { prisma } from "@/lib/prisma";
-import { personalLiveBlock, liveChannelReady } from "@/lib/liveChannel";
+import { getHostSettings, personalLiveBlock, liveChannelReady } from "@/lib/liveChannel";
 import {
   loginLockKeys,
   loginLocked,
@@ -62,12 +62,31 @@ export async function checkSeller(where: { id: string } | { userId: string }) {
     getFeatureFlags(),
     liveChannelReady(),
   ]);
-  if (slot || active || blocked || !flags.liveCommerce || !ready)
-    throw denied();
+  if (active || blocked || !flags.liveCommerce || !ready) throw denied();
+  // 방송실은 비밀번호 로그인을 허용하지 않는다. 승인된 운영자가 발급한 QR과 그 방에 연결된 기기만 허용한다.
+  if (slot) {
+    if ("userId" in where || (slot.hostType !== "PARTNER" && slot.hostType !== "AGENCY")) throw denied();
+    const settings = await getHostSettings(slot.hostType, slot.hostId);
+    if (slot.slotNo < 1 || slot.slotNo > settings.maxConcurrent) throw denied();
+    if (slot.hostType === "PARTNER") {
+      const host = await prisma.middleAdminProfile.findUnique({
+        where: { id: slot.hostId, isActive: true, isApproved: true, user: { isActive: true, role: "MIDDLE_ADMIN" } },
+        select: { id: true },
+      });
+      if (!host) throw denied();
+    } else {
+      const account = await prisma.kliveboxAgencyAccount.findUnique({ where: { agencyId: slot.hostId } });
+      const link = account && await requireApprovedAgency(account.userId).catch(() => null);
+      if (!account || link?.agencyId !== slot.hostId || !(await prisma.user.findUnique({
+        where: { id: account.userId, isActive: true }, select: { id: true },
+      }))) throw denied();
+    }
+    return { sellerId: seller.id, name: seller.shopName + " · 방송실 " + slot.slotNo };
+  }
   return { sellerId: seller.id, name: seller.shopName };
 }
 export type Actor = { sellerId: string; name: string; deviceId: string | null };
-export async function identify(req: Request): Promise<Actor> {
+export async function identify(req: Request, eventRoom = ""): Promise<Actor> {
   const authorization = req.headers.get("authorization");
   if (authorization !== null) {
     if (!/^Bearer [a-zA-Z0-9_-]{43}$/.test(authorization)) throw expired();
@@ -78,17 +97,22 @@ export async function identify(req: Request): Promise<Actor> {
       throw expired();
     return { ...(await checkSeller({ id: d.sellerId })), deviceId: d.id };
   }
-  const session = await auth();
+  // 웹 세션에만 Next.js의 요청 컨텍스트를 사용한다.
+  const { hostRoomSession } = await import("@/lib/live/hostRoom");
+  const room = req.headers.get("x-klb-live-room") || eventRoom;
+  const session = await hostRoomSession(room);
   const u = session?.user;
   if (!u?.id) throw expired();
   if (
     u.role !== "SELLER" ||
     u.impersonating ||
-    u.channelSlotNo ||
-    u.channelBack ||
     u.mustResetPassword
   )
     throw denied();
+  if (u.channelBack || u.channelSlotNo) {
+    if (!room || !u.channelBack || !u.channelSlotNo) throw denied();
+    return { ...(await checkSeller({ id: room })), deviceId: null };
+  }
   return { ...(await checkSeller({ userId: u.id })), deviceId: null };
 }
 export async function ownedLive(sellerId: string, id: unknown) {

@@ -1,5 +1,6 @@
 "use client";
 
+import { roomFetch } from "@/lib/live/roomClient";
 import { Icon } from '@/components/shared/Icon';
 import { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -75,7 +76,7 @@ export default function ShopEditForm({ initial, previewMarginOnly = false }: { i
     }
     setSaving(true);
     try {
-      const res = await fetch("/api/seller/shop", {
+      const res = await roomFetch("/api/seller/shop", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(previewMarginOnly ? { shopMargin: form.shopMargin } : form),

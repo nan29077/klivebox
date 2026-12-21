@@ -1,4 +1,4 @@
-import { auth } from "@/lib/auth";
+import { hostRoomSession } from "@/lib/live/hostRoom";
 import { audienceOf, integrationMessage } from "@/lib/integrations";
 import { prisma } from "@/lib/prisma";
 import {
@@ -45,7 +45,8 @@ export async function GET(request: Request) {
 
   if (!chargeId) return errorPage("chargeId 가 필요합니다.");
 
-  const session = await auth();
+  const room = url.searchParams.get("room") || "";
+  const session = await hostRoomSession(room, true);
   { const __inf = await influencerApiBlock(session); if (__inf) return __inf; }
   if (!session?.user) return errorPage("로그인이 필요합니다.");
 
@@ -83,9 +84,7 @@ export async function GET(request: Request) {
     process.env.NEXT_PUBLIC_APP_URL ||
     process.env.AUTH_URL ||
     new URL(request.url).origin;
-  const returnUrl = isFull
-    ? `${origin}/api/seller/alimtalk/charge/result`
-    : `/api/seller/alimtalk/charge/result`;
+  const returnUrl = (isFull ? origin : "") + "/api/seller/alimtalk/charge/result" + (room ? "?room=" + encodeURIComponent(room) : "");
 
   // ordNo 는 SeedPay 가 특수문자를 거부하므로 알파넘메릭만 남긴다 (cuid 라 사실상 그대로).
   // 결과 매핑은 mbsReserved(= charge.id 원본) 로 한다.

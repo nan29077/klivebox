@@ -1,4 +1,5 @@
 "use client";
+import { currentRoom, roomFetch, studioEventsPath } from "@/lib/live/roomClient";
 import { useEffect, useState, useRef, useCallback } from "react";
 import {
   Download,
@@ -49,11 +50,11 @@ const steps = [
       ],
       [
         "두 가지 QR 중 하나를 선택하세요.",
-        "로그인 QR은 내 계정만 연결합니다. 방송 카드의 송출 설정 → K-LIVE 앱 → 방송 연결 QR은 로그인과 해당 방송 선택을 함께 진행합니다.",
+        "로그인 QR은 현재 방송실을 연결합니다. 방송 카드의 송출 설정 → K-LIVE 앱 → 방송 연결 QR은 로그인과 해당 방송 선택을 함께 진행합니다.",
       ],
       [
         "휴대폰과 PC의 번호를 대조하세요.",
-        "K-LIVE 앱에서 QR 스캔을 눌러 읽고 두 화면의 여섯 자리가 같을 때만 PC에서 승인하세요. 앱에서 연결 완료를 누르세요. QR은 60초 동안 한 번만 쓸 수 있어요. 휴대폰 한 대만 있다면 이메일과 비밀번호로 로그인하세요.",
+        "K-LIVE 앱에서 QR 스캔을 눌러 읽고 두 화면의 여섯 자리가 같을 때만 PC에서 승인하세요. 앱에서 연결 완료를 누르세요. QR은 60초 동안 한 번만 쓸 수 있어요. 개인 셀러는 이메일로도 로그인할 수 있어요. 파트너·에이전시는 입장한 방송실의 QR을 사용하세요.",
       ],
     ],
   },
@@ -119,8 +120,8 @@ const steps = [
     ],
   },
 ];
-export async function requestStudio(body?: unknown, query = "") {
-  const r = await fetch(
+export async function requestStudio(body?: unknown, query = "", room = currentRoom()) {
+  const r = await roomFetch(
     "/api/klive" + query,
     body
       ? {
@@ -129,6 +130,7 @@ export async function requestStudio(body?: unknown, query = "") {
           body: JSON.stringify(body),
         }
       : { cache: "no-store" },
+    room,
   );
   const data = await r.json();
   if (!r.ok)
@@ -144,7 +146,7 @@ function Mark() {
     </span>
   );
 }
-export function GetApp({ compact = false }: { compact?: boolean }) {
+export function GetApp({ compact = false, toolbar = false }: { compact?: boolean; toolbar?: boolean }) {
   const [loginOpen, setLoginOpen] = useState(false);
   const [info, setInfo] = useState<{
     ready: boolean;
@@ -161,7 +163,7 @@ export function GetApp({ compact = false }: { compact?: boolean }) {
       navigation.current.parentElement.scrollTop = 0;
   }, [page]);
   useEffect(() => {
-    fetch("/api/klive/apk?version", { cache: "no-store" })
+    roomFetch("/api/klive/apk?version", { cache: "no-store" })
       .then((r) => r.json())
       .then(setInfo)
       .catch(() => {});
@@ -187,14 +189,13 @@ export function GetApp({ compact = false }: { compact?: boolean }) {
     >
       <Mark />
       <span>
-        <strong>K-LIVE</strong>
-        <small>APK 다운로드</small>
+        {toolbar ? "방송 앱 받기" : <><strong>K-LIVE</strong><small>APK 다운로드</small></>}
       </span>
       <Download size={17} />
     </a>
   );
   return (
-    <div className={css.actions}>
+    <div className={toolbar ? css.actions + " " + css.toolbar : css.actions}>
       {apk}
       <button type="button" className={css.guide} onClick={() => go(0)}>
         <BookOpen size={17} />
@@ -481,13 +482,14 @@ export function PairPanel({
   const pending = state?.pairs.find((p) => p.id === pair?.id);
   useEffect(() => {
     mounted.current = true;
-    const es = new EventSource("/api/klive?events");
+    const room = currentRoom();
+    const es = new EventSource(studioEventsPath(undefined, room));
     es.onmessage = () => void refresh();
     return () => {
       mounted.current = false;
       es.close();
       if (previous.current)
-        void requestStudio({ action: "cancel", id: previous.current }).catch(
+        void requestStudio({ action: "cancel", id: previous.current }, "", room).catch(
           () => {},
         );
     };

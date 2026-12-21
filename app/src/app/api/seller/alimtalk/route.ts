@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { studioAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { getAlimtalkPricePerMsg } from "@/lib/settings";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";

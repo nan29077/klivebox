@@ -3,7 +3,7 @@ package com.klivebox.klive
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
+import androidx.core.net.toUri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -21,6 +21,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -36,7 +45,11 @@ import org.json.JSONObject
 private val navy=Color(0xff101d38)
 private val blue=Color(0xff0050c8)
 private val paper=Color(0xfff4f7fd)
-private val soft=Color(0xffe6eeff)
+private val soft=Color(0xffe8f1ff)
+private val mutedText=Color(0xff506486)
+private val edge=Color(0xffdce6f5)
+private val panelShape=RoundedCornerShape(20.dp)
+private val fieldShape=RoundedCornerShape(14.dp)
 
 class MainActivity:ComponentActivity(){
     private val model by viewModels<StudioController>()
@@ -72,68 +85,160 @@ class MainActivity:ComponentActivity(){
     }
 }
 
-@Composable fun Logo(){
-    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){
-        Image(painterResource(R.drawable.mark),"K 라이브 박스",Modifier.size(44.dp))
-        Column{Text("K-LIVE",fontSize=26.sp,fontWeight=FontWeight.Black,color=navy)
-            Text("K 라이브 박스   ·   셀러 스튜디오",color=blue,fontSize=12.sp)}
+@Composable private fun StudioCard(content:@Composable ColumnScope.()->Unit) {
+    Surface(Modifier.fillMaxWidth(), shape=panelShape, color=Color.White, border=BorderStroke(1.dp,edge)) {
+        Column(Modifier.padding(18.dp), verticalArrangement=Arrangement.spacedBy(12.dp), content=content)
     }
 }
 
-@Composable fun Home(m:StudioController){
-    val context=LocalContext.current
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
-        Spacer(Modifier.height(10.dp));Logo()
-        if(BuildConfig.DEBUG)Text("개발 기기용 테스트 버전 · v"+BuildConfig.VERSION_NAME,fontSize=12.sp,color=blue)
-        if(m.update)OutlinedButton(onClick={runCatching{context.startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(BuildConfig.ORIGIN+"/seller")))}}){Text("새 버전 받기  ↗")}
-        if(m.busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-        val account=m.account
-        val qr=m.qr
-        if(qr!=null){
-            Text("PC와 번호가 같나요?",fontSize=23.sp,fontWeight=FontWeight.Bold)
-            Text(qr.getString("match"),fontSize=38.sp,color=blue,letterSpacing=6.sp,fontWeight=FontWeight.Bold)
-            Text("두 화면의 번호가 같을 때만 PC에서 승인하고, 60초 내에 연결을 완료하세요.")
-            Button(onClick={m.redeem()},enabled=!m.busy){Text("연결 완료")}
-            TextButton(onClick={m.qr=null}){Text("다시 스캔하기")}
-        }else if(account==null){
-            val scan=rememberLauncherForActivityResult(ScanContract()){it.contents?.let(m::claim)}
-            var user by remember{mutableStateOf("")}
-            var pass by remember{mutableStateOf("")}
-            Spacer(Modifier.height(28.dp))
-            Text("셀러 로그인",fontSize=26.sp,fontWeight=FontWeight.Bold)
-            Text("PC의 방송 연결 QR을 스캔하면\n방송 선택까지 한 번에 끝나요.",color=Color(0xff526382))
-            Button(modifier=Modifier.fillMaxWidth().height(55.dp),enabled=!m.busy,onClick={
-                scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("K-LIVE 연결 QR을 비춰 주세요.").setBeepEnabled(false).setOrientationLocked(false))
-            }){Text("QR 스캔",fontWeight=FontWeight.Bold)}
-            HorizontalDivider(Modifier.padding(vertical=8.dp))
-            OutlinedTextField(user,{user=it},label={Text("셀러 이메일")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email),modifier=Modifier.fillMaxWidth())
-            OutlinedTextField(pass,{pass=it},label={Text("비밀번호")},singleLine=true,visualTransformation=PasswordVisualTransformation(),keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password),modifier=Modifier.fillMaxWidth())
-            OutlinedButton(enabled=!m.busy&&user.isNotBlank()&&pass.isNotEmpty(),modifier=Modifier.fillMaxWidth().height(52.dp),onClick={m.login(user,pass);pass=""}){Text("이메일로 로그인")}
-        }else{
-            Text(account.optString("name")+"님의 방송",fontWeight=FontWeight.Bold,fontSize=24.sp)
-            Text("웹에서 만든 자체 송출 예정 방송을 선택하세요.",fontSize=14.sp)
-            val list=account.getJSONArray("shows").objects()
-            list.forEach{show->
-                val available=show.optString("status")=="SCHEDULED"
-                Surface(shape=RoundedCornerShape(18.dp),modifier=Modifier.fillMaxWidth().clickable(enabled=available&&!m.busy){m.select(show.getString("id"))}){
-                    Column(Modifier.padding(20.dp)){
-                        Text(if(available)"예정    ·    방송 준비  →" else "방송 중    ·    기존 송출 유지",color=blue,fontSize=13.sp)
-                        Text(show.optString("title"),fontSize=19.sp,fontWeight=FontWeight.Bold)
-                        if(!show.isNull("scheduledAt"))runCatching{java.time.Instant.parse(show.getString("scheduledAt")).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("MM월 dd일  HH:mm"))}.getOrNull()?.let{Text(it)}
-                    }
+@Composable private fun ScanMark() {
+    Canvas(Modifier.size(19.dp)) {
+        val u = size.width / 9f
+        for ((x,y) in listOf(0 to 0, 5 to 0, 0 to 5)) {
+            drawRect(blue, Offset(x*u,y*u), Size(4*u,4*u))
+            drawRect(Color.White, Offset((x+1)*u,(y+1)*u), Size(2*u,2*u))
+        }
+        drawRect(blue, Offset(5*u,5*u), Size(2*u,2*u))
+        drawRect(blue, Offset(7*u,7*u), Size(2*u,2*u))
+        drawRect(blue, Offset(5*u,8*u), Size(u,u))
+        drawRect(blue, Offset(8*u,5*u), Size(u,u))
+    }
+}
+
+@Composable private fun RoomPanel(label:String, title:String, description:String, action:(()->Unit)?=null, enabled:Boolean=true) {
+    Box(Modifier.fillMaxWidth().clip(panelShape).background(Brush.linearGradient(listOf(Color(0xff153995),blue,Color(0xff1468e6))))) {
+        Canvas(Modifier.matchParentSize()) {
+            val center=Offset(size.width*0.96f,size.height*0.08f)
+            for (r in listOf(54,85,116)) drawCircle(Color.White.copy(alpha=0.045f),r.dp.toPx(),center)
+        }
+        Column(Modifier.padding(20.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            Text(label, fontSize=12.sp,fontWeight=FontWeight.Bold,color=Color(0xffdeedff))
+            Text(title, fontSize=24.sp,lineHeight=31.sp,fontWeight=FontWeight.ExtraBold,color=Color.White)
+            Text(description, fontSize=14.sp,lineHeight=21.sp,color=Color(0xffedf5ff))
+            if(action!=null) {
+                Spacer(Modifier.height(3.dp))
+                Button(onClick=action, enabled=enabled, modifier=Modifier.fillMaxWidth().heightIn(min=50.dp),
+                    shape=fieldShape,colors=ButtonDefaults.buttonColors(containerColor=Color.White,contentColor=blue)) {
+                    ScanMark()
+                    Spacer(Modifier.width(9.dp))
+                    Text("QR 스캔",fontWeight=FontWeight.Bold,fontSize=16.sp)
                 }
             }
-            if(list.none{it.optString("status")=="SCHEDULED"})Text("예정된 방송이 없습니다.",color=Color(0xff526382))
-            Button(onClick={m.select("draft")},enabled=!m.busy,modifier=Modifier.fillMaxWidth()){Text("카메라로 연습하기  ·  비공개")}
-            Row{TextButton(onClick={m.refresh()}){Text("목록 새로고침")};TextButton(onClick={m.logout()}){Text("로그아웃")}}
+        }
+    }
+}
+
+@Composable fun Home(m:StudioController) {
+    val context=LocalContext.current
+    val focus=LocalFocusManager.current
+    val account=m.account
+    val qr=m.qr
+    val scan=rememberLauncherForActivityResult(ScanContract()){it.contents?.let(m::claim)}
+    val openScanner = {
+        focus.clearFocus()
+        scan.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE).setPrompt("방송실의 K-LIVE QR을 비춰 주세요.").setBeepEnabled(false).setOrientationLocked(false))
+    }
+    BackHandler(enabled=qr!=null) { if(!m.busy) m.qr=null }
+    key(account!=null,qr!=null) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=20.dp,vertical=22.dp),
+            verticalArrangement=Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                Image(painterResource(R.drawable.mark),"K 라이브 박스",Modifier.size(44.dp).clip(fieldShape))
+                Column(Modifier.weight(1f)) {
+                    Text("K-LIVE",fontSize=22.sp,fontWeight=FontWeight.Black,color=navy)
+                    Text("라이브 커머스 스튜디오",color=mutedText,fontSize=12.sp)
+                }
+                if (account!=null) TextButton(onClick={m.logout()},enabled=!m.busy){Text("로그아웃")}
+            }
+            if(m.update){
+                if(account==null) Text("새 버전이 있습니다. 로그인 후 내려받을 수 있어요.",color=blue,fontSize=14.sp)
+                else OutlinedButton(enabled=!m.busy,onClick={
+                    m.downloadUpdate { url ->
+                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW,url.toUri())) }
+                            .onFailure { m.notice="다운로드 링크를 열 수 없습니다. 웹 방송실에서 앱을 받아 주세요." }
+                    }
+                }){Text("새 버전 받기")}
+            }
+            if(m.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            when {
+                qr!=null -> StudioCard {
+                    Text("연결 번호 확인",fontSize=22.sp,fontWeight=FontWeight.Bold)
+                    Text("PC 방송실과 아래 번호가 같을 때만 PC에서 승인해 주세요.",color=mutedText,fontSize=14.sp)
+                    Surface(color=soft,shape=fieldShape,modifier=Modifier.fillMaxWidth()){
+                        Box(contentAlignment=Alignment.Center,modifier=Modifier.padding(vertical=24.dp)){
+                            Text(qr.getString("match"),fontSize=32.sp,color=blue,letterSpacing=4.sp,fontWeight=FontWeight.Bold)
+                        }
+                    }
+                    Text("QR 발급 후 60초 안에 연결을 완료해 주세요.",color=mutedText,fontSize=13.sp)
+                    Button(onClick={m.redeem()},enabled=!m.busy,shape=fieldShape,modifier=Modifier.fillMaxWidth().heightIn(min=50.dp)){Text("연결 완료")}
+                    TextButton(onClick={m.qr=null;openScanner()},enabled=!m.busy,modifier=Modifier.fillMaxWidth()){Text("다시 스캔하기")}
+                }
+                account==null -> {
+                    RoomPanel("방송실 연결","QR로 바로 시작하세요","PC 방송실의 ‘앱 로그인 QR’을 스캔하면 이 휴대폰에서 방송을 준비할 수 있어요.",openScanner,!m.busy)
+                    var user by remember{mutableStateOf("")}
+                    var pass by remember{mutableStateOf("")}
+                    var visible by remember{mutableStateOf(false)}
+                    val canLogin=!m.busy && user.isNotBlank() && pass.isNotEmpty()
+                    val login={ if(canLogin){focus.clearFocus();m.login(user,pass);pass=""} }
+                    StudioCard {
+                        Text("개인 셀러 로그인",fontSize=18.sp,fontWeight=FontWeight.Bold)
+                        OutlinedTextField(user,{user=it},label={Text("셀러 이메일")},singleLine=true,shape=fieldShape,
+                            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email,imeAction=ImeAction.Next),modifier=Modifier.fillMaxWidth())
+                        OutlinedTextField(pass,{pass=it},label={Text("비밀번호")},singleLine=true,shape=fieldShape,
+                            trailingIcon={TextButton(onClick={visible=!visible}){Text(if(visible)"숨김" else "보기",fontSize=12.sp)}},
+                            visualTransformation=if(visible) VisualTransformation.None else PasswordVisualTransformation(),
+                            keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Password,imeAction=ImeAction.Done),
+                            keyboardActions=KeyboardActions(onDone={login()}),modifier=Modifier.fillMaxWidth())
+                        Button(enabled=canLogin,onClick=login,shape=fieldShape,modifier=Modifier.fillMaxWidth().heightIn(min=50.dp),
+                            colors=ButtonDefaults.buttonColors(disabledContainerColor=soft,disabledContentColor=mutedText)){Text("이메일로 로그인",fontWeight=FontWeight.Bold)}
+                    }
+                    Text("파트너·에이전시는 사용할 방송실에 입장한 뒤 QR로 연결하세요.",color=mutedText,fontSize=13.sp,lineHeight=20.sp)
+                }
+                else -> {
+                    val list=account.getJSONArray("shows").objects()
+                    val room=account.optString("roomTitle").ifBlank { account.optString("name") }
+                    val next=list.count{it.optString("status")=="SCHEDULED"}
+                    RoomPanel(if(room==account.optString("name")) "연결된 방송실" else account.optString("name"),room,
+                        "예정 방송 ${next}개   ·   방송 중 ${list.size-next}개")
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        Text("내 라이브",Modifier.weight(1f),fontSize=19.sp,fontWeight=FontWeight.Bold)
+                        TextButton(onClick={m.refresh()},enabled=!m.busy){Text("목록 새로고침")}
+                    }
+                    if(list.isEmpty()) StudioCard {
+                        Text("예정된 방송이 없습니다.",fontSize=17.sp,fontWeight=FontWeight.Bold)
+                        Text("PC의 새 라이브에서 자체 송출을 선택한 뒤 목록을 새로고침하세요.",color=mutedText,fontSize=14.sp)
+                    }
+                    list.forEach{show->
+                        val available=show.optString("status")=="SCHEDULED"
+                        val time=runCatching{java.time.Instant.parse(show.getString("scheduledAt")).atZone(java.time.ZoneId.systemDefault()).format(java.time.format.DateTimeFormatter.ofPattern("MM월 dd일  HH:mm"))}.getOrNull()
+                        StudioCard {
+                            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                Text(if(available)"방송 예정" else "방송 중",Modifier.background(if(available)soft else Color(0xffffe4ec),RoundedCornerShape(7.dp)).padding(9.dp,4.dp),
+                                    color=if(available)blue else Color(0xffb51349),fontWeight=FontWeight.Bold,fontSize=12.sp)
+                                if(time!=null) Text(time,color=mutedText,fontSize=13.sp)
+                            }
+                            Text(show.optString("title"),fontSize=19.sp,fontWeight=FontWeight.Bold)
+                            if(!show.isNull("presenter")) Text("진행  "+show.getString("presenter"),color=mutedText,fontSize=14.sp)
+                            if(available) Button(onClick={m.select(show.getString("id"))},enabled=!m.busy,
+                                shape=fieldShape,modifier=Modifier.fillMaxWidth().heightIn(min=48.dp)){Text("방송 준비",fontWeight=FontWeight.Bold)}
+                            else Text("기존 송출을 유지하고 있어요.",color=mutedText,fontSize=13.sp)
+                        }
+                    }
+                    OutlinedButton(onClick={m.select("draft")},enabled=!m.busy,shape=fieldShape,border=BorderStroke(1.dp,Color(0xffbad1fb)),
+                        modifier=Modifier.fillMaxWidth().heightIn(min=52.dp)){Text("카메라로 연습하기  ·  비공개",fontWeight=FontWeight.Bold)}
+                }
+            }
+            if(BuildConfig.DEBUG) Text("테스트 버전  ·  v"+BuildConfig.VERSION_NAME,Modifier.align(Alignment.CenterHorizontally),fontSize=12.sp,color=mutedText)
         }
     }
 }
 
 @Composable private fun Control(text:String,on:Boolean=false,action:()->Unit){
-    Surface(shape=RoundedCornerShape(15.dp),color=if(on)blue else soft,
-        contentColor=if(on)Color.White else navy,modifier=Modifier.clickable{action()}){
-        Text(text,modifier=Modifier.padding(14.dp,11.dp),fontSize=13.sp,fontWeight=FontWeight.SemiBold)
+    Surface(onClick=action,shape=RoundedCornerShape(12.dp),color=if(on)blue else soft,
+        contentColor=if(on)Color.White else navy,modifier=Modifier.heightIn(min=44.dp)){
+        Box(contentAlignment=Alignment.Center,modifier=Modifier.padding(horizontal=14.dp,vertical=8.dp)){
+            Text(text,fontSize=13.sp,fontWeight=FontWeight.Bold)
+        }
     }
 }
 @Composable private fun Strip(content:@Composable RowScope.()->Unit){
@@ -156,9 +261,14 @@ class MainActivity:ComponentActivity(){
     }
     Column(Modifier.fillMaxSize()){
         Row(Modifier.fillMaxWidth().padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically){
-            TextButton(onClick=exit){Text(if(m.started)"종료" else "‹ 목록",color=Color.White)}
-            Text(m.title,Modifier.weight(1f),color=Color.White,maxLines=1,fontSize=14.sp)
-            if(m.id!="draft")Button(enabled=m.status.isEmpty()||m.status=="방송 중",onClick={confirm=if(m.started)"방송 종료" else "방송 시작"},
+            if(!m.started) TextButton(onClick=exit){Text("‹ 목록",color=Color.White)}
+            Column(Modifier.weight(1f).padding(vertical=8.dp)) {
+                val account=m.account
+                val room=account?.optString("roomTitle").orEmpty().ifBlank { account?.optString("name").orEmpty() }
+                Text(room,color=Color(0xff9bc4ff),maxLines=1,overflow=TextOverflow.Ellipsis,fontSize=12.sp)
+                Text(m.title,color=Color.White,maxLines=2,overflow=TextOverflow.Ellipsis,fontWeight=FontWeight.Bold,fontSize=15.sp)
+            }
+            if(m.id!="draft")Button(shape=fieldShape,enabled=(m.status.isEmpty() && m.preview!=null && m.scene!=null)||m.status=="방송 중",onClick={confirm=if(m.started)"방송 종료" else "방송 시작"},
                 colors=ButtonDefaults.buttonColors(containerColor=if(m.started)Color(0xffbf1742) else blue,contentColor=Color.White,disabledContainerColor=Color(0xff354667),disabledContentColor=Color(0xffe3ebff))){
                 Text(if(m.started)"방송 종료" else "방송 시작")
             }
@@ -180,7 +290,7 @@ class MainActivity:ComponentActivity(){
             if(!m.started)Control("원본 비교",m.original){m.original=!m.original;m.settings()}
         }
         Surface(shape=RoundedCornerShape(topStart=22.dp,topEnd=22.dp)){
-            Column(Modifier.padding(vertical=6.dp)){
+            Column(Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState()).padding(vertical=6.dp)){
                 Strip{listOf("카메라","뷰티","얼굴","색감","텍스트","띠배너","가격표","공지","방송 효과","스티커","연출","보관함","즐겨찾기","적용 중").forEach{s->Control(s,s==tab){tab=s}}}
                 val data=m.scene
                 if(tab=="카메라"){

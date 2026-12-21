@@ -1,6 +1,6 @@
 import { channelMemberIds } from "@/lib/liveChannel";
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 

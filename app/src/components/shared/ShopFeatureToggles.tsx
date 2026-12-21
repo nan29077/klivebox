@@ -1,5 +1,6 @@
 "use client";
 
+import { roomFetch } from "@/lib/live/roomClient";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {Sparkles, Radio} from 'lucide-react';
@@ -36,7 +37,7 @@ export default function ShopFeatureToggles({ initialFeatures, adminFlags }: Shop
     setFeatures(newFeatures);
     setSavingKey(feature);
     try {
-      const res = await fetch("/api/seller/shop-features", {
+      const res = await roomFetch("/api/seller/shop-features", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newFeatures),

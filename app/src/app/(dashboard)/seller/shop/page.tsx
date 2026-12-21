@@ -1,7 +1,7 @@
 import { CREW_LABEL } from "@/lib/accountLabels";
 import { Icon } from '@/components/shared/Icon';
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
+import { hostRoomSession } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import {Link2} from 'lucide-react';
 import ShopLinkButton from "@/components/shared/ShopLinkButton";
@@ -24,8 +24,8 @@ import { getSellerShopMargin } from "@/lib/shopAppearanceSettings";
 
 export const dynamic = "force-dynamic";
 
-export default async function SellerShopPage() {
-  const session = await auth();
+export default async function SellerShopPage({ searchParams }: { searchParams?: { room?: string } }) {
+  const session = await hostRoomSession(typeof searchParams?.room === "string" ? searchParams.room : "", true);
   if (session?.user?.role !== "SELLER") redirect("/");
 
   const flags = await getFeatureFlags();

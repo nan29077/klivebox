@@ -1,6 +1,7 @@
 "use client";
 // 셀러 "샵 기능 관리"의 숏폼 탭 노출 스위치 — 켜면 셀러샵에 '숏폼' 탭이 생기고, 끄면 숨긴다.
 // (다른 탭 노출 스위치와 같은 방식. 공개한 숏폼이 없으면 켜 두어도 탭이 보이지 않는다)
+import { roomFetch } from "@/lib/live/roomClient";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Switch } from "@/components/ui/Switch";
@@ -12,7 +13,7 @@ export default function ShortformTabToggle() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    Promise.all([fetch("/api/shortform/studio/setting").then((r) => r.json().then((d) => ({ ok: r.ok, d }))), fetch("/api/shortform/studio").then((r) => r.json().catch(() => ({})))])
+    Promise.all([roomFetch("/api/shortform/studio/setting").then((r) => r.json().then((d) => ({ ok: r.ok, d }))), roomFetch("/api/shortform/studio").then((r) => r.json().catch(() => ({})))])
       .then(([s, list]) =>
         setState({
           tabEnabled: !!s.d?.tabEnabled,
@@ -29,7 +30,7 @@ export default function ShortformTabToggle() {
     setState((p) => ({ ...p, tabEnabled: next }));
     setSaving(true);
     try {
-      const r = await fetch("/api/shortform/studio/setting", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tabEnabled: next }) });
+      const r = await roomFetch("/api/shortform/studio/setting", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ tabEnabled: next }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(d.error || "");
       toast.success("저장되었습니다");

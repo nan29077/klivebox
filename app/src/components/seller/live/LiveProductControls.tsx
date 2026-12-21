@@ -1,5 +1,6 @@
 "use client";
 
+import { roomFetch } from "@/lib/live/roomClient";
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Eye, EyeOff, Hash, Loader2, Plus, Radio, X } from "lucide-react";
 import HexNumBadge from "@/components/shared/HexNumBadge";
@@ -32,8 +33,8 @@ type Props = {
 // 시청자용 목록은 숨긴 상품이 빠져 있다. 번호를 저장할 때는 항상 소유자용 전체 목록에서 시작한다.
 async function loadDraft(liveId: string, signal: AbortSignal): Promise<Draft> {
   const [detail, catalog] = await Promise.all([
-    fetch(`/api/live?mode=detail&saleStates=1&liveId=${encodeURIComponent(liveId)}`, { signal, cache: "no-store" }),
-    fetch("/api/live/products", { signal, cache: "no-store" }),
+    roomFetch(`/api/live?mode=detail&saleStates=1&liveId=${encodeURIComponent(liveId)}`, { signal, cache: "no-store" }),
+    roomFetch("/api/live/products", { signal, cache: "no-store" }),
   ]);
   if (!detail.ok || !catalog.ok) throw new Error("상품 목록을 불러오지 못했어요.");
   const { live } = await detail.json();
@@ -115,7 +116,7 @@ function ProductDialogs({ liveId, isLive, canRegister, onChanged, manage, close 
         if (saved?.visible !== draft.visible[id]) visible[id] = draft.visible[id] !== false;
         if (String(saved?.price ?? "") !== (draft.prices[id] ?? "")) livePrices[id] = draft.prices[id] ?? "";
       }
-      const res = await fetch("/api/live", {
+      const res = await roomFetch("/api/live", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

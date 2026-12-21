@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
+import { hostRoomSession } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { cleanupStalePendingOrders, VISIBLE_ORDER_FILTER } from "@/lib/orderCleanup";
 import { parseSnsAccounts } from "@/lib/utils";
@@ -18,7 +18,7 @@ export default async function SellerOrdersPage({
 }: {
   searchParams?: { [key: string]: string | string[] | undefined };
 }) {
-  const session = await auth();
+  const session = await hostRoomSession(typeof searchParams?.room === "string" ? searchParams.room : "");
   if (session?.user?.role !== "SELLER") redirect("/");
   const channelRoom = Boolean(session.user.channelSlotNo);
 

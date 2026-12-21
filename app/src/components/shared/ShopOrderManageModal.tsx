@@ -1,5 +1,6 @@
 "use client";
 
+import { roomFetch } from "@/lib/live/roomClient";
 import { useEffect, useRef, useState } from "react";
 import { useToast } from "@/components/ui/Toast";
 import { StatusBadge } from "@/components/ui/StatusBadge";
@@ -234,7 +235,7 @@ export default function ShopOrderManageModal({
     setError(null);
     setBusy("confirm");
     try {
-      const res = await fetch(`/api/social-orders/${encodeURIComponent(order.id)}/confirm-payment`, {
+      const res = await roomFetch(`/api/social-orders/${encodeURIComponent(order.id)}/confirm-payment`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ amount: n }),
@@ -279,7 +280,7 @@ export default function ShopOrderManageModal({
     setError(null);
     setBusy(kind);
     try {
-      const res = await fetch(`/api/social-orders/${encodeURIComponent(order.id)}`, {
+      const res = await roomFetch(`/api/social-orders/${encodeURIComponent(order.id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ amount: n, sellerMemo: memo }),
@@ -324,7 +325,7 @@ export default function ShopOrderManageModal({
     setError(null);
     setBusy("link");
     try {
-      const res = await fetch(`/api/social-orders/${encodeURIComponent(order.id)}/payment-link`, {
+      const res = await roomFetch(`/api/social-orders/${encodeURIComponent(order.id)}/payment-link`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ amount: n, sellerMemo: memo }),
@@ -347,7 +348,7 @@ export default function ShopOrderManageModal({
     setError(null);
     setBusy("memo");
     try {
-      const res = await fetch(`/api/social-orders/${encodeURIComponent(order.id)}`, {
+      const res = await roomFetch(`/api/social-orders/${encodeURIComponent(order.id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sellerMemo: memo }),
@@ -392,7 +393,7 @@ export default function ShopOrderManageModal({
     setError(null);
     setBusy("save");
     try {
-      const res = await fetch(`/api/social-orders/${encodeURIComponent(order.id)}`, {
+      const res = await roomFetch(`/api/social-orders/${encodeURIComponent(order.id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: name.trim(), phone: phone.trim(), address: address.trim() }),
@@ -472,7 +473,7 @@ export default function ShopOrderManageModal({
     setError(null);
     setBusy("cancel");
     try {
-      const res = await fetch(`/api/social-orders/${encodeURIComponent(order.id)}/cancel`, {
+      const res = await roomFetch(`/api/social-orders/${encodeURIComponent(order.id)}/cancel`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, reason }),
@@ -530,7 +531,7 @@ export default function ShopOrderManageModal({
     setShippingStatus(value);
     setBusy("status");
     try {
-      const res = await fetch(`/api/social-orders/${encodeURIComponent(order.id)}`, {
+      const res = await roomFetch(`/api/social-orders/${encodeURIComponent(order.id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ shippingStatus: value }),
@@ -565,7 +566,7 @@ export default function ShopOrderManageModal({
     setError(null);
     setBusy("tracking");
     try {
-      const res = await fetch(`/api/social-orders/${encodeURIComponent(order.id)}`, {
+      const res = await roomFetch(`/api/social-orders/${encodeURIComponent(order.id)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ deliveryCourier: courierValue, deliveryTracking: raw }),

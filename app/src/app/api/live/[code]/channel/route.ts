@@ -4,12 +4,51 @@ import { canViewOriginalVod } from "@/lib/vodAccess";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sellerProfileImage } from "@/lib/sellerLive";
-import { readRoomTitle } from "@/lib/live/room";
+import { ROOM_CHANNEL_PREFIX } from "@/lib/live/share";
+import { readRoomTitle, resolveLiveRoom } from "@/lib/live/room";
 import { readPreviewSellerDesign } from "@/lib/hq/seller-preview-design";
 import { countLiveViewers } from "@/lib/liveViewers";
 import { viewerLivePrices } from "@/lib/live/priceServer";
 import { liveSaleStates } from "@/lib/productAccess";
 import { channelLiveInfo } from "@/lib/liveChannel";
+
+const channelSeller = {
+  id: true,
+  shopName: true,
+  shopLogo: true,
+  user: { select: { avatar: true, phone: true } },
+  shopDescription: true,
+  slug: true,
+  totalFans: true,
+  businessType: true,
+  representativeName: true,
+  businessRegistrationNo: true,
+  telecomSalesLicenseNo: true,
+  ivsPlaybackUrl: true,
+  businessAddress: true,
+  businessCategory: true,
+  csHours: true,
+  _count: { select: { followers: true, liveStreams: true } },
+} as const;
+
+// 첫 방송 전에도 동일한 채널 정보를 제공하되, 예정 방송의 가격·쿠폰·송출 정보는 공개하지 않는다.
+async function standbyChannel(roomId: string) {
+  const room = await resolveLiveRoom(roomId);
+  if (!room || room.code) return null;
+  const seller = await prisma.sellerProfile.findUnique({ where: { id: roomId }, select: channelSeller });
+  if (!seller) return null;
+  const next = await prisma.liveStream.findFirst({
+    where: { sellerId: roomId, status: "SCHEDULED" },
+    select: { id: true }, orderBy: [{ scheduledAt: "asc" }, { createdAt: "desc" }],
+  });
+  return {
+    seller, sellerId: roomId, id: null, presenterLiveId: next?.id, status: "WAITING" as const,
+    title: "방송 대기 중", shareCode: null, shareSlogan: null, description: null, thumbnailImage: null,
+    scheduledAt: null, startedAt: null, endedAt: null, viewerCount: 0, peakViewerCount: 0, likeCount: 0,
+    isVodSaved: false, isPaused: false, externalUrl: null, platform: null, offThumbnailUrl: null,
+    offLinkUrl: null, offLinkText: null, products: [], coupons: [],
+  };
+}
 
 // GET: 라이브 채널 페이지 데이터 (방송 상태, OFF 썸네일, 예약 목록, 상품, 공지 수)
 export async function GET(
@@ -17,29 +56,12 @@ export async function GET(
   { params }: { params: { code: string } }
 ) {
   try {
-    const live = await prisma.liveStream.findUnique({
+    const live = params.code.startsWith(ROOM_CHANNEL_PREFIX)
+      ? await standbyChannel(params.code.slice(ROOM_CHANNEL_PREFIX.length))
+      : await prisma.liveStream.findUnique({
       where: { shareCode: params.code },
       include: {
-        seller: {
-          select: {
-            id: true,
-            shopName: true,
-            shopLogo: true,
-            user: { select: { avatar: true, phone: true } },
-            shopDescription: true,
-            slug: true,
-            totalFans: true,
-            businessType: true,
-            representativeName: true,
-            businessRegistrationNo: true,
-            telecomSalesLicenseNo: true,
-            ivsPlaybackUrl: true,
-            businessAddress: true,
-            businessCategory: true,
-            csHours: true,
-            _count: { select: { followers: true, liveStreams: true } },
-          },
-        },
+        seller: { select: channelSeller },
         products: {
           where: { isVisible: true }, // 셀러가 노출을 끈 상품은 내려보내지 않는다(2026-12-03)
           include: {
@@ -62,7 +84,8 @@ export async function GET(
 
     // 2026-12-08 2차: 채널 방송실 방송이면 채널(방송실 1) 이름·사진·팔로우로 보여 주고, 진행 셀러를 따로 알려 준다.
     // seller.id 는 주문·구독 기준이라 방송실 그대로 둔다
-    const chInfo = (await channelLiveInfo([{ id: live.id, sellerId: live.sellerId }]).catch(() => new Map())).get(live.id) ?? null;
+    const presenterId = live.id ?? live.presenterLiveId ?? "";
+    const chInfo = (await channelLiveInfo([{ id: presenterId, sellerId: live.sellerId }]).catch(() => new Map())).get(presenterId) ?? null;
     const rootProfile = chInfo && chInfo.root.id !== live.sellerId
       ? await prisma.sellerProfile.findUnique({
           where: { id: chInfo.root.id },
@@ -89,7 +112,7 @@ export async function GET(
     // 현재 라이브가 LIVE 상태가 아닐 때, 같은 셀러의 활성(LIVE) 방송이 새로 시작됐는지 확인
     // → 클라이언트에서 새 shareCode로 리다이렉트하는 데 사용
     let activeShareCode: string | null = null;
-    if (live.status !== "LIVE") {
+    if (live.id && live.status !== "LIVE") {
       try {
         const activeLive = await prisma.liveStream.findFirst({
           where: {
@@ -152,14 +175,14 @@ export async function GET(
     const vodOpen = live.status !== "ENDED" || (await canViewOriginalVod(live.sellerId));
     // 방송 특가(2026-12-02) — 방송 중이고 결제에 실제로 적용되는 값만 내려준다.
     // 예정 방송은 upcomingLivePrice(방송 중 특가 예정)로만 알리고, 지난 방송은 셀러 본인·최고관리자에게만 보여 준다.
-    const viewerPrices = live.status === "ENDED"
+    const viewerPrices = !live.id || live.status === "ENDED"
       ? null
       : await viewerLivePrices({ sellerId: live.sellerId, status: live.status }, live.products.map((p) => ({ productId: p.productId, livePrice: p.livePrice })));
     // 판매 상태(품절·판매 종료) — 끝난 방송은 표시하지 않는다(2026-12-03)
-    const saleStates = live.status === "ENDED" ? null : await liveSaleStates(live.sellerId, live.products.map((p) => p.productId));
+    const saleStates = !live.id || live.status === "ENDED" ? null : await liveSaleStates(live.sellerId, live.products.map((p) => p.productId));
     return NextResponse.json({
       channel: {
-        roomEffect: await readRoomEffect(live.id, live.status),
+        roomEffect: live.id ? await readRoomEffect(live.id, live.status) : null,
         roomTitle: await readRoomTitle(live.sellerId),
         effectTime: Date.now(),
         id: live.id,

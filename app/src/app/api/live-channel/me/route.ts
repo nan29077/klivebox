@@ -1,7 +1,7 @@
 // 방송실 안(셀러 라이브 스튜디오)에서 쓰는 채널 정보 (2026-12-08, K 라이브 박스) — 진행 셀러 고르기
 // GET → { slot: null, personalBlock } (일반 셀러 — 개인 방송이 막혔으면 안내 문구) | { slot, hostName, sellers: [{ sellerId, shopName, appearRate, liveNow }] }
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { HOST_LABEL, hostName, listHostSellers, personalLiveBlock, slotOf, syncChannelRooms } from "@/lib/liveChannel";
 import { channelFail } from "../_shared";

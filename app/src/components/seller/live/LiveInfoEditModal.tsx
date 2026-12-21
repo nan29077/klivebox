@@ -1,5 +1,6 @@
 "use client";
 
+import { roomFetch } from "@/lib/live/roomClient";
 import { useState } from "react";
 import LiveShareSloganField from "@/components/seller/live/LiveShareSloganField";
 import ScheduledTimePicker from "@/components/shared/ScheduledTimePicker";
@@ -38,7 +39,7 @@ export default function LiveInfoEditModal({ live, onClose, onSaved }: { live: Ed
     setSaving(true);
     setError("");
     try {
-      const res = await fetch("/api/live", {
+      const res = await roomFetch("/api/live", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

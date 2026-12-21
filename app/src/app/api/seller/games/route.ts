@@ -1,6 +1,6 @@
 import { channelMemberIds } from "@/lib/liveChannel";
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { isGameType, usesItems } from "@/lib/gameTypes";
 import { newOverlayToken } from "@/lib/gameSecrets";

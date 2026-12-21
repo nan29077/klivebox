@@ -1,8 +1,12 @@
 "use client";
 
+import { roomFetch } from "@/lib/live/roomClient";
 import LiveShareSloganField from "@/components/seller/live/LiveShareSloganField";
 import { liveRoomPath, liveShareCard, liveSharePath, normalizeLiveSlogan, shareLiveChannelOnKakao } from "@/lib/live/share";
 import LiveRoomLinks from "@/components/live/LiveRoomLinks";
+import { useHostRoom, useRoomLinks } from "@/components/live/useHostRoom";
+import { useRouter } from "next/navigation";
+import { hostRoomPath } from "@/lib/live/roomClient";
 import LiveRoomTitle from "@/components/live/LiveRoomTitle";
 
 import ChannelAppearancePicker, { PersonalLiveNotice } from "@/components/live/ChannelAppearancePicker";
@@ -153,12 +157,17 @@ function broadcastPath(live: LiveStream) {
 }
 
 export default function SellerLivePage() {
+  const hostRoom = useHostRoom();
+  // 뒤로가기 직전 시작된 조회도 이 화면을 연 방송실의 권한으로 마무리한다.
+  const scope = hostRoom?.slot.sellerId || "";
+  const requestRoom = useCallback((input: string, init?: RequestInit) => roomFetch(input, init, scope), [scope]);
+  const router = useRouter();
   const { appAlert, appConfirm } = useAppDialog();
   const toast = useToast();
   const { liveCommerce: FEATURE_LIVE_COMMERCE } = useFeatureFlags();
   const [lives, setLives] = useState<LiveStream[]>([]);
-  const [roomId, setRoomId] = useState("");
-  const [roomTitle, setRoomTitle] = useState("");
+  const [roomId, setRoomId] = useState(hostRoom?.slot.sellerId || "");
+  const [roomTitle, setRoomTitle] = useState(hostRoom?.title || "");
   const [loading, setLoading] = useState(true);
   const [products, setProducts] = useState<Product[]>([]);
   const [creating, setCreating] = useState(false);
@@ -175,11 +184,18 @@ export default function SellerLivePage() {
   // 방송 정보 수정(제목·소개·슬로건·예약 시간, 2026-12-17)
   const [showEditInfo, setShowEditInfo] = useState<string | null>(null);
   const [overlayTab,setOverlayTab] = useState(0);
-  const [activeTab, setActiveTab] = useState<"live" | "vod" | "channels" | "bot" | "overlay" | "settings">("live");
+  type LiveTab = "live" | "vod" | "channels" | "bot" | "overlay" | "settings";
+  const [personalTab, setPersonalTab] = useState<LiveTab>("live");
+  const activeTab = hostRoom ? hostRoom.panel as LiveTab : personalTab;
+  const setActiveTab = (tab: LiveTab) => {
+    if (hostRoom) router.push(hostRoomPath(hostRoom.hostType, hostRoom.slot.sellerId, tab));
+    else setPersonalTab(tab);
+  };
   // 2026-12-08 2차: 채널 방송실 번호(방송실 1 = 채널 스튜디오). 2번 이후 방송실은 채널 연동·챗봇·사이트 설정을 스튜디오에서 한 번에 한다
-  const [channelRoomNo, setChannelRoomNo] = useState<number>(0);
+  const [legacyRoomNo, setChannelRoomNo] = useState(0);
+  const channelRoomNo = hostRoom?.slot.slotNo ?? legacyRoomNo;
   useEffect(() => {
-    fetch("/api/live-channel/me", { cache: "no-store" })
+    requestRoom("/api/live-channel/me", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((j) => setChannelRoomNo(Number(j?.slot?.slotNo) || 0))
       .catch(() => setChannelRoomNo(0));
@@ -244,7 +260,7 @@ export default function SellerLivePage() {
   // 2026-12-08 첫 화면 속도: 라이브 목록(/api/live)을 먼저 받고, 설정·연동 상태 조회는 목록이 뜬 뒤에 보낸다.
   //   (예전에는 11개 요청이 한꺼번에 나가 서버에서 서로 기다리느라 목록이 늦게 떴다)
   const loadIvsInfo = useCallback(() => {
-    fetch("/api/seller/live/ivs").then(r => r.json()).then(d => setIvsInfo(d)).catch(() => setIvsInfo(null));
+    requestRoom("/api/seller/live/ivs").then(r => r.json()).then(d => setIvsInfo(d)).catch(() => setIvsInfo(null));
   }, []);
   useEffect(() => {
     if (loading) return;
@@ -284,7 +300,7 @@ export default function SellerLivePage() {
   const [productsFailed, setProductsFailed] = useState(false);
   const fetchLives = useCallback(async () => {
     try {
-      const res = await fetch("/api/live", { cache: "no-store" });
+      const res = await requestRoom("/api/live", { cache: "no-store" });
       const data = await res.json();
       if (!res.ok || !Array.isArray(data.lives)) throw new Error();
       setRoomId(data.roomId);
@@ -297,7 +313,7 @@ export default function SellerLivePage() {
 
   const fetchProducts = useCallback(async () => {
     try {
-      const res = await fetch("/api/live/products", { cache: "no-store" });
+      const res = await requestRoom("/api/live/products", { cache: "no-store" });
       const data = await res.json();
       if (!res.ok || !Array.isArray(data.products)) throw new Error();
       setProducts(data.products);
@@ -329,7 +345,7 @@ export default function SellerLivePage() {
   // SNS 라이브 연동 토글 조회 (관리자 사이트관리). "false"일 때만 외부 플랫폼 섹션 숨김.
   useEffect(() => {
     if (loading) return;
-    fetch("/api/admin/site-config?key=enableSnsLive")
+    requestRoom("/api/admin/site-config?key=enableSnsLive")
       .then(r => r.json())
       .then(d => setEnableSnsLive(d?.value !== "false"))
       .catch(() => {});
@@ -337,7 +353,7 @@ export default function SellerLivePage() {
 
   // 샵관리 수동 라이브 상태 조회 (충돌 팝업 조건)
   const fetchShopManualLive = useCallback(() => {
-    fetch("/api/seller/shop")
+    requestRoom("/api/seller/shop")
       .then(r => r.json())
       .then(d => setShopManualLive(Boolean(d?.seller?.isManualLive)))
       .catch(() => {});
@@ -347,7 +363,7 @@ export default function SellerLivePage() {
   // 🤖 AI 챗봇 활성 여부 조회 + 라이브 진행 중 봇 엔진 tick 폴링 (20초 간격)
   const [botEnabled, setBotEnabled] = useState(false);
   const fetchBotEnabled = useCallback(() => {
-    fetch("/api/seller/chatbot")
+    requestRoom("/api/seller/chatbot")
       .then(r => r.json())
       .then(d => setBotEnabled(Boolean(d?.config?.enabled)))
       .catch(() => {});
@@ -358,7 +374,7 @@ export default function SellerLivePage() {
   useEffect(() => {
     if (!botEnabled || !activeLiveId) return;
     const tick = () => {
-      fetch("/api/live/chatbot", {
+      requestRoom("/api/live/chatbot", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ liveId: activeLiveId }),
@@ -376,7 +392,7 @@ export default function SellerLivePage() {
   useEffect(() => {
     if (!activeYoutubeLiveId) return;
     const ping = () => {
-      fetch("/api/live/youtube-sync", {
+      requestRoom("/api/live/youtube-sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ liveId: activeYoutubeLiveId }),
@@ -392,7 +408,7 @@ export default function SellerLivePage() {
   useEffect(() => {
     if (!activeFacebookLiveId) return;
     const ping = () => {
-      fetch("/api/live/facebook-sync", {
+      requestRoom("/api/live/facebook-sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ liveId: activeFacebookLiveId }),
@@ -412,10 +428,10 @@ export default function SellerLivePage() {
     let stopped = false;
     const sync = async () => {
       try {
-        const res = await fetch("/api/seller/facebook/my-live");
+        const res = await requestRoom("/api/seller/facebook/my-live");
         const data = await res.json();
         if (!stopped && data.live && data.liveUrl) {
-          await fetch("/api/live", {
+          await requestRoom("/api/live", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ action: "update_external_url", liveId: pendingFacebookLiveId, externalUrl: data.liveUrl, platform: "FACEBOOK" }),
@@ -450,7 +466,7 @@ export default function SellerLivePage() {
   // YouTube API 키 설정 여부 체크
   useEffect(() => {
     if (loading) return;
-    fetch("/api/youtube/live-check?channelId=_check_only_")
+    requestRoom("/api/youtube/live-check?channelId=_check_only_")
       .then(r => r.json())
       .then(d => setYoutubeApiEnabled(d.error !== "API_KEY_NOT_SET"))
       .catch(() => setYoutubeApiEnabled(false));
@@ -459,7 +475,7 @@ export default function SellerLivePage() {
   // YouTube OAuth 연결 상태 조회 (B방식 자동 감지용)
   useEffect(() => {
     if (loading) return;
-    fetch("/api/auth/youtube/status")
+    requestRoom("/api/auth/youtube/status")
       .then(r => r.json())
       .then(d => setYtOauth({ connected: Boolean(d?.connected), channelTitle: d?.channelTitle ?? null }))
       .catch(() => setYtOauth({ connected: false, channelTitle: null }));
@@ -467,7 +483,7 @@ export default function SellerLivePage() {
 
   // Facebook 페이지 연결 상태 (채널 연동 탭을 나올 때 다시 읽는다)
   const fetchFbConn = useCallback(() => {
-    fetch("/api/seller/facebook")
+    requestRoom("/api/seller/facebook")
       .then(r => r.json())
       .then(d => setFbConn({ connected: Boolean(d?.connected), pageName: d?.pageName ?? null }))
       .catch(() => setFbConn({ connected: false, pageName: null }));
@@ -484,13 +500,13 @@ export default function SellerLivePage() {
   // 주소로 탭 열기: ?tab=channels&ch=facebook&facebook=connected (Facebook 로그인에서 돌아올 때)
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
-    if (sp.get("tab") === "channels") {
-      setActiveTab("channels");
+    if (sp.get("tab") === "channels" || sp.get("panel") === "channels") {
+      setPersonalTab("channels");
       setChannelTab(sp.get("ch") === "facebook" ? "facebook" : "youtube");
     }
     const fr = sp.get("facebook");
     if (fr) setFbResult(fr);
-    if (sp.get("tab") || fr) window.history.replaceState(null, "", window.location.pathname);
+    if (!sp.has("room") && (sp.get("tab") || fr)) window.history.replaceState(null, "", window.location.pathname);
   }, []);
   const openChannels = (ch: "youtube" | "facebook") => { setChannelTab(ch); setActiveTab("channels"); };
 
@@ -499,7 +515,7 @@ export default function SellerLivePage() {
     setFbDetecting(true);
     setFbDetectError("");
     try {
-      const res = await fetch("/api/seller/facebook/my-live");
+      const res = await requestRoom("/api/seller/facebook/my-live");
       const data = await res.json();
       if (data.live && data.liveUrl) setForm(prev => ({ ...prev, externalUrl: data.liveUrl }));
       else setFbDetectError(data.error || "지금 내 Facebook 페이지에서 진행 중인 방송을 찾지 못했어요. Facebook에서 방송을 먼저 시작해 주세요.");
@@ -515,7 +531,7 @@ export default function SellerLivePage() {
     setYtDetecting(true);
     setYtDetectError("");
     try {
-      const res = await fetch("/api/youtube/my-live");
+      const res = await requestRoom("/api/youtube/my-live");
       const data = await res.json();
       if (data.live && data.liveUrl) {
         setForm(prev => ({ ...prev, externalUrl: data.liveUrl }));
@@ -540,10 +556,10 @@ export default function SellerLivePage() {
     let stopped = false;
     const sync = async () => {
       try {
-        const res = await fetch("/api/youtube/my-live");
+        const res = await requestRoom("/api/youtube/my-live");
         const data = await res.json();
         if (!stopped && data.live && data.liveUrl) {
-          await fetch("/api/live", {
+          await requestRoom("/api/live", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ action: "update_external_url", liveId: pendingYoutubeLiveId, externalUrl: data.liveUrl, platform: "YOUTUBE" }),
@@ -566,7 +582,7 @@ export default function SellerLivePage() {
       const params = input.startsWith("http") || input.startsWith("@") || input.startsWith("UC")
         ? `channelUrl=${encodeURIComponent(input)}`
         : `channelId=${encodeURIComponent(input)}`;
-      const res = await fetch(`/api/youtube/live-check?${params}`);
+      const res = await requestRoom(`/api/youtube/live-check?${params}`);
       const data = await res.json();
       if (data.liveUrl) {
         setForm(prev => ({ ...prev, externalUrl: data.liveUrl }));
@@ -595,7 +611,7 @@ export default function SellerLivePage() {
     setExposingLoading(true);
     const isAlreadyExposed = exposedProductId === productId;
     try {
-      const res = await fetch("/api/live", {
+      const res = await requestRoom("/api/live", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "switch_product", liveId, productId: isAlreadyExposed ? null : productId }),
@@ -615,7 +631,7 @@ export default function SellerLivePage() {
   const handleToggleVisible = async (liveId: string, productId: string, visible: boolean) => {
     setVisibleLoading(productId);
     try {
-      const res = await fetch("/api/live", {
+      const res = await requestRoom("/api/live", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "toggle_visible", liveId, productId, visible }),
@@ -640,7 +656,7 @@ export default function SellerLivePage() {
     setLives(prev => prev.map(l => l.id === liveId ? { ...l, showPastInShop: show } : l));
     setPastToggleLoading(liveId);
     try {
-      const res = await fetch("/api/live", {
+      const res = await requestRoom("/api/live", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "toggle_past_in_shop", liveId, show }),
@@ -656,7 +672,7 @@ export default function SellerLivePage() {
     if (!form.title) return;
     setCreating(true);
     try {
-      const res = await fetch("/api/live", {
+      const res = await requestRoom("/api/live", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -680,7 +696,7 @@ export default function SellerLivePage() {
         let couponFailed = 0;
         if (liveId && pendingCoupons.length > 0) {
           for (const coupon of pendingCoupons) {
-            const ok = await fetch(`/api/seller/live/${liveId}/coupon`, {
+            const ok = await requestRoom(`/api/seller/live/${liveId}/coupon`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
@@ -725,7 +741,7 @@ export default function SellerLivePage() {
       let platform: string | null = null;
       const trimmed = externalUrl.trim();
       if (trimmed) platform = detectLivePlatform(trimmed);
-      const res = await fetch("/api/live", {
+      const res = await requestRoom("/api/live", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "update_external_url", liveId, externalUrl, platform }),
@@ -781,7 +797,7 @@ export default function SellerLivePage() {
     }
     setActionLoading(liveId);
     try {
-      const res = await fetch("/api/live", {
+      const res = await requestRoom("/api/live", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, liveId, ...extra }),
@@ -939,6 +955,7 @@ export default function SellerLivePage() {
         description={`총 ${lives.length}개의 라이브 · 진행/예정 ${liveCount}개`}
         actions={
           <>{!channelRoomNo && <GetApp compact/>}
+          {roomId && <LiveRoomLinks roomId={roomId} roomNo={channelRoomNo} compact />}
           <Button onClick={openCreate} icon={<Icon name="Plus" size={16} />}>
             새 라이브
           </Button></>
@@ -946,16 +963,15 @@ export default function SellerLivePage() {
       />
 
       {/* 2026-12-08 K 라이브 박스: 소속 파트너·에이전시가 개인 방송을 꺼 두었으면 안내 */}
-      <PersonalLiveNotice />
+      {!hostRoom && <PersonalLiveNotice />}
 
       {roomId && activeTab === "live" && (
-        <section className="mb-4 grid items-center gap-3 rounded-2xl border border-brand-100 bg-white p-4 sm:grid-cols-[1fr_220px]">
-          <div className="min-w-0">
-            <h2 className="text-sm font-bold text-gray-900">{channelRoomNo ? `방송실 ${channelRoomNo}` : "내 방송실"} 고정 링크</h2>
+        <section className="mb-4 flex items-center gap-3 rounded-2xl border border-blue-100 bg-[#f3f7ff] px-4 py-3">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-[#0050c8]"><Radio size={18} /></span>
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[11px] font-bold text-[#0050c8]">방송실 제목</h2>
             <LiveRoomTitle roomId={roomId} title={roomTitle} onSaved={setRoomTitle} />
-            <p className="mt-1 text-xs leading-5 text-gray-600">대문과 시청 주소는 계속 같아요. 새 라이브를 만들거나 예약해도 기존 방송이 유지되고, 실제로 시작하면 새 방송으로 바뀝니다.</p>
           </div>
-          <LiveRoomLinks roomId={roomId} roomNo={channelRoomNo} />
         </section>
       )}
 
@@ -964,7 +980,7 @@ export default function SellerLivePage() {
       <LivePointAlertBanner points={ivsInfo?.points ?? null} selfStreaming={runningLive?.platform === "IVS"} onRefresh={loadIvsInfo} />
 
       {/* Tab: Live / VOD / AI Bot / Site Settings */}
-      <Tabs
+      {!hostRoom && <Tabs
         className="mb-5"
         ariaLabel="라이브 커머스 메뉴"
         mobileGrid
@@ -977,8 +993,8 @@ export default function SellerLivePage() {
           { key: "overlay", label: "오버레이 관리", icon: <Monitor size={14} /> },
           ...(studioOnlyTabs ? [] : [{ key: "settings" as const, label: "라이브 사이트 설정", icon: <Settings size={14} /> }]),
         ]}
-      />
-      {studioOnlyTabs && (
+      />}
+      {studioOnlyTabs && activeTab === "overlay" && (
         <p className="mb-4 rounded-xl bg-[#f5f8ff] px-4 py-3 text-[12px] leading-relaxed text-[#3b5bdb]" data-testid="studio-settings-note">
           채널 연동·AI 챗봇·라이브 사이트 설정·구매 알림 스티커와 소리는 채널 스튜디오(방송실 1)에서 한 번만 설정하면 모든 방송실에 똑같이 적용돼요. 이 방송실의 OBS 오버레이 주소는 아래 &lsquo;오버레이 관리&rsquo; 탭에서 따로 받아요.
         </p>
@@ -1438,7 +1454,7 @@ export default function SellerLivePage() {
                         <Icon name="Broadcast_icon" size={14} /> K LIVE BOX 자체 송출
                       </p>
                       <p className="text-[10px] text-brand-700/80 leading-relaxed">
-                        라이브 생성 후 카드의 <b>송출 설정</b>을 여세요. {!channelRoomNo && "안드로이드는 K-LIVE 앱에서 바로 시작할 수 있어요. "}
+                        라이브 생성 후 카드의 <b>송출 설정</b>을 여세요. {(hostRoom || !channelRoomNo) && "안드로이드는 K-LIVE 앱에서 바로 시작할 수 있어요. "}
                         PRISM·OBS는 서버 주소와 스트림 키를 입력하고 송출을 켠 뒤 카드에서 <b>시작</b>을 누르세요. 사용한 만큼 포인트가 차감돼요.
                       </p>
                       {channelRoomNo > 0 && <p className="text-xs font-semibold text-brand-800">모든 방송실이 채널 지갑의 포인트를 함께 사용합니다.</p>}
@@ -1793,7 +1809,7 @@ export default function SellerLivePage() {
                   <div className="text-[11px] text-brand-700">
                     <p className="font-medium">라이브 생성 후 안내</p>
                     {createPlatform === "IVS" && (
-                      <p className="mt-0.5">• 라이브 카드 → 송출 설정에서 {!channelRoomNo && "K-LIVE 앱 또는 "}PRISM·OBS 연결 방법을 확인하세요.</p>
+                      <p className="mt-0.5">• 라이브 카드 → 송출 설정에서 {(hostRoom || !channelRoomNo) && "K-LIVE 앱 또는 "}PRISM·OBS 연결 방법을 확인하세요.</p>
                     )}
                     {createPlatform === "FACEBOOK" && (
                       <p className="mt-0.5">• {fbConn?.connected ? "Facebook 댓글이 채팅에 함께 보이고, 우리 채팅은 내 페이지 이름으로 Facebook 댓글에 올라가요" : "채널 연동에서 Facebook 페이지를 연결하면 댓글도 주고받을 수 있어요"}</p>
@@ -2092,7 +2108,7 @@ export default function SellerLivePage() {
 
       {/* ============ OBS/PRISM 송출 설정 모달 ============ */}
       {streamSetupLive && streamSetupLive.platform === "IVS" && (
-        <IvsStreamSetupModal mobile={!channelRoomNo}
+        <IvsStreamSetupModal mobile={!!hostRoom || !channelRoomNo}
           live={streamSetupLive}
           onClose={() => setShowStreamSetup(null)}
           onSaved={fetchLives}
@@ -2219,6 +2235,7 @@ const GMGR_ICONS: Record<string, React.ComponentType<{ size?: number; className?
 
 function GameManagerModal({ onClose }: { onClose: () => void }) {
   const { appConfirm } = useAppDialog();
+  const links = useRoomLinks();
   const [games, setGames] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [actioning, setActioning] = useState<string | null>(null);
@@ -2232,7 +2249,7 @@ function GameManagerModal({ onClose }: { onClose: () => void }) {
   const loadGames = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/seller/games");
+      const res = await roomFetch("/api/seller/games");
       if (!res.ok) {
         showToast("게임 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.", false);
         return;
@@ -2249,7 +2266,7 @@ function GameManagerModal({ onClose }: { onClose: () => void }) {
   const doAction = async (id: string, action: string) => {
     setActioning(id + action);
     try {
-      const res = await fetch(`/api/seller/games/${id}`, {
+      const res = await roomFetch(`/api/seller/games/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action }),
@@ -2269,7 +2286,7 @@ function GameManagerModal({ onClose }: { onClose: () => void }) {
     if (!ok) return;
     setActioning(id + "del");
     try {
-      const res = await fetch(`/api/seller/games/${id}`, { method: "DELETE" });
+      const res = await roomFetch(`/api/seller/games/${id}`, { method: "DELETE" });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         showToast(data.error || "삭제에 실패했습니다", false);
@@ -2288,7 +2305,7 @@ function GameManagerModal({ onClose }: { onClose: () => void }) {
         <span className="flex-1 py-2.5 text-xs font-bold text-center text-brand-700 border-b-2 border-brand-500">
           내 게임
         </span>
-        <a href="/seller/games" target="_blank" rel="noopener noreferrer"
+        <a href={links.tool("games")} target="_blank" rel="noopener noreferrer"
           className="flex-1 py-2.5 text-xs font-bold text-center text-gray-400 hover:text-gray-600 transition-colors">
           새 게임 만들기 →
         </a>
@@ -2300,7 +2317,7 @@ function GameManagerModal({ onClose }: { onClose: () => void }) {
         {!loading && games.length === 0 && (
           <div className="text-center py-8">
             <p className="text-sm text-gray-500 mb-2">등록된 게임이 없습니다.</p>
-            <a href="/seller/games" target="_blank" rel="noopener noreferrer" className="text-xs text-brand-700 font-semibold hover:underline">
+            <a href={links.tool("games")} target="_blank" rel="noopener noreferrer" className="text-xs text-brand-700 font-semibold hover:underline">
               게임 관리 페이지에서 새 게임 만들기 →
             </a>
           </div>
@@ -2351,7 +2368,7 @@ function GameManagerModal({ onClose }: { onClose: () => void }) {
                   className="text-[11px] px-2.5 py-1.5 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 font-semibold shrink-0 flex items-center gap-1">
                   <Monitor size={11} /> 게임화면
                 </a>
-                <a href={`/seller/games/${game.id}`} target="_blank" rel="noopener noreferrer"
+                <a href={links.tool("games", game.id)} target="_blank" rel="noopener noreferrer"
                   className="text-[11px] px-2.5 py-1.5 bg-gray-50 text-gray-500 rounded-lg hover:bg-gray-100 font-semibold shrink-0">
                   상세
                 </a>
@@ -2366,7 +2383,7 @@ function GameManagerModal({ onClose }: { onClose: () => void }) {
       </div>
 
       <div className="px-4 pb-3 border-t border-gray-100 pt-3">
-        <a href="/seller/games" target="_blank" rel="noopener noreferrer"
+        <a href={links.tool("games")} target="_blank" rel="noopener noreferrer"
           className="block w-full text-center text-xs text-brand-700 hover:underline">
           전체 게임 관리 페이지 →
         </a>
@@ -2755,7 +2772,7 @@ function CouponManagerModal({ liveId, onClose }: { liveId: string; onClose: () =
 
   const fetchCoupons = useCallback(() => {
     setLoading(true);
-    fetch(`/api/seller/live/${liveId}/coupon`)
+    roomFetch(`/api/seller/live/${liveId}/coupon`)
       .then(r => r.json())
       .then(d => setCoupons(d.coupons || []))
       .catch(() => {})
@@ -2791,8 +2808,8 @@ function CouponManagerModal({ liveId, onClose }: { liveId: string; onClose: () =
     });
     if (!ok) return;
     const res = kind === "close"
-      ? await fetch(`/api/seller/live/${liveId}/coupon`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ couponId: c.id, action: "close" }) })
-      : await fetch(`/api/seller/live/${liveId}/coupon?couponId=${encodeURIComponent(c.id)}`, { method: "DELETE" });
+      ? await roomFetch(`/api/seller/live/${liveId}/coupon`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ couponId: c.id, action: "close" }) })
+      : await roomFetch(`/api/seller/live/${liveId}/coupon?couponId=${encodeURIComponent(c.id)}`, { method: "DELETE" });
     const data = await res.json().catch(() => ({}));
     if (res.ok) {
       toast.success(kind === "close" ? "쿠폰을 종료했어요" : "쿠폰을 지웠어요");
@@ -2811,7 +2828,7 @@ function CouponManagerModal({ liveId, onClose }: { liveId: string; onClose: () =
     if (editing) {
       setCreating(true);
       try {
-        const res = await fetch(`/api/seller/live/${liveId}/coupon`, {
+        const res = await roomFetch(`/api/seller/live/${liveId}/coupon`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -2841,7 +2858,7 @@ function CouponManagerModal({ liveId, onClose }: { liveId: string; onClose: () =
     }
     setCreating(true);
     try {
-      const res = await fetch(`/api/seller/live/${liveId}/coupon`, {
+      const res = await roomFetch(`/api/seller/live/${liveId}/coupon`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -3038,7 +3055,7 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard, mobile }
   // 10초마다 송출 신호(IVS GetStream) 확인 — 웹훅이 못 들어오는 로컬에서도 상태를 볼 수 있다
   const load = useCallback(async () => {
     try {
-      const r = await fetch("/api/seller/live/ivs?state=1");
+      const r = await roomFetch("/api/seller/live/ivs?state=1");
       if (r.ok) setInfo(await r.json());
     } catch {}
   }, []);
@@ -3065,7 +3082,7 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard, mobile }
     if (!ok) return;
     setRotating(true);
     try {
-      const res = await fetch("/api/seller/live/ivs", {
+      const res = await roomFetch("/api/seller/live/ivs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "rotate_key" }),
@@ -3263,7 +3280,7 @@ function StreamSetupModal({ live, onClose, onSaved, copyToClipboard }: {
     if (saving) return;
     setSaving(true);
     try {
-      const res = await fetch("/api/live", {
+      const res = await roomFetch("/api/live", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "update_stream_key", liveId: live.id, streamKey: streamKey.trim() }),
@@ -3458,7 +3475,7 @@ function LiveSiteSettingsPanel() {
     const controller = new AbortController();
     setLoading(true);
     setLoadError(false);
-    fetch("/api/seller/live-site-settings", { signal: controller.signal })
+    roomFetch("/api/seller/live-site-settings", { signal: controller.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error("설정을 불러오지 못했습니다.");
         const data = await res.json();
@@ -3478,7 +3495,7 @@ function LiveSiteSettingsPanel() {
   const handleSave = async () => {
     setSaving(true);
     try {
-      const res = await fetch("/api/seller/live-site-settings", {
+      const res = await roomFetch("/api/seller/live-site-settings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(settings),
@@ -3503,7 +3520,7 @@ function LiveSiteSettingsPanel() {
     try {
       const formData = new FormData();
       formData.append("files", file, file.name || "preview.jpg");
-      const res = await fetch("/api/upload", { method: "POST", body: formData });
+      const res = await roomFetch("/api/upload", { method: "POST", body: formData });
       if (res.ok) {
         const data = await res.json();
         const url = data?.urls?.[0] || data?.url || "";
@@ -3804,7 +3821,7 @@ function LivePointAlertBanner({ points, selfStreaming, onRefresh }: { points: Iv
           <Icon name="Warning" size={15} />
           <p className="min-w-0 flex-1 leading-relaxed"><b>새 스트림 키가 발급됐어요.</b> 예전 키로는 송출이 안 돼요. [송출 설정]에서 새 키를 복사해 OBS·PRISM에 다시 넣어 주세요.</p>
           <button
-            onClick={async () => { await fetch("/api/seller/live/ivs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "dismiss_new_key" }) }).catch(() => {}); onRefresh(); }}
+            onClick={async () => { await roomFetch("/api/seller/live/ivs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "dismiss_new_key" }) }).catch(() => {}); onRefresh(); }}
             className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-[12px] font-bold text-brand-700 ring-1 ring-brand-200">확인</button>
         </div>
       )}

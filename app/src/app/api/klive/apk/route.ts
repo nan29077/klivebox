@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { checkSeller, identify, StudioError } from "@/lib/klive/auth";
@@ -10,11 +10,13 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   const local =
     process.env.NODE_ENV === "development" && !process.env.KLIVE_APK_VERSION;
-  const version = local ? "0.2.0" : process.env.KLIVE_APK_VERSION;
-  const code = local ? 2 : Number(process.env.KLIVE_APK_CODE);
-  const path = local
-    ? join(process.cwd(), "../android/build/outputs/apk/debug/K-LIVE-debug.apk")
-    : join(process.cwd(), ".klivebox/releases/K-LIVE-" + code + ".apk");
+  const debugDir = join(process.cwd(), "../android/build/outputs/apk/debug");
+  const debug = local ? await readFile(join(debugDir, "output-metadata.json"), "utf8")
+    .then(raw => JSON.parse(raw).elements.find((entry: { outputFile: string }) => entry.outputFile === "K-LIVE-debug.apk"))
+    .catch(() => null) : null;
+  const version: string | undefined = local ? debug?.versionName : process.env.KLIVE_APK_VERSION;
+  const code = Number(local ? debug?.versionCode : process.env.KLIVE_APK_CODE);
+  const path = local ? join(debugDir, "K-LIVE-debug.apk") : join(process.cwd(), ".klivebox/releases/K-LIVE-" + code + ".apk");
   const file =
     version &&
     /^\d+\.\d+\.\d+$/.test(version) &&

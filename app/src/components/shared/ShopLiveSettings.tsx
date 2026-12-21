@@ -1,5 +1,6 @@
 "use client";
 
+import { roomFetch } from "@/lib/live/roomClient";
 import ProductImage from "@/components/shared/ProductImage";
 import { Icon } from '@/components/shared/Icon';
 import { useState, useEffect } from "react";
@@ -68,7 +69,7 @@ export default function ShopLiveSettings({ initial }: Props) {
   useEffect(() => {
     if (isLive && shopProducts.length === 0 && !loadingProducts) {
       setLoadingProducts(true);
-      fetch("/api/live/products")
+      roomFetch("/api/live/products")
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error("load failed"))))
         .then((data) => setShopProducts(data.products || []))
         .catch(() => {})
@@ -77,7 +78,7 @@ export default function ShopLiveSettings({ initial }: Props) {
   }, [isLive]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const patch = async (data: Record<string, unknown>) => {
-    const res = await fetch("/api/seller/shop", {
+    const res = await roomFetch("/api/seller/shop", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(data),

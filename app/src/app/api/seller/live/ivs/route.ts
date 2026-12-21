@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { integrationMessage, integrationNotReady } from "@/lib/integrations";
 import { AppStreamBusy, hasActiveLease } from "@/lib/klive/active";
-import { auth } from "@/lib/auth";
+import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { ensureSellerIvsChannel, getIvsStreamState, isIvsConfigured, ivsIngestUrl, rotateSellerIvsStreamKey } from "@/lib/ivs";
 import { getIvsRates } from "@/lib/ivsUsage";

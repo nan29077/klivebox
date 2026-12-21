@@ -1,5 +1,6 @@
 "use client";
 
+import { roomFetch } from "@/lib/live/roomClient";
 import NoImagePlaceholder from "@/components/shared/NoImagePlaceholder";
 import { Icon } from '@/components/shared/Icon';
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -221,7 +222,7 @@ export default function SellerOrdersTabs({
     setValue(next);
     setBusy(true);
     try {
-      const res = await fetch("/api/seller/settings", {
+      const res = await roomFetch("/api/seller/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ [field]: next }),
@@ -286,7 +287,7 @@ export default function SellerOrdersTabs({
     setSocialErr(null);
     (async () => {
       try {
-        const res = await fetch(`/api/social-orders?sellerId=${encodeURIComponent(sellerId)}`);
+        const res = await roomFetch(`/api/social-orders?sellerId=${encodeURIComponent(sellerId)}`);
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || "조회에 실패했습니다.");
         if (alive) setSocialOrders(data.orders || []);
@@ -624,7 +625,7 @@ function SocialOrderPanel({
   useEffect(() => {
     let alive = true;
     // 탭마다 쓰는 템플릿이 다르다 — 계좌 입금 주문서는 입금 요청 안내를 보낸다.
-    fetch(`/api/seller/shop-orders/alimtalk?orderType=${encodeURIComponent(orderType)}`, {
+    roomFetch(`/api/seller/shop-orders/alimtalk?orderType=${encodeURIComponent(orderType)}`, {
       cache: "no-store",
     })
       .then((r) => (r.ok ? r.json() : null))
@@ -720,7 +721,7 @@ function SocialOrderPanel({
 
     setSending(true);
     try {
-      const res = await fetch("/api/seller/shop-orders/alimtalk", {
+      const res = await roomFetch("/api/seller/shop-orders/alimtalk", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids: sendable.map((o) => o.id) }),
@@ -772,7 +773,7 @@ function SocialOrderPanel({
   useEffect(() => {
     if (isCard) return;
     let alive = true;
-    fetch("/api/seller/bank-account", { cache: "no-store" })
+    roomFetch("/api/seller/bank-account", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (alive) setBankMissing(Boolean(d) && !d.bankAccount);
@@ -811,7 +812,7 @@ function SocialOrderPanel({
     if (!reason) return;
     setCancelBusy(o.id);
     try {
-      const res = await fetch(`/api/social-orders/${encodeURIComponent(o.id)}/cancel`, {
+      const res = await roomFetch(`/api/social-orders/${encodeURIComponent(o.id)}/cancel`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "request", reason }),
@@ -839,7 +840,7 @@ function SocialOrderPanel({
     if (!ok) return;
     setCancelBusy(o.id);
     try {
-      const res = await fetch(`/api/social-orders/${encodeURIComponent(o.id)}/cancel`, {
+      const res = await roomFetch(`/api/social-orders/${encodeURIComponent(o.id)}/cancel`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "withdraw" }),
@@ -870,7 +871,7 @@ function SocialOrderPanel({
   const submitPartialCancel = async (o: SocialOrder, partialAmount: number, reason: string): Promise<string | null> => {
     setCancelBusy(o.id);
     try {
-      const res = await fetch(`/api/social-orders/${encodeURIComponent(o.id)}/cancel`, {
+      const res = await roomFetch(`/api/social-orders/${encodeURIComponent(o.id)}/cancel`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "partial-request", partialAmount, reason }),
@@ -899,7 +900,7 @@ function SocialOrderPanel({
     if (!ok) return;
     setCancelBusy(o.id);
     try {
-      const res = await fetch(`/api/social-orders/${encodeURIComponent(o.id)}/cancel`, {
+      const res = await roomFetch(`/api/social-orders/${encodeURIComponent(o.id)}/cancel`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "partial-withdraw" }),
@@ -1098,7 +1099,7 @@ function SocialOrderPanel({
   const performDelete = async (ids: string[]) => {
     setDeleting(true);
     try {
-      const res = await fetch("/api/social-orders", {
+      const res = await roomFetch("/api/social-orders", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids }),
@@ -2421,14 +2422,14 @@ function BulkAmountEditor({
       try {
         let res: Response;
         if (isCard) {
-          res = await fetch(`/api/social-orders/${encodeURIComponent(o.id)}/payment-link`, {
+          res = await roomFetch(`/api/social-orders/${encodeURIComponent(o.id)}/payment-link`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ amount, sellerMemo: r.memo }),
           });
         } else {
           // 계좌 입금 주문서 — 금액과 주문 내역(메모)을 함께 저장한다 (구매자 주문서에 보인다)
-          res = await fetch(`/api/social-orders/${encodeURIComponent(o.id)}`, {
+          res = await roomFetch(`/api/social-orders/${encodeURIComponent(o.id)}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ amount, sellerMemo: r.memo }),
@@ -2723,7 +2724,7 @@ function BulkShippingEditor({
   };
 
   const patchTracking = async (id: string, courier: string, tracking: string) => {
-    const res = await fetch(`/api/social-orders/${encodeURIComponent(id)}`, {
+    const res = await roomFetch(`/api/social-orders/${encodeURIComponent(id)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ deliveryCourier: courier, deliveryTracking: tracking }),
@@ -2801,7 +2802,7 @@ function BulkShippingEditor({
 
   /** 배송 상태 한 건 변경 — 개별·일괄이 같은 경로를 쓴다 */
   const patchStage = async (id: string, value: string) => {
-    const res = await fetch(`/api/social-orders/${encodeURIComponent(id)}`, {
+    const res = await roomFetch(`/api/social-orders/${encodeURIComponent(id)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ shippingStatus: value }),
@@ -3535,7 +3536,7 @@ function CartPanel({
   const performDelete = async (ids: string[], deselectUserId?: string) => {
     setDeleting(true);
     try {
-      const res = await fetch("/api/seller/cart-items", {
+      const res = await roomFetch("/api/seller/cart-items", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids }),

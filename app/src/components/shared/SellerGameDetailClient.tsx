@@ -1,5 +1,7 @@
 "use client";
 
+import { useRoomLinks } from "@/components/live/useHostRoom";
+import { roomFetch } from "@/lib/live/roomClient";
 import { Icon as CustomIcon } from '@/components/shared/Icon';
 import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
@@ -45,6 +47,7 @@ const ICONS: Record<string, React.ComponentType<{ size?: number; className?: str
 };
 
 export default function SellerGameDetailClient({ game: initial }: { game: Game }) {
+  const links = useRoomLinks();
   const router = useRouter();
   const [game, setGame] = useState(initial);
   const [busy, setBusy] = useState(false);
@@ -112,7 +115,7 @@ export default function SellerGameDetailClient({ game: initial }: { game: Game }
   const loadParticipants = useCallback(async () => {
     if (!isParticipation) return;
     try {
-      const res = await fetch(`/api/games/${game.id}/participate`, { cache: "no-store" });
+      const res = await roomFetch(`/api/games/${game.id}/participate`, { cache: "no-store" });
       if (!res.ok) return;
       const data = await res.json();
       setParticipants(data.participants || []);
@@ -131,7 +134,7 @@ export default function SellerGameDetailClient({ game: initial }: { game: Game }
   const patch = async (action: string, extra?: Record<string, unknown>) => {
     setBusy(true);
     try {
-      const res = await fetch(`/api/seller/games/${game.id}`, {
+      const res = await roomFetch(`/api/seller/games/${game.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, ...extra }),
@@ -162,7 +165,7 @@ export default function SellerGameDetailClient({ game: initial }: { game: Game }
   const announce = async () => {
     setBusy(true);
     try {
-      const res = await fetch(`/api/games/${game.id}/result`, {
+      const res = await roomFetch(`/api/games/${game.id}/result`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ gameType: game.type }),
@@ -210,7 +213,7 @@ export default function SellerGameDetailClient({ game: initial }: { game: Game }
 
     setSavingEdit(true);
     try {
-      const res = await fetch(`/api/seller/games/${game.id}`, {
+      const res = await roomFetch(`/api/seller/games/${game.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "update", title: editTitle.trim(), items: cleanItems, config: payloadConfig }),
@@ -279,11 +282,11 @@ export default function SellerGameDetailClient({ game: initial }: { game: Game }
     <div>
       {/* 상단 내비게이션 */}
       <div className="flex items-center justify-between mb-4">
-        <Link href="/seller/games" className="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-gray-600">
+        <Link href={links.tool("games")} className="inline-flex items-center gap-1 text-xs text-gray-400 hover:text-gray-600">
           <CustomIcon name="ArrowRight" size={14} className="rotate-180" /> 게임 관리로 돌아가기
         </Link>
         <Link
-          href="/seller/games"
+          href={links.tool("games")}
           className={buttonClass("secondary", "sm", { className: "gap-1.5" })}
         >
           <CustomIcon name="Home" size={13} /> 게임 홈으로 가기

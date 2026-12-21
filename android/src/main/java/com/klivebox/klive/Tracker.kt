@@ -1,6 +1,7 @@
 package com.klivebox.klive
 
 import android.content.Context
+import androidx.core.graphics.createBitmap
 import android.graphics.Bitmap
 import android.os.SystemClock
 import com.google.mediapipe.framework.image.BitmapImageBuilder
@@ -22,7 +23,7 @@ interface FaceTracker:AutoCloseable{
     fun analyze(rgba:ByteBuffer,now:Long):Face?
 }
 class LocalTracker(context:Context):FaceTracker{
-    private val bitmap=Bitmap.createBitmap(180,320,Bitmap.Config.ARGB_8888)
+    private val bitmap=createBitmap(180,320,Bitmap.Config.ARGB_8888)
     private val landmarker=FaceLandmarker.createFromOptions(context,FaceLandmarker.FaceLandmarkerOptions.builder()
         .setBaseOptions(BaseOptions.builder().setModelAssetPath("face_landmarker.task").build())
         .setNumFaces(1).setRunningMode(RunningMode.VIDEO).setOutputFaceBlendshapes(true).build())

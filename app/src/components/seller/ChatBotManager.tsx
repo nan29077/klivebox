@@ -1,5 +1,6 @@
 "use client";
 
+import { roomFetch } from "@/lib/live/roomClient";
 import { Icon } from "@/components/shared/Icon";
 import { useState, useEffect, useCallback } from "react";
 import { Bot, X, RefreshCw, Plus } from "lucide-react";
@@ -247,7 +248,7 @@ export default function ChatBotManager({ onConfigSaved, onGoChannels }: { onConf
   const [dbWarning, setDbWarning] = useState<string | null>(null);
 
   const fetchYtStatus = useCallback(() => {
-    fetch("/api/auth/youtube/status")
+    roomFetch("/api/auth/youtube/status")
       .then(r => r.json())
       .then(d => setYtStatus({ connected: Boolean(d?.connected), channelTitle: d?.channelTitle ?? null, envReady: Boolean(d?.envReady) }))
       .catch(() => setYtStatus({ connected: false, channelTitle: null, envReady: false }));
@@ -255,7 +256,7 @@ export default function ChatBotManager({ onConfigSaved, onGoChannels }: { onConf
   useEffect(() => { fetchYtStatus(); }, [fetchYtStatus]);
 
   const fetchFbStatus = useCallback(() => {
-    fetch("/api/seller/facebook")
+    roomFetch("/api/seller/facebook")
       .then(async r => ({ ok: r.ok, d: await r.json().catch(() => null) }))
       .then(({ ok, d }) => {
         const st: FbBotStatus = {
@@ -277,7 +278,7 @@ export default function ChatBotManager({ onConfigSaved, onGoChannels }: { onConf
   const loadConfig = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/seller/chatbot", { cache: "no-store" });
+      const res = await roomFetch("/api/seller/chatbot", { cache: "no-store" });
       const data = await res.json();
       if (!res.ok || !data?.config) throw new Error();
       setConfig({ ...DEFAULT_CONFIG, ...data.config });
@@ -290,7 +291,7 @@ export default function ChatBotManager({ onConfigSaved, onGoChannels }: { onConf
 
   const fetchLogs = useCallback(() => {
     setLogsLoading(true);
-    fetch("/api/seller/chatbot?mode=logs")
+    roomFetch("/api/seller/chatbot?mode=logs")
       .then(r => r.json())
       .then(d => setLogs(d?.logs || []))
       .catch(() => {})
@@ -302,7 +303,7 @@ export default function ChatBotManager({ onConfigSaved, onGoChannels }: { onConf
     if (saving) return;
     setSaving(true);
     try {
-      const res = await fetch("/api/seller/chatbot", {
+      const res = await roomFetch("/api/seller/chatbot", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(config),
@@ -321,7 +322,7 @@ export default function ChatBotManager({ onConfigSaved, onGoChannels }: { onConf
           let fbOk = true;
           if (fbStatus && fbBotSend !== fbStatus.botSend) {
             const want = fbBotSend && fbStatus.connected;
-            const fr = await fetch("/api/seller/facebook", {
+            const fr = await roomFetch("/api/seller/facebook", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ action: "settings", botSend: want }),

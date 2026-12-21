@@ -1,3 +1,4 @@
+import { studioReturnPath } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import {
   buildPayRequestHash,
@@ -36,10 +37,11 @@ export async function POST(request: Request) {
     process.env.NEXT_PUBLIC_APP_URL ||
     process.env.AUTH_URL ||
     new URL(request.url).origin;
+  const target = await studioReturnPath(new URL(request.url).searchParams.get("room") || "", "alimtalk");
   const successRedirect = (credits: number) =>
-    `${origin}/seller/alimtalk?charge=success&credits=${credits}`;
+    `${origin}${target}charge=success&credits=${credits}`;
   const failRedirect = (msg: string) =>
-    `${origin}/seller/alimtalk?charge=fail&msg=${encodeURIComponent(msg)}`;
+    `${origin}${target}charge=fail&msg=${encodeURIComponent(msg)}`;
 
   // ordNo 는 알파넘메릭 sanitize 를 거쳤지만 charge.id(cuid) 는 원래 알파넘메릭이라 동일 값.
   let charge = mbsReserved

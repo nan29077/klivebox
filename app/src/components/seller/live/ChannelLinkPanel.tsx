@@ -4,6 +4,8 @@
 // YouTube · Facebook 탭으로 나눠 계정 연결과 채팅 주고받기 설정을 한곳에서 한다.
 // 방송을 만들 때는 링크 칸 하나에 YouTube 또는 Facebook 방송 링크를 넣으면, 링크에 맞는 쪽 채팅이 자동으로 연결된다.
 
+import { useRoomLinks } from "@/components/live/useHostRoom";
+import { roomFetch } from "@/lib/live/roomClient";
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, Copy, ExternalLink, ChevronDown, ChevronUp, Check, Link2 } from "lucide-react";
 import { Icon } from "@/components/shared/Icon";
@@ -182,12 +184,13 @@ function StateChip({ on, onText, offText }: { on: boolean; onText: string; offTe
 
 /* ───────────── YouTube ───────────── */
 function YoutubeSection({ onGoBot }: { onGoBot?: () => void }) {
+  const links = useRoomLinks();
   const toast = useToast();
   const { appConfirm } = useAppDialog();
   const [st, setSt] = useState<YtStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const load = useCallback(() => {
-    fetch("/api/auth/youtube/status")
+    roomFetch("/api/auth/youtube/status")
       .then((r) => r.json())
       .then((d) => setSt({ connected: !!d?.connected, channelTitle: d?.channelTitle ?? null, envReady: d?.envReady !== false }))
       .catch(() => setSt({ connected: false, channelTitle: null, envReady: false }));
@@ -199,7 +202,7 @@ function YoutubeSection({ onGoBot }: { onGoBot?: () => void }) {
     if (!ok) return;
     setBusy(true);
     try {
-      await fetch("/api/auth/youtube/status", { method: "DELETE" });
+      await roomFetch("/api/auth/youtube/status", { method: "DELETE" });
       toast.success("YouTube 채널 연결을 끊었어요.");
       load();
     } finally {
@@ -224,7 +227,7 @@ function YoutubeSection({ onGoBot }: { onGoBot?: () => void }) {
             sub="YouTube 링크로 만든 방송은 채팅을 주고받아요."
             actions={
               <>
-                <a href="/api/auth/youtube/connect" className={buttonClass("secondary", "sm")}>다시 연결</a>
+                <a href={links.connect("/api/auth/youtube/connect")} className={buttonClass("secondary", "sm")}>다시 연결</a>
                 <button type="button" onClick={disconnect} disabled={busy} className={buttonClass("danger", "sm")} data-testid="yt-disconnect">연결 끊기</button>
               </>
             }
@@ -235,7 +238,7 @@ function YoutubeSection({ onGoBot }: { onGoBot?: () => void }) {
           <IdleBox
             text="채널을 연결하면 우리 채팅을 YouTube 채팅으로도 보내고, 방송을 만들 때 내 방송을 자동으로 찾을 수 있어요."
             action={
-              <a href="/api/auth/youtube/connect" className={buttonClass("primary", "sm", { className: "!bg-[#FF0000] hover:!bg-[#d90000]" })} data-testid="yt-connect">
+              <a href={links.connect("/api/auth/youtube/connect")} className={buttonClass("primary", "sm", { className: "!bg-[#FF0000] hover:!bg-[#d90000]" })} data-testid="yt-connect">
                 YouTube 채널 연결
               </a>
             }
@@ -281,6 +284,7 @@ function YoutubeSection({ onGoBot }: { onGoBot?: () => void }) {
 
 /* ───────────── Facebook ───────────── */
 function FacebookSection({ fbResult, onGoBot }: { fbResult?: string | null; onGoBot?: () => void }) {
+  const links = useRoomLinks();
   const toast = useToast();
   const { appAlert, appConfirm } = useAppDialog();
   const [st, setSt] = useState<FbStatus | null>(null);
@@ -295,7 +299,7 @@ function FacebookSection({ fbResult, onGoBot }: { fbResult?: string | null; onGo
 
   const load = useCallback(async () => {
     try {
-      const r = await fetch("/api/seller/facebook");
+      const r = await roomFetch("/api/seller/facebook");
       const d = await r.json();
       if (!r.ok) throw new Error(d?.error);
       setSt(d);
@@ -328,7 +332,7 @@ function FacebookSection({ fbResult, onGoBot }: { fbResult?: string | null; onGo
     }
     setBusy(key);
     try {
-      const r = await fetch("/api/seller/facebook", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const r = await roomFetch("/api/seller/facebook", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) {
         appAlert({ message: d?.error || "저장하지 못했어요. 잠시 후 다시 시도해 주세요.", type: "warning" });
@@ -390,7 +394,7 @@ function FacebookSection({ fbResult, onGoBot }: { fbResult?: string | null; onGo
   /** 아직 열리지 않은 연결 — 누르면 안내만 */
   const connectSoon = !v.appReady && (preview || v.mode === "SERVICE");
 
-  const connectHref = `/api/auth/facebook/connect?mode=${v.mode}`;
+  const connectHref = links.connect(`/api/auth/facebook/connect?mode=${v.mode}`);
 
   return (
     <div className="space-y-4" data-testid="channel-facebook">

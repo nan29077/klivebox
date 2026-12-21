@@ -3,7 +3,7 @@ import {allowedPhoto} from "@/lib/purchaseOverlay";
 import {invalidateHotCache} from "@/lib/hotCache";
 import { isSecondaryRoom, syncChannelOf } from "@/lib/liveChannel";
 import { NextRequest, NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { newOverlayToken } from "@/lib/gameSecrets";
 import { findPurchaseSticker, purchaseStickerKey } from "@/lib/purchaseOverlayDesign";
