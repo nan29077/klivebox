@@ -75,6 +75,30 @@ async function test(id) {
   await api(token, { action: "take", liveId }, "", 503);
   assert.equal((await api(token)).shows.find(s => s.id === liveId).status, "SCHEDULED");
   assert.equal((await (await fetch(root + "/api/live-room/" + roomId)).json()).code, null);
+  // 웹에서 먼저 시작한 외부 라이브도 앱에서 상품을 관리하되 송출 키와 주소는 반환하지 않는다.
+  const external = await db.liveStream.create({ data: {
+    sellerId: roomId, shareCode: randomUUID().slice(0, 10), title: tag, status: "LIVE", startedAt: new Date(),
+    platform: "YOUTUBE", streamKey: "test-only", externalUrl: "https://example.invalid/qa",
+  } });
+  try {
+    const mobile = await api(token, null, "?mobile=1");
+    assert.equal(mobile.shows[0].id, external.id);
+    assert.equal(mobile.shows[0].streamKey, undefined);
+    assert.equal(mobile.shows[0].externalUrl, undefined);
+    assert.equal(mobile.shows[0].canConnect, false);
+    assert.equal((await api(token)).shows.some(s => s.id === external.id), false);
+    await api(token, null, "?setup&liveId=" + external.id);
+    await api(token, { action: "take", liveId: external.id }, "", 404);
+    await api(token, { action: "connectDirect", liveId: external.id, roomId }, "", 409);
+    if(host) {
+      assert.equal(mobile.rooms.find(r => r.id === roomId).live, true);
+      const again = await api(null, { action: "login", email: id + "@klivebox.test", password, name: tag });
+      assert.equal((await api(again.access)).roomId, roomId);
+      await api(again.access, { action: "logout" });
+    }
+  } finally {
+    await db.liveStream.deleteMany({ where: { id: external.id, sellerId: roomId, title: tag } });
+  }
   await api(token, { action: "logout" });
   await api(token, null, "", 401);
   console.log(id === partner ? "파트너" : host ? "에이전시" : "셀러", "앱 로그인·방송실 권한·방송 생성·상품 교체·공개 대기 확인");

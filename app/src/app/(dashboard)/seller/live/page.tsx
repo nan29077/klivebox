@@ -942,7 +942,7 @@ export default function SellerLivePage() {
   const scheduledLivesPg = usePagination(scheduledLives, 20);
   const endedLivesPg = usePagination(endedLives, 20);
   const detailLive = showDetail ? lives.find(l => l.id === showDetail) : null;
-  const streamSetupLive = showStreamSetup ? lives.find(l => l.id === showStreamSetup) : null;
+  const streamSetupLive = showStreamSetup ? lives.find(l => l.id === showStreamSetup && (l.status === "SCHEDULED" || l.status === "LIVE")) : null;
   const liveCount = activeLives.length + scheduledLives.length;
 
   return (
@@ -1455,10 +1455,11 @@ export default function SellerLivePage() {
                         <Icon name="Broadcast_icon" size={14} /> K LIVE BOX 자체 송출
                       </p>
                       <p className="text-[10px] text-brand-700/80 leading-relaxed">
-                        라이브 생성 후 카드의 <b>송출 설정</b>을 여세요. {(hostRoom || !channelRoomNo) && "안드로이드는 K-LIVE 앱에서 바로 시작할 수 있어요. "}
-                        PRISM·OBS는 서버 주소와 스트림 키를 입력하고 송출을 켠 뒤 카드에서 <b>시작</b>을 누르세요. 사용한 만큼 포인트가 차감돼요.
+                        예정·진행 중인 라이브 카드의 <b>송출 설정</b>을 여세요. {(hostRoom || !channelRoomNo) && "안드로이드는 K-LIVE 앱에서 바로 시작할 수 있어요. "}
+                        PRISM·OBS는 서버 주소와 스트림 키를 입력하세요. 웹에서 먼저 시작해도 같은 방송에 연결할 수 있어요. 송출 시 포인트가 차감돼요.
                       </p>
                       {channelRoomNo > 0 && <p className="text-xs font-semibold text-brand-800">모든 방송실이 채널 지갑의 포인트를 함께 사용합니다.</p>}
+                      {ivsInfo?.configured === false && <p className="text-xs font-semibold text-amber-800">현재 서버에서는 방송 준비와 앱 연습만 가능합니다. 실제 송출에는 자체 송출 서버 연결이 필요합니다.</p>}
                       {ivsInfo?.points ? <IvsPointSummary points={ivsInfo.points} compact /> : <button type="button" className="text-xs text-brand-700 underline" onClick={loadIvsInfo}>송출 포인트 다시 조회</button>}
                       <SimulcastToggle compact />
                       {ivsInfo?.channelError && (
@@ -1908,24 +1909,11 @@ export default function SellerLivePage() {
               ))}
             </div>
 
-            {/* RTMP/스트림 키 — YouTube·자체 송출 라이브에서 값이 있을 때만 표시 */}
-            {(detailLive.platform === "YOUTUBE" || detailLive.platform === "IVS") && detailLive.rtmpUrl && (
-              <div className="bg-gray-50 rounded-xl p-3">
-                <p className="text-xs font-bold text-gray-600 mb-1 flex items-center gap-1"><Icon name="Broadcast_icon" size={13} /> RTMP 서버</p>
-                <div className="flex items-center gap-2">
-                  <code className="text-[11px] bg-white px-2.5 py-1.5 rounded-lg flex-1 truncate border border-gray-200">{detailLive.rtmpUrl}</code>
-                  <button onClick={() => copyToClipboard(detailLive.rtmpUrl || "")} aria-label="RTMP 서버 주소 복사" className="p-1.5 text-gray-400 hover:text-gray-600 bg-white rounded-lg border border-gray-200"><Icon name="Copy" size={14} /></button>
-                </div>
-              </div>
-            )}
-            {(detailLive.platform === "YOUTUBE" || detailLive.platform === "IVS") && detailLive.streamKey && (
-              <div className="bg-gray-50 rounded-xl p-3">
-                <p className="text-xs font-bold text-gray-600 mb-1 flex items-center gap-1"><Icon name="StreamKey_icon" size={13} /> 스트림 키</p>
-                <div className="flex items-center gap-2">
-                  <code className="text-[11px] bg-white px-2.5 py-1.5 rounded-lg flex-1 truncate border border-gray-200">{detailLive.streamKey}</code>
-                  <button onClick={() => copyToClipboard(detailLive.streamKey || "")} aria-label="스트림 키 복사" className="p-1.5 text-gray-400 hover:text-gray-600 bg-white rounded-lg border border-gray-200"><Icon name="Copy" size={14} /></button>
-                </div>
-              </div>
+            {(detailLive.status === "LIVE" || detailLive.status === "SCHEDULED") && (
+              <button type="button" className={buttonClass("secondary", "md", { fullWidth: true })}
+                onClick={() => { setShowDetail(null); setShowStreamSetup(detailLive.id); }}>
+                <Radio size={15} /> 송출 설정 · 서버 주소와 스트림 키 확인
+              </button>
             )}
             <div className="bg-brand-50 rounded-xl p-3 border border-brand-100">
               <p className="text-xs font-bold text-brand-700 mb-1">{detailLive.status === "LIVE" ? "고정 대문 링크" : "이 방송의 개별 링크"}</p>
@@ -2415,7 +2403,7 @@ function LiveCard({ live, onAction, actionLoading, onDetail, productControls, on
   const formatDate = (d: string | null) => (d ? fmtDateTime(d, "") : "");
 
   // ★ 외부 라이브 URL 인라인 편집 (SCHEDULED/LIVE 만 활성).
-  const canEditUrl = (live.status === "SCHEDULED" || live.status === "LIVE") && !!onUpdateExternalUrl;
+  const canEditUrl = live.platform !== "IVS" && (live.status === "SCHEDULED" || live.status === "LIVE") && !!onUpdateExternalUrl;
   const [urlDraft, setUrlDraft] = useState(live.externalUrl || "");
   const [savingUrl, setSavingUrl] = useState(false);
   useEffect(() => { setUrlDraft(live.externalUrl || ""); }, [live.externalUrl]);
@@ -2637,8 +2625,8 @@ function LiveCard({ live, onAction, actionLoading, onDetail, productControls, on
         )}
 
         {/* OBS/PRISM 송출 설정 (YouTube B방식·자체 송출 — 방송 전/중) */}
-        {(live.status === "SCHEDULED" || live.status === "LIVE") && (live.platform === "YOUTUBE" || live.platform === "IVS") && onStreamSetup && (
-          <button onClick={onStreamSetup} className={buttonClass("secondary", "sm", { className: "h-9 text-[12px] gap-1" })}>
+        {(live.status === "SCHEDULED" || live.status === "LIVE") && onStreamSetup && (
+          <button onClick={onStreamSetup} className={buttonClass(live.status === "LIVE" ? "primary" : "secondary", "sm", { className: "h-9 text-[12px] gap-1" })}>
             <Icon name="Broadcast_icon" size={13} /> 송출 설정
           </button>
         )}
@@ -3068,7 +3056,7 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard, mobile }
 
   // 서버 응답을 받은 뒤에는 응답 값만 쓴다(잔액 부족으로 회수된 옛 키를 라이브에 저장된 값으로 보여 주지 않게)
   const ingestUrl = info ? info.channel?.ingestUrl || live.rtmpUrl || "" : live.rtmpUrl || "";
-  const appActive = mobile && info?.appActive === true;
+  const appActive = info?.appActive === true;
   const streamKey = appActive ? "" : info?.channel?.streamKey || "";
   const signal = info?.stream ?? null;
 
@@ -3106,6 +3094,10 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard, mobile }
   return (
     <Modal title="송출 설정 (K LIVE BOX 자체 송출)" onClose={onClose} escToClose={false}>
       <div className="p-3 sm:p-5 space-y-3 sm:space-y-4 max-h-[70dvh] overflow-y-auto">
+        {live.status === "LIVE" && <div className="rounded-xl bg-brand-50 p-3 text-xs leading-relaxed text-brand-800">
+          <b className="block break-words">방송 중 · {live.title}</b>
+          {appActive ? "K-LIVE 앱 연결 중에는 스트림 키가 보호됩니다." : signal?.live ? "영상 수신 중입니다. 다른 기기에서 동시에 송출하지 마세요." : "이미 시작한 방송입니다. 영상 연결 후 다시 시작할 필요가 없습니다."}
+        </div>}
         {mobile && <div className="space-y-1.5 text-[13px] leading-relaxed text-slate-600 break-keep">
           <p><b className="text-brand-700">안드로이드</b>는 아래 ‘K-LIVE 앱’에서 APK를 설치하면 서버 주소와 스트림 키 입력 없이 간편하게 방송할 수 있어요.</p>
           <p><b className="text-slate-900">아이폰</b>은 PRISM Live Studio를, <b className="text-slate-900">PC</b>는 PRISM 또는 OBS를 이용해 주세요. 아래 ‘PRISM · OBS’에서 설정 순서를 확인할 수 있어요.</p>
@@ -3121,15 +3113,15 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard, mobile }
           <p className="mt-1">같은 채널에서 K-LIVE 앱과 PRISM·OBS(RTMPS)를 동시에 시작할 수 없습니다. 앱 송출 중에도 PC에서 채팅·상품·효과를 관리할 수 있어요.</p>
           <details className="mt-1.5">
             <summary className="cursor-pointer font-semibold py-1">송출 방법을 바꾸려면</summary>
-            <p>현재 방송을 마친 뒤 사용 중인 앱이나 프로그램에서도 송출을 종료하세요. ‘송출 신호 없음’을 확인하고 다음 예정 방송에서 원하는 방식을 선택하세요. 방법을 바꾸기 위해 키를 재발급할 필요는 없습니다.</p>
+            <p>기존 프로그램에서 송출을 멈추고 ‘송출 신호 없음’을 확인하세요. K-LIVE 앱에서 ‘방송 종료’를 누르면 공개 방송도 끝납니다. 새로 연결할 때 키를 재발급할 필요는 없어요.</p>
           </details>
         </div>}
-        {mobile&&useApp?<><GetApp compact/><p className="text-sm leading-relaxed text-slate-600">휴대폰에서 K-LIVE 앱을 열고 방송 연결 QR을 스캔하세요. 앱에서 방송을 시작하면 신호를 확인한 뒤 공개됩니다.</p><PairPanel liveId={live.id}/></>:<>
+        {mobile&&useApp?<><GetApp compact/><p className="text-sm leading-relaxed text-slate-600">앱 하단의 ‘QR 연결’로 아래 QR을 스캔하거나 같은 계정과 방송실을 선택하세요. {live.status === "LIVE" ? "해당 방송의 ‘송출 연결’을 누르면 기존 방송에 연결됩니다." : "앱에서 시작하면 영상 신호를 확인한 뒤 방송이 공개됩니다."}</p><PairPanel liveId={live.id}/></>:<>
         {!mobile && <div className="rounded-2xl border-2 border-brand-200 bg-gradient-to-r from-brand-50 to-brand-100/40 p-4 flex items-start gap-3">
           <Icon name="Lightbulb_icon" size={26} className="flex-shrink-0" />
           <p className="text-[12px] text-brand-800 leading-relaxed">
             유튜브를 거치지 않고 PRISM·OBS에서 <b>K LIVE BOX 서버로 직접 송출</b>합니다.
-            송출을 켜면 몇 초 뒤 시청 페이지에 영상이 나오고, 라이브 카드의 <b>시작</b>을 눌러야 {CREW_LABEL}들에게 LIVE 로 공개됩니다.
+            {live.status === "SCHEDULED" && <>라이브 카드의 <b>시작</b>을 눌러야 {CREW_LABEL}들에게 LIVE로 공개됩니다.</>}
           </p>
         </div>}
 
@@ -3165,6 +3157,7 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard, mobile }
           <div className="flex items-center gap-2">
             <code className="text-[11px] font-mono bg-white px-2.5 py-2 rounded-lg flex-1 truncate border border-brand-200 text-gray-800">{ingestUrl || "준비 중…"}</code>
             <button
+              disabled={!ingestUrl}
               onClick={() => ingestUrl && copyToClipboard(ingestUrl)}
               className="p-2 text-brand-700 hover:text-brand-800 bg-white rounded-lg border border-brand-200 hover:bg-brand-100 transition-colors flex-shrink-0"
               title="복사" aria-label="서버 주소 복사"
@@ -3204,14 +3197,14 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard, mobile }
           </div>
           <button
             onClick={rotateKey}
-            disabled={rotating || !streamKey}
+            disabled={rotating || !streamKey || !!signal?.live}
             className={buttonClass("secondary", "sm", { className: "mt-2 h-8 text-[11px] gap-1" })}
           >
             {rotating ? <Loader2 size={12} className="animate-spin" /> : <Zap size={12} />} 스트림 키 재발급
           </button>
         </div>
 
-        <StreamSetupGuide platform="IVS" />
+        <StreamSetupGuide platform="IVS" live={live.status === "LIVE"} />
 
         {/* 권장 인코딩 */}
         <div className="bg-white border border-gray-200 rounded-xl p-3.5">
@@ -3261,6 +3254,26 @@ function StreamSetupModal({ live, onClose, onSaved, copyToClipboard }: {
   const [showKey, setShowKey] = useState(false);
   const [saving, setSaving] = useState(false);
   const dirty = streamKey.trim() !== (live.streamKey || "");
+  const { appConfirm } = useAppDialog();
+  const youtube = live.platform === "YOUTUBE" || (!live.platform && !live.externalUrl);
+  const connect = async () => {
+    if (saving || dirty || !await appConfirm({
+      title: "자체 송출로 전환할까요?",
+      message: "방송 제목과 시청 주소, 상품은 유지됩니다. 이후에는 K-LIVE 앱이나 PRISM·OBS로 송출하며 포인트가 차감됩니다. 외부 링크 방식으로 되돌릴 수 없습니다.",
+      confirmText: "전환", type: "warning",
+    })) return;
+    setSaving(true);
+    try {
+      const res = await roomFetch("/api/klive", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "connectDirect", liveId: live.id, roomId: live.sellerId }),
+      });
+      const data = await res.json();
+      if (!res.ok) return toast.error(data.error || "방송실을 다시 확인해 주세요.");
+      onSaved();
+    } catch { toast.error("방송 목록을 새로고침해 연결 상태를 확인하세요."); }
+    finally { setSaving(false); }
+  };
 
   const saveKey = async () => {
     if (saving) return;
@@ -3295,13 +3308,29 @@ function StreamSetupModal({ live, onClose, onSaved, copyToClipboard }: {
   return (
     <Modal title="송출 설정 (PRISM · OBS)" onClose={onClose} escToClose={false}>
       <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
+        <div className="rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-700">
+          <b className="block break-words">{live.status === "LIVE" ? "방송 중" : "방송 예정"} · {live.title}</b>
+          {youtube
+            ? "유튜브 송출용입니다. 방송을 먼저 시작한 경우에도 아래 주소와 키로 연결하세요. 영상이 보이지 않으면 방송 카드에서 유튜브 시청 링크를 확인하세요."
+            : "외부 링크 방송은 해당 서비스에서 발급한 주소와 키로 송출하세요. 방송 카드에 시청 링크를 등록하면 영상이 표시됩니다."}
+          <details className="mt-2">
+            <summary className="cursor-pointer py-1 font-bold text-brand-700">K-LIVE 앱 연결 · 상품 관리</summary>
+            <p className="my-2">앱 하단 ‘QR 연결’로 스캔하세요. 외부 방송은 상품 관리만 지원합니다.</p>
+            <PairPanel liveId={live.id} />
+            {youtube && !live.externalUrl && !live.streamKey && (
+              <button type="button" onClick={connect} disabled={saving || dirty}
+                className={buttonClass("secondary", "sm", { className: "mt-2" })}>자체 송출로 전환</button>
+            )}
+          </details>
+        </div>
+        {youtube && <>
         {/* 상단 안내 배너 */}
         <div className="rounded-2xl border-2 border-brand-200 bg-gradient-to-r from-brand-50 to-brand-100/40 p-4 flex items-start gap-3">
           <Icon name="Lightbulb_icon" size={26} className="flex-shrink-0" />
           <p className="text-[12px] text-brand-800 leading-relaxed">
             YouTube 스튜디오에서 발급받은 <b>스트림 키</b>를 아래에 저장하고,
             PRISM 또는 OBS에 서버 주소와 함께 입력하면 유튜브로 송출됩니다.
-            송출이 시작되면 K LIVE BOX 시청 페이지에 유튜브 방송이 자동으로 표시돼요.
+            방송에 연결된 유튜브 영상이 시청 페이지에 표시돼요.
           </p>
         </div>
 
@@ -3369,7 +3398,8 @@ function StreamSetupModal({ live, onClose, onSaved, copyToClipboard }: {
           </button>
         </div>
 
-        <StreamSetupGuide platform="YOUTUBE" />
+        </>}
+        <StreamSetupGuide platform={youtube ? "YOUTUBE" : "EXTERNAL"} live={live.status === "LIVE"} />
 
         {/* 권장 인코딩 설정 */}
         <div>

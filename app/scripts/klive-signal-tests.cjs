@@ -149,6 +149,35 @@ async function main() {
     state = offline;
     await assert.rejects(takeControl(actor, { liveId }), { status: 402 });
     allow = true;
+    // 웹에서 먼저 공개했을 때는 기존 시작 시각·알림을 유지하고 실제 신호를 확인한 기기만 종료할 수 있다.
+    const webStart = new Date(Date.now() - 60000);
+    await prisma.liveStream.update({ where: { id }, data: { status: "LIVE", startedAt: webStart } });
+    state = signal("external");
+    await assert.rejects(takeControl(actor, { liveId }), { status: 409 });
+    state = offline;
+    const pending = await takeControl(actor, { liveId });
+    await finish(actor, { liveId, nonce: pending.nonce });
+    assert.equal(await status(), "LIVE");
+    const web = await takeControl(actor, { liveId });
+    await assert.rejects(takeControl(other, { liveId }), { status: 409 });
+    state = signal("web-start");
+    await event("web-start", "Stream Start");
+    const receipt = { liveId, nonce: web.nonce };
+    await confirm(actor, receipt);
+    await confirm(actor, receipt);
+    const joined = await prisma.liveStream.findUniqueOrThrow({ where: { id } });
+    assert.equal(joined.startedAt.getTime(), webStart.getTime());
+    assert.equal(joined.ivsStreamId, "web-start");
+    assert.equal(starts, 0);
+    await finish(actor, receipt);
+    assert.equal(await status(), "ENDED");
+    assert.equal(ends, 1);
+    ends = 0;
+    state = offline;
+    await prisma.liveStream.update({ where: { id }, data: {
+      status: "SCHEDULED", startedAt: null, endedAt: null, ivsStreamId: null, ivsSignalAt: null,
+    } });
+    console.log("웹에서 시작한 라이브의 앱 연결·신호 중복 차단·시작 시각과 알림 유지 확인");
     const abandoned = await takeControl(actor, { liveId });
     await prisma.studioLease.update({
       where: { sellerId: id },

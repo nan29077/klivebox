@@ -63,7 +63,8 @@ class StudioApi(context:Context) {
         if(body!=null)req.post(body.toString().toRequestBody("application/json".toMediaType()))
         return client.newCall(req.build()).execute().use {
             val data=runCatching{JSONObject(it.body?.string()?:"{}")}.getOrNull()
-            if(!it.isSuccessful||data==null)throw ApiFailure(it.code,data?.optString("error")?:"서버 연결을 확인하세요.")
+            if(!it.isSuccessful||data==null)throw ApiFailure(it.code,data?.optString("error")?.takeIf(String::isNotBlank)
+                ?: "서버에 연결하지 못했어요. 네트워크와 접속 주소를 확인하세요. (HTTP ${it.code})")
             data
         }
     }
@@ -72,7 +73,7 @@ class StudioApi(context:Context) {
         access
     }
     suspend fun get(id:String="",sales:Boolean=false)=withContext(Dispatchers.IO){
-        fetch(if(id.isBlank())"" else "?liveId="+id+if(sales)"&sales" else "",null,bearer())
+        fetch(if(id.isBlank())"?mobile=1" else "?mobile=1&liveId="+id+if(sales)"&sales" else "",null,bearer())
     }
     suspend fun setup(liveId:String)=withContext(Dispatchers.IO){
         fetch("?setup"+if(liveId.isEmpty()) "" else "&liveId="+liveId,null,bearer())

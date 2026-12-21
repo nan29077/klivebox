@@ -1,4 +1,4 @@
-import { mobileRooms, mobileSetup, saveMobileShow } from "@/lib/klive/mobile";
+import { connectDirect, mobileRooms, mobileSetup, saveMobileShow } from "@/lib/klive/mobile";
 import { isIvsConfigured } from "@/lib/ivs";
 import { readRoomTitle } from "@/lib/live/room";
 import { channelLiveInfo } from "@/lib/liveChannel";
@@ -16,6 +16,7 @@ import {
   switchRoom,
   redeem,
   ownedLive,
+  ownedShow,
 } from "@/lib/klive/auth";
 import { studioId } from "@/lib/klive/model";
 import { notifyStudio, studioEvents } from "@/lib/klive/events";
@@ -50,7 +51,9 @@ export async function GET(req: NextRequest) {
     const a = await identify(req, q.has("events") ? q.get("room") || "" : ""),
       { sellerId, deviceId } = a;
     const id = q.get("liveId");
-    const live = id && id !== "draft" ? await ownedLive(sellerId, id) : null;
+    const mobile = !!deviceId && q.has("mobile");
+    const getShow = deviceId && q.has("setup") ? ownedShow : ownedLive;
+    const live = id && id !== "draft" ? await getShow(sellerId, id) : null;
     if (q.has("events"))
       return studioEvents(sellerId, live?.id ?? "", req.signal);
     if (q.has("sales")) {
@@ -82,11 +85,11 @@ export async function GET(req: NextRequest) {
       prisma.liveStream.findMany({
         where: {
           sellerId,
-          platform: "IVS",
+          ...(mobile ? {} : { platform: "IVS" }),
           status: { in: ["SCHEDULED", "LIVE"] },
         },
-        select: { id: true, title: true, scheduledAt: true, status: true },
-        orderBy: { scheduledAt: "asc" },
+        select: { id: true, title: true, scheduledAt: true, status: true, platform: true, startedAt: true, externalUrl: true, streamKey: true },
+        orderBy: [{ startedAt: "desc" }, { createdAt: "desc" }],
       }),
       deviceId
         ? []
@@ -125,9 +128,13 @@ export async function GET(req: NextRequest) {
     return json({
       name: a.name,
       roomId: sellerId, rooms,
-      rehearsal: process.env.NODE_ENV === "development" && !isIvsConfigured(),
+      rehearsal: !isIvsConfigured(),
       roomTitle,
-      shows: shows.map(show => ({ ...show, presenter: presenters.get(show.id)?.appear?.shopName ?? null })),
+      shows: shows.map(({ externalUrl, streamKey, ...show }) => ({
+        ...show,
+        canConnect: (show.platform === "YOUTUBE" || show.platform === null) && !externalUrl && !streamKey,
+        presenter: presenters.get(show.id)?.appear?.shopName ?? null,
+      })),
       devices,
       pairs: pairs.map(({ claimHash, ...r }) => ({
         ...r,
@@ -189,6 +196,7 @@ export async function POST(req: NextRequest) {
     }
     const a = await identify(req),
       { sellerId, deviceId } = a;
+    if (action === "connectDirect") return json(await connectDirect(a, b));
     if (action === "switchRoom") return json(await switchRoom(a, b.roomId));
     if (action === "createShow" || action === "saveProducts") return await saveMobileShow(a, b);
     if (action === "scene" || action === "library")

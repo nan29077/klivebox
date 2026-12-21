@@ -1,8 +1,8 @@
 const { databaseUrl } = require("../klivebox-sim-guard.cjs");
 // 자체 송출 시청 화면 점검(2026-12-20): 다른 창 갔다 오면 [지금 방송 이어보기]·소리 자동 차단 안내·돌려보기·장바구니
-// 준비: 개발 서버(3099) .env 에 IVS_RECORDING_PUBLIC_URL=https://rec.example.test, public/uploads/kbtest-live.webm·kbtest-rec.webm(ffmpeg로 생성)
+// 준비: 전용 개발 서버(3099), 로그인 점검 계정, ffmpeg 실행 파일(FFMPEG_PATH 또는 PATH)
 // 실행: node --env-file=.env scripts/live-tests/live-ivs-viewer-ui.cjs
-// IVS 재생 SDK 는 가짜(아래 MOCK)로 바꿔 끼우고, 방송·녹화 주소는 로컬 영상으로 재생한다. 실제 AWS 송출은 확인하지 않는다.
+// 실시간 SDK만 모의 구현으로 교체한다. 돌려보기는 종료 태그가 없는 실제 HLS 목록으로 확인한다.
 const assert = require("node:assert/strict");
 const puppeteer = require("puppeteer");
 const { PrismaClient } = require("../../src/generated/prisma");
@@ -15,7 +15,23 @@ const tag = randomUUID().slice(0, 8);
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const LIVE_URL = "https://fake-ivs.test/live.m3u8";
 const PREFIX = "ivs/v1/111/chan/2026/12/20/1/" + tag;
-const REC_URL = "https://rec.example.test/" + PREFIX + "/media/hls/master.m3u8";
+const REC_PATH = "/" + PREFIX + "/media/hls/master.m3u8";
+
+const fs = require("node:fs");
+const hlsFolder = fs.mkdtempSync("tmp/klb-rewind-");
+function prepareVideos() {
+  const ffmpeg = args => require("node:child_process").execFileSync(process.env.FFMPEG_PATH || "ffmpeg", ["-loglevel", "error", ...args], { windowsHide: true });
+  ffmpeg([
+    "-f", "lavfi", "-i", "testsrc2=size=256x144:rate=10",
+    "-t", "66", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-preset", "ultrafast", "-g", "20",
+    "-threads", "1", "-movflags", "+faststart", hlsFolder + "/kbtest-live.mp4",
+  ]);
+  ffmpeg([
+    "-i", hlsFolder + "/kbtest-live.mp4", "-c", "copy", "-f", "hls",
+    "-hls_time", "2", "-hls_playlist_type", "event", "-hls_list_size", "0",
+    "-hls_flags", "omit_endlist", hlsFolder + "/test.m3u8",
+  ]);
+}
 
 const MOCK = `
 (function(){
@@ -33,7 +49,7 @@ const MOCK = `
       },
       setAutoplay: function(){}, setLiveLowLatencyEnabled: function(){},
       setMuted: function(m){ if (v) v.muted = !!m; }, isMuted: function(){ return v ? v.muted : false; },
-      load: function(url){ window.__loads.push(url); if (v) { v.autoplay = false; v.src = url.indexOf("rec.example.test") >= 0 ? "/uploads/kbtest-rec.webm" : "/uploads/kbtest-live.webm"; } },
+      load: function(url){ window.__loads.push(url); if (v) { v.autoplay = false; v.src = "/__rewind/kbtest-live.mp4"; } },
       play: function(){ if (!v) return; var r = v.play(); if (r && r.catch) r.catch(function(e){ emit(PlayerEventType.ERROR, { type: e.name, message: e.message }); }); },
       pause: function(){ v && v.pause(); },
       getState: function(){ return state; },
@@ -56,7 +72,9 @@ async function run() {
   const results = [];
   const ok = (name) => { results.push(name); console.log("✓", name); };
   try {
+    prepareVideos();
     const seller = await db.sellerProfile.findUniqueOrThrow({ where: { userId: "klb-dev-live" } });
+    assert.equal(await db.liveStream.count({ where: { sellerId: seller.id, status: "LIVE" } }), 0, "진행 중인 방송은 변경할 수 없습니다.");
     sellerBefore = seller.ivsPlaybackUrl;
     await db.sellerProfile.update({ where: { id: seller.id }, data: { ivsPlaybackUrl: LIVE_URL } });
     product = await db.product.create({ data: { sellerId: seller.id, slug: "ivs-" + tag, name: "자체 송출 시험 상품", basePrice: 39000, totalStock: 50, isApproved: true } });
@@ -69,7 +87,7 @@ async function run() {
         { productId: variantProduct.id, sortOrder: 1, isVisible: true, isActive: false },
       ] },
     } });
-    await db.cartItem.deleteMany({ where: { userId: "klb-dev-buyer" } });
+    assert.equal(await db.cartItem.count({ where: { userId: "klb-dev-buyer" } }), 0, "테스트 전용 구매자의 기존 장바구니를 확인하세요.");
 
     browser = await puppeteer.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined,
       args: ["--no-sandbox", "--autoplay-policy=user-gesture-required", "--disable-background-networking", "--no-first-run", "--mute-audio"] });
@@ -92,6 +110,13 @@ async function run() {
     page.on("pageerror", e => errors.push(e.message));
     page.on("request", req => {
       const url = new URL(req.url());
+      if (url.origin === origin && /^[/]__rewind[/]test(?:[0-9]+[.]ts|[.]m3u8)$/.test(url.pathname)) {
+        return req.respond({ status: 200, body: fs.readFileSync(hlsFolder + "/" + url.pathname.split("/").pop()),
+          contentType: url.pathname.endsWith(".ts") ? "video/mp2t" : "application/vnd.apple.mpegurl" });
+      }
+      if (url.origin === origin && url.pathname === "/__rewind/kbtest-live.mp4") {
+        return req.respond({ status: 200, contentType: "video/mp4", body: fs.readFileSync(hlsFolder + "/kbtest-live.mp4") });
+      }
       if (url.hostname === "player.live-video.net") return req.respond({ status: 200, contentType: "application/javascript", body: MOCK });
       if (url.origin === origin && /youtube-chat|youtube-sync|chatbot|active-game/.test(url.pathname)) return req.respond({ status: 200, contentType: "application/json", body: "{}" });
       if (url.origin === origin || ["data:", "blob:"].includes(url.protocol)) return req.continue();
@@ -108,9 +133,20 @@ async function run() {
 
     const detail = await page.evaluate(async code => (await (await fetch("/api/live?mode=detail&code=" + code)).json()).live, tag);
     assert.equal(detail.playbackUrl, LIVE_URL);
-    assert.equal(detail.rewindUrl, REC_URL);
+    if (detail.rewindUrl) assert.ok(new URL(detail.rewindUrl, origin).pathname.endsWith(REC_PATH));
+    // 인증과 상품은 로컬 서버의 실제 응답을 쓰고 녹화만 전용 로컬 목록으로 연결한다.
+    await page.evaluateOnNewDocument(() => {
+      const request = window.fetch.bind(window);
+      window.fetch = async (...args) => {
+        const response = await request(...args);
+        if (!String(args[0]).startsWith("/api/live?mode=detail&") || !response.ok) return response;
+        const data = await response.json();
+        if (data.live) data.live.rewindUrl = window.__missingRecording ? null : "/__rewind/test.m3u8";
+        return Response.json(data);
+      };
+    });
     assert.equal(detail.ivsRecordPrefix, undefined, "녹화 경로 원문은 내려보내지 않는다");
-    ok("상세 API: 방송 중 돌려보기 주소(rewindUrl) 제공, 녹화 경로 원문은 숨김");
+    ok("상세 API: 시청용 재생 주소 제공, 녹화 경로 원문은 숨김");
 
     const snap = name => page.screenshot({ path: "tmp/ivs-" + name + ".png" });
     const video = () => page.evaluate(() => { const v = [...document.querySelectorAll("video")].find(x => x.offsetWidth); return v ? { paused: v.paused, muted: v.muted, src: v.currentSrc } : null; });
@@ -174,19 +210,31 @@ async function run() {
       // 4) 돌려보기 → 녹화 재생 + 막대 → [실시간 보기]로 복귀
       await clickVisible('[data-testid="live-rewind"]');
       await visible('[data-testid="ivs-timeshift-bar"]');
-      await page.waitForFunction(rec => window.__loads[window.__loads.length - 1] === rec, {}, REC_URL);
-      await page.waitForFunction(() => { const v = [...document.querySelectorAll("video")].find(x => x.offsetWidth); return v && v.currentSrc.includes("kbtest-rec") && v.currentTime > 150; });
-      await pause(800);
-      await snap(vp.name + "-3-rewind");
-      // 막대로 1분 지점으로
-      await page.evaluate(() => {
-        const r = document.querySelector('[data-testid="ivs-timeshift-bar"] input[type=range]');
-        const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
-        set.call(r, "60"); r.dispatchEvent(new Event("input", { bubbles: true }));
-        r.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+      await page.waitForFunction(() => {
+        const v = document.querySelector("video");
+        return v && v.currentTime > 30 && v.readyState >= 2;
       });
-      await page.waitForFunction(() => { const v = [...document.querySelectorAll("video")].find(x => x.offsetWidth); return v && v.currentTime >= 59 && v.currentTime < 70; });
-      ok(`[${vp.name}] 돌려보기: 녹화 주소 재생·처음엔 30초 전부터·막대로 원하는 지점 이동`);
+      await snap(vp.name + "-3-rewind");
+      const slider = await page.$('[data-testid="ivs-timeshift-bar"] input[type=range]');
+      const track = await slider.boundingBox();
+      const productBar = await (await page.$('[data-testid="live-featured-product"]')).boundingBox();
+      const playbackBar = await (await page.$('[data-testid="ivs-timeshift-bar"]')).boundingBox();
+      assert.ok(productBar.y >= playbackBar.y + playbackBar.height + 7, "상품과 구간 이동 바 터치 영역 분리");
+      await page.mouse.click(track.x + track.width / 2, track.y + track.height / 2);
+      await page.waitForFunction(() => Math.abs(document.querySelector("video").currentTime - 33) < 2);
+      const loadsAtSeek = await page.evaluate(() => {
+        window.__missingRecording = true;
+        document.dispatchEvent(new Event("visibilitychange"));
+        return window.__loads.length;
+      });
+      await pause(10500);
+      const continued = await page.evaluate(() => {
+        window.__missingRecording = false;
+        return { position: document.querySelector("video").currentTime, loads: window.__loads.length };
+      });
+      assert.equal(continued.loads, loadsAtSeek, "녹화 주소가 잠시 누락돼도 실시간으로 바뀌지 않음");
+      assert.ok(continued.position > 39 && continued.position < 50, "중간부터 이어서 재생");
+      ok(`[${vp.name}] 녹화 중간 탐색과 연속 재생, 장바구니 영역 분리`);
       await clickVisible('[data-testid="ivs-go-live"]');
       await gone('[data-testid="ivs-timeshift-bar"]');
       await page.waitForFunction(() => { const v = [...document.querySelectorAll("video")].find(x => x.offsetWidth); return v && v.currentSrc.includes("kbtest-live"); });
@@ -195,12 +243,17 @@ async function run() {
     }
 
     // 5) 장바구니
-    await db.cartItem.deleteMany({ where: { userId: "klb-dev-buyer" } });
+    const cartNotice = name => page.waitForFunction(productName =>
+      [...document.querySelectorAll('[role="status"]')].some(el =>
+        el.offsetWidth && el.textContent.includes("장바구니에 담았어요.") && el.textContent.includes(productName)),
+      { timeout: 8000 }, name);
+    assert.equal(await db.cartItem.count({ where: { userId: "klb-dev-buyer" } }), 0, "테스트 전용 구매자의 기존 장바구니를 확인하세요.");
     await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
     await page.goto(origin + "/live/" + tag + "/watch", { waitUntil: "domcontentloaded" });
     await visible('[title="장바구니 담기"]');
     await clickVisible('[title="장바구니 담기"]');
     await page.waitForFunction(() => [...document.querySelectorAll('[aria-label="장바구니"] span')].some(s => s.offsetWidth && s.textContent.trim() === "1"));
+    await cartNotice("자체 송출 시험 상품");
     await snap("m-4-cart-badge");
     ok("[m] 방송 상품 바 장바구니 담기 → 위쪽 장바구니 숫자 바로 1");
     // 상품 목록에서 상품을 누르면 구매 창 → 장바구니 버튼이 있어야 함
@@ -226,6 +279,7 @@ async function run() {
     await frame.waitForFunction(() => [...document.querySelectorAll("button")].some(b => b.offsetWidth && b.textContent.trim() === "장바구니" && !b.disabled));
     await frame.evaluate(() => [...document.querySelectorAll("button")].find(b => b.offsetWidth && b.textContent.trim() === "장바구니" && !b.disabled).click());
     await page.waitForFunction(() => [...document.querySelectorAll('[aria-label="장바구니"] span')].some(s => s.offsetWidth && s.textContent.trim() === "3"));
+    await cartNotice("옵션 있는 시험 상품");
     ok("[m] 상품 목록 → 구매 창에 장바구니 버튼 있음 → 옵션 고르고 담으면 방송 화면 숫자 바로 3");
     await page.evaluate(() => [...document.querySelectorAll("button")].find(b => b.offsetWidth && b.querySelector("svg") && b.parentElement?.textContent?.includes("옵션 있는 시험 상품") && b.className.includes("rounded-full bg-gray-100"))?.click());
     await page.keyboard.press("Escape");
@@ -276,8 +330,12 @@ async function run() {
     throw e;
   } finally {
     await browser?.close().catch(() => {});
+    for (const file of fs.readdirSync(hlsFolder)) {
+      if (file === "kbtest-live.mp4" || /^test(?:[0-9]+[.]ts|[.]m3u8)$/.test(file)) fs.unlinkSync(hlsFolder + "/" + file);
+    }
+    fs.rmdirSync(hlsFolder);
     if (live) {
-      await db.cartItem.deleteMany({ where: { userId: "klb-dev-buyer" } }).catch(() => {});
+      await db.cartItem.deleteMany({ where: { userId: "klb-dev-buyer", productId: { in: [product.id, variantProduct.id] } } }).catch(() => {});
       await db.liveStreamProduct.deleteMany({ where: { liveStreamId: live.id } }).catch(() => {});
       await db.liveStream.delete({ where: { id: live.id } }).catch(() => {});
     }
@@ -285,8 +343,9 @@ async function run() {
       await db.productVariant.deleteMany({ where: { productId: p.id } }).catch(() => {});
       await db.product.delete({ where: { id: p.id } }).catch(() => {});
     }
-    const seller = await db.sellerProfile.findUnique({ where: { userId: "klb-dev-live" } }).catch(() => null);
-    if (seller) await db.sellerProfile.update({ where: { id: seller.id }, data: { ivsPlaybackUrl: sellerBefore ?? null } }).catch(() => {});
+    if (sellerBefore !== undefined) await db.sellerProfile.updateMany({
+      where: { userId: "klb-dev-live", ivsPlaybackUrl: LIVE_URL }, data: { ivsPlaybackUrl: sellerBefore },
+    });
     await db.$disconnect();
   }
 }

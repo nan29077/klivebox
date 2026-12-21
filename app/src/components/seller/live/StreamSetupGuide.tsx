@@ -10,28 +10,29 @@ const programs = [
   { key: "OBS", label: "OBS 설정 순서", icon: <Monitor size={14} aria-hidden /> },
 ] as const;
 
-export default function StreamSetupGuide({ platform }: { platform: "IVS" | "YOUTUBE" }) {
+export default function StreamSetupGuide({ platform, live }: { platform: "IVS" | "YOUTUBE" | "EXTERNAL"; live: boolean }) {
   const [program, setProgram] = useState<(typeof programs)[number]["key"]>("PRISM");
   const direct = platform === "IVS";
-  const server = direct ? "서버 주소(RTMPS)" : "YouTube RTMP 서버 주소";
+  const server = direct ? "위 서버 주소(RTMPS)" : platform === "YOUTUBE" ? "위 YouTube RTMP 서버 주소" : "외부 서비스의 서버 주소";
   const steps = program === "PRISM"
     ? [
         "PRISM Live Studio에서 채널을 추가하세요. 휴대폰은 방송 준비 화면에서, PC는 상단 채널 목록에서 시작하세요.",
         "‘사용자 지정 RTMP(Custom RTMP)’를 선택하고 채널 이름을 입력하세요.",
-        `위 ${server}를 URL 칸에, 스트림 키를 스트림 키 칸에 붙여넣고 저장하세요.`,
+        `${server}를 URL 칸에, 스트림 키를 스트림 키 칸에 붙여넣고 저장하세요.`,
         "저장한 채널을 켜고 PRISM에서 ‘방송 시작(Go Live)’을 누르세요.",
       ]
     : [
         "OBS Studio에서 ‘설정 → 방송’을 여세요.",
-        direct
+        platform !== "YOUTUBE"
           ? "서비스에서 ‘사용자 지정(Custom)’을 선택하세요."
           : "서비스에서 ‘YouTube - RTMP’ 또는 ‘사용자 지정(Custom)’을 선택하세요.",
-        `위 ${server}와 스트림 키를 각각 서버와 스트림 키 칸에 입력하세요.`,
+        `${server}와 스트림 키를 각각 서버와 스트림 키 칸에 입력하세요.`,
         "‘확인’을 누른 뒤 OBS 메인 화면에서 ‘방송 시작’을 누르세요.",
       ];
 
   if (direct) {
-    steps.push("이 화면에 ‘송출 신호 수신 중’이 표시되면 라이브 카드의 ‘시작’을 눌러 방송을 공개하세요.");
+    if (live) steps.push("‘송출 신호 수신 중’이 표시되면 시청 화면에서 영상과 소리를 확인하세요. 기존 방송이 그대로 이어집니다.");
+    else steps.push("이 화면에 ‘송출 신호 수신 중’이 표시되면 라이브 카드의 ‘시작’을 눌러 방송을 공개하세요.");
   }
 
   return (

@@ -493,7 +493,7 @@ export default function PCDirectorSuiteComponent({
           {playbackReady && <PlaybackControls muted={muted} paused={isPaused} onPause={onPauseToggle} onMute={onMuteToggle} onRewind={onRewindToggle} rewinding={rewinding} onPip={onSystemPip} />}
           {isLive && <LiveHeart count={fmt(liveStream?.likeCount ?? 0)} liked={liked} animations={likeAnim} onLike={onLike} />}
         </header>
-        <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_center,#141d30_0%,#080a10_55%,#050609_100%)]">
+        <div data-testid="live-video-stage" className="relative isolate flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_center,#141d30_0%,#080a10_55%,#050609_100%)]">
           <div className="relative h-full max-w-full aspect-[9/16]">
             {noSignal ? (
               <NoSignalScreen />
@@ -555,7 +555,8 @@ export default function PCDirectorSuiteComponent({
             ? Math.round(((lp.product.basePrice - Number(lp.livePrice)) / lp.product.basePrice) * 100)
             : 0;
           return (
-            <div className="mx-auto flex w-full max-w-2xl shrink-0 items-center gap-3 border-t border-white/10 bg-[#101218] px-5 py-3">
+            <div data-testid="live-featured-product" role="group" aria-label="소개 중인 상품"
+              className="relative isolate mx-auto mt-2 flex w-full max-w-2xl shrink-0 items-center gap-3 border-t border-white/10 bg-[#101218] px-5 py-3 [&_button]:min-h-11 [&_button]:touch-manipulation">
               {/* 투명 PNG 가시성 확보를 위해 밝은 배경 (상품 목록 썸네일과 동일) */}
               <div className="w-12 h-12 rounded-xl bg-gray-100 flex-shrink-0 overflow-hidden relative">
                 {lp.product.thumbnail

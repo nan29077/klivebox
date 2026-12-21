@@ -156,12 +156,16 @@ export async function identify(req: Request, eventRoom = ""): Promise<Actor> {
   }
   return { ...(await checkSeller({ userId: u.id })), deviceId: null };
 }
-export async function ownedLive(sellerId: string, id: unknown) {
+// 송출 권한과 효과 저장은 자체 송출로 제한한다. 외부 방송도 QR 연결과 상품 관리는 가능하다.
+export function ownedLive(sellerId: string, id: unknown) {
+  return ownedShow(sellerId, id, true);
+}
+export async function ownedShow(sellerId: string, id: unknown, directOnly = false) {
   const live = await prisma.liveStream.findFirst({
     where: {
       id: studioId.parse(id),
       sellerId,
-      platform: "IVS",
+      ...(directOnly ? { platform: "IVS" } : {}),
       status: { in: ["SCHEDULED", "LIVE"] },
     },
     select: {
@@ -175,7 +179,7 @@ export async function ownedLive(sellerId: string, id: unknown) {
   });
   if (!live)
     throw new StudioError(
-      "본인의 자체 송출 예정·진행 방송만 선택할 수 있습니다.",
+      directOnly ? "본인의 자체 송출 예정·진행 방송만 선택할 수 있습니다." : "이 방송실의 예정·진행 방송을 선택해 주세요.",
       404,
     );
   return live;
@@ -220,7 +224,12 @@ export async function login(req: Request, b: Record<string, unknown>) {
   if (hostUserId) {
     const host = await getOperator(hostUserId);
     const slots = await ensureSlots(host.hostType, host.hostId);
-    const first = slots.find(s => !s.locked);
+    const available = slots.filter(s => !s.locked);
+    const running = await prisma.liveStream.findFirst({
+      where: { sellerId: { in: available.map(s => s.sellerId) }, status: "LIVE" },
+      orderBy: { startedAt: "desc" }, select: { sellerId: true },
+    });
+    const first = available.find(s => s.sellerId === running?.sellerId) ?? available[0];
     if (!first) throw denied();
     sellerId = first.sellerId;
     await checkSeller({ id: sellerId });
@@ -255,7 +264,7 @@ const invalidPair = () =>
     410,
   );
 export async function newPair(sellerId: string, liveId: unknown) {
-  const id = liveId ? (await ownedLive(sellerId, liveId)).id : null;
+  const id = liveId ? (await ownedShow(sellerId, liveId)).id : null;
   const code = randomToken();
   const [, , pair] = await prisma.$transaction([
     prisma.studioPair.deleteMany({
@@ -313,7 +322,7 @@ export async function redeem(raw: unknown) {
       409,
     );
   const { sellerId } = await checkSeller({ id: pair.sellerId });
-  if (pair.liveId) await ownedLive(sellerId, pair.liveId);
+  if (pair.liveId) await ownedShow(sellerId, pair.liveId);
   const tokens = issue();
   await prisma.$transaction(async (tx) => {
     const result = await tx.studioPair.deleteMany({

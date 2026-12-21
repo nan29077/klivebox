@@ -170,7 +170,7 @@ export default function MobileImmersiveComponent({
 
   return (
     <div className="bg-black" style={{ position: "fixed", inset: 0, overflow: "hidden", display: "flex", flexDirection: "column" }}>
-      <div className="relative flex-1 min-h-0 bg-gradient-to-b from-slate-900 to-black">
+      <div data-testid="live-video-stage" className="relative isolate flex-1 min-h-0 overflow-hidden bg-gradient-to-b from-slate-900 to-black">
 
         {/* ── 전체화면 비디오 ──────────────────────────────────── */}
         {noSignal ? (
@@ -375,7 +375,8 @@ export default function MobileImmersiveComponent({
         {/* 현재 방송 중인 상품 바 */}
         {exposedProduct && (
           <div
-            className="bg-white px-3 py-2.5 flex items-center gap-2.5 shadow-[0_-4px_16px_rgba(0,0,0,0.18)] cursor-pointer"
+            data-testid="live-featured-product" role="group" aria-label="소개 중인 상품"
+            className="mt-2 bg-white px-3 py-2.5 flex items-center gap-2.5 cursor-pointer [&_button]:min-h-11 [&_button]:touch-manipulation [&_button]:whitespace-nowrap"
             onClick={onOpenMobilePurchase}
           >
             <div className="flex-shrink-0 relative">

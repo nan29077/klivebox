@@ -124,12 +124,15 @@ export async function takeControl(a: Actor, b: Record<string, unknown>) {
         previous.streamId !== live.ivsStreamId
       )
         throw conflict();
-    } else if (
-      status !== "SCHEDULED" ||
-      (await hasActiveLease(tx, sellerId)) ||
-      (await tx.liveStream.count({ where: { sellerId, status: "LIVE" } }))
-    )
-      throw conflict();
+    } else {
+      // 웹에서 먼저 공개한 같은 방송에도 신호가 없으면 휴대폰을 연결할 수 있다.
+      // 연결 확인 전에는 기존 라이브의 시작 시각·신호 소유권을 건드리지 않는다.
+      if (status !== "SCHEDULED" && status !== "LIVE")
+        throw conflict("종료된 방송입니다. 방송 목록을 새로고침해 주세요.");
+      if (await hasActiveLease(tx, sellerId)) throw conflict();
+      if (await tx.liveStream.count({ where: { sellerId, status: "LIVE", id: { not: liveId } } }))
+        throw conflict("같은 방송실에서 다른 방송이 진행 중입니다. 진행 중인 방송을 선택해 주세요.");
+    }
     // 재접속 확인 전에는 이전 신호의 소유권을 유지해 실패 시에도 본인 방송만 닫는다.
     const data = {
       deviceId,

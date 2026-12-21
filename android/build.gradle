@@ -15,8 +15,8 @@ android {
         applicationId = 'com.klivebox.klive'
         minSdk = 28
         targetSdk = 36
-        versionCode = 4
-        versionName = '0.4.0'
+        versionCode = 5
+        versionName = '0.5.0'
         buildConfigField 'String', 'ORIGIN', '"'+endpoint+'"'
     }
     buildFeatures { compose = true; buildConfig = true }
@@ -43,6 +43,7 @@ android {
 dependencies {
     implementation platform('androidx.compose:compose-bom:2025.08.01')
     implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.material:material-icons-core:1.7.8'
     implementation 'androidx.activity:activity-compose:1.11.0'
     implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.9.3'
     implementation 'com.amazonaws:ivs-broadcast:1.50.0'

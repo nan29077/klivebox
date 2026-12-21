@@ -382,6 +382,7 @@ export async function GET(req: NextRequest) {
     roomTitle: await readRoomTitle(seller.id),
     lives: lives.map(l => ({
       ...l,
+      streamKey: l.platform === "IVS" ? null : l.streamKey,
       ...(l.platform === "FACEBOOK" ? { fbChatForward: fbFlags[l.id]?.forward ?? true, fbLastError: fbFlags[l.id]?.lastError ?? null } : {}),
       products: l.products.map(p => ({
         ...p, product: { ...p.product, basePrice: Number(p.product.basePrice), comparePrice: p.product.comparePrice ? Number(p.product.comparePrice) : null }, livePrice: p.livePrice ? Number(p.livePrice) : null,
@@ -589,7 +590,12 @@ async function handlePost(req: NextRequest) {
     const extra = target.platform !== "IVS" && nextPlatform !== "YOUTUBE" && (target.streamKey || target.rtmpUrl)
       ? { streamKey: null, rtmpUrl: null }
       : {};
-    const updated = await prisma.liveStream.update({ where: { id: body.liveId }, data: { ...data, ...extra } });
+    const changed = await prisma.liveStream.updateMany({
+      where: { id: target.id, sellerId: target.sellerId, platform: target.platform, status: { in: ["LIVE", "SCHEDULED"] } },
+      data: { ...data, ...extra },
+    });
+    if (!changed.count) return NextResponse.json({ error: "방송 방식이 변경됐어요. 새로고침해 주세요." }, { status: 409 });
+    const updated = await prisma.liveStream.findUnique({ where: { id: target.id } });
     // 링크가 바뀌면 Facebook 댓글 읽기 위치를 처음부터 다시 잡는다
     if (data.externalUrl !== undefined && data.externalUrl !== target.externalUrl) await resetFacebookSync(body.liveId);
     return NextResponse.json({ live: updated });
@@ -614,11 +620,15 @@ async function handlePost(req: NextRequest) {
     const streamKey = typeof body.streamKey === "string" && body.streamKey.trim().length > 0
       ? body.streamKey.trim()
       : null;
-    const updated = await prisma.liveStream.update({
-      where: { id: body.liveId },
-      data: { streamKey, rtmpUrl: YOUTUBE_RTMP_URL },
+    const changed = await prisma.liveStream.updateMany({
+      where: {
+        id: target.id, sellerId: seller.id, status: { in: ["SCHEDULED", "LIVE"] },
+        OR: [{ platform: "YOUTUBE" }, { platform: null, externalUrl: null }],
+      },
+      data: { platform: "YOUTUBE", streamKey, rtmpUrl: YOUTUBE_RTMP_URL },
     });
-    return NextResponse.json({ live: updated });
+    if (!changed.count) return NextResponse.json({ error: "유튜브 방송의 스트림 키만 저장할 수 있어요." }, { status: 409 });
+    return NextResponse.json({ ok: true });
   }
 
   if (action === "switch_product") {

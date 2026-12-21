@@ -108,9 +108,9 @@ export async function createSellerLive(sellerId: string, body: Record<string, an
   let rtmpUrl: string | null = isYoutube ? YOUTUBE_RTMP_URL : null;
   let keyChangedAt: number | null = null;
   let streamKey: string | null = isYoutube ? youtubeStreamKey : null;
-  // 전용 개발 서버에서만 키 없는 예정 방송으로 모바일 편집과 카메라 연습을 허용한다.
+  // 전용 개발 서버에서만 키 없는 예정 방송으로 웹·앱 편집과 카메라 연습을 허용한다.
   // 송출 요청은 lease에서 독립적으로 IVS 연결과 포인트를 검사한다.
-  const rehearsal = mobile && process.env.NODE_ENV === "development" && !isIvsConfigured();
+  const rehearsal = process.env.NODE_ENV === "development" && !isIvsConfigured();
   if (isIvs && !rehearsal) {
     if (!isIvsConfigured()) return integrationNotReady("ivs", "SELLER");
     const issuable = await canIssueSellerStreamKey(sellerId);

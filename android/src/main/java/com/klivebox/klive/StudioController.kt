@@ -23,6 +23,10 @@ class StudioController(private val app:Application):AndroidViewModel(app){
     private val images=Images(app)
     val catalog=JSONObject(app.assets.open("studio.json").bufferedReader().use{it.readText()})
     var account by mutableStateOf<JSONObject?>(null)
+    var section by mutableIntStateOf(0)
+    var offline by mutableStateOf(false)
+    val onAir get() = account?.optJSONObject("live")?.optString("status") == "LIVE" && id == syncedId
+    val occupied get() = account?.optJSONObject("lease") != null && !started
     var qr by mutableStateOf<JSONObject?>(null)
     var setup by mutableStateOf<JSONObject?>(null)
     var setupError by mutableStateOf("")
@@ -94,10 +98,11 @@ class StudioController(private val app:Application):AndroidViewModel(app){
     }
     private fun fail(e:Throwable){
         if(e is CancellationException)return
-        if(e is ApiFailure&&e.status in listOf(401,403)&&account!=null){
-            leave();api.clear();account=null
+        if(e is ApiFailure&&e.status in listOf(401,403)&&account!=null && qr==null){
+            leave();api.clear();account=null;section=0
         }
-        notice=(e as? ApiFailure)?.message?:"연결을 확인하고 다시 시도해 주세요."
+        if(e is java.io.IOException || (e is ApiFailure && e.status>=500)) offline=true
+        notice=(e as? ApiFailure)?.message?:"네트워크 연결을 확인하고 다시 시도해 주세요."
     }
     private fun task(block:suspend ()->Unit){
         if(busy)return
@@ -111,21 +116,50 @@ class StudioController(private val app:Application):AndroidViewModel(app){
     fun redeem()=task{
         val data=api.auth("redeem","claim" to qr!!.getString("claim"))
         qr=null
+        account=null
+        points=null
+        section=0
         reload()
-        if(!data.isNull("liveId"))select(data.getString("liveId"))
+        if(!data.isNull("liveId")){
+            val key=data.getString("liveId")
+            val item=account?.optJSONArray("shows")?.objects()?.find{it.optString("id")==key}
+            if(item?.optString("platform")=="IVS")select(key)
+            else if(item!=null) openForm(key)
+            else notice="이미 종료된 방송이에요. 방송 목록을 확인해 주세요."
+        }
     }
     fun login(email:String,password:String)=task{
-        api.auth("login","email" to email.trim(),"password" to password);reload()
+        api.auth("login","email" to email.trim(),"password" to password)
+        section=0
+        reload()
     }
     fun switchRoom(roomId:String)=task{
         if(started || id.isNotEmpty() || roomId==account?.optString("roomId"))return@task
-        api.switchRoom(roomId)
+        sync.withLock { api.switchRoom(roomId) }
         account=null
         setup=null
         points=null
+        section=0
         reload()
     }
-    fun editShow(liveId:String="")=task{
+    fun connectDirect(liveId:String)=task{
+        val room=account?.getString("roomId")?:return@task
+        api.post("connectDirect","roomId" to room,"liveId" to liveId)
+        reload()
+        select(liveId)
+    }
+    // 앱 복귀 시 웹에서 시작한 방송을 즉시 반영하고 편집 중인 화면은 덮어쓰지 않는다.
+    fun syncHome(){
+        if(busy||started||id.isNotEmpty()||account==null||setup!=null||qr!=null||sync.isLocked)return
+        viewModelScope.launch{
+            try{reload()}catch(e:Exception){
+                if(e is ApiFailure && e.status in listOf(401,403))fail(e)
+                else if(e !is CancellationException)offline=true
+            }
+        }
+    }
+    fun editShow(liveId:String="")=task{openForm(liveId)}
+    private suspend fun openForm(liveId:String){
         val data=api.setup(liveId)
         if(data.getString("roomId")!=account?.optString("roomId"))throw ApiFailure(409,"방송실을 새로고침해 주세요.")
         setupError=""
@@ -154,12 +188,16 @@ class StudioController(private val app:Application):AndroidViewModel(app){
         if(creating)select(result.getString("liveId")) else notice="방송 상품을 저장했습니다."
     }
     fun logout()=task{
-        try{api.post("logout")}finally{api.clear();account=null;qr=null}
+        try{api.post("logout")}finally{api.clear();account=null;qr=null;points=null;section=0;offline=false}
     }
     fun refresh()=task{reload()}
+    fun returnHome(){
+        leave()
+        if(!started)refresh()
+    }
     fun select(key:String){
         if(started)return
-        syncedId="";id=key
+        notice="";syncedId="";id=key
         title=if(key=="draft")"연습 화면 · 비공개" else account?.getJSONArray("shows")?.objects()?.find{it.getString("id")==key}?.getString("title")?:"예정 방송"
         loaded=-1
         events?.cancel()
@@ -170,7 +208,7 @@ class StudioController(private val app:Application):AndroidViewModel(app){
                     api.events(key){kind->
                         if(kind!="applied")launch(Dispatchers.Main){
                             if(key!=id)return@launch
-                            if(kind=="end"){leave();notice="PC에서 방송을 종료했습니다.";return@launch}
+                            if(kind=="end"){returnHome();notice="웹에서 방송을 종료했습니다.";return@launch}
                             try{reload();if(kind=="products")lastSale=0}
                             catch(e:Exception){fail(e)}
                         }
@@ -186,8 +224,12 @@ class StudioController(private val app:Application):AndroidViewModel(app){
     }
     private suspend fun reload()=sync.withLock{
         val key=id
-        val data=api.get(key)
+        val data=try{api.get(key)}catch(e:ApiFailure){
+            if(e.status==404 && key.isNotEmpty() && key==id && !started)leave()
+            throw e
+        }
         if(key==id){
+            offline=false
             account=data;syncedId=key;delta=data.optLong("serverTime")-System.currentTimeMillis()
             applyPoints(data.optJSONObject("points"))
             if(key.isNotEmpty()){
@@ -316,7 +358,8 @@ class StudioController(private val app:Application):AndroidViewModel(app){
     }
     fun start(){
         val draw=renderer?:return
-        if(started||stopping||id=="draft")return
+        if(started||stopping||id=="draft"||busy)return
+        if(account?.optBoolean("rehearsal")==true){notice="현재 서버는 카메라 연습만 가능합니다.";return}
         if(scene==null||!draw.ready||loaded<0||loaded!=account?.optJSONObject("scene")?.optInt("revision")||session?.isReady!=true){
             notice="카메라와 디자인 준비 후 다시 시도해 주세요.";return
         }

@@ -216,7 +216,9 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   const [sidebarTab, setSidebarTab] = useState<"products" | "coupon" | "intro" | "benefits">("products");
   const [showMobilePurchase, setShowMobilePurchase] = useState(false);
   const [followed, setFollowed] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; cartName?: string; id: number } | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const purchaseFrame = useRef<HTMLIFrameElement>(null);
   const [showSharePopup, setShowSharePopup] = useState(false);
   const [showFaq, setShowFaq] = useState(false);
   const [couponClaimed, setCouponClaimed] = useState<Record<string, boolean>>({});
@@ -257,7 +259,8 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   const [isDesktop, setIsDesktop] = useState<boolean | null>(null);
   const [playerReady, setPlayerReady] = useState(false);
   // 자체 송출 방송 중 돌려보기(2026-12-20): 켜면 녹화 주소를 재생하고 [실시간 보기]로 돌아온다
-  const [rewinding, setRewinding] = useState(false);
+  const [recording, setRecording] = useState<{ id: string; url: string } | null>(null);
+  const rewinding = !!recording && recording.id === live?.id;
   // 화면 속 작은 창을 쓸 수 있는 브라우저인지(처음 한 번 확인)
   const [pipSupported, setPipSupported] = useState(false);
   useEffect(() => { setPipSupported(systemPipSupported(document.createElement("video"))); }, []);
@@ -266,10 +269,10 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
     setIsPaused(false);
     setYtPlayerError(false);
   }, [isDesktop, live?.id, live?.externalUrl, live?.playbackUrl]);
-  // 방송이 끝나거나 녹화 주소가 없어지면 돌려보기를 끝낸다
+  // 8초마다 갱신되는 상세 응답에서 녹화 주소가 일시적으로 빠져도 선택한 재생 위치를 유지한다.
   useEffect(() => {
-    if (rewinding && (live?.status !== "LIVE" || !live?.rewindUrl || live?.isPaused)) setRewinding(false);
-  }, [rewinding, live?.status, live?.rewindUrl, live?.isPaused]);
+    if (recording && (recording.id !== live?.id || live.status !== "LIVE" || live.isPaused)) setRecording(null);
+  }, [recording, live?.id, live?.status, live?.isPaused]);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
   const pcIframeRef = useRef<HTMLIFrameElement>(null);
@@ -621,9 +624,13 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   };
 
   // ── 핸들러 ────────────────────────────────────────────────────
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 2500);
+  const showToast = useCallback((message: string, cartName?: string) => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    setToast({ message, cartName, id: Date.now() });
+    toastTimer.current = setTimeout(() => setToast(null), cartName !== undefined ? 3200 : 2500);
+  }, []);
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
   }, []);
 
   const handleSendChat = useCallback(async (msg: string) => {
@@ -695,7 +702,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ productId, sellerId: live.seller.id, quantity, liveStreamId: live.id }),
       });
-      if (res.ok) { showToast("장바구니에 담았어요."); void fetchCart(); }
+      if (res.ok) { showToast("장바구니에 담았어요.", product?.name ?? ""); void fetchCart(); }
       else if (res.status === 401) showToast("로그인이 필요합니다.");
       else { const d = await res.json().catch(() => ({})); showToast(d.error || "장바구니 추가에 실패했습니다."); }
     } catch { showToast("장바구니 추가 중 오류가 발생했습니다."); }
@@ -720,14 +727,16 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   }, [signedInUserId]);
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
-      if (e.origin !== window.location.origin || (e.data as any)?.type !== "klb:cart-added") return;
-      showToast("장바구니에 담았어요.");
+      if (e.origin !== window.location.origin || !purchaseFrame.current || e.source !== purchaseFrame.current.contentWindow ||
+          e.data?.type !== "klb:cart-added" || e.data.productId !== selectedProductId) return;
+      const added = live?.products.find(lp => lp.product.id === selectedProductId);
+      showToast("장바구니에 담았어요.", added?.product.name ?? "");
       void fetchCart();
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showToast]);
+  }, [showToast, selectedProductId, live?.products]);
 
   const handleCartQtyChange = async (itemId: string, quantity: number) => {
     if (quantity < 1) return;
@@ -1009,14 +1018,14 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   // 자체 송출(IVS): 유튜브 iframe 대신 IVS 플레이어. 하울링 방지를 위해 레이아웃이 정해진 뒤 한쪽에만 마운트한다.
   const ivsSrc = live.platform === "IVS" && live.playbackUrl ? live.playbackUrl : null;
   // 방송 중 돌려보기(2026-12-20): 녹화 주소가 있을 때만 버튼을 보여 준다
-  const canRewind = !!ivsSrc && live.status === "LIVE" && !live.isPaused && !!live.rewindUrl;
+  const canRewind = !!ivsSrc && live.status === "LIVE" && !live.isPaused && (rewinding || !!live.rewindUrl);
   const timeshiftOn = canRewind && rewinding;
   const ivsNode = ivsSrc ? (
     <div className="absolute inset-0" data-mall-live-video>
       <IvsPlayer
         key={timeshiftOn ? "timeshift" : "live"}
         ref={ivsPlayerRef}
-        src={timeshiftOn ? live.rewindUrl! : ivsSrc}
+        src={timeshiftOn && recording ? recording.url : ivsSrc}
         isVod={isEnded}
         onControlReady={setPlayerReady}
         muted={muted}
@@ -1026,11 +1035,14 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
         paused={isPaused}
         onMutedChange={setMuted}
         timeshift={timeshiftOn}
-        onGoLive={() => { setRewinding(false); setIsPaused(false); }}
+        onGoLive={() => { setRecording(null); setIsPaused(false); }}
       />
     </div>
   ) : null;
-  const handleRewindToggle = canRewind ? () => { setIsPaused(false); setRewinding(r => !r); } : undefined;
+  const handleRewindToggle = canRewind ? () => {
+    setIsPaused(false);
+    setRecording(rewinding || !live.rewindUrl ? null : { id: live.id, url: live.rewindUrl });
+  } : undefined;
   // 휴대폰 홈·다른 앱 위 작은 창(화면 속 화면, 2026-12-20) — 자체 송출 방송 중, 지원하는 브라우저만
   const handleSystemPip = ivsSrc && isLive && !livePaused && pipSupported ? () => { void ivsPlayerRef.current?.togglePip?.(); } : undefined;
   // Facebook 방송: 공식 삽입 플레이어. IVS 처럼 레이아웃이 정해진 뒤 한쪽에만 마운트한다(소리 겹침 방지). 같은 ref 로 소리·일시정지 제어.
@@ -1489,11 +1501,18 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
     <>
 
       {live.platform === "IVS" && !isEnded && <MallWatchNavigation currentCode={code} />}      {/* ── Toast ─────────────────────────────────────────────── */}
-      {toast && (
-        <div role="status" className="pointer-events-none fixed inset-x-0 mx-auto top-[calc(max(0.5rem,env(safe-area-inset-top))+6rem)] lg:top-4 z-[9999] w-max max-w-[90vw] px-5 py-3 bg-gray-900 text-center text-white text-[13px] font-medium rounded-full shadow-2xl animate-fade-in">
-          {toast}
-        </div>
-      )}
+      <div role="status" aria-live="polite" aria-atomic="true"
+        className="pointer-events-none fixed inset-x-0 mx-auto top-[calc(max(0.5rem,env(safe-area-inset-top))+6rem)] lg:top-20 z-[9999] w-fit max-w-[90vw]">
+        {toast && (
+          <div key={toast.id} className={`flex items-center gap-3 px-5 py-3 text-white text-[14px] font-semibold shadow-2xl animate-fade-in ${toast.cartName !== undefined ? "rounded-2xl bg-[#0050c8] ring-1 ring-white/35" : "rounded-full bg-gray-900 text-center"}`}>
+            {toast.cartName !== undefined && <CheckCircle size={22} className="shrink-0" aria-hidden />}
+            <div className="min-w-0">
+              {toast.message}
+              {toast.cartName && <span className="block max-w-[min(60vw,300px)] truncate text-xs font-medium text-blue-100">{toast.cartName}</span>}
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* ════════════════════════════════════════════════════════
            PC LAYOUT  (lg+)  — Director's Suite 다크 테마
@@ -1998,7 +2017,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
             </div>
             <div className="flex-1 min-h-0 border-t border-gray-100">
               <iframe src={`/products/${selectedLp.product.id}?from=live&sellerId=${live.seller.id}&embedded=true${buySheetLiveId ? `&live=${buySheetLiveId}` : ""}${buySheetQty > 1 ? `&qty=${buySheetQty}` : ""}`}
-                className="w-full h-full border-0" title="상품 상세" />
+                ref={purchaseFrame} className="w-full h-full border-0" title="상품 상세" />
             </div>
           </div>
         </div>
