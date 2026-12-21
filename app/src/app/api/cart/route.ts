@@ -7,10 +7,16 @@ import { cartLiveOrigin, cartLineLivePrice } from "@/lib/cartLive";
 export const dynamic = "force-dynamic";
 
 // 장바구니 조회
-export async function GET() {
+export async function GET(request: Request) {
   const session = await auth();
   if (!session) {
     return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
+  }
+
+  // 숫자만 필요한 대문·시청 화면에서는 상품 정보와 특가를 모두 조회하지 않는다.
+  if (new URL(request.url).searchParams.get("count") === "1") {
+    const totals = await prisma.cartItem.aggregate({ where: { userId: session.user!.id }, _sum: { quantity: true } });
+    return NextResponse.json({ count: totals._sum.quantity ?? 0 }, { headers: { "Cache-Control": "private, no-store" } });
   }
 
   const items = await prisma.cartItem.findMany({

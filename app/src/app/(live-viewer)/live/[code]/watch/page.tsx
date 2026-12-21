@@ -9,7 +9,8 @@ import type { AppearSeller } from "@/components/live/AppearSellerChip";
 import LiveSellerAvatar from "@/components/live/LiveSellerAvatar";
 
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import DelayMonitor from "@/components/live/DelayMonitor";
 import { useSession } from "next-auth/react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -30,6 +31,7 @@ import { useLiveProductEvents } from "@/lib/live/useLiveProductEvents";
 import MobileImmersiveComponent from "@/components/live/MobileImmersiveComponent";
 import IvsPlayer, { type IvsPlayerHandle } from "@/components/live/IvsPlayer";
 import { detailUrl, EntryPlayer, EntryYouTube, useLiveEntry, youtubeEmbedUrl as getYoutubeEmbedUrl } from "@/components/live/LiveEntry";
+import { useLiveCart } from "@/lib/live/useLiveCart";
 import { liveCartQuestion } from "@/lib/live/cartQuestion";
 import { useAppDialog } from "@/components/shared/AppDialog";
 import FacebookPlayer from "@/components/live/FacebookPlayer";
@@ -64,14 +66,6 @@ const PRIMARY = HONEY;
 interface LiveCoupon {
   id: string; code: string; discountType: string; discountValue: number;
   validDays: number; maxCount: number | null; minOrderAmount: number | null; issuedCount: number;
-}
-
-interface CartItem {
-  id: string; productId: string; sellerId: string; quantity: number;
-  product: { id: string; name: string; thumbnail: string | null; basePrice: number };
-  variant: { id: string; name: string; price: number; stock: number } | null;
-  /** 방송에서 담은 상품의 방송 특가(지금 결제하면 적용되는 값) */
-  livePrice?: number | null;
 }
 
 interface LiveData extends EffectSource {
@@ -168,6 +162,7 @@ function BottomSheet({ title, onClose, children }: { title: string; onClose: () 
 // ══════════════════════════════════════════════════════════════════
 export default function LiveWatchPage({ params }: { params: { code: string; roomId?: string; roomTitle?: string } }) {
   const { code, roomId } = params;
+  const measureDelay = useSearchParams()?.get("latency") === "1";
   const { appConfirm } = useAppDialog();
   const entry = useLiveEntry();
   const router = useRouter();
@@ -238,10 +233,9 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   // 구매 창을 연 순간의 방송 ID(방송 중일 때만) — 창이 열려 있는 동안 방송이 끝나도 주소가 바뀌지 않게 고정한다
   // (주소가 바뀌면 결제 중이던 창이 처음 화면으로 돌아가 버린다)
   const [buySheetLiveId, setBuySheetLiveId] = useState<string | null>(null);
-  const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  const { cartItems, cartCount, cartFetching, fetchCart } = useLiveCart(showCart);
   // 장바구니 주문 창(2026-12-20): 방송을 보면서 장바구니 상품을 결제한다(방송 화면을 떠나지 않음)
   const [cartCheckoutUrl, setCartCheckoutUrl] = useState<string | null>(null);
-  const [cartFetching, setCartFetching] = useState(false);
   const [cartItemLoading, setCartItemLoading] = useState<string | null>(null);
   // 공지사항
   const [showNotices, setShowNotices] = useState(false);
@@ -271,7 +265,10 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   const mobileIframeRef = useRef<HTMLIFrameElement>(null);
   const pipIframeRef = useRef<HTMLIFrameElement>(null);
   // 자체 송출(IVS) 플레이어 제어(소리·일시정지) — PC/모바일 중 한쪽에만 마운트된다
-  const ivsPlayerRef = useRef<IvsPlayerHandle>(null);
+  // 미리보기 포털의 이전 플레이어가 뒤늦게 해제돼도 새 녹화 조작 연결을 지우지 않도록 분리한다.
+  const livePlayer = useRef<IvsPlayerHandle>(null);
+  const recordingPlayer = useRef<IvsPlayerHandle>(null);
+  const ivsPlayerRef = rewinding ? recordingPlayer : livePlayer;
   // PC·모바일 레이아웃은 서로 다른 iframe 이라 화면 폭이 1024px 경계를 넘으면 플레이어가 새로 로드된다.
   // 보던 위치를 기억했다가 새 플레이어가 준비되면 그 위치로 이동시킨다.
   const ytPosRef = useRef({ time: 0, atLiveHead: false });
@@ -708,41 +705,25 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ productId, sellerId: live.seller.id, quantity, liveStreamId: live.id }),
       });
-      if (res.ok) { showToast("장바구니에 담았어요.", product?.name ?? ""); void fetchCart(); }
+      if (res.ok) { showToast("장바구니에 담았어요.", product.name); void fetchCart(true); }
       else if (res.status === 401) showToast("로그인이 필요합니다.");
       else { const d = await res.json().catch(() => ({})); showToast(d.error || "장바구니 추가에 실패했습니다."); }
     } catch { showToast("장바구니 추가 중 오류가 발생했습니다."); }
     finally { setCartLoading(null); }
   };
 
-  const fetchCart = async () => {
-    setCartFetching(true);
-    try {
-      const res = await fetch("/api/cart");
-      if (res.ok) { const data = await res.json(); setCartItems(data.items); }
-    } catch {} finally { setCartFetching(false); }
-  };
-
-  const openCart = () => { setShowCart(true); fetchCart(); };
-  // 장바구니 숫자(2026-12-20): 들어오자마자 한 번 읽어 두고, 구매 창(끼워 넣은 상품 화면)에서 담으면 바로 다시 읽는다
-  const signedInUserId = session?.user?.id ?? null;
-  useEffect(() => {
-    if (!signedInUserId) return;
-    void fetchCart();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [signedInUserId]);
+  const openCart = () => setShowCart(true);
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (e.origin !== window.location.origin || !purchaseFrame.current || e.source !== purchaseFrame.current.contentWindow ||
           e.data?.type !== "klb:cart-added" || e.data.productId !== selectedProductId) return;
       const added = live?.products.find(lp => lp.product.id === selectedProductId);
       showToast("장바구니에 담았어요.", added?.product.name ?? "");
-      void fetchCart();
+      void fetchCart(true);
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showToast, selectedProductId, live?.products]);
+  }, [showToast, selectedProductId, live?.products, fetchCart]);
 
   const handleCartQtyChange = async (itemId: string, quantity: number) => {
     if (quantity < 1) return;
@@ -750,15 +731,15 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
     try {
       const res = await fetch("/api/cart", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ itemId, quantity }) });
       if (!res.ok) showToast((await res.json()).error || "수량 변경에 실패했습니다.");
-      await fetchCart();
+      await fetchCart(res.ok);
     } catch { showToast("수량 변경에 실패했습니다."); } finally { setCartItemLoading(null); }
   };
 
   const handleCartDelete = async (itemId: string) => {
     setCartItemLoading(itemId);
     try {
-      await fetch("/api/cart", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ itemId }) });
-      await fetchCart();
+      const res = await fetch("/api/cart", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ itemId }) });
+      await fetchCart(res.ok);
     } catch {} finally { setCartItemLoading(null); }
   };
 
@@ -767,7 +748,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
     setMuted(next);
     sendYouTubeCommand(next ? "mute" : "unMute");
     ivsPlayerRef.current?.setMuted(next);
-  }, [sendYouTubeCommand, muted]);
+  }, [sendYouTubeCommand, muted, ivsPlayerRef]);
 
   // 일시정지: pauseVideo + mute 동시 전송 (state updater 밖에서 side effect 처리)
   const handlePauseToggle = useCallback(() => {
@@ -791,7 +772,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
         ivsPlayerRef.current?.setMuted(muted);
       }
     }
-  }, [isPaused, sendYouTubeCommand, muted, live?.platform, live?.status, rewinding]);
+  }, [isPaused, sendYouTubeCommand, muted, live?.platform, live?.status, rewinding, ivsPlayerRef]);
 
   // 일시정지 신호(2026-12-16): 다시 읽기 전에 영상·소리를 바로 끈다
   stopPlayersNow.current = () => {
@@ -1057,7 +1038,10 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   ) : null;
   const handleRewindToggle = canRewind ? () => {
     setIsPaused(false);
-    setRecording(rewinding || !live.rewindUrl ? null : { id: live.id, url: live.rewindUrl });
+    if (rewinding) {
+      ivsPlayerRef.current?.rewindTen?.();
+      if (isPaused) ivsPlayerRef.current?.play();
+    } else if (live.rewindUrl) setRecording({ id: live.id, url: live.rewindUrl });
   } : undefined;
   // 휴대폰 홈·다른 앱 위 작은 창(화면 속 화면, 2026-12-20) — 자체 송출 방송 중, 지원하는 브라우저만
   const handleSystemPip = ivsSrc && isLive && !livePaused && pipSupported ? () => { void ivsPlayerRef.current?.togglePip?.(); } : undefined;
@@ -1078,7 +1062,6 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   const selectedLp = selectedProductId ? live.products.find(p => p.product.id === selectedProductId) : null;
   const pcSelectedLp = pcSelectedProductId ? live.products.find(p => p.product.id === pcSelectedProductId) : null;
   const pcSubtotal = pcSelectedLp ? Number(pcSelectedLp.livePrice ?? pcSelectedLp.product.basePrice) * pcPurchaseQty : 0;
-  const cartCount = cartItems.reduce((sum, item) => sum + item.quantity, 0);
   const myNickname = session?.user?.name || (session?.user?.email ? session.user.email.split("@")[0] : "익명");
 
   // ── 공통 쿠폰 렌더 ────────────────────────────────────────────
@@ -1516,6 +1499,9 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   return (
     <>
 
+      {measureDelay && isLive && (
+        <DelayMonitor player={ivsPlayerRef} direct={!!ivsSrc} live={!livePaused && !isPaused && !timeshiftOn && playerReady} />
+      )}
       {live.platform === "IVS" && !isEnded && <MallWatchNavigation currentCode={code} />}      {/* ── Toast ─────────────────────────────────────────────── */}
       <div role="status" aria-live="polite" aria-atomic="true"
         className="pointer-events-none fixed inset-x-0 mx-auto top-[calc(max(0.5rem,env(safe-area-inset-top))+6rem)] lg:top-20 z-[9999] w-fit max-w-[90vw]">

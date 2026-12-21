@@ -35,7 +35,8 @@ export function LiveEntryProvider({ children }: { children: ReactNode }) {
   const active = useRef<Active | null>(null);
   const [portal, setPortal] = useState<ReactNode>(null);
   const entry = useMemo(() => {
-    let pending: { code: string; liveId: string; started: number; detail?: Promise<Response | null> } | undefined;
+    type Pending = { code: string; liveId: string; receivedAt?: number; detail?: Promise<Response | null> };
+    let pending: Pending | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const release = () => {
       active.current?.container.remove();
@@ -49,18 +50,26 @@ export function LiveEntryProvider({ children }: { children: ReactNode }) {
     };
     return {
       prepare(code: string, liveId: string) {
-        if (pending?.liveId === liveId) return;
+        if (pending?.liveId === liveId && pending.detail && !pending.receivedAt) return;
         clear();
-        pending = { code, liveId, started: Date.now(), detail: fetch(detailUrl(code), { cache: "no-store" })
-          .then(response => response.ok ? response : null).catch(() => null) };
-        // 개발 서버의 첫 페이지 컴파일이 길어져도 대문에서 재생 중인 플레이어는 유지한다.
-        timer = setTimeout(clear, 30000);
+        const request: Pending = { code, liveId };
+        pending = request;
+        request.detail = fetch(detailUrl(code), { cache: "no-store" })
+          .then(response => {
+            request.receivedAt = Date.now();
+            return response.ok ? response : null;
+          }).catch(() => null);
+        // 대문이 화면에 남아 있는 동안에는 전환 시간이 길어져도 같은 재생 연결을 넘긴다.
+        timer = setTimeout(() => {
+          if (pending === request) request.detail = undefined;
+        }, 30000);
       },
       take(code: string) {
         if (pending?.code !== code) return;
         const detail = pending.detail;
         pending.detail = undefined;
-        return Date.now() - pending.started < 4000 ? detail : undefined;
+        // 요청 중인 조회는 중복 실행하지 않는다. 이미 도착한 결과만 수신 시각 기준으로 만료한다.
+        return pending.receivedAt && Date.now() - pending.receivedAt >= 4000 ? undefined : detail;
       },
       mount(host: HTMLElement, id: string, preview: boolean, node: ReactNode) {
         if (!active.current || active.current.id !== id) {
@@ -82,7 +91,7 @@ export function LiveEntryProvider({ children }: { children: ReactNode }) {
         const canMove = !current.container.querySelector("iframe") || (parking.current && "moveBefore" in parking.current);
         if (canMove && current.preview && pending && current.id.startsWith(pending.liveId + ":") && parking.current) {
           clearTimeout(timer);
-          timer = setTimeout(clear, 5000);
+          timer = setTimeout(clear, 15000);
           current.host = null;
           move(parking.current, current.container);
         } else release();

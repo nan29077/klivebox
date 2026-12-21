@@ -1,4 +1,5 @@
 "use client";
+import AppDownload from "@/components/seller/klive/AppDownload";
 import SellerReviewDesk from "@/components/account/SellerReviewDesk";
 // 에이전시 화면 (2026-11-28, K 라이브 박스)
 //  - 승인 대기: 신청 내용·진행 상태 / 반려: 사유 + 고쳐서 다시 신청 / 승인: 아래 메뉴
@@ -268,7 +269,7 @@ function HomeTab({ d, agency }: { d: Dash; agency: Agency }) {
   return (
     <section data-testid="agency-home">
       <PointDebtBanner liveHref="/agency?tab=live" />
-      <H title={`${AGENCY_LABEL} 대시보드`} desc={`${agency.name} · ${monthLabel(d.month)} 현황 · 코드 ${agency.code}`} />
+      <H right={<AppDownload />} title={`${AGENCY_LABEL} 대시보드`} desc={`${agency.name} · ${monthLabel(d.month)} 현황 · 코드 ${agency.code}`} />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-3 lg:grid-cols-2 xl:grid-cols-4">
         <Stat icon={BarChart3} label="이번 달 소속 셀러 매출" value={won(totalSales)} sub={delta(totalSales, prevSales)} />
         <Stat icon={Wallet} label="예상 수수료" value={won(d.current.totalFee)} sub={delta(d.current.totalFee, d.previous.totalFee)} accent />

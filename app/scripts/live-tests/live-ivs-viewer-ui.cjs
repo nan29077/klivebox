@@ -184,11 +184,17 @@ async function run() {
       ok(`[${vp.name}] 대문에서 시청 입장 시 영상 이어보기`);
       if (vp.isMobile) {
         await page.evaluate(() => { window.__latency = 7; });
-        await page.waitForFunction(() => window.__rate === 1.05, { timeout: 9000 });
+        await page.waitForFunction(() => window.__rate === 1.05, { timeout: 25000 });
         await page.evaluate(() => { window.__buffer = 1; });
         await page.waitForFunction(() => window.__rate === 1, { timeout: 6000 });
         assert.equal(await page.evaluate(() => window.__loads.length), 1);
         ok("[m] 재접속 없이 지연 보정 후 버퍼 부족 시 정상 속도 복귀");
+        await page.evaluate(() => { window.__latency = 10; window.__buffer = 4; });
+        await page.waitForFunction(() => window.__rate === 1.08, { timeout: 25000 });
+        await page.evaluate(() => document.querySelector("video").dispatchEvent(new Event("waiting")));
+        await pause(2500);
+        assert.equal(await page.evaluate(() => window.__rate), 1);
+        ok("[m] 대기 신호를 받으면 따라잡기를 즉시 멈추고 정상 속도로 회복");
       }
       await page.goto(origin + "/live/" + tag + "/watch", { waitUntil: "domcontentloaded" });
       // 1) 새로고침 직후: 브라우저가 소리 자동 재생을 막음 → 음소거로 재생 + "눌러서 소리 켜기" + 소리 버튼은 "소리 켜기"
@@ -246,13 +252,36 @@ async function run() {
         const v = document.querySelector("video");
         return v && v.currentTime > 30 && v.readyState >= 2;
       });
+      await page.waitForFunction(() => document.querySelector("video").currentTime > 54);
+      const beforeBack = await page.evaluate(() => document.querySelector("video").currentTime);
+      const back = '[data-testid="ivs-back-ten"]';
+      assert.equal(await page.$eval(back, b => b.innerText.trim()), "10초");
+      assert.equal(await page.$(back + ' svg'), null);
+      await clickVisible('[data-testid="live-rewind"]');
+      await clickVisible(back);
+      await clickVisible(back);
+      await page.waitForFunction(before => {
+        const v = document.querySelector("video");
+        return !v.seeking && !v.paused && Math.abs(v.currentTime - (before - 30)) < 3;
+      }, { timeout: 8000 }, beforeBack);
+      ok(`[${vp.name}] 상단과 막대의 10초 되감기 세 번 누적`);
       await snap(vp.name + "-3-rewind");
       const slider = await page.$('[data-testid="ivs-timeshift-bar"] input[type=range]');
       const track = await slider.boundingBox();
       const productBar = await (await page.$('[data-testid="live-featured-product"]')).boundingBox();
       const playbackBar = await (await page.$('[data-testid="ivs-timeshift-bar"]')).boundingBox();
       assert.ok(productBar.y >= playbackBar.y + playbackBar.height + 7, "상품과 구간 이동 바 터치 영역 분리");
-      await page.mouse.click(track.x + track.width / 2, track.y + track.height / 2);
+      for (const ratio of [0.8, 0.15, 0.9, 0.5]) {
+        const x = Math.round(track.x + track.width * ratio), y = Math.round(track.y + track.height / 2);
+        assert.equal(await page.evaluate((x, y) => document.elementFromPoint(x, y)?.type, x, y), "range");
+        if (vp.isMobile) await page.touchscreen.tap(x, y);
+        else await page.mouse.click(x, y);
+        await page.waitForFunction(target => {
+          const v = document.querySelector("video");
+          return !v.seeking && !v.paused && Math.abs(v.currentTime - target) < 3;
+        }, { timeout: 8000 }, ratio * 66);
+      }
+      ok(`[${vp.name}] 앞뒤 네 구간 연속 이동`);
       await page.waitForFunction(() => Math.abs(document.querySelector("video").currentTime - 33) < 2);
       const loadsAtSeek = await page.evaluate(() => {
         window.__missingRecording = true;
@@ -273,6 +302,22 @@ async function run() {
       await visible('[data-testid="live-rewind"]');
       ok(`[${vp.name}] [실시간 보기] → 지금 방송으로 복귀`);
     }
+
+    // 다른 탭의 대문에서도 시청 화면에서 담은 수량이 즉시 보이는지 확인한다.
+    const lobby = await browser.newPage();
+    await lobby.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+    await lobby.setRequestInterception(true);
+    lobby.on("request", req => {
+      const url = new URL(req.url());
+      if (url.hostname === "player.live-video.net") return req.respond({ status: 200, contentType: "application/javascript", body: MOCK });
+      if (url.origin === origin && url.pathname === "/__rewind/kbtest-live.mp4") return req.respond({ status: 200, contentType: "video/mp4", body: fs.readFileSync(hlsFolder + "/kbtest-live.mp4") });
+      return url.origin === origin || ["data:", "blob:"].includes(url.protocol) ? req.continue() : req.abort();
+    });
+    const countInLobby = count => lobby.waitForFunction(n => [...document.querySelectorAll('[data-testid="channel-cart"]')]
+      .some(b => b.offsetWidth && [...b.querySelectorAll("span")].some(s => s.textContent.trim() === String(n))), { polling: 250, timeout: 25000 }, count);
+    await lobby.goto(origin + "/live-room/" + seller.id, { waitUntil: "domcontentloaded" });
+    await lobby.waitForSelector('[data-testid="channel-cart"]', { visible: true });
+    await page.bringToFront();
 
     // 5) 장바구니
     const cartAnswer = async (context, confirm, productName) => {
@@ -301,6 +346,7 @@ async function run() {
     await cartAnswer(page, true, "자체 송출 시험 상품");
     await page.waitForFunction(() => [...document.querySelectorAll('[aria-label="장바구니"] span')].some(s => s.offsetWidth && s.textContent.trim() === "1"));
     await cartNotice("자체 송출 시험 상품");
+    await countInLobby(1);
     await snap("m-4-cart-badge");
     ok("[m] 방송 상품 바 장바구니 담기 → 위쪽 장바구니 숫자 바로 1");
     // 상품 목록에서 상품을 누르면 구매 창 → 장바구니 버튼이 있어야 함
@@ -329,6 +375,12 @@ async function run() {
     await cartAnswer(frame, true, "빨강");
     await page.waitForFunction(() => [...document.querySelectorAll('[aria-label="장바구니"] span')].some(s => s.offsetWidth && s.textContent.trim() === "3"));
     await cartNotice("옵션 있는 시험 상품");
+    await countInLobby(3);
+    await lobby.setViewport({ width: 1366, height: 850 });
+    await lobby.goto(origin + "/live/" + tag, { waitUntil: "domcontentloaded" });
+    await countInLobby(3);
+    await lobby.close();
+    ok("상품 두 종류 총 세 개, 모바일 대문 실시간 반영과 PC 대문 재입장 수량 일치");
     ok("[m] 상품 목록 → 구매 창에 장바구니 버튼 있음 → 옵션 고르고 담으면 방송 화면 숫자 바로 3");
     await page.evaluate(() => [...document.querySelectorAll("button")].find(b => b.offsetWidth && b.querySelector("svg") && b.parentElement?.textContent?.includes("옵션 있는 시험 상품") && b.className.includes("rounded-full bg-gray-100"))?.click());
     await page.keyboard.press("Escape");
@@ -387,7 +439,7 @@ async function run() {
   } catch (e) {
     // 실패하면 그 순간 화면과 재생 상태를 남긴다
     const pages = browser ? await browser.pages().catch(() => []) : [];
-    const pg = pages[pages.length - 1];
+    const pg = pages.find(tab => tab.url().includes("/watch")) ?? pages[pages.length - 1];
     if (pg) {
       await pg.screenshot({ path: "tmp/ivs-fail.png" }).catch(() => {});
       console.error("상태:", JSON.stringify(await pg.evaluate(() => ({ loads: window.__loads, sdk: !!window.IVSPlayer,

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Monitor, Smartphone } from "lucide-react";
 import HexNumBadge from "@/components/shared/HexNumBadge";
+import { liveSharePath } from "@/lib/live/share";
 import { Tabs } from "@/components/ui/Tabs";
 
 const programs = [
@@ -10,7 +11,7 @@ const programs = [
   { key: "OBS", label: "OBS 설정 순서", icon: <Monitor size={14} aria-hidden /> },
 ] as const;
 
-export default function StreamSetupGuide({ platform, live }: { platform: "IVS" | "YOUTUBE" | "EXTERNAL"; live: boolean }) {
+export default function StreamSetupGuide({ code, platform, live }: { code: string; platform: "IVS" | "YOUTUBE" | "EXTERNAL"; live: boolean }) {
   const [program, setProgram] = useState<(typeof programs)[number]["key"]>("PRISM");
   const direct = platform === "IVS";
   const server = direct ? "위 서버 주소(RTMPS)" : platform === "YOUTUBE" ? "위 YouTube RTMP 서버 주소" : "외부 서비스의 서버 주소";
@@ -66,6 +67,17 @@ export default function StreamSetupGuide({ platform, live }: { platform: "IVS" |
             )}
           </div>
         )}
+        <details className="mx-3.5 mb-3.5 rounded-xl border border-slate-200 px-3 py-2.5 text-xs leading-relaxed text-slate-700">
+          <summary className="cursor-pointer font-bold text-slate-900">방송 지연 측정</summary>
+          <p className="mt-2">테스트 방송에서 송출 시계를 카메라로 비추거나 {program} 브라우저 소스로 넣으세요. 시계가 시청자에게도 보이므로 측정 후 제거해 주세요.</p>
+          <p className="mt-1">측정 화면을 캡처해 기준 시계에서 영상 속 시각을 빼면 전체 지연을 알 수 있어요. 시계는 분·초·0.1초 단위입니다.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <a href="/live-clock" target="_blank" rel="noopener" className="rounded-lg border border-slate-200 px-3 py-2 font-bold">송출 시계 열기</a>
+            {live && <a href={liveSharePath(code, "watch") + "?latency=1"} target="_blank" rel="noopener"
+              className="rounded-lg bg-blue-700 px-3 py-2 font-bold text-white">측정 화면 열기</a>}
+          </div>
+          {!live && <p className="mt-1">라이브를 시작하면 측정 화면을 열 수 있어요.</p>}
+        </details>
       </div>
     </div>
   );

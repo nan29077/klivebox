@@ -34,6 +34,7 @@ import LiveBreakScreen from "@/components/live/LiveBreakScreen";
 import LiveEntrancePreview from "@/components/live/LiveEntrancePreview";
 import { useLiveScreenWakeLock } from "@/lib/live/useLiveScreenWakeLock";
 
+import { useLiveCart } from "@/lib/live/useLiveCart";
 import { EntryPlayer, EntryYouTube, useLiveEntry, youtubeEmbedUrl } from "@/components/live/LiveEntry";
 
 // ─── 앱 테마 색상 ───
@@ -210,9 +211,7 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
 
   // 장바구니 바텀시트
   const [showCart, setShowCart] = useState(false);
-  const [cartItems, setCartItems] = useState<any[]>([]);
-  const [cartFetching, setCartFetching] = useState(false);
-  const [cartNeedLogin, setCartNeedLogin] = useState(false);
+  const { cartItems, cartFetching, cartNeedLogin, cartCount } = useLiveCart(showCart);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -384,18 +383,7 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
     }
   };
 
-  const openCart = async () => {
-    setShowCart(true);
-    setCartFetching(true);
-    setCartNeedLogin(false);
-    try {
-      const res = await fetch('/api/cart');
-      if (res.status === 401) { setCartNeedLogin(true); return; }
-      const data = await res.json();
-      setCartItems(data.items || []);
-    } catch { setCartItems([]); }
-    finally { setCartFetching(false); }
-  };
+  const openCart = () => setShowCart(true);
 
   // ─── 로딩/에러 ───
   if (loading) return <LiveLoading label="라이브 채널을 불러오는 중" />;
@@ -443,7 +431,7 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
     { key: "notice", label: "공지사항", iconName: "Notification", badge: unreadNotices, onClick: openNotices },
     { key: "me", label: "마이페이지", iconName: "MyPage", onClick: () => setShowMyPage(true) },
     { key: "orders", label: "주문내역", iconName: "OrderHistory", onClick: openOrders },
-    { key: "cart", label: "장바구니", iconName: "Cart", onClick: openCart },
+    { key: "cart", label: "장바구니", iconName: "Cart", badge: cartCount, onClick: openCart },
     { key: "event", label: "이벤트", iconName: "Gift", onClick: () => setShowEvents(true) },
     { key: "share", label: "공유하기", iconName: "Share", onClick: () => setShowShare(true) },
   ];
@@ -688,12 +676,12 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
           {/* 모바일 전용: 우측 세로 아이콘 메뉴 (flex row 안에서) */}
           <div className="w-[52px] flex-shrink-0 flex flex-col items-center gap-3 pt-1 sticky top-0 lg:hidden">
             {iconMenu.map(item => (
-              <button key={item.key} onClick={item.onClick} className="flex flex-col items-center gap-1 group">
+              <button key={item.key} data-testid={item.key === "cart" ? "channel-cart" : undefined} onClick={item.onClick} className="flex flex-col items-center gap-1 group">
                 <span className="relative w-11 h-11 rounded-full flex items-center justify-center shadow-sm border border-brand-200 transition-transform group-active:scale-90" style={{ background: "var(--brand-icon-selected)" }}>
                   <Icon name={item.iconName} size={20} className="text-gray-900" />
                   {!!item.badge && item.badge > 0 && (
                     <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center border border-white">
-                      {item.badge > 9 ? "9+" : item.badge}
+                      {item.key === "cart" ? (item.badge > 99 ? "99+" : item.badge) : (item.badge > 9 ? "9+" : item.badge)}
                     </span>
                   )}
                 </span>
@@ -706,12 +694,12 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
           <div className="hidden lg:flex flex-col items-center gap-3 fixed z-40"
             style={{ left: "calc(50% + 248px)", top: "50%", transform: "translateY(-50%)" }}>
             {iconMenu.map(item => (
-              <button key={item.key} onClick={item.onClick} className="flex flex-col items-center gap-1 group">
+              <button key={item.key} data-testid={item.key === "cart" ? "channel-cart" : undefined} onClick={item.onClick} className="flex flex-col items-center gap-1 group">
                 <span className="relative w-11 h-11 rounded-full flex items-center justify-center shadow-sm border border-brand-200 transition-transform group-active:scale-90" style={{ background: "var(--brand-icon-selected)" }}>
                   <Icon name={item.iconName} size={20} className="text-gray-900" />
                   {!!item.badge && item.badge > 0 && (
                     <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-500 text-white text-[9px] font-bold flex items-center justify-center border border-white">
-                      {item.badge > 9 ? "9+" : item.badge}
+                      {item.key === "cart" ? (item.badge > 99 ? "99+" : item.badge) : (item.badge > 9 ? "9+" : item.badge)}
                     </span>
                   )}
                 </span>
@@ -1141,7 +1129,7 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
                 { label: "주문", count: myOverview.counts.orders, href: "/my/orders" },
                 { label: "리뷰", count: myOverview.counts.reviews, href: "/my/reviews" },
                 { label: "찜", count: myOverview.counts.wishlists, href: "/my/wishlist" },
-                { label: "장바구니", count: myOverview.counts.cartItems, href: "/cart" },
+                { label: "장바구니", count: cartCount, href: "/cart" },
               ] as { label: string; count: number; href: string }[]).map(item => (
                 <Link key={item.label} href={item.href} onClick={() => setShowMyPage(false)} className="flex flex-col items-center p-3 rounded-xl bg-white border border-brand-100">
                   <span className="text-[16px] font-extrabold" style={{ color: BROWN }}>{item.count}</span>
@@ -1231,7 +1219,7 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
             </div>
             <div className="pt-4">
               <div className="flex justify-between mb-3 text-[13px]">
-                <span className="text-gray-500 font-medium">총 {cartItems.reduce((s: number, i: any) => s + i.quantity, 0)}개</span>
+                <span className="text-gray-500 font-medium">총 {cartCount}개</span>
                 <span className="font-extrabold" style={{ color: BROWN }}>
                   {cartItems.reduce((s: number, i: any) => s + (i.livePrice ?? i.variant?.price ?? i.product.basePrice) * i.quantity, 0).toLocaleString()}원
                 </span>

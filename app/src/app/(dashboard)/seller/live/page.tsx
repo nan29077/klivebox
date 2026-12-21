@@ -3099,7 +3099,7 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard, mobile }
           {appActive ? "K-LIVE 앱 연결 중에는 스트림 키가 보호됩니다." : signal?.live ? "영상 수신 중입니다. 다른 기기에서 동시에 송출하지 마세요." : "이미 시작한 방송입니다. 영상 연결 후 다시 시작할 필요가 없습니다."}
         </div>}
         {mobile && <div className="space-y-1.5 text-[13px] leading-relaxed text-slate-600 break-keep">
-          <p><b className="text-brand-700">안드로이드</b>는 아래 ‘K-LIVE 앱’에서 APK를 설치하면 서버 주소와 스트림 키 입력 없이 간편하게 방송할 수 있어요.</p>
+          <p><b className="text-brand-700">K-LIVE 앱</b> 다운로드는 준비 중이에요. 이미 설치한 경우 아래 ‘K-LIVE 앱’에서 연결할 수 있어요.</p>
           <p><b className="text-slate-900">아이폰</b>은 PRISM Live Studio를, <b className="text-slate-900">PC</b>는 PRISM 또는 OBS를 이용해 주세요. 아래 ‘PRISM · OBS’에서 설정 순서를 확인할 수 있어요.</p>
         </div>}
         {mobile && <div className="grid grid-cols-2 rounded-xl bg-slate-100 p-1">
@@ -3204,7 +3204,7 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard, mobile }
           </button>
         </div>
 
-        <StreamSetupGuide platform="IVS" live={live.status === "LIVE"} />
+        <StreamSetupGuide code={live.shareCode} platform="IVS" live={live.status === "LIVE"} />
 
         {/* 권장 인코딩 */}
         <div className="bg-white border border-gray-200 rounded-xl p-3.5">
@@ -3399,7 +3399,7 @@ function StreamSetupModal({ live, onClose, onSaved, copyToClipboard }: {
         </div>
 
         </>}
-        <StreamSetupGuide platform={youtube ? "YOUTUBE" : "EXTERNAL"} live={live.status === "LIVE"} />
+        <StreamSetupGuide code={live.shareCode} platform={youtube ? "YOUTUBE" : "EXTERNAL"} live={live.status === "LIVE"} />
 
         {/* 권장 인코딩 설정 */}
         <div>

@@ -1,6 +1,6 @@
 "use client";
 import { currentRoom, roomFetch, studioEventsPath } from "@/lib/live/roomClient";
-import { useEffect, useId, useState, useRef, useCallback } from "react";
+import { useEffect, useState, useRef, useCallback } from "react";
 import {
   Download,
   BookOpen,
@@ -16,6 +16,7 @@ import {
   CloudDownload,
   LogOut,
 } from "lucide-react";
+import AppDownload, { AppMark } from "./AppDownload";
 import { Modal } from "@/components/ui/Modal";
 import css from "./Connect.module.css";
 
@@ -107,7 +108,7 @@ const steps = [
     items: [
       [
         "새 버전 안내를 받았어요.",
-        "방송을 끝낸 뒤 같은 대시보드에서 새 APK를 받아 설치하세요. 서명 불일치가 뜨면 삭제하거나 보안 설정을 바꾸지 말고 관리자에게 문의하세요.",
+        "앱 다운로드가 열리면 방송을 끝낸 뒤 대시보드에서 새 버전을 받아 설치하세요. 서명 불일치가 뜨면 삭제하거나 보안 설정을 바꾸지 말고 관리자에게 문의하세요.",
       ],
       [
         "연결이 끊기거나 화면이 멈춰요.",
@@ -139,70 +140,20 @@ export async function requestStudio(body?: unknown, query = "", room = currentRo
     });
   return data;
 }
-function Mark() {
-  return (
-    <span className={css.mark}>
-      <img width="26" height="26" alt="" src="/klivebox/mark.svg" />
-    </span>
-  );
-}
 export function GetApp({ compact = false, toolbar = false }: { compact?: boolean; toolbar?: boolean }) {
-  const iosNoteId = useId();
   const [loginOpen, setLoginOpen] = useState(false);
-  const [info, setInfo] = useState<{
-    ready: boolean;
-    version?: string;
-    size: number;
-    local: boolean;
-    wireless: boolean;
-    href?: string | null;
-  }>();
   const [page, go] = useState(-1);
-  const [notice, show] = useState(false);
   const navigation = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (navigation.current?.parentElement)
       navigation.current.parentElement.scrollTop = 0;
   }, [page]);
-  useEffect(() => {
-    roomFetch("/api/klive/apk?version", { cache: "no-store" })
-      .then((r) => r.json())
-      .then(setInfo)
-      .catch(() => {});
-  }, []);
   const step = steps[page] || steps[0],
     Icon = step.icon;
-  const close = () => {
-    go(-1);
-    show(false);
-  };
-  const apk = (
-    <a
-      className={css.download}
-      aria-describedby={iosNoteId}
-      href={info?.href || "/api/klive/apk"}
-      download
-      onClick={(e) => {
-        if (!info?.ready || (info.local && page < 0)) {
-          e.preventDefault();
-          show(true);
-          go(0);
-        }
-      }}
-    >
-      <Mark />
-      <span>
-        {toolbar ? "방송 앱 받기" : <><strong>K-LIVE</strong><small>APK 다운로드</small></>}
-      </span>
-      <Download size={17} />
-    </a>
-  );
+  const close = () => go(-1);
   return (
     <div className={toolbar ? css.actions + " " + css.toolbar : css.actions}>
-      <div className={css.downloadGroup}>
-        {apk}
-        <span id={iosNoteId} className={css.iosNote}>아이폰(iOS) 미지원</span>
-      </div>
+      <AppDownload toolbar={toolbar} />
       <button type="button" className={css.guide} onClick={() => go(0)}>
         <BookOpen size={17} />
         사용법 보기
@@ -222,7 +173,7 @@ export function GetApp({ compact = false, toolbar = false }: { compact?: boolean
         onClose={close}
         title={
           <span className={css.title}>
-            <Mark />
+            <AppMark />
             K-LIVE 사용 가이드
           </span>
         }
@@ -275,39 +226,9 @@ export function GetApp({ compact = false, toolbar = false }: { compact?: boolean
           <div className={css.meta}>
             <CloudDownload size={19} />
             <div>
-              {info?.ready ? (
-                <>
-                  <b>
-                    {info.local
-                      ? "개발 기기용 테스트 APK"
-                      : "안드로이드용 K-LIVE"}{" "}
-                    · v{info.version}
-                  </b>{" "}
-                  ·{" "}
-                  <span style={{ whiteSpace: "nowrap" }}>
-                    {(info.size / 1048576).toFixed(1)} MB
-                  </span>
-                  {info.local && (
-                    <p>
-                      {info.wireless
-                        ? "USB 없이 연결되는 테스트 앱입니다. 미리보기 서버와 터널이 켜져 있어야 합니다. 실제 송출은 지원하지 않습니다."
-                        : "USB 연결용 테스트 앱입니다. 개발 PC에서 adb reverse tcp:3099 tcp:3099를 실행하세요."}
-                    </p>
-                  )}
-                </>
-              ) : (
-                <b>
-                  {notice
-                    ? "아직 설치 파일이 준비되지 않았습니다."
-                    : "정식 서명 APK를 준비하고 있습니다."}
-                </b>
-              )}
+              <b>송출 앱 다운로드 준비 중</b>
+              <p>앱이 출시되면 아래 순서로 설치해 주세요.</p>
             </div>
-            {info?.ready && (
-              <a className={css.blue} href={info?.href || "/api/klive/apk"} download>
-                받기 <Download size={15} />
-              </a>
-            )}
           </div>
         )}
         {page === 0 && (
@@ -373,7 +294,7 @@ function BroadcastQrGuide({ seconds }: { seconds: number }) {
         size="lg"
         title={
           <span className={css.title}>
-            <Mark />
+            <AppMark />
             방송 연결 QR 사용법
           </span>
         }
@@ -437,7 +358,7 @@ function LoginQr({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       title={
         <span className={css.title}>
-          <Mark /> K-LIVE 앱 로그인
+          <AppMark /> K-LIVE 앱 로그인
         </span>
       }
       footer={

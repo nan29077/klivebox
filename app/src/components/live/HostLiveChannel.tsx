@@ -3,6 +3,7 @@
 //  - 방송실(동시 방송 수만큼)에 들어가 셀러 라이브 스튜디오와 같은 화면으로 방송을 만들고 진행한다. 방송마다 진행 셀러를 고른다(없어도 됨).
 //  - 채널 상품 담기: 모든 방송실에 똑같이 담긴다.
 //  - 소속 셀러 설정: 개인 방송 허용(기본값 + 셀러별) · 진행 셀러 출연 수수료(기본값 + 셀러별)
+import AppDownload from "@/components/seller/klive/AppDownload";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTransition } from "react";
@@ -137,9 +138,12 @@ export default function HostLiveChannel({ hostType }: { hostType: HostType }) {
       {/* 채널 지갑 미납·방송 중 남은 시간(2026-12-19) */}
       <PointDebtBanner showRemaining />
       <div className={card}>
-        <div className="flex items-center gap-2">
-          <Radio className="h-5 w-5 text-[#0050c8]" />
-          <h2 className="text-lg font-bold text-gray-900">라이브 커머스 · {d.host.name} 채널</h2>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Radio className="h-5 w-5 shrink-0 text-[#0050c8]" />
+            <h2 className="text-lg font-bold text-gray-900">라이브 커머스 · {d.host.name} 채널</h2>
+          </div>
+          <AppDownload />
         </div>
         <ul className="mt-2 list-disc space-y-1 pl-5 text-[13px] leading-relaxed text-gray-600">
           <li>

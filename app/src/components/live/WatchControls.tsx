@@ -1,6 +1,6 @@
 "use client";
 
-import { Heart, Pause, Play, PictureInPicture2, Radio, Rewind, Volume2, VolumeX } from "lucide-react";
+import { Heart, Pause, Play, PictureInPicture2, Radio, Volume2, VolumeX } from "lucide-react";
 
 type PlaybackProps = {
   muted: boolean;
@@ -21,17 +21,10 @@ export function PlaybackControls({ muted, paused, onMute, onPause, onRewind, rew
     <div role="group" aria-label="영상 재생 조작" className="inline-flex shrink-0 items-center rounded-full bg-black/60 ring-1 ring-inset ring-white/20 backdrop-blur-sm">
       {onRewind && (
         <>
-          {rewinding ? (
-            <button type="button" onClick={onRewind} data-testid="live-go-live" aria-label="실시간 보기" title="실시간 보기"
-              className="inline-flex h-9 items-center gap-1 rounded-full bg-[#dd2448] px-2.5 text-[11px] font-bold text-white lg:h-10 lg:px-3 lg:text-xs">
-              <span className="h-1.5 w-1.5 rounded-full bg-white" />실시간
-            </button>
-          ) : (
-            <button type="button" onClick={onRewind} data-testid="live-rewind" aria-label="돌려보기" title="돌려보기 (지난 장면 다시 보기)"
-              className="inline-flex h-9 items-center gap-1 rounded-full px-2.5 text-[11px] font-semibold text-white hover:bg-white/15 lg:h-10 lg:px-3 lg:text-xs">
-              <Rewind size={15} />돌려보기
-            </button>
-          )}
+          <button type="button" onClick={onRewind} data-testid="live-rewind" aria-label="10초 뒤로" title="10초 뒤로"
+            className={`inline-flex h-10 min-w-11 items-center justify-center rounded-full px-2.5 text-xs font-bold text-white hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white ${rewinding ? "bg-white/15" : ""}`}>
+            10초
+          </button>
           <span className="h-3.5 w-px bg-white/20" />
         </>
       )}

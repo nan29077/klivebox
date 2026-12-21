@@ -1,3 +1,4 @@
+import AppDownload from "@/components/seller/klive/AppDownload";
 import { channelSlotIds } from "@/lib/liveChannel";
 import { Icon } from '@/components/shared/Icon';
 import { redirect } from "next/navigation";
@@ -62,21 +63,24 @@ export default async function MiddleDashboard() {
   return (
     <div className="animate-fade-in space-y-6">
       {/* Header */}
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-lg sm:text-xl font-bold text-gray-900">파트너 대시보드</h1>
           <p className="text-xs text-gray-400 mt-0.5">
             {profile?.name ?? "파트너"} · {new Date().toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" })}
           </p>
         </div>
-        <Link
-          href="/middle/brands"
-          className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-white bg-gray-900 rounded-lg hover:bg-gray-800 transition-colors flex-shrink-0"
-        >
-          <Icon name="Plus" size={14} strokeWidth={2} />
-          <span className="hidden sm:inline">브랜드 등록</span>
-          <span className="sm:hidden">등록</span>
-        </Link>
+        <div className="flex flex-wrap items-start gap-2">
+          <AppDownload />
+          <Link
+            href="/middle/brands"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-white bg-gray-900 rounded-lg hover:bg-gray-800 transition-colors flex-shrink-0"
+          >
+            <Icon name="Plus" size={14} strokeWidth={2} />
+            <span className="hidden sm:inline">브랜드 등록</span>
+            <span className="sm:hidden">등록</span>
+          </Link>
+        </div>
       </div>
 
       {/* Overview Cards */}
@@ -222,17 +226,20 @@ function PartnerHome({ name, sellers, sellerCount, products, productCount }: { n
   return (
     <div className="animate-fade-in space-y-6" data-testid="partner-home">
       <PointDebtBanner liveHref="/middle/live" />
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-lg sm:text-xl font-bold text-gray-900">파트너 대시보드</h1>
           <p className="text-xs text-gray-400 mt-0.5">
             {name} · {new Date().toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" })}
           </p>
         </div>
-        <Link href="/middle/products" className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-white bg-gray-900 rounded-lg hover:bg-gray-800 transition-colors flex-shrink-0">
-          <Icon name="Plus" size={14} strokeWidth={2} />
-          <span>상품 등록</span>
-        </Link>
+        <div className="flex flex-wrap items-start gap-2">
+          <AppDownload />
+          <Link href="/middle/products" className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 text-xs font-medium text-white bg-gray-900 rounded-lg hover:bg-gray-800 transition-colors flex-shrink-0">
+            <Icon name="Plus" size={14} strokeWidth={2} />
+            <span>상품 등록</span>
+          </Link>
+        </div>
       </div>
       <div className="grid grid-cols-2 gap-2 sm:gap-3">
         <div className="bg-gray-900 rounded-xl p-3 sm:p-4 text-white">

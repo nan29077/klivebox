@@ -309,7 +309,7 @@ export default function MobileImmersiveComponent({
 
         {/* ── 우측 세로 아이콘 ────────────────────────────────── */}
         <div aria-label="방송 참여 메뉴" role="group"
-          className={`pointer-events-auto relative z-20 mb-3 ml-auto mr-2 flex min-h-0 flex-col items-center gap-2 overflow-y-auto overscroll-contain px-1 [scrollbar-width:none] [&>button]:shrink-0 ${hideOverlay ? "hidden" : ""}`}>
+          className={`pointer-events-auto relative z-20 ${rewinding ? "mb-[88px]" : "mb-3"} ml-auto mr-2 flex min-h-0 flex-col items-center gap-2 overflow-y-auto overscroll-contain px-1 [scrollbar-width:none] [&>button]:shrink-0 ${hideOverlay ? "hidden" : ""}`}>
           {isLive && <LiveHeart count={fmt(liveStream?.likeCount ?? 0)} liked={liked} animations={likeAnim} onLike={onLike} />}
           {/* 쿠폰 */}
           <button onClick={() => onOpenMobileInfoSheet?.("coupon")} className="flex flex-col items-center gap-0.5">
