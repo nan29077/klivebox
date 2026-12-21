@@ -72,8 +72,8 @@ export default async function ShopOrderPage({
 
   // 셀러샵 판매 방식이 "상품 진열해서 팔기" 면 빈 주문서는 받지 않는다 → 셀러샵 홈으로 안내.
   // 평생번호 구매링크(상품 번호가 붙은 링크)는 셀러가 직접 만든 것이므로 그대로 주문서를 연다.
-  const { salesMode, orderFormVisible } = await getShopSalesPresentation({ id: seller.id });
-  if (!showsOrderForm(salesMode) && parseMoLinkSegment(moPreset).length === 0) {
+  const { salesMode: savedSalesMode, orderFormVisible, displayMode: salesMode } = await getShopSalesPresentation({ id: seller.id });
+  if (!showsOrderForm(savedSalesMode) && parseMoLinkSegment(moPreset).length === 0) {
     redirect(`${shopHref}?notice=${SHOP_NOTICE_NO_ORDER_FORM}`);
   }
 

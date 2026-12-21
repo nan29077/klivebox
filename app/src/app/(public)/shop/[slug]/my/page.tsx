@@ -35,7 +35,7 @@ export default async function ShopMyPage({
 }) {
   const { slug } = await Promise.resolve(params);
   // 셀러샵 판매 방식 — "주문서로 받기" 면 상단 장바구니 아이콘·하단 장바구니 메뉴를 숨긴다
-  const { salesMode, orderFormVisible } = await getShopSalesPresentation({ slug });
+  const { orderFormVisible, displayMode: salesMode } = await getShopSalesPresentation({ slug });
 
   const seller = await prisma.sellerProfile.findUnique({
     where: { slug },

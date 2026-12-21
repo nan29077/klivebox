@@ -111,7 +111,7 @@ export default function QuickProductModal({
             <p className="text-sm font-bold text-gray-900">셀러샵에 주문서 표시</p>
             <p className="mt-1 text-xs leading-relaxed text-gray-600">
               {orderFormAvailable ? (
-                "끄면 셀러샵에서 주문서 작성 버튼과 홈에 펼쳐진 주문서를 숨겨요."
+                "끄면 셀러샵에서 주문서 작성 버튼과 홈에 펼쳐진 주문서를 숨겨요. '주문서로 받기' 방식이면 그 자리에 상품 목록을 보여줘요."
               ) : (
                 <><Link href="/seller/shop" className="font-semibold text-brand-700 underline">샵 관리</Link>에서 주문서를 사용하는 판매 방식을 선택하면 켤 수 있어요.</>
               )}

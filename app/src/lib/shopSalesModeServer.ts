@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { normalizeShopSalesMode, SELLER_SHOP_ORDER_FORM_VISIBILITY_PREFIX, showsOrderForm } from "@/lib/shopSalesMode";
+import { normalizeShopSalesMode, SELLER_SHOP_ORDER_FORM_VISIBILITY_PREFIX, shopDisplayMode, showsOrderForm } from "@/lib/shopSalesMode";
 import { setSettings } from "@/lib/settings";
 
 type SellerLookup = { id: string } | { slug: string };
@@ -47,5 +47,6 @@ export async function getShopSalesPresentation(where: SellerLookup) {
   const seller = await findShopSalesProfile(where);
   const salesMode = normalizeShopSalesMode(seller?.shopSalesMode);
   const orderFormVisible = showsOrderForm(salesMode) && (!seller || await getShopOrderFormExposure(seller.id));
-  return { salesMode, orderFormVisible };
+  // displayMode: 구매자 화면에 그릴 방식(주문서로 받기+노출 끔 → 상품 진열 화면)
+  return { salesMode, orderFormVisible, displayMode: shopDisplayMode(salesMode, orderFormVisible) };
 }

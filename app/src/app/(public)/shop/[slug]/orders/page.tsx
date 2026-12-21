@@ -76,7 +76,7 @@ export default async function ShopOrdersPage({
   const sp = (await Promise.resolve(searchParams)) ?? {};
   const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
   // 셀러샵 판매 방식 — "주문서로 받기" 면 주문서 탭이 먼저 열리고 앞에 놓인다.
-  const { salesMode, orderFormVisible } = await getShopSalesPresentation({ id: seller.id });
+  const { orderFormVisible, displayMode: salesMode } = await getShopSalesPresentation({ id: seller.id });
   const orderFirstMode = salesMode === SHOP_SALES_MODE.ORDER_FORM;
   const rawTab = one(sp.tab);
   const tab =

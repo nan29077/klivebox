@@ -28,6 +28,7 @@ import {
   SHOP_SALES_MODE,
   SHOP_NOTICE_NO_ORDER_FORM,
   normalizeShopSalesMode,
+  shopDisplayMode,
   showsOrderForm,
 } from "@/lib/shopSalesMode";
 import { getShopOrderFormExposure } from "@/lib/shopSalesModeServer";
@@ -197,6 +198,8 @@ export default async function SellerShopPage({
   // ───── 셀러샵 판매 방식 (샵 관리에서 셀러가 고름. 비어 있으면 "둘 다" = 예전 화면 그대로) ─────
   const salesMode = normalizeShopSalesMode(seller.shopSalesMode);
   const orderFormVisible = showsOrderForm(salesMode) && await getShopOrderFormExposure(seller.id);
+  // 구매자 화면에 그릴 방식 — "주문서로 받기"인데 주문서 노출을 끄면 상품 진열 화면을 대신 보여 준다(2026-12-21)
+  const displayMode = shopDisplayMode(salesMode, orderFormVisible);
   const sp = (await Promise.resolve(searchParams)) ?? {};
   const spOne = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
   const footerInfo = {
@@ -381,7 +384,7 @@ export default async function SellerShopPage({
 
   // "주문서로 받기" — 상단 배너·셀러 정보 카드는 다른 방식과 똑같이 두고, 그 아래에 주문서를 바로 펼친다.
   //   상품 탭·장바구니는 없다. (팬·상품 수는 위에서 계산한 값을 그대로 쓴다)
-  if (salesMode === SHOP_SALES_MODE.ORDER_FORM) {
+  if (displayMode === SHOP_SALES_MODE.ORDER_FORM) {
     const againRaw = Number(spOne(sp.again));
     const againKey = Number.isFinite(againRaw) && againRaw > 0 ? Math.min(Math.floor(againRaw), 1_000_000) : 0;
     return (
@@ -421,7 +424,7 @@ export default async function SellerShopPage({
     <div className="animate-fade-in">
       {previewBanner}
       {/* 셀러 컨텍스트 쿠키 동기화 — 서브페이지(장바구니/내정보 등)에서도 셀러 전용 크롬 유지 */}
-      <ShopContextSync shop={{ slug: seller.slug, name: seller.shopName, logo: sellerAvatar, mode: salesMode }} />
+      <ShopContextSync shop={{ slug: seller.slug, name: seller.shopName, logo: sellerAvatar, mode: displayMode }} />
 
       {/* 셀러샵은 로그인 후 이용 — 비로그인 방문자에게 3초 간편로그인 팝업 */}
       <ShopLoginGate sellerName={seller.shopName} sellerSlug={seller.slug} />
@@ -437,7 +440,7 @@ export default async function SellerShopPage({
         sellerId={seller.id}
         showLive={showProfileLive}
         liveHref={profileLiveHref}
-        mode={salesMode}
+        mode={displayMode}
       />
 
       {showNoOrderFormNotice && (
@@ -483,7 +486,7 @@ export default async function SellerShopPage({
       <div className="h-16" style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }} />
 
       {/* ───── 셀러샵 전용 하단 네비 (장바구니/주문내역/내정보) ───── */}
-      <SellerShopBottomNav sellerSlug={seller.slug} mode={salesMode} />
+      <SellerShopBottomNav sellerSlug={seller.slug} mode={displayMode} orderFormVisible={orderFormVisible} />
 
       {/* 애니메이션 키프레임 */}
       <style>{`

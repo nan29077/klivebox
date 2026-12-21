@@ -44,7 +44,7 @@ const ICONS = {
 
 const CONFIRM_LINES: Record<ShopSalesMode, string[]> = {
   ORDER_FORM: [
-    "주문서 노출을 켜면 셀러샵 홈에 주문서가 펼쳐져요.",
+    "주문서 노출을 켜면 셀러샵 홈에 주문서가 펼쳐져요. 노출을 끄면 상품 목록을 대신 보여줘요.",
     "상품 탭과 장바구니는 구매자에게 보이지 않아요.",
     "이미 받은 주문과 라이브 방송 화면의 판매는 그대로예요.",
   ],
@@ -75,6 +75,30 @@ export default function ShopSalesModePicker({
   const [mode, setMode] = useState<ShopSalesMode>(initialMode);
   const [isChosen, setIsChosen] = useState(chosen);
   const [saving, setSaving] = useState<ShopSalesMode | null>(null);
+  // 셀러샵 주문서 노출 — 꺼져 있으면 여기서 바로 켤 수 있게(2026-12-21 구영 님 요청)
+  const [exposureOn, setExposureOn] = useState(status.orderFormExposureOn);
+  const [exposureSaving, setExposureSaving] = useState(false);
+
+  const turnOnExposure = async () => {
+    if (exposureSaving) return;
+    setExposureSaving(true);
+    try {
+      const res = await fetch("/api/seller/shop-orders/visibility", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: true }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "주문서 노출 설정을 저장하지 못했습니다.");
+      setExposureOn(true);
+      toast.success("셀러샵에 주문서를 다시 보여줘요.");
+      router.refresh();
+    } catch (e: any) {
+      toast.error(e?.message || "주문서 노출 설정을 저장하지 못했습니다.");
+    } finally {
+      setExposureSaving(false);
+    }
+  };
 
   const choose = async (next: ShopSalesMode) => {
     if (saving) return;
@@ -107,7 +131,8 @@ export default function ShopSalesModePicker({
     }
   };
 
-  const productsOn = showsProducts(mode);
+  // 주문서로 받기 + 주문서 노출 끔이면 구매자에게는 상품 진열 화면이 보인다(2026-12-21)
+  const productsOn = showsProducts(mode) || (mode === SHOP_SALES_MODE.ORDER_FORM && !exposureOn);
   const orderOn = showsOrderForm(mode);
   const nothingVisible =
     mode === SHOP_SALES_MODE.PRODUCTS && !status.productTabOn && !status.directTabOn && !status.liveTabOn;
@@ -188,18 +213,19 @@ export default function ShopSalesModePicker({
         <ul className="mt-2 space-y-1.5">
           {orderOn && (
             <StatusRow
-              on={status.orderFormExposureOn}
+              on={exposureOn}
               title="주문서"
               detail={
-                status.orderFormExposureOn
+                exposureOn
                   ? [
                       status.orderInputLabel,
                       status.quickProductCount > 0 ? `주문서 상품 ${status.quickProductCount}개` : null,
                     ].filter(Boolean).join(" · ")
                   : "주문서 노출이 꺼져 있어요."
               }
-              href="/seller/orders"
-              linkLabel="주문 관리"
+              href={exposureOn ? "/seller/orders" : undefined}
+              linkLabel={exposureOn ? "주문 관리" : undefined}
+              action={exposureOn ? undefined : { label: "켜기", onClick: turnOnExposure, busy: exposureSaving }}
             />
           )}
           {productsOn && (
@@ -230,7 +256,7 @@ export default function ShopSalesModePicker({
               평생번호 문자로 보낸 상품 번호 구매링크는 그대로 주문서로 받아요.
             </li>
           )}
-          {mode === SHOP_SALES_MODE.ORDER_FORM && (
+          {mode === SHOP_SALES_MODE.ORDER_FORM && exposureOn && (
             <li className="pt-1 text-[11.5px] leading-relaxed text-gray-500">
               등록한 상품은 그대로 남아 있어요. 판매 방식을 다시 바꾸면 바로 보여요.
             </li>
@@ -254,12 +280,15 @@ function StatusRow({
   detail,
   href,
   linkLabel,
+  action,
 }: {
   on: boolean;
   title: string;
   detail: string;
   href?: string;
   linkLabel?: string;
+  /** 링크 대신 바로 실행하는 작은 버튼(예: 주문서 노출 [켜기]) */
+  action?: { label: string; onClick: () => void; busy?: boolean };
 }) {
   return (
     <li className="flex items-center gap-2.5">
@@ -283,6 +312,16 @@ function StatusRow({
           {linkLabel}
           <ChevronRight size={13} aria-hidden />
         </Link>
+      )}
+      {action && (
+        <button
+          type="button"
+          onClick={action.onClick}
+          disabled={action.busy}
+          className="shrink-0 inline-flex h-7 items-center rounded-lg bg-brand-600 px-3 text-[11.5px] font-bold text-white hover:bg-brand-700 disabled:opacity-60"
+        >
+          {action.busy ? "켜는 중…" : action.label}
+        </button>
       )}
     </li>
   );

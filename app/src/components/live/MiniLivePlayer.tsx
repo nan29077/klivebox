@@ -14,6 +14,9 @@ import IvsPlayer, { type IvsPlayerHandle } from "@/components/live/IvsPlayer";
 import { MINI_LIVE_EVENT, closeMiniLive, readMiniLive, systemPipSupported, type MiniLiveInfo } from "@/lib/live/miniLive";
 
 const POS_KEY = "klb.miniLive.pos";
+// 셀러·본사·파트너·에이전시가 일하는 관리 화면에서는 작은 창을 띄우지 않는다(2026-12-21 구영 님 요청).
+// 기록은 남겨 두어 쇼핑 화면으로 돌아가면 다시 뜬다.
+const MANAGE_PATH = /^\/(admin|seller|middle|agency|brand|node|group-seller|group-studio|impersonate|overlay)(\/|$)/;
 
 function ytCommand(frame: HTMLIFrameElement | null, func: string) {
   try { frame?.contentWindow?.postMessage(JSON.stringify({ event: "command", func, args: [] }), "*"); } catch {}
@@ -50,7 +53,8 @@ export default function MiniLivePlayer() {
   // 시청 화면(어느 방송이든)과 이 방송의 대문에서는 숨긴다(대문은 자체 미리보기가 있음). 기록은 남겨 다른 화면에서 다시 뜬다.
   const onWatch = /^\/live\/[^/]+\/watch\/?$/.test(pathname);
   const onSameLobby = !!info && pathname.replace(/\/$/, "") === `/live/${info.code}`;
-  const visible = !!info && !embedded && !onWatch && !onSameLobby;
+  const onManage = MANAGE_PATH.test(pathname);
+  const visible = !!info && !embedded && !onWatch && !onSameLobby && !onManage;
 
   // 방송 상태 확인(15초마다): 끝나면 닫고, 쉬는 중이면 휴식 안내
   useEffect(() => {
@@ -75,7 +79,7 @@ export default function MiniLivePlayer() {
   // 끝난 방송은 잠깐 알린 뒤 닫는다
   useEffect(() => {
     if (state !== "ended") return;
-    const t = setTimeout(() => closeMiniLive(), 4000);
+    const t = setTimeout(() => closeMiniLive(), 3000);
     return () => clearTimeout(t);
   }, [state]);
 
@@ -164,7 +168,14 @@ export default function MiniLivePlayer() {
         )}
         {/* 아래 정보: LIVE·제목 */}
         <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-1.5 pb-1.5 pt-5 text-white">
-          <span className="inline-flex items-center gap-1 rounded bg-[#dd2448] px-1 text-[9px] font-bold leading-4"><span className="h-1 w-1 rounded-full bg-white" />LIVE</span>
+          {/* 방송 상태 딱지 — 방송 중 LIVE, 쉬는 중 휴식 중, 끝나면 종료(곧 창이 닫힘) */}
+          {state === "live" ? (
+            <span className="inline-flex items-center gap-1 rounded bg-[#dd2448] px-1 text-[9px] font-bold leading-4"><span className="h-1 w-1 rounded-full bg-white" />LIVE</span>
+          ) : (
+            <span data-testid="mini-live-state" className={`inline-flex items-center rounded px-1 text-[9px] font-bold leading-4 ${state === "paused" ? "bg-amber-400 text-gray-900" : "bg-gray-500 text-white"}`}>
+              {state === "paused" ? "휴식 중" : "종료"}
+            </span>
+          )}
           <p className="mt-0.5 line-clamp-2 text-[10px] font-semibold leading-tight">{info.title}</p>
         </div>
       </div>

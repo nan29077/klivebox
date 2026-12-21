@@ -41,6 +41,15 @@ export function showsOrderForm(mode: ShopSalesMode): boolean {
   return mode !== SHOP_SALES_MODE.PRODUCTS;
 }
 
+/**
+ * 구매자 화면에 실제로 그릴 방식(2026-12-21 구영 님 결정).
+ * "주문서로 받기"인데 주문서 노출을 끄면 빈 화면이 되므로, 그때는 상품 진열 화면(상품·장바구니)을 대신 보여 준다.
+ * 저장된 판매 방식은 그대로 두고 화면만 바꾼다(노출을 다시 켜면 주문서 화면으로 돌아감).
+ */
+export function shopDisplayMode(mode: ShopSalesMode, orderFormVisible: boolean): ShopSalesMode {
+  return mode === SHOP_SALES_MODE.ORDER_FORM && !orderFormVisible ? SHOP_SALES_MODE.PRODUCTS : mode;
+}
+
 /** 셀러샵 상품 탭·장바구니를 보여 주는가 */
 export function showsProducts(mode: ShopSalesMode): boolean {
   return mode !== SHOP_SALES_MODE.ORDER_FORM;
@@ -57,7 +66,7 @@ export const SHOP_SALES_MODE_OPTIONS: {
     value: SHOP_SALES_MODE.ORDER_FORM,
     label: "주문서로 받기",
     short: "주문서만",
-    desc: "노출을 켜면 셀러샵 홈에 주문서가 펼쳐져요. 상품 목록과 장바구니는 숨겨요.",
+    desc: "노출을 켜면 셀러샵 홈에 주문서가 펼쳐지고 상품 목록과 장바구니는 숨겨요. 노출을 끄면 상품 목록을 대신 보여줘요.",
   },
   {
     value: SHOP_SALES_MODE.PRODUCTS,

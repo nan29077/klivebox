@@ -45,7 +45,7 @@ export default async function ShopCartPage({
 
   // 셀러샵 판매 방식 — "주문서로 받기" 셀러샵은 장바구니 메뉴가 없다.
   // 그 전에 담아 둔 상품은 그대로 결제할 수 있게 두고, 주문서로 가는 길만 안내한다.
-  const { salesMode, orderFormVisible } = await getShopSalesPresentation({ id: seller.id });
+  const { orderFormVisible, displayMode: salesMode } = await getShopSalesPresentation({ id: seller.id });
   const orderOnly = salesMode === SHOP_SALES_MODE.ORDER_FORM;
   const showOrderFormLink = orderOnly && orderFormVisible;
 
