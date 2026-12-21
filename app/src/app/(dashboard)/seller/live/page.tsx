@@ -1,6 +1,7 @@
 "use client";
 
 import { roomFetch } from "@/lib/live/roomClient";
+import StreamSetupGuide from "@/components/seller/live/StreamSetupGuide";
 import LiveShareSloganField from "@/components/seller/live/LiveShareSloganField";
 import { liveRoomPath, liveShareCard, liveSharePath, normalizeLiveSlogan, shareLiveChannelOnKakao } from "@/lib/live/share";
 import LiveRoomLinks from "@/components/live/LiveRoomLinks";
@@ -123,7 +124,7 @@ function IvsPointSummary({ points, compact = false }: { points: IvsPoints; compa
       </p>
       {!compact && (
         <p className="text-[10px] text-gray-400 mt-0.5 leading-relaxed">
-          OBS 송출을 켜 둔 시간은 라이브 시작 전·종료 후에도 차감되니 방송이 끝나면 OBS 송출도 꺼 주세요.
+          라이브 시작 전·종료 후에도 송출 중에는 포인트가 차감됩니다. 방송을 마치면 사용 중인 앱에서도 송출을 종료하세요.
         </p>
       )}
       {low && (
@@ -3039,7 +3040,6 @@ function CouponManagerModal({ liveId, onClose }: { liveId: string; onClose: () =
   );
 }
 
-/* ── OBS/PRISM 송출 설정 모달 (B방식 — YouTube RTMP) ── */
 /* ── 자체 송출(IVS) 설정 모달: 서버 주소·스트림 키 확인, 송출 신호 상태, 키 재발급 ── */
 function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard, mobile }: {
   mobile:boolean;
@@ -3095,13 +3095,6 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard, mobile }
     }
   };
 
-  const OBS_STEPS = [
-    "OBS Studio 실행 → 설정 → 방송",
-    "서비스: 사용자 지정(Custom)",
-    "서버: 아래 서버 주소 / 스트림 키: 아래 키 입력",
-    "확인 후 메인 화면에서 '방송 시작' 클릭",
-    "여기 '송출 신호'가 수신 중으로 바뀌면 라이브 카드의 '시작'을 눌러 방송을 공개",
-  ];
   const ENCODING = [
     { label: "해상도", value: "1280×720 (720p)" },
     { label: "프레임레이트", value: "30fps" },
@@ -3115,7 +3108,7 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard, mobile }
       <div className="p-3 sm:p-5 space-y-3 sm:space-y-4 max-h-[70dvh] overflow-y-auto">
         {mobile && <div className="space-y-1.5 text-[13px] leading-relaxed text-slate-600 break-keep">
           <p><b className="text-brand-700">안드로이드</b>는 아래 ‘K-LIVE 앱’에서 APK를 설치하면 서버 주소와 스트림 키 입력 없이 간편하게 방송할 수 있어요.</p>
-          <p><b className="text-slate-900">PC · iPhone</b>은 ‘PRISM · OBS’에서 송출 설정을 확인하세요. iPhone용 K-LIVE 앱은 추후 출시 예정입니다.</p>
+          <p><b className="text-slate-900">아이폰</b>은 PRISM Live Studio를, <b className="text-slate-900">PC</b>는 PRISM 또는 OBS를 이용해 주세요. 아래 ‘PRISM · OBS’에서 설정 순서를 확인할 수 있어요.</p>
         </div>}
         {mobile && <div className="grid grid-cols-2 rounded-xl bg-slate-100 p-1">
           {["K-LIVE 앱","PRISM · OBS"].map((label,i)=><button type="button" key={label} aria-pressed={useApp===(i===0)} onClick={()=>{setShowKey(false);chooseApp(i===0)}} className={"rounded-lg py-3 text-sm font-bold "+(useApp===(i===0)?"bg-white text-blue-700 shadow-sm":"text-slate-600")}>{label}</button>)}
@@ -3135,7 +3128,7 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard, mobile }
         {!mobile && <div className="rounded-2xl border-2 border-brand-200 bg-gradient-to-r from-brand-50 to-brand-100/40 p-4 flex items-start gap-3">
           <Icon name="Lightbulb_icon" size={26} className="flex-shrink-0" />
           <p className="text-[12px] text-brand-800 leading-relaxed">
-            유튜브를 거치지 않고 OBS·PRISM 에서 <b>K LIVE BOX 서버로 직접 송출</b>합니다.
+            유튜브를 거치지 않고 PRISM·OBS에서 <b>K LIVE BOX 서버로 직접 송출</b>합니다.
             송출을 켜면 몇 초 뒤 시청 페이지에 영상이 나오고, 라이브 카드의 <b>시작</b>을 눌러야 {CREW_LABEL}들에게 LIVE 로 공개됩니다.
           </p>
         </div>}
@@ -3152,7 +3145,7 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard, mobile }
                 ? `시청 ${signal.viewerCount ?? 0}명 · 상태 ${signal.health === "STARVING" ? "불안정(업로드 대역폭 부족)" : "정상"}`
                 : signal?.error
                   ? `상태 조회 오류: ${signal.error}`
-                  : appActive ? "휴대폰 연결을 확인해 주세요. 앱 사용 중에는 스트림 키를 변경할 수 없어요." : "OBS·PRISM 에서 방송 시작을 누르면 10초 안에 여기에 표시됩니다"}
+                  : appActive ? "휴대폰 연결을 확인해 주세요. 앱 사용 중에는 스트림 키를 변경할 수 없어요." : "PRISM·OBS에서 방송 시작을 누르면 10초 안에 여기에 표시됩니다"}
             </p>
           </div>
           <button onClick={load} className="text-[11px] text-gray-500 hover:text-gray-700 underline flex-shrink-0">새로고침</button>
@@ -3218,15 +3211,7 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard, mobile }
           </button>
         </div>
 
-        {/* OBS 설정 순서 */}
-        <div className="bg-white border border-gray-200 rounded-xl p-3.5">
-          <p className="text-xs font-bold text-gray-700 mb-2 flex items-center gap-1"><Monitor size={13} /> OBS 설정 순서</p>
-          <ol className="space-y-1">
-            {OBS_STEPS.map((t, i) => (
-              <li key={i} className="text-[11px] text-gray-600 flex gap-2"><span className="text-brand-600 font-bold flex-shrink-0">{i + 1}.</span>{t}</li>
-            ))}
-          </ol>
-        </div>
+        <StreamSetupGuide platform="IVS" />
 
         {/* 권장 인코딩 */}
         <div className="bg-white border border-gray-200 rounded-xl p-3.5">
@@ -3266,6 +3251,7 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard, mobile }
   );
 }
 
+/* ── PRISM/OBS 송출 설정 모달 (B방식 — YouTube RTMP) ── */
 function StreamSetupModal({ live, onClose, onSaved, copyToClipboard }: {
   live: LiveStream; onClose: () => void; onSaved: () => void; copyToClipboard: (t: string) => void;
 }) {
@@ -3299,19 +3285,6 @@ function StreamSetupModal({ live, onClose, onSaved, copyToClipboard }: {
     }
   };
 
-  const OBS_STEPS = [
-    "OBS Studio 실행 → 설정 → 방송",
-    "서비스: YouTube - RTMP (또는 사용자 지정)",
-    `서버: ${YOUTUBE_RTMP_URL}`,
-    "스트림 키: 아래에 저장한 키 입력",
-    "확인 후 메인 화면에서 '방송 시작' 클릭",
-  ];
-  const PRISM_STEPS = [
-    "PRISM Live Studio 실행 → 방송 설정",
-    "커스텀 RTMP 선택",
-    `URL: ${YOUTUBE_RTMP_URL} / 스트림 키 동일 입력`,
-    "'Go Live' 클릭으로 송출 시작",
-  ];
   const ENCODING = [
     { label: "해상도", value: "1280×720 (720p)" },
     { label: "프레임레이트", value: "30fps" },
@@ -3320,14 +3293,14 @@ function StreamSetupModal({ live, onClose, onSaved, copyToClipboard }: {
   ];
 
   return (
-    <Modal title="송출 설정 (OBS · PRISM)" onClose={onClose} escToClose={false}>
+    <Modal title="송출 설정 (PRISM · OBS)" onClose={onClose} escToClose={false}>
       <div className="p-5 space-y-4 max-h-[70vh] overflow-y-auto">
         {/* 상단 안내 배너 */}
         <div className="rounded-2xl border-2 border-brand-200 bg-gradient-to-r from-brand-50 to-brand-100/40 p-4 flex items-start gap-3">
           <Icon name="Lightbulb_icon" size={26} className="flex-shrink-0" />
           <p className="text-[12px] text-brand-800 leading-relaxed">
             YouTube 스튜디오에서 발급받은 <b>스트림 키</b>를 아래에 저장하고,
-            OBS 또는 PRISM Live에 서버 주소와 함께 입력하면 유튜브로 송출됩니다.
+            PRISM 또는 OBS에 서버 주소와 함께 입력하면 유튜브로 송출됩니다.
             송출이 시작되면 K LIVE BOX 시청 페이지에 유튜브 방송이 자동으로 표시돼요.
           </p>
         </div>
@@ -3396,35 +3369,7 @@ function StreamSetupModal({ live, onClose, onSaved, copyToClipboard }: {
           </button>
         </div>
 
-        {/* OBS 설정 방법 */}
-        <div>
-          <p className="text-xs font-bold text-gray-800 mb-2 flex items-center gap-1.5">
-            <Icon name="Studio_icon" size={15} /> OBS Studio 설정 방법
-          </p>
-          <div className="space-y-2">
-            {OBS_STEPS.map((s, i) => (
-              <div key={i} className="flex gap-2.5 items-start">
-                <HexNumBadge size={20} fontSize={9} className="flex-shrink-0 mt-0.5">{i + 1}</HexNumBadge>
-                <p className="text-[12px] text-gray-700 leading-relaxed break-all">{s}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* PRISM 설정 방법 */}
-        <div>
-          <p className="text-xs font-bold text-gray-800 mb-2 flex items-center gap-1.5">
-            <Icon name="SnsLiveStream_icon" size={15} /> PRISM Live 설정 방법
-          </p>
-          <div className="space-y-2">
-            {PRISM_STEPS.map((s, i) => (
-              <div key={i} className="flex gap-2.5 items-start">
-                <HexNumBadge size={20} fontSize={9} className="flex-shrink-0 mt-0.5">{i + 1}</HexNumBadge>
-                <p className="text-[12px] text-gray-700 leading-relaxed break-all">{s}</p>
-              </div>
-            ))}
-          </div>
-        </div>
+        <StreamSetupGuide platform="YOUTUBE" />
 
         {/* 권장 인코딩 설정 */}
         <div>

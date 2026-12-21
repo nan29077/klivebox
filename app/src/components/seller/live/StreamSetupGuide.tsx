@@ -1,0 +1,58 @@
+"use client";
+
+import { useState } from "react";
+import { Monitor, Smartphone } from "lucide-react";
+import HexNumBadge from "@/components/shared/HexNumBadge";
+import { Tabs } from "@/components/ui/Tabs";
+
+const programs = [
+  { key: "PRISM", label: "PRISM 설정 순서", icon: <Smartphone size={14} aria-hidden /> },
+  { key: "OBS", label: "OBS 설정 순서", icon: <Monitor size={14} aria-hidden /> },
+] as const;
+
+export default function StreamSetupGuide({ platform }: { platform: "IVS" | "YOUTUBE" }) {
+  const [program, setProgram] = useState<(typeof programs)[number]["key"]>("PRISM");
+  const direct = platform === "IVS";
+  const server = direct ? "서버 주소(RTMPS)" : "YouTube RTMP 서버 주소";
+  const steps = program === "PRISM"
+    ? [
+        "PRISM Live Studio에서 채널을 추가하세요. 휴대폰은 방송 준비 화면에서, PC는 상단 채널 목록에서 시작하세요.",
+        "‘사용자 지정 RTMP(Custom RTMP)’를 선택하고 채널 이름을 입력하세요.",
+        `위 ${server}를 URL 칸에, 스트림 키를 스트림 키 칸에 붙여넣고 저장하세요.`,
+        "저장한 채널을 켜고 PRISM에서 ‘방송 시작(Go Live)’을 누르세요.",
+      ]
+    : [
+        "OBS Studio에서 ‘설정 → 방송’을 여세요.",
+        direct
+          ? "서비스에서 ‘사용자 지정(Custom)’을 선택하세요."
+          : "서비스에서 ‘YouTube - RTMP’ 또는 ‘사용자 지정(Custom)’을 선택하세요.",
+        `위 ${server}와 스트림 키를 각각 서버와 스트림 키 칸에 입력하세요.`,
+        "‘확인’을 누른 뒤 OBS 메인 화면에서 ‘방송 시작’을 누르세요.",
+      ];
+
+  if (direct) {
+    steps.push("이 화면에 ‘송출 신호 수신 중’이 표시되면 라이브 카드의 ‘시작’을 눌러 방송을 공개하세요.");
+  }
+
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white">
+      <Tabs
+        ariaLabel="송출 프로그램 설정 순서"
+        items={programs}
+        value={program}
+        onChange={setProgram}
+        className="[&_button]:flex-1 [&_button]:justify-center [&_button]:px-1 [&_button]:text-xs [&_button[aria-selected=true]]:text-brand-700"
+      />
+      <div role="tabpanel" aria-label={`${program} 설정 순서`} tabIndex={0}>
+        <ol className="space-y-2 p-3.5">
+          {steps.map((step, index) => (
+            <li key={index} className="flex items-start gap-2 text-xs leading-relaxed text-gray-700 break-keep">
+              <HexNumBadge size={20} fontSize={10} className="shrink-0">{index + 1}</HexNumBadge>
+              {step}
+            </li>
+          ))}
+        </ol>
+      </div>
+    </div>
+  );
+}

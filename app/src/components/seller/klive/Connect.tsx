@@ -1,6 +1,6 @@
 "use client";
 import { currentRoom, roomFetch, studioEventsPath } from "@/lib/live/roomClient";
-import { useEffect, useState, useRef, useCallback } from "react";
+import { useEffect, useId, useState, useRef, useCallback } from "react";
 import {
   Download,
   BookOpen,
@@ -31,7 +31,7 @@ const steps = [
       ],
       [
         "내 파일에서 설치 파일을 열어 주세요.",
-        "내 파일 → 다운로드에서 K-LIVE로 시작하는 .apk 파일을 선택하세요. K 라이브 박스에서 직접 받은 파일인지 먼저 확인하세요. PC와 iPhone은 방송 카드의 송출 설정을 이용하세요. iPhone 앱은 추후 출시 예정입니다.",
+        "내 파일 → 다운로드에서 K-LIVE로 시작하는 .apk 파일을 선택하세요. K 라이브 박스에서 직접 받은 파일인지 먼저 확인하세요.",
       ],
       [
         "출처를 확인하고 설치를 허용하세요.",
@@ -147,6 +147,7 @@ function Mark() {
   );
 }
 export function GetApp({ compact = false, toolbar = false }: { compact?: boolean; toolbar?: boolean }) {
+  const iosNoteId = useId();
   const [loginOpen, setLoginOpen] = useState(false);
   const [info, setInfo] = useState<{
     ready: boolean;
@@ -178,6 +179,7 @@ export function GetApp({ compact = false, toolbar = false }: { compact?: boolean
   const apk = (
     <a
       className={css.download}
+      aria-describedby={iosNoteId}
       href={info?.href || "/api/klive/apk"}
       download
       onClick={(e) => {
@@ -197,7 +199,10 @@ export function GetApp({ compact = false, toolbar = false }: { compact?: boolean
   );
   return (
     <div className={toolbar ? css.actions + " " + css.toolbar : css.actions}>
-      {apk}
+      <div className={css.downloadGroup}>
+        {apk}
+        <span id={iosNoteId} className={css.iosNote}>아이폰(iOS) 미지원</span>
+      </div>
       <button type="button" className={css.guide} onClick={() => go(0)}>
         <BookOpen size={17} />
         사용법 보기
@@ -304,6 +309,11 @@ export function GetApp({ compact = false, toolbar = false }: { compact?: boolean
               </a>
             )}
           </div>
+        )}
+        {page === 0 && (
+          <p className="mt-2 text-xs leading-relaxed text-slate-600 break-keep">
+            K-LIVE 앱은 안드로이드 전용입니다. 아이폰은 라이브 카드의 ‘송출 설정’에서 PRISM 설정 순서를 확인해 주세요.
+          </p>
         )}
         {page === 1 && <PairPanel />}
         <ol className={css.steps}>
