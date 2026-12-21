@@ -403,6 +403,7 @@ export async function GET(req: NextRequest) {
   const openRows = lives.filter((l) => l.status === "LIVE" || l.status === "SCHEDULED").flatMap((l) => l.products);
   const priceIssues = await livePriceIssues(seller.id, openRows);
   return NextResponse.json({
+    roomId: seller.id,
     lives: lives.map(l => ({
       ...l,
       ...(l.platform === "FACEBOOK" ? { fbChatForward: fbFlags[l.id]?.forward ?? true, fbLastError: fbFlags[l.id]?.lastError ?? null } : {}),
@@ -665,6 +666,7 @@ async function handlePost(req: NextRequest) {
     }, { timeout: 15000, maxWait: 10000 });
     if (!result.live) return NextResponse.json({ error: result.error }, { status: 409 });
     const { live, previous } = result;
+    invalidateHotCache("live-room:" + live.sellerId);
     if (previous) {
       afterLiveEnd(previous);
       // 교체로 끝난 방송을 보고 있던 시청 화면도 바로 종료 화면으로 바뀌게 한다(일반 종료와 같게)

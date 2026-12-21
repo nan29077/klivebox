@@ -1,4 +1,5 @@
 import { channelSlotIds } from "@/lib/liveChannel";
+import { liveRoomPath } from "@/lib/live/share";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isSellerLive, sellerProfileImage } from "@/lib/sellerLive";
@@ -33,6 +34,7 @@ export async function GET(request: Request) {
       ],
     },
     select: {
+      id: true,
       slug: true,
       shopName: true,
       shopLogo: true,
@@ -60,7 +62,7 @@ export async function GET(request: Request) {
       liveHref: (() => {
         const live = s.liveStreams?.[0];
         // 진행중 인앱 라이브는 항상 K 라이브 박스 시청페이지로 연결 (외부 URL 직접연결 금지)
-        if (live) return `/live/${live.shareCode}`;
+        if (live) return liveRoomPath(s.id, "channel");
         if (s.liveLink) return s.liveLink;
         return null;
       })(),

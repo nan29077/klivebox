@@ -20,8 +20,15 @@ export function entryFromSlug(slug: string | null | undefined): string | null {
 export function entryFromLiveCode(code: string | null | undefined): string | null {
   return code && CODE.test(code) ? `live:${code}` : null;
 }
-export function parseEntrySeller(value: string | null | undefined): { kind: "slug"; slug: string } | { kind: "live"; code: string } | null {
+export function entryFromRoomId(id: string): string | null {
+  return SLUG.test(id) ? `room:${id}` : null;
+}
+export function parseEntrySeller(value: string | null | undefined): { kind: "slug"; slug: string } | { kind: "live"; code: string } | { kind: "room"; id: string } | null {
   if (!value) return null;
+  if (value.startsWith("room:")) {
+    const id = value.slice(5);
+    return SLUG.test(id) ? { kind: "room", id } : null;
+  }
   if (value.startsWith("live:")) {
     const code = value.slice(5);
     return CODE.test(code) ? { kind: "live", code } : null;

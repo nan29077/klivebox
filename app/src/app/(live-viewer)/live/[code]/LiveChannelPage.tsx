@@ -2,7 +2,7 @@
 import {RoomLayer, type EffectSource} from "@/components/live/RoomEffect";
 import {useLiveProductEvents} from "@/lib/live/useLiveProductEvents";
 
-import { liveShareCard, liveSharePath, liveShareTitle } from "@/lib/live/share";
+import { liveRoomPath, liveShareCard, liveSharePath, liveShareTitle } from "@/lib/live/share";
 
 import AppearSellerChip from "@/components/live/AppearSellerChip";
 import LiveMarginBackdrop from "@/components/shared/LiveMarginBackdrop";
@@ -19,7 +19,7 @@ import { facebookEmbedUrl, isFacebookUrl } from "@/lib/livePlatform";
 
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -161,10 +161,10 @@ const formatDateTime = (d: string | null) => {
   return dt.toLocaleString("ko-KR", { month: "long", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" });
 };
 
-export default function LiveChannelPage() {
-  const params = useParams();
+export default function LiveChannelPage({ code, roomId }: { code: string; roomId?: string }) {
   const router = useRouter();
-  const code = (params?.code as string) ?? "";
+  const channelUrl = roomId ? liveRoomPath(roomId, "channel") : liveSharePath(code, "channel");
+  const watchUrl = roomId ? liveRoomPath(roomId, "watch") : liveSharePath(code, "watch");
   // 비로그인으로 시청 링크에 왔다가 대문으로 온 경우(?login=watch) 로그인하면 시청 화면으로 돌려보낸다(2026-12-16)
   const searchParams = useSearchParams();
   const fromWatchLink = searchParams?.get("login") === "watch";
@@ -232,7 +232,7 @@ export default function LiveChannelPage() {
         return;
       }
       // 이 셀러의 더 최신 LIVE 방송이 시작됐으면 해당 페이지로 이동
-      if (data.channel.activeShareCode) {
+      if (!roomId && data.channel.activeShareCode) {
         router.replace(`/live/${data.channel.activeShareCode}`);
         return;
       }
@@ -250,7 +250,7 @@ export default function LiveChannelPage() {
     } finally {
       if (!request.signal.aborted) setLoading(false);
     }
-  }, [code, router]);
+  }, [code, roomId, router]);
 
   useEffect(() => {
     setLoading(true);
@@ -294,7 +294,7 @@ export default function LiveChannelPage() {
       const res = await fetch(`/api/live/${code}/follow`, { method: "POST" });
       if (res.status === 401) {
         showToast("로그인이 필요합니다");
-        setTimeout(() => router.push(`/auth/login?callbackUrl=/live/${code}`), 800);
+        setTimeout(() => router.push(`/auth/login?callbackUrl=${channelUrl}`), 800);
         return;
       }
       const data = await res.json();
@@ -338,7 +338,7 @@ export default function LiveChannelPage() {
     finally { setOrdersLoading(false); }
   };
 
-  const shareUrl = typeof window !== "undefined" ? window.location.origin + liveSharePath(code, "channel") : "";
+  const shareUrl = typeof window !== "undefined" ? window.location.origin + channelUrl : "";
   const handleCopyUrl = () => {
     navigator.clipboard.writeText(shareUrl)
       .then(() => { setShowShare(false); showToast("채널 링크가 복사되었습니다!"); })
@@ -358,7 +358,7 @@ export default function LiveChannelPage() {
   const toggleAlarm = async (liveId: string, title: string) => {
     if (alarmPending) return;
     if (!channel?.isLoggedIn) {
-      router.push(`/auth/login?callbackUrl=/live/${code}`);
+      router.push(`/auth/login?callbackUrl=${channelUrl}`);
       return;
     }
     const enabled = !alarmSet[liveId];
@@ -429,7 +429,6 @@ export default function LiveChannelPage() {
   const THEME = siteSettings.themeColor || HONEY;
   const BTN_COLOR = siteSettings.buttonColor || HONEY;
   const productUrl = (id: string) => `/products/${id}?sellerId=${channel.seller.id}${isLive ? `&from=live&live=${channel.id}` : ""}`;
-  const watchUrl = `/live/${code}/watch`;
   const specialProducts = channel.products.filter(
     p => p.livePrice !== null && p.livePrice < p.product.basePrice
   );
@@ -458,7 +457,7 @@ export default function LiveChannelPage() {
       <RoomLayer live={channel} lobby />
       <LiveMarginBackdrop designId={siteSettings.marginDesign} />
       {/* 비로그인 사용자: 소셜 로그인 유도 */}
-      <ShopLoginGate sellerName={channel.seller.shopName} sellerSlug={channel.seller.slug} callbackPath={fromWatchLink ? `/live/${code}/watch` : undefined} />
+      <ShopLoginGate sellerName={channel.seller.shopName} sellerSlug={channel.seller.slug} callbackPath={fromWatchLink ? watchUrl : undefined} />
       {/* 배송지 미등록 사용자: 배송지 입력 팝업 (1회, DB에 저장된 사용자는 표시 안 함) */}
       <ShopAddressPopup sellerSlug={channel.seller.slug} />
       <div className="max-w-[480px] mx-auto min-h-screen flex flex-col bg-white/60 shadow-[0_0_24px_rgba(212,160,23,0.08)]">
@@ -988,7 +987,7 @@ export default function LiveChannelPage() {
             <User size={34} className="text-brand-300 mx-auto" />
             <p className="text-[13px] font-bold mt-3" style={{ color: BROWN }}>로그인이 필요해요</p>
             <p className="text-[11px] text-gray-400 mt-1">로그인하고 주문 내역을 확인해보세요</p>
-            <Link href={`/auth/login?callbackUrl=/live/${code}`} className="inline-block mt-4 px-6 py-2.5 rounded-full text-[12px] font-bold shadow-sm" style={{ backgroundColor: "#e8f1ff", color: "#0050C8", boxShadow: "inset 0 0 0 1px #c9dcfb" }}>
+            <Link href={`/auth/login?callbackUrl=${channelUrl}`} className="inline-block mt-4 px-6 py-2.5 rounded-full text-[12px] font-bold shadow-sm" style={{ backgroundColor: "#e8f1ff", color: "#0050C8", boxShadow: "inset 0 0 0 1px #c9dcfb" }}>
               로그인 하러가기
             </Link>
           </div>
@@ -1105,7 +1104,7 @@ export default function LiveChannelPage() {
             <p className="text-[13px] font-bold mt-3" style={{ color: BROWN }}>로그인이 필요해요</p>
             <p className="text-[11px] text-gray-400 mt-1">로그인 후 마이페이지를 이용해보세요</p>
             <Link
-              href={`/auth/login?callbackUrl=/live/${code}`}
+              href={`/auth/login?callbackUrl=${channelUrl}`}
               className="inline-block mt-4 px-6 py-2.5 rounded-full text-[12px] font-bold shadow-sm"
               style={{ backgroundColor: "#e8f1ff", color: "#0050C8", boxShadow: "inset 0 0 0 1px #c9dcfb" }}
             >
@@ -1203,7 +1202,7 @@ export default function LiveChannelPage() {
             <User size={34} className="text-brand-300 mx-auto" />
             <p className="text-[13px] font-bold mt-3" style={{ color: BROWN }}>로그인이 필요해요</p>
             <p className="text-[11px] text-gray-400 mt-1">로그인하고 장바구니를 확인해보세요</p>
-            <Link href={`/auth/login?callbackUrl=/live/${code}`} className="inline-block mt-4 px-6 py-2.5 rounded-full text-[12px] font-bold shadow-sm" style={{ backgroundColor: "#e8f1ff", color: "#0050C8", boxShadow: "inset 0 0 0 1px #c9dcfb" }}>
+            <Link href={`/auth/login?callbackUrl=${channelUrl}`} className="inline-block mt-4 px-6 py-2.5 rounded-full text-[12px] font-bold shadow-sm" style={{ backgroundColor: "#e8f1ff", color: "#0050C8", boxShadow: "inset 0 0 0 1px #c9dcfb" }}>
               로그인 하러가기
             </Link>
           </div>

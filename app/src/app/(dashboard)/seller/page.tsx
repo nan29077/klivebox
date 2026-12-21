@@ -44,7 +44,7 @@ export default async function SellerDashboard() {
     where: { userId: session!.user!.id },
     include: {
       liveStreams: {
-        orderBy: { createdAt: "desc" }, take: 30,
+        where: { status: "LIVE" }, orderBy: { startedAt: "desc" }, take: 1,
         select: { status: true, shareCode: true, shareSlogan: true },
       },
       _count: {
@@ -56,9 +56,7 @@ export default async function SellerDashboard() {
   });
 
   if (!seller) redirect("/");
-  // 내 라이브 코드가 연결하는 방송과 동일하게 진행 중인 방송을 우선한다.
-  const linkedLive = seller.liveStreams.find(live => live.status === "LIVE")
-    ?? (seller.isManualLive && seller.liveLink ? undefined : seller.liveStreams[0]);
+  const linkedLive = seller.liveStreams[0];
   // 2026-12-08 2차: 소속 파트너·에이전시가 개인 방송을 꺼 둔 셀러는 라이브 바로가기 카드를 숨긴다
   const personalLiveOff = !!(await import("@/lib/liveChannel").then((m) => m.personalLiveBlock(seller.id)).catch(() => null));
 
@@ -401,7 +399,7 @@ export default async function SellerDashboard() {
       </div>
 
       {/* 내 라이브 코드 + 공유 */}
-      <SellerLiveCodeCard code={seller.slug} shopName={seller.shopName} linkedLive={linkedLive} />
+      <SellerLiveCodeCard roomId={seller.id} code={seller.slug} shopName={seller.shopName} linkedLive={linkedLive} />
 
       {/* 최근 주문 */}
       <div>

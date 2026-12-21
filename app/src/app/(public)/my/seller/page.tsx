@@ -2,6 +2,7 @@ import BackLink from "@/components/shared/BackLink";
 import { Icon } from "@/components/shared/Icon";
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import { liveRoomPath } from "@/lib/live/share";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getShopAwareLoginPath } from "@/lib/shopLoginRedirect";
@@ -158,7 +159,7 @@ export default async function MySellerPage() {
                   <Link
                     href={
                       live && seller.liveStreams[0]?.shareCode
-                        ? `/live/${seller.liveStreams[0].shareCode}`
+                        ? liveRoomPath(seller.id, "channel")
                         : `/shop/${seller.slug}`
                     }
                     className="flex items-center gap-3 p-4 hover:bg-gray-50 transition-colors"
@@ -208,7 +209,7 @@ export default async function MySellerPage() {
                     {live &&
                       (seller.liveStreams[0]?.shareCode ? (
                         <Link
-                          href={`/live/${seller.liveStreams[0].shareCode}`}
+                          href={liveRoomPath(seller.id, "channel")}
                           className="w-full flex items-center justify-center gap-1.5 bg-black text-white text-sm font-bold py-2.5 rounded-xl hover:bg-gray-900"
                         >
                           라이브 바로가기

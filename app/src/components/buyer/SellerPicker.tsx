@@ -5,6 +5,7 @@
 //  - 셀러 1명만 고른다. 미리보기는 아래에서 올라오는 창(PC는 가운데 창)
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Radio, Search, Users, X } from "lucide-react";
+import { liveRoomPath } from "@/lib/live/share";
 import SafeImage from "@/components/shared/SafeImage";
 import { pickSellerAvatar } from "@/lib/defaults";
 
@@ -206,7 +207,7 @@ export default function SellerPicker({
             </div>
             {preview.intro && <p className="mt-3 text-sm leading-relaxed text-gray-600">{preview.intro}</p>}
             <div className="mt-4 grid grid-cols-2 gap-2">
-              <a href={preview.isLive && preview.liveCode ? `/live/${preview.liveCode}` : `/shop/${preview.slug}`} target="_blank" rel="noreferrer" className="rounded-xl bg-gray-100 py-3 text-center text-sm font-semibold text-gray-700">{preview.isLive ? "방송 보기" : "샵 둘러보기"}</a>
+              <a href={preview.isLive && preview.liveCode ? liveRoomPath(preview.id, "channel") : `/shop/${preview.slug}`} target="_blank" rel="noreferrer" className="rounded-xl bg-gray-100 py-3 text-center text-sm font-semibold text-gray-700">{preview.isLive ? "방송 보기" : "샵 둘러보기"}</a>
               <button onClick={() => { setPicked(preview); setPreview(null); }} className="rounded-xl bg-brand-500 py-3 text-sm font-bold text-white" data-strong>이 셀러 선택</button>
             </div>
           </div>

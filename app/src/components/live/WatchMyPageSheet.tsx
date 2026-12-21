@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { liveRoomPath } from "@/lib/live/share";
 import {
   X, Settings, ShoppingCart, Heart, Star, Package,
   Bell, LogOut, ChevronRight, MapPin, Gift, Ticket,
@@ -306,7 +307,7 @@ export default function WatchMyPageSheet({ open, onClose }: Props) {
                         {data.pickedSellers.slice(0, 8).map(({ seller }) => {
                           const isLive = seller.liveStreams.length > 0 || seller.isManualLive;
                           const href = isLive && seller.liveStreams[0]?.shareCode
-                            ? `/live/${seller.liveStreams[0].shareCode}`
+                            ? liveRoomPath(seller.id, "channel")
                             : `/shop/${seller.slug}`;
                           return (
                             <Link

@@ -17,6 +17,7 @@ import { AGENCY_LABEL, MALL_NAME, SELLER_SERVICE_NAME } from "@/lib/accountLabel
 import OrgOccupationField from "@/components/account/OrgOccupationField";
 import AgencyPartnersTab from "@/components/agency/AgencyPartnersTab";
 import HostLiveChannel from "@/components/live/HostLiveChannel";
+import { liveRoomPath } from "@/lib/live/share";
 import PointDebtBanner from "@/components/shared/PointDebtBanner";
 import { composeOrgOccupation, orgOccupationError, splitOrgOccupation, type OrgOccupationPick } from "@/lib/orgOccupation";
 
@@ -284,7 +285,7 @@ function HomeTab({ d, agency }: { d: Dash; agency: Agency }) {
           <h2 className="mb-3 flex items-center gap-1.5 text-sm font-bold text-gray-900"><Radio className="h-4 w-4 text-rose-500" /> 지금 라이브 중인 소속 셀러</h2>
           <div className="flex gap-3 overflow-x-auto pb-1">
             {live.map((s) => (
-              <a key={s.userId} href={s.liveCode ? `/live/${s.liveCode}` : s.slug ? `/shop/${s.slug}` : "#"} target="_blank" rel="noreferrer" className="flex w-24 shrink-0 flex-col items-center rounded-xl bg-rose-50 p-3 text-center">
+              <a key={s.userId} href={s.liveCode && s.sellerId ? liveRoomPath(s.sellerId, "channel") : s.slug ? `/shop/${s.slug}` : "#"} target="_blank" rel="noreferrer" className="flex w-24 shrink-0 flex-col items-center rounded-xl bg-rose-50 p-3 text-center">
                 <span className="rounded-full bg-rose-500 px-1.5 text-[10px] font-bold text-white">LIVE</span>
                 <span className="mt-1.5 line-clamp-2 text-xs font-semibold text-gray-800">{s.shopName ?? s.name}</span>
               </a>

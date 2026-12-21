@@ -1,7 +1,8 @@
 "use client";
 
 import LiveShareSloganField from "@/components/seller/live/LiveShareSloganField";
-import { liveShareCard, normalizeLiveSlogan, shareLiveChannelOnKakao } from "@/lib/live/share";
+import { liveRoomPath, liveShareCard, liveSharePath, normalizeLiveSlogan, shareLiveChannelOnKakao } from "@/lib/live/share";
+import LiveRoomLinks from "@/components/live/LiveRoomLinks";
 
 import ChannelAppearancePicker, { PersonalLiveNotice } from "@/components/live/ChannelAppearancePicker";
 import LiveMarginDesignPicker from "@/components/seller/LiveMarginDesignPicker";
@@ -52,6 +53,7 @@ import { useLiveProductEvents } from "@/lib/live/useLiveProductEvents";
 import { useLiveScreenWakeLock } from "@/lib/live/useLiveScreenWakeLock";
 
 interface LiveStream {
+  sellerId: string;
   id: string; title: string; shareSlogan: string | null; description: string | null; thumbnailImage: string | null;
   status: "SCHEDULED" | "LIVE" | "ENDED" | "CANCELLED";
   scheduledAt: string | null; startedAt: string | null; endedAt: string | null;
@@ -145,11 +147,16 @@ interface Product {
 
 type PendingCoupon = { code: string; discountType: "PERCENT" | "AMOUNT"; discountValue: string; minOrderAmount: string; validDays: string; maxCount: string };
 
+function broadcastPath(live: LiveStream) {
+  return live.status === "LIVE" ? liveRoomPath(live.sellerId, "channel") : liveSharePath(live.shareCode, "channel");
+}
+
 export default function SellerLivePage() {
   const { appAlert, appConfirm } = useAppDialog();
   const toast = useToast();
   const { liveCommerce: FEATURE_LIVE_COMMERCE } = useFeatureFlags();
   const [lives, setLives] = useState<LiveStream[]>([]);
+  const [roomId, setRoomId] = useState("");
   const [loading, setLoading] = useState(true);
   const [products, setProducts] = useState<Product[]>([]);
   const [creating, setCreating] = useState(false);
@@ -278,6 +285,7 @@ export default function SellerLivePage() {
       const res = await fetch("/api/live", { cache: "no-store" });
       const data = await res.json();
       if (!res.ok || !Array.isArray(data.lives)) throw new Error();
+      setRoomId(data.roomId);
       setLives(data.lives);
       setLivesFailed(false);
       setLastUpdated(new Date().toLocaleTimeString("ko-KR"));
@@ -936,6 +944,16 @@ export default function SellerLivePage() {
 
       {/* 2026-12-08 K 라이브 박스: 소속 파트너·에이전시가 개인 방송을 꺼 두었으면 안내 */}
       <PersonalLiveNotice />
+
+      {roomId && activeTab === "live" && (
+        <section className="mb-4 grid items-center gap-3 rounded-2xl border border-brand-100 bg-white p-4 sm:grid-cols-[1fr_220px]">
+          <div>
+            <h2 className="text-sm font-bold text-gray-900">{channelRoomNo ? `방송실 ${channelRoomNo}` : "내 방송실"} 고정 링크</h2>
+            <p className="mt-1 text-xs leading-5 text-gray-600">대문과 시청 주소는 계속 같아요. 새 라이브를 만들거나 예약해도 기존 방송이 유지되고, 실제로 시작하면 새 방송으로 바뀝니다.</p>
+          </div>
+          <LiveRoomLinks roomId={roomId} roomNo={channelRoomNo} />
+        </section>
+      )}
 
       {/* 자체 송출 포인트 알림(2026-12-16): 새 키 발급 안내·남은 송출 시간 경고 */}
       <LivePointChargeReturnNotice onDone={loadIvsInfo} />
@@ -1889,12 +1907,12 @@ export default function SellerLivePage() {
               </div>
             )}
             <div className="bg-brand-50 rounded-xl p-3 border border-brand-100">
-              <p className="text-xs font-bold text-brand-700 mb-1">라이브 공유 링크</p>
+              <p className="text-xs font-bold text-brand-700 mb-1">{detailLive.status === "LIVE" ? "고정 대문 링크" : "이 방송의 개별 링크"}</p>
               <div className="flex items-center gap-2">
                 <code className="text-[11px] bg-white px-2.5 py-1.5 rounded-lg flex-1 truncate text-brand-700 border border-brand-200">
-                  {`${origin}/live/${detailLive.shareCode}`}
+                  {origin + broadcastPath(detailLive)}
                 </code>
-                <button onClick={() => copyToClipboard(`${origin || window.location.origin}/live/${detailLive.shareCode}`)} aria-label="공유 링크 복사" className="p-1.5 text-brand-400 hover:text-brand-600 bg-white rounded-lg border border-brand-200"><Icon name="Copy" size={14} /></button>
+                <button onClick={() => copyToClipboard(window.location.origin + broadcastPath(detailLive))} aria-label="공유 링크 복사" className="p-1.5 text-brand-400 hover:text-brand-600 bg-white rounded-lg border border-brand-200"><Icon name="Copy" size={14} /></button>
               </div>
             </div>
 
@@ -2371,7 +2389,7 @@ function LiveCard({ live, onAction, actionLoading, onDetail, productControls, on
   // 렌더 중 window 접근 대신 마운트 후 origin 을 설정 (SellerLiveCodeCard 와 같은 방식)
   const [origin, setOrigin] = useState("");
   useEffect(() => { setOrigin(window.location.origin); }, []);
-  const liveUrl = `${origin}/live/${live.shareCode}`;
+  const liveUrl = origin + broadcastPath(live);
   const formatDate = (d: string | null) => (d ? fmtDateTime(d, "") : "");
 
   // ★ 외부 라이브 URL 인라인 편집 (SCHEDULED/LIVE 만 활성).
@@ -2535,7 +2553,7 @@ function LiveCard({ live, onAction, actionLoading, onDetail, productControls, on
         </div>
         <div className="flex items-center gap-1.5">
           <button onClick={() => copyToClipboard(shareUrl)} className="text-[10px] text-brand-700 bg-brand-50 flex items-center gap-1 font-medium px-2.5 py-1.5 rounded-lg hover:bg-brand-100 transition-colors">
-            URL 복사
+            {live.status === "LIVE" ? "고정 대문 복사" : "개별 링크 복사"}
           </button>
           {/* 카카오톡 공유는 진행·예정 라이브에서만 */}
           {(live.status === "LIVE" || live.status === "SCHEDULED") && (
@@ -2666,7 +2684,7 @@ function LiveCard({ live, onAction, actionLoading, onDetail, productControls, on
           </>
         )}
 
-        <a href={`/live/${live.shareCode}`} target="_blank" rel="noopener noreferrer" className={buttonClass("secondary", "sm", { className: "h-9 text-[12px] gap-1" })}>
+        <a href={broadcastPath(live)} target="_blank" rel="noopener noreferrer" className={buttonClass("secondary", "sm", { className: "h-9 text-[12px] gap-1" })}>
           <Icon name="ArrowRight" size={12} /> 시청페이지
         </a>
 

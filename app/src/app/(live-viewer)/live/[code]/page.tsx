@@ -9,6 +9,6 @@ export function generateMetadata({ params, searchParams }: {
   return liveShareMetadata(params.code, searchParams.login === "watch" ? "watch" : "channel");
 }
 
-export default function Page() {
-  return <LiveChannelPage />;
+export default function Page({ params }: { params: { code: string } }) {
+  return <LiveChannelPage code={params.code} />;
 }

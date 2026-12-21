@@ -4,7 +4,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const {
-  LIVE_SLOGAN_MAX, LIVE_SHARE_CARDS, liveShareCard, liveSharePath, liveShareTitle,
+  LIVE_SLOGAN_MAX, LIVE_SHARE_CARDS, liveRoomPath, liveShareCard, liveSharePath, liveShareTitle,
   normalizeLiveSlogan, sloganLayout, shareLiveChannelOnKakao,
 } = require("../../src/lib/live/share.ts");
 
@@ -25,6 +25,9 @@ test("슬로건이 없는 방송은 대문과 시청 화면에 서로 다른 기
 });
 
 test("대문과 시청 링크를 구분하고 입력 문구는 이미지 주소에 직접 넣지 않는다", () => {
+  assert.equal(liveRoomPath("room1", "channel"), "/live-room/room1");
+  assert.equal(liveRoomPath("room1", "watch"), "/live-room/room1/watch");
+  assert.notEqual(liveRoomPath("room1", "watch"), liveRoomPath("room2", "watch"));
   assert.equal(liveSharePath("a1", "channel"), "/live/a1");
   assert.equal(liveSharePath("a1", "watch"), "/live/a1/watch");
   assert.equal(liveShareTitle("watch", "상점", "봄 신상품"), "봄 신상품 | 상점");

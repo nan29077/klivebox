@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { Maximize2, PictureInPicture2, Volume2, VolumeX, X } from "lucide-react";
 import IvsPlayer, { type IvsPlayerHandle } from "@/components/live/IvsPlayer";
+import { liveRoomPath, liveSharePath } from "@/lib/live/share";
 import { MINI_LIVE_EVENT, closeMiniLive, readMiniLive, systemPipSupported, type MiniLiveInfo } from "@/lib/live/miniLive";
 
 const POS_KEY = "klb.miniLive.pos";
@@ -51,8 +52,10 @@ export default function MiniLivePlayer() {
   }, []);
 
   // 시청 화면(어느 방송이든)과 이 방송의 대문에서는 숨긴다(대문은 자체 미리보기가 있음). 기록은 남겨 다른 화면에서 다시 뜬다.
-  const onWatch = /^\/live\/[^/]+\/watch\/?$/.test(pathname);
-  const onSameLobby = !!info && pathname.replace(/\/$/, "") === `/live/${info.code}`;
+  const onWatch = /^\/live(?:-room)?\/[^/]+\/watch\/?$/.test(pathname);
+  const lobby = pathname.replace(/\/$/, "");
+  const onSameLobby = !!info && (lobby === liveSharePath(info.code, "channel")
+    || (!!info.roomId && lobby === liveRoomPath(info.roomId, "channel")));
   const onManage = MANAGE_PATH.test(pathname);
   const visible = !!info && !embedded && !onWatch && !onSameLobby && !onManage;
 
@@ -111,7 +114,7 @@ export default function MiniLivePlayer() {
 
   const goWatch = () => {
     if (!info) return;
-    router.push(`/live/${info.code}/watch`);
+    router.push(info.roomId ? liveRoomPath(info.roomId, "watch") : liveSharePath(info.code, "watch"));
   };
 
   // 끌어서 옮기기 — 살짝 누르기는 방송 화면으로 이동

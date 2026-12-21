@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
+import { liveRoomPath } from "@/lib/live/share";
 import { prisma } from "@/lib/prisma";
 import { viewerLivePrices } from "@/lib/live/priceServer";
 import { parseQuickProductOptions, type QuickProductOption } from "@/lib/quickProduct";
@@ -184,13 +185,13 @@ export default async function SellerShopPage({
   const sellerLiveOn = FEATURE_LIVE_COMMERCE && (seller.featureLiveCommerce ?? false);
   // ★ 라이브 진행 여부 — 인앱 시청 페이지(/live)와 분리.
   //   프로필 LIVE 뱃지: 셀러가 직접 켠 "라이브 중 표시"(isManualLive) 또는 실제 진행중 라이브일 때 노출.
-  //   링크 우선순위: 진행중 인앱 라이브 /live/shareCode > 수동 liveLink.
+  //   링크 우선순위: 진행 중인 방송실 대문 > 수동 liveLink.
   const currentLiveRaw = seller.liveStreams.find((l) => l.status === "LIVE") || null;
   const manualLiveOn = (seller as any).isManualLive ?? false;
   const manualLiveLink = (seller as any).liveLink || null;
   // 진행중 라이브는 항상 K 라이브 박스 시청페이지로 연결 (외부 URL 직접연결 금지).
   //   라이브 커머스 스위치가 꺼져 있어도 방송 중이면 수동 liveLink(유튜브 등)보다 시청페이지를 우선한다.
-  const inAppLiveHref = currentLiveRaw ? `/live/${currentLiveRaw.shareCode}` : null;
+  const inAppLiveHref = currentLiveRaw ? liveRoomPath(seller.id, "channel") : null;
   // 최종 프로필 링크: 1) 진행중 라이브 → 인앱 시청페이지 2) (인앱 라이브 없는 수동표시) 수동 liveLink
   const profileLiveHref = inAppLiveHref || manualLiveLink || null;
   const showProfileLive = manualLiveOn || !!currentLiveRaw;

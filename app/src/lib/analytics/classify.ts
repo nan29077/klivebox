@@ -221,7 +221,7 @@ export function classifyPage(path: string, query?: URLSearchParams | null): { pa
     const ref = query?.get("ref");
     return { pageType: "PRODUCT", shopSlug: ref && SLUG_OK.test(ref) ? ref : null };
   }
-  if (seg[0] === "live" || seg[0] === "live-code") return { pageType: "LIVE", shopSlug: null };
+  if (seg[0] === "live" || seg[0] === "live-code" || seg[0] === "live-room") return { pageType: "LIVE", shopSlug: null };
   if (seg[0] === "content") return { pageType: "CONTENT", shopSlug: null };
   if ((seg[0] === "auth" && seg[1] === "register") || seg[0] === "become-seller" || seg[0] === "seller-apply") {
     return { pageType: "SIGNUP", shopSlug: null };

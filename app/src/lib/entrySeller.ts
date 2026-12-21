@@ -5,12 +5,15 @@ import { prisma } from "@/lib/prisma";
 import { channelLiveInfo } from "@/lib/liveChannel";
 import { pickableSellerByRef, type PickableSeller } from "@/lib/sellerPicker";
 import { parseEntrySeller } from "@/lib/entrySellerCookie";
+import { resolveLiveRoom } from "@/lib/live/room";
 
 export async function resolveEntrySeller(value: string | null | undefined): Promise<PickableSeller | null> {
   const entry = parseEntrySeller(value);
   if (!entry) return null;
   if (entry.kind === "slug") return pickableSellerByRef(entry.slug);
-  const live = await prisma.liveStream.findUnique({ where: { shareCode: entry.code }, select: { id: true, sellerId: true } });
+  const code = entry.kind === "room" ? (await resolveLiveRoom(entry.id))?.code : entry.code;
+  if (!code) return entry.kind === "room" ? pickableSellerByRef(entry.id) : null;
+  const live = await prisma.liveStream.findUnique({ where: { shareCode: code }, select: { id: true, sellerId: true } });
   if (!live) return null;
   const info = (await channelLiveInfo([{ id: live.id, sellerId: live.sellerId }]).catch(() => new Map())).get(live.id) ?? null;
   const sellerId = info ? info.appear?.id ?? null : live.sellerId;

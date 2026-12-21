@@ -27,6 +27,11 @@ export function liveSharePath(code: string, kind: LiveShareKind) {
   return `/live/${encodeURIComponent(code)}${kind === "watch" ? "/watch" : ""}`;
 }
 
+// 개인 셀러 또는 채널의 각 방송실에 배정된 프로필 ID. 진행 셀러와 대표 샵은 바뀔 수 있다.
+export function liveRoomPath(roomId: string, kind: LiveShareKind) {
+  return `/live-room/${encodeURIComponent(roomId)}${kind === "watch" ? "/watch" : ""}`;
+}
+
 export function liveShareTitle(kind: LiveShareKind, channel?: string, broadcast?: string) {
   const name = channel?.trim() || "K 라이브 박스";
   const title = broadcast?.trim().replace(/\s+/g, " ");

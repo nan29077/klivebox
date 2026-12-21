@@ -2,14 +2,14 @@
 import ViewerPurchase, {type ViewerAlerts} from "@/components/live/ViewerPurchase";
 import {RoomLayer, type EffectSource} from "@/components/live/RoomEffect";
 
-import { liveShareCard, liveSharePath, liveShareTitle } from "@/lib/live/share";
+import { liveRoomPath, liveShareCard, liveSharePath, liveShareTitle } from "@/lib/live/share";
 
 import { shippingLabel, computeProductShipping } from "@/lib/shipping";
 import AppearSellerChip from "@/components/live/AppearSellerChip";
 import LiveSellerAvatar from "@/components/live/LiveSellerAvatar";
 
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -176,10 +176,10 @@ function BottomSheet({ title, onClose, children }: { title: string; onClose: () 
 }
 
 // ══════════════════════════════════════════════════════════════════
-export default function LiveWatchPage() {
-  const params = useParams();
+export default function LiveWatchPage({ params }: { params: { code: string; roomId?: string } }) {
+  const { code, roomId } = params;
   const router = useRouter();
-  const code = (params?.code as string) ?? "";
+  const watchUrl = roomId ? liveRoomPath(roomId, "watch") : liveSharePath(code, "watch");
   const { data: session } = useSession();
 
   // ── 기본 상태 ────────────────────────────────────────────────
@@ -800,9 +800,11 @@ export default function LiveWatchPage() {
     closeMiniLive();
     return () => {
       const info = miniRef.current;
-      if (info) openMiniLive({ ...info, muted: mutedRef.current });
+      if (info && (!roomId || window.location.pathname !== watchUrl)) {
+        openMiniLive({ ...info, roomId, muted: mutedRef.current });
+      }
     };
-  }, [code]);
+  }, [code, roomId, watchUrl]);
 
   // 방송 중 휴대폰 화면이 꺼지지 않게(2026-12-16) — 버튼 없이 자동, 방송이 끝나면 푼다
   useLiveScreenWakeLock(isLiveNow);
@@ -897,7 +899,7 @@ export default function LiveWatchPage() {
     }
   };
 
-  const shareUrl = typeof window !== "undefined" ? window.location.origin + liveSharePath(code, "watch") : "";
+  const shareUrl = typeof window !== "undefined" ? window.location.origin + watchUrl : "";
   const handleCopyUrl = () => {
     navigator.clipboard.writeText(shareUrl)
       .then(() => { setShowSharePopup(false); showToast("링크가 복사되었습니다."); })
@@ -971,7 +973,7 @@ export default function LiveWatchPage() {
       <p className="text-lg font-bold mb-2">라이브를 찾을 수 없습니다</p>
       <p className="text-sm text-white/40 mb-6">{error || "잘못된 주소이거나 종료된 라이브입니다."}</p>
       <button type="button" onClick={fetchLive} className="mb-4 underline text-sm">다시 시도</button>
-      <Link href={`/live/${code}`} className="px-5 py-2.5 text-white rounded-xl text-sm font-bold hover:opacity-80" style={{ backgroundColor: "#e8f1ff", color: "#0050C8", boxShadow: "inset 0 0 0 1px #c9dcfb" }}>
+      <Link href={roomId ? liveRoomPath(roomId, "channel") : liveSharePath(code, "channel")} className="px-5 py-2.5 text-white rounded-xl text-sm font-bold hover:opacity-80" style={{ backgroundColor: "#e8f1ff", color: "#0050C8", boxShadow: "inset 0 0 0 1px #c9dcfb" }}>
         채널로 이동
       </Link>
     </div>

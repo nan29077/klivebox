@@ -4,6 +4,7 @@
 
 export type MiniLiveInfo = {
   code: string;
+  roomId?: string;
   title: string;
   platform: "IVS" | "YOUTUBE";
   /** 자체 송출 재생 주소 또는 유튜브 삽입 주소 */

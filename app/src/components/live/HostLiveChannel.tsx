@@ -5,9 +5,10 @@
 //  - 소속 셀러 설정: 개인 방송 허용(기본값 + 셀러별) · 진행 셀러 출연 수수료(기본값 + 셀러별)
 import { useCallback, useEffect, useState } from "react";
 import { signIn } from "next-auth/react";
-import { ExternalLink, Package, Radio, Receipt, Search, Store, Users } from "lucide-react";
+import { Package, Radio, Receipt, Search, Store, Users } from "lucide-react";
 import { useAppDialog } from "@/components/shared/AppDialog";
 import PointDebtBanner from "@/components/shared/PointDebtBanner";
+import LiveRoomLinks from "./LiveRoomLinks";
 
 type HostType = "PARTNER" | "AGENCY";
 type Slot = {
@@ -168,6 +169,7 @@ export default function HostLiveChannel({ hostType }: { hostType: HostType }) {
 
       <div className={card}>
         <h3 className="text-base font-bold text-gray-900">방송실</h3>
+        <p className="mt-1 text-xs leading-5 text-gray-600">방송실마다 대문과 시청 주소가 따로 있어요. 새 라이브를 시작하면 같은 주소에서 방송만 바뀝니다.</p>
         <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {slots.map((sl) => (
             <div key={sl.slotNo} className={`rounded-xl border p-3.5 ${sl.live?.status === "LIVE" ? "border-rose-300 bg-rose-50/40" : "border-gray-200"}`} data-testid="host-live-slot">
@@ -185,15 +187,11 @@ export default function HostLiveChannel({ hostType }: { hostType: HostType }) {
               </div>
               <p className="mt-1 truncate text-[13px] text-gray-700">{sl.live ? sl.live.title : "만든 방송이 없어요"}</p>
               <p className="text-[12px] text-gray-500">진행 셀러: {sl.appearSeller ? sl.appearSeller.shopName : "없음"}</p>
-              <div className="mt-2 flex gap-1.5">
+              <div className="mt-3 grid gap-2">
                 <button className={`${btn} ${PRIMARY}`} disabled={busy || sl.locked} onClick={() => enter(sl.slotNo)} data-testid="host-live-enter">
                   방송실 들어가기
                 </button>
-                {sl.live && (
-                  <a className={`${btn} ${SOFT}`} href={`/live/${sl.live.shareCode}`} target="_blank" rel="noreferrer">
-                    <ExternalLink className="h-3.5 w-3.5" /> 시청 화면
-                  </a>
-                )}
+                <LiveRoomLinks roomId={sl.sellerId} roomNo={sl.slotNo} />
               </div>
             </div>
           ))}

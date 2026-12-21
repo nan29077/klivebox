@@ -1,6 +1,7 @@
 import { Icon } from '@/components/shared/Icon';
 import { redirect } from "next/navigation";
 import Link from "next/link";
+import { liveRoomPath } from "@/lib/live/share";
 import { prisma } from "@/lib/prisma";
 import { formatPrice } from "@/lib/utils";
 import {Wallet, Clock, XCircle, Instagram, Youtube, Tag, Sparkles, Users, Store} from 'lucide-react';
@@ -226,7 +227,7 @@ export default async function MyPage() {
               <div className="flex flex-col gap-1.5 shrink-0">
                 <Link href={`/shop/${mainSeller.slug}`} className="px-3 py-1.5 rounded-lg bg-gray-100 text-[12px] font-semibold text-gray-700 text-center">샵 가기</Link>
                 {mainLive && mainSeller.liveStreams[0]?.shareCode && (
-                  <Link href={`/live/${mainSeller.liveStreams[0].shareCode}`} className="px-3 py-1.5 rounded-lg bg-rose-500 text-[12px] font-bold text-white text-center">방송 보기</Link>
+                  <Link href={liveRoomPath(mainSeller.id, "channel")} className="px-3 py-1.5 rounded-lg bg-rose-500 text-[12px] font-bold text-white text-center">방송 보기</Link>
                 )}
               </div>
             </div>
@@ -406,7 +407,7 @@ export default async function MyPage() {
                 {pickedSellers.slice(0, 8).map(({ seller }) => {
                   const live = isSellerLive(seller);
                   const liveHref = live && seller.liveStreams[0]?.shareCode
-                    ? `/live/${seller.liveStreams[0].shareCode}`
+                    ? liveRoomPath(seller.id, "channel")
                     : `/shop/${seller.slug}`;
                   return (
                   <Link key={seller.id} href={liveHref} className="flex flex-col items-center flex-shrink-0 w-16 group">
