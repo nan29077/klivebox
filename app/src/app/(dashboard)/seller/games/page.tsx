@@ -1,3 +1,4 @@
+import { channelMemberIds } from "@/lib/liveChannel";
 import { redirect } from "next/navigation";
 import { hostRoomSession } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
@@ -26,23 +27,28 @@ export default async function SellerGamesPage({ searchParams }: { searchParams?:
   if (!seller) redirect("/");
 
   const games = await prisma.game.findMany({
-    where: { sellerId: seller.id },
+    where: { archivedAt: null, sellerId: { in: await channelMemberIds(seller.id) } },
     orderBy: { createdAt: "desc" },
   });
 
   // 최고관리자가 "셀러 노출"을 켠 게임 타입만 생성 가능
   const visibleTypes = await getSellerVisibleTypes();
 
+  const runs = await prisma.gameRun.findMany({
+    where: { sellerId: seller.id },
+    select: { gameId: true, status: true },
+  });
   const serialized = games.map((g) => ({
     id: g.id,
     type: g.type,
     title: g.title,
     items: parseJsonArray(g.items),
     config: g.config ? safeParse(g.config) : null,
-    status: g.status,
+    owned: g.sellerId === seller.id,
+    status: runs.find((x) => x.gameId === g.id)?.status ?? "IDLE",
     createdAt: g.createdAt.toISOString(),
     // 방송 화면 주소에 붙일 열쇠 — 게임 주인에게만 내려간다 (상세 페이지와 동일)
-    overlayToken: g.overlayToken ?? null,
+    overlayToken: seller.id === g.sellerId ? g.overlayToken : null,
   }));
 
   return (

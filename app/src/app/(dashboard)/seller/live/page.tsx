@@ -22,7 +22,7 @@ import NoImagePlaceholder from "@/components/shared/NoImagePlaceholder";
 import { Icon } from '@/components/shared/Icon';
 import { useState, useEffect, useCallback, useRef } from "react";
 import {Radio, Play, Square, X, Loader2, Clock, CheckCircle, MonitorPlay, Image as ImageIcon, Hash, GripVertical, Bot, Settings, Palette, Globe, Link, Save, Type, AlignLeft, Gamepad2, Disc3, Network, Ticket, Zap, HelpCircle, BarChart3, Target, Package, ListOrdered, Monitor} from 'lucide-react';
-import { GAME_TYPE_META, usesParticipants, type GameTypeId } from "@/lib/gameTypes";
+import LiveGames from "@/components/games/LiveGames";
 import ImageUploader from "@/components/shared/ImageUploader";
 import ChatBotManager from "@/components/seller/ChatBotManager";
 import LiveChatManager from "@/components/seller/LiveChatManager";
@@ -185,7 +185,7 @@ export default function SellerLivePage() {
   // 방송 정보 수정(제목·소개·슬로건·예약 시간, 2026-12-17)
   const [showEditInfo, setShowEditInfo] = useState<string | null>(null);
   const [overlayTab,setOverlayTab] = useState(0);
-  type LiveTab = "live" | "vod" | "channels" | "bot" | "overlay" | "settings";
+  type LiveTab = "live" | "vod" | "channels" | "bot" | "overlay" | "settings" | "games";
   const [personalTab, setPersonalTab] = useState<LiveTab>("live");
   const activeTab = hostRoom ? hostRoom.panel as LiveTab : personalTab;
   const setActiveTab = (tab: LiveTab) => {
@@ -288,8 +288,6 @@ export default function SellerLivePage() {
   // 라이브 쿠폰 관리
   const [showCoupon, setShowCoupon] = useState<string | null>(null);
 
-  // 게임 관리 모달
-  const [showGameManager, setShowGameManager] = useState<string | null>(null);
 
   // 새 라이브 생성 시 pending 쿠폰 목록
   const [pendingCoupons, setPendingCoupons] = useState<PendingCoupon[]>([]);
@@ -991,6 +989,7 @@ export default function SellerLivePage() {
           { key: "live", label: "라이브/예정", icon: <Radio size={14} />, count: activeLives.length + scheduledLives.length },
           { key: "vod", label: "지난 방송", icon: <Clock size={14} />, count: endedLives.length },
           ...(studioOnlyTabs ? [] : [{ key: "channels" as const, label: "채널 연동", icon: <Network size={14} /> }, { key: "bot" as const, label: "AI 챗봇", icon: <Bot size={14} />, alert: botEnabled }]),
+          { key: "games", label:"게임", icon:<Gamepad2 size={14}/> },
           { key: "overlay", label: "오버레이 관리", icon: <Monitor size={14} /> },
           ...(studioOnlyTabs ? [] : [{ key: "settings" as const, label: "라이브 사이트 설정", icon: <Settings size={14} /> }]),
         ]}
@@ -1009,7 +1008,7 @@ export default function SellerLivePage() {
       )}
       {studioOnlyTabs && (activeTab === "channels" || activeTab === "bot" || activeTab === "settings") ? (
         <p className="py-10 text-center text-sm text-gray-500">채널 스튜디오(방송실 1)에서 설정해요.</p>
-      ) : activeTab === "channels" ? (
+      ) : activeTab === "games" ? <LiveGames/> : activeTab === "channels" ? (
         <ChannelLinkPanel initialChannel={channelTab} fbResult={fbResult} onGoBot={() => setActiveTab("bot")} />
       ) : activeTab === "settings" ? (
         <LiveSiteSettingsPanel />
@@ -1043,7 +1042,7 @@ export default function SellerLivePage() {
                       productControls={<LiveProductControls liveId={live.id} isLive={live.status === "LIVE"} canRegister={channelRoomNo === 0} onChanged={onProductsChanged} />}
                       onPauseChanged={() => { void fetchLives(); }}
                       onChatManage={() => setShowChatManager(live.id)}
-                      onGameManage={() => setShowGameManager(live.id)}
+                      onGameManage={() => setActiveTab("games")}
                       onCouponManage={() => setShowCoupon(live.id)}
                       onExposeProduct={handleExposeProduct}
                       exposedProductId={exposedProductId}
@@ -2082,11 +2081,6 @@ export default function SellerLivePage() {
         <CouponManagerModal liveId={showCoupon} onClose={() => setShowCoupon(null)} />
       )}
 
-      {/* ============ 게임 관리 모달 ============ */}
-      {showGameManager && (
-        <GameManagerModal onClose={() => setShowGameManager(null)} />
-      )}
-
       {/* ============ 방송 정보 수정 모달 ============ */}
       {(() => {
         const target = showEditInfo ? lives.find(l => l.id === showEditInfo) : null;
@@ -2215,169 +2209,6 @@ function Modal({ title, onClose, children, wide, escToClose = true }: { title: s
         </div>
       </div>
     </>
-  );
-}
-
-const GMGR_ICONS: Record<string, React.ComponentType<{ size?: number; className?: string }>> = {
-  Disc3, Network, Ticket, Zap, Hash, HelpCircle, BarChart3, Target, Package, ListOrdered,
-};
-
-function GameManagerModal({ onClose }: { onClose: () => void }) {
-  const { appConfirm } = useAppDialog();
-  const links = useRoomLinks();
-  const [games, setGames] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [actioning, setActioning] = useState<string | null>(null);
-  const toast = useToast();
-
-  const showToast = (msg: string, ok = true) => {
-    if (ok) toast.success(msg);
-    else toast.error(msg);
-  };
-
-  const loadGames = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await roomFetch("/api/seller/games");
-      if (!res.ok) {
-        showToast("게임 목록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.", false);
-        return;
-      }
-      const data = await res.json();
-      setGames(data.games || []);
-    } catch {
-      showToast("게임 목록을 불러오지 못했습니다. 네트워크를 확인해 주세요.", false);
-    } finally { setLoading(false); }
-  }, []);
-
-  useEffect(() => { loadGames(); }, [loadGames]);
-
-  const doAction = async (id: string, action: string) => {
-    setActioning(id + action);
-    try {
-      const res = await roomFetch(`/api/seller/games/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        showToast(data.error || "처리하지 못했습니다", false);
-      }
-      await loadGames();
-    } catch {
-      showToast("오류가 발생했습니다", false);
-    } finally { setActioning(null); }
-  };
-
-  const handleDelete = async (id: string) => {
-    const ok = await appConfirm({ message: "이 게임을 삭제하시겠습니까?", type: "warning", confirmText: "삭제" });
-    if (!ok) return;
-    setActioning(id + "del");
-    try {
-      const res = await roomFetch(`/api/seller/games/${id}`, { method: "DELETE" });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        showToast(data.error || "삭제에 실패했습니다", false);
-      }
-      await loadGames();
-    } catch {
-      showToast("오류가 발생했습니다", false);
-    } finally { setActioning(null); }
-  };
-
-  return (
-    <Modal title="게임 관리" onClose={onClose} wide>
-
-      {/* 탭 — 새 게임 만들기는 관리자 노출 설정이 적용되는 게임 관리 페이지에서 진행 */}
-      <div className="flex border-b border-gray-100">
-        <span className="flex-1 py-2.5 text-xs font-bold text-center text-brand-700 border-b-2 border-brand-500">
-          내 게임
-        </span>
-        <a href={links.tool("games")} target="_blank" rel="noopener noreferrer"
-          className="flex-1 py-2.5 text-xs font-bold text-center text-gray-400 hover:text-gray-600 transition-colors">
-          새 게임 만들기 →
-        </a>
-      </div>
-
-      {/* ── 내 게임 ── */}
-      <div className="p-4 space-y-2.5 max-h-[60vh] overflow-y-auto">
-        {loading && <LoadingState label="불러오는 중..." compact />}
-        {!loading && games.length === 0 && (
-          <div className="text-center py-8">
-            <p className="text-sm text-gray-500 mb-2">등록된 게임이 없습니다.</p>
-            <a href={links.tool("games")} target="_blank" rel="noopener noreferrer" className="text-xs text-brand-700 font-semibold hover:underline">
-              게임 관리 페이지에서 새 게임 만들기 →
-            </a>
-          </div>
-        )}
-        {games.map(game => {
-          const statusMeta = getGameStatus(game.status || "IDLE");
-          const typeMeta = GAME_TYPE_META[game.type as GameTypeId];
-          const GIcon = typeMeta ? (GMGR_ICONS[typeMeta.icon] || Gamepad2) : Gamepad2;
-          const isParticipant = usesParticipants(game.type);
-          return (
-            <div key={game.id} className="border border-gray-100 rounded-xl p-3">
-              {/* 게임 정보 행 */}
-              <div className="flex items-center gap-2 mb-2.5">
-                <div className="w-8 h-8 rounded-lg bg-brand-50 flex items-center justify-center shrink-0">
-                  <GIcon size={16} className="text-brand-500" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold text-gray-900 truncate">{game.title}</p>
-                  <p className="text-[10px] text-gray-400">
-                    {typeMeta?.label ?? game.type}
-                    {isParticipant && <span className="ml-1.5 text-blue-500 font-semibold">· 시청자 참여형</span>}
-                  </p>
-                </div>
-                <StatusBadge {...statusMeta} className="shrink-0" />
-              </div>
-
-              {/* 액션 버튼 행 */}
-              <div className="flex items-center gap-1.5">
-                {game.status === "IDLE" && (
-                  <button onClick={() => doAction(game.id, "start")} disabled={!!actioning}
-                    className={buttonClass("primary", "sm", { className: "flex-1 gap-1" })}>
-                    <Play size={11} fill="currentColor" /> 시작
-                  </button>
-                )}
-                {game.status === "RUNNING" && (
-                  <button onClick={() => doAction(game.id, "finish")} disabled={!!actioning}
-                    className="flex-1 text-[11px] py-1.5 bg-emerald-500 text-white rounded-lg hover:bg-emerald-600 flex items-center justify-center gap-1 disabled:opacity-50 shadow-sm shadow-emerald-300 ring-1 ring-emerald-400 font-bold transition-all">
-                    <Square size={11} fill="currentColor" /> 종료
-                  </button>
-                )}
-                {game.status === "FINISHED" && (
-                  <button onClick={() => doAction(game.id, "reset")} disabled={!!actioning}
-                    className="flex-1 text-[11px] py-1.5 bg-gray-200 text-gray-600 rounded-lg hover:bg-gray-300 flex items-center justify-center gap-1 disabled:opacity-50 font-semibold transition-colors">
-                    초기화
-                  </button>
-                )}
-                <a href={`/game/${game.id}?overlay=true${game.overlayToken ? `&k=${encodeURIComponent(game.overlayToken)}` : ""}`} target="_blank" rel="noopener noreferrer"
-                  className="text-[11px] px-2.5 py-1.5 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 font-semibold shrink-0 flex items-center gap-1">
-                  <Monitor size={11} /> 게임화면
-                </a>
-                <a href={links.tool("games", game.id)} target="_blank" rel="noopener noreferrer"
-                  className="text-[11px] px-2.5 py-1.5 bg-gray-50 text-gray-500 rounded-lg hover:bg-gray-100 font-semibold shrink-0">
-                  상세
-                </a>
-                <button onClick={() => handleDelete(game.id)} disabled={!!actioning} aria-label="게임 삭제" title="게임 삭제"
-                  className="p-1.5 rounded-lg text-gray-300 hover:text-red-500 hover:bg-red-50 transition-colors shrink-0">
-                  <X size={14} />
-                </button>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="px-4 pb-3 border-t border-gray-100 pt-3">
-        <a href={links.tool("games")} target="_blank" rel="noopener noreferrer"
-          className="block w-full text-center text-xs text-brand-700 hover:underline">
-          전체 게임 관리 페이지 →
-        </a>
-      </div>
-    </Modal>
   );
 }
 

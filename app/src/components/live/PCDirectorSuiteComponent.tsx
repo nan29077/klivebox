@@ -1,4 +1,5 @@
 "use client";
+import WatchGame from "@/components/games/WatchGame";
 
 import { liveScheduleText } from "@/lib/live/scheduleText";
 import { shippingLabel } from "@/lib/shipping";
@@ -134,26 +135,6 @@ export default function PCDirectorSuiteComponent({
   const chatEndRef = useRef<HTMLDivElement>(null);
   const localIframeRef = useRef<HTMLIFrameElement>(null);
   const frameRef = iframeRef ?? localIframeRef;
-
-  // 시청자 참여 게임 폴링
-  const [activeGame, setActiveGame] = useState<{ id: string; type: string; title: string } | null>(null);
-  const pollActiveGame = useCallback(async () => {
-    const code = liveStream?.shareCode;
-    if (!code) return;
-    try {
-      const res = await fetch(`/api/live/${code}/active-game`, { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        setActiveGame(data.game ?? null);
-      }
-    } catch {}
-  }, [liveStream?.shareCode]);
-
-  useEffect(() => {
-    pollActiveGame();
-    const t = setInterval(pollActiveGame, 5000);
-    return () => clearInterval(t);
-  }, [pollActiveGame]);
 
   const seller = channel ?? liveStream?.seller;
   const presenter = liveStream?.appearSeller ?? channel?.appearSeller;
@@ -684,21 +665,7 @@ export default function PCDirectorSuiteComponent({
           </div>
 
           {/* 시청자 참여 게임 버튼 */}
-          {activeGame && (
-            <div className="flex-shrink-0 px-4 py-2 border-t border-white/[0.07]">
-              <a
-                href={`/game/${activeGame.id}/join`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center justify-center gap-2 w-full py-2 rounded-full text-white text-[11px] font-bold hover:opacity-90 transition-opacity"
-                style={{ backgroundColor: AMBER }}
-              >
-                <Gamepad2 size={13} />
-                게임 참여하기 · {activeGame.title}
-              </a>
-            </div>
-          )}
-
+          <WatchGame code={liveStream?.shareCode} />
           {/* 채팅 입력창 (항상 하단 고정) */}
           <div className="border-t border-white/[0.07] flex-shrink-0 px-4 py-3 flex items-center gap-2">
           {isEnded ? (

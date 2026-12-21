@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { sellerProductScope } from "@/lib/partnerProducts";
-import { auth } from "@/lib/auth";
+import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { formatProductNameForSeller } from "@/lib/productName";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";

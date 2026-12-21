@@ -108,31 +108,31 @@ function main() {
 
   console.log("\n── 코드에 실제로 적용됐는가 ──────────────────");
 
-  const api = read("src/app/api/game/[id]/route.ts");
+  const api = read("src/app/api/game/[id]/route.ts") + read("src/lib/gameScene.ts");
   ok("공개 API 가 정리 함수를 쓴다", api.includes("publicGameConfig"));
   ok("공개 API 가 열쇠를 확인한다", api.includes("overlayKeyMatches"));
   ok("자격 없으면 정리된 설정만 나간다",
-    /config:\s*canSeeSecrets\s*\?\s*config\s*:\s*publicGameConfig/.test(api));
-  ok("열쇠는 주소의 k 로 받는다", api.includes('searchParams.get("k")'));
-  ok("게임 주인(셀러)도 볼 수 있다", api.includes("sellerProfile.findUnique"));
+    /publicGameConfig\(g.type,\s*c\)/.test(api) && /trusted\s*\?\s*\{\s*keyword/.test(api));
+  ok("열쇠는 주소의 k 로 받는다", api.includes('p.get("k")'));
+  ok("게임 주인(셀러)도 볼 수 있다", api.includes("gameSeller()") && /owner\s*===\s*seller/.test(api));
 
   const join = read("src/app/game/[id]/join/page.tsx");
-  ok("참여 페이지가 정리 함수를 쓴다", join.includes("publicGameConfig"));
+  ok("참여 페이지는 설정을 조회하지 않는다", /select:\s*\{\s*id:\s*true,?\s*\}/.test(join) && !join.includes("game.config"));
   ok("참여 페이지가 원본 config 를 넘기지 않는다",
     !/updatedAt:\s*game\.updatedAt\.toISOString\(\),\s*config\s*}/.test(join));
-  ok("참여 페이지는 정리된 설정을 넘긴다", join.includes("config: safeConfig"));
+  ok("참여 화면은 공개 조회로만 설정을 받는다", read("src/components/shared/GameJoinClient.tsx").includes('useScene("/api/game/"'));
 
   const overlayPage = read("src/app/game/[id]/page.tsx");
   ok("오버레이 페이지가 열쇠를 읽는다", overlayPage.includes("overlayKey"));
   const overlayClient = read("src/components/shared/GameOverlayClient.tsx");
-  ok("오버레이가 열쇠를 붙여 조회한다", overlayClient.includes("?k=${encodeURIComponent(overlayKey)}"));
+  ok("오버레이가 열쇠를 붙여 조회한다", overlayClient.includes("?k=") && overlayClient.includes("encodeURIComponent(overlayKey"));
 
   const detail = read("src/components/shared/SellerGameDetailClient.tsx");
   ok("셀러 게임화면 주소에 열쇠가 붙는다", detail.includes("overlayToken"));
   const sellerPage = read("src/app/(dashboard)/seller/games/[id]/page.tsx");
   ok("셀러 상세 페이지가 열쇠를 내려준다", sellerPage.includes("overlayToken"));
   const livePage = read("src/app/(dashboard)/seller/live/page.tsx");
-  ok("라이브 화면 게임화면 링크에도 열쇠", livePage.includes("game.overlayToken"));
+  ok("라이브 화면 통합 오버레이 토큰 검사",livePage.includes("<LiveGames")&&read("src/components/games/Awards.tsx").includes("/overlay/game?k=")&&read("src/app/api/overlay/game/route.ts").includes("overlayKeyMatches(room.token, token)"));
 
   const create = read("src/app/api/seller/games/route.ts");
   ok("새 게임을 만들면 열쇠가 발급된다", create.includes("newOverlayToken()"));
@@ -145,7 +145,7 @@ function main() {
 
   // 제출 직후 정답 여부를 알려주면, 답을 바꿔가며 네 번이면 반드시 맞힌다.
   // 마지막에 저장된 답이 정답으로 남아 사실상 전원 정답이 된다.
-  const part = read("src/app/api/games/[id]/participate/route.ts");
+  const part = read("src/app/api/games/[id]/participate/route.ts")+read("src/lib/gameEntry.ts");
   const responses = part.match(/NextResponse\.json\(\s*\{[^}]*\}/g) || [];
   ok("참여 응답이 여러 개 있다", responses.length >= 2);
   ok("어떤 응답에도 정답 여부(correct)가 없다",
@@ -156,11 +156,11 @@ function main() {
   ok("키워드 정답 비교도 응답용으로 남아있지 않다", !/correct\s*=\s*answer\s*!==/.test(part));
 
   // 없어지면 안 되는 것들 — 기능이 죽지 않았는지 같이 본다
-  ok("박스깡 결과(result)는 그대로 내려준다", /\bresult\b/.test(part) && part.includes("pickBox"));
-  ok("박스깡 재오픈 차단은 유지", part.includes("이미 박스를 열었습니다"));
-  ok("퀴즈 답 변경(재제출)은 계속 허용", part.includes("updated: true"));
-  ok("참여는 RUNNING 일 때만", part.includes('game.status !== "RUNNING"'));
-  ok("선택지 범위 검증은 유지", part.includes("선택지를 골라주세요"));
+  ok("랜덤 선물상자 결과(result)는 그대로 내려준다", /\bresult\b/.test(part) && part.includes("boxIndex:") && part.includes("readObj(entry).label"));
+  ok("랜덤 선물상자 재오픈 차단은 유지", part.includes("이미 박스를 열었어요."));
+  ok("단계형 게임은 기존 참가 기록 갱신", part.includes("gameEntry.update("));
+  ok("참여는 RUNNING 일 때만", /run\.status\s*!==\s*"RUNNING"/.test(part));
+  ok("선택지 범위 검증은 유지", /index\s*<\s*\(game.type[\s\S]*?cfg.choices.length/.test(part));
 
   const joinUi = read("src/components/shared/GameJoinClient.tsx");
   ok("참여 화면이 정답 여부를 쓰지 않는다", !/data\.correct/.test(joinUi));
@@ -170,12 +170,12 @@ function main() {
 
   // 비회원 참여를 열어두면 (1) 익명 투표 무제한 (2) 남의 이름으로 답 덮어쓰기
   // 두 가지가 뚫린다. 계정을 신원으로 삼아 한 번에 닫는다.
-  ok("로그인하지 않으면 401", /status:\s*401/.test(part) && part.includes("로그인 후 참여할 수 있습니다"));
+  ok("로그인하지 않으면 401", /status:\s*401/.test(part) && part.includes("로그인이 필요해요."));
   ok("비회원 참여 경로가 없다", !/userId:\s*null,\s*name/.test(part));
   ok("중복 판정은 계정(userId)으로만 한다",
-    /findFirst\(\{\s*where:\s*\{\s*gameId:\s*id,\s*userId\s*\}/.test(part));
+    /roundId_userId:\s*\{\s*roundId:\s*run.roundId,\s*userId/.test(part));
   ok("이름으로 남의 참여를 찾지 않는다", !/userId:\s*null,\s*name\s*\}/.test(part));
-  ok("투표는 계정으로 막되 표시는 익명 유지", /isVote\s*\?\s*"익명"/.test(part));
+  ok("투표는 계정으로 막되 표시는 익명 유지", /game.type\s*===\s*"VOTE"\s*\?\s*"익명"/.test(part));
   ok("옛 주석(localStorage 로만 방지)이 남아있지 않다", !part.includes("localStorage 로만 방지"));
 
   ok("참여 화면이 비회원에게 로그인을 먼저 안내", joinUi.includes("로그인 후 참여할 수 있어요"));

@@ -1,34 +1,35 @@
-import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { usesParticipants } from "@/lib/gameTypes";
 import { hotCached } from "@/lib/hotCache";
-
+import { revealDelay } from "@/lib/gameStudio";
+import { roomView } from "@/lib/gameScene";
 export const dynamic = "force-dynamic";
-
-// GET: 해당 라이브 셀러의 현재 RUNNING 참여형 게임 1개 반환 (시청자 참여 버튼용, 인증 불필요)
-export async function GET(
-  _req: Request,
-  { params }: { params: Promise<{ code: string }> | { code: string } },
-) {
-  try {
-    const { code } = await Promise.resolve(params);
-
-    // 시청자 전원이 5초마다 부르므로 같은 라이브는 3초 동안 한 번만 DB 에서 읽는다(사용자별 데이터 없음).
-    // 게임 시작·종료가 시청자 화면에 보이기까지 최대 몇 초 더 늦어질 수 있다.
-    const activeGame = await hotCached(`active-game:${code}`, 3000, async () => {
-      const live = await prisma.liveStream.findUnique({
-        where: { shareCode: code },
-        select: { sellerId: true },
-      });
-      if (!live) return null;
-      const games = await prisma.game.findMany({
-        where: { sellerId: live.sellerId, status: "RUNNING" },
-        select: { id: true, type: true, title: true },
-      });
-      return games.find((g) => usesParticipants(g.type)) ?? null;
+export async function GET(req: Request, { params }: { params: Promise<{ code: string }> }) {
+  const { code } = await params;
+  const game = await hotCached("active-game:" + code, 850, async () => {
+    const live = await prisma.liveStream.findUnique({
+      where: { shareCode: code },
+      select: { id: true, sellerId: true, status: true, isPaused: true, platform: true },
     });
-    return NextResponse.json({ game: activeGame });
-  } catch {
-    return NextResponse.json({ game: null });
-  }
+    if (!live || live.status !== "LIVE" || live.isPaused) return null;
+    const g = await roomView(live.sellerId);
+    if (!g || g.status === "IDLE" || !g.roundId) return null;
+    const run = await prisma.gameRun.findUnique({ where: { roundId: g.roundId }, select: { liveId: true } });
+    if (!run || run.liveId !== live.id) return null;
+    const revealed = Date.now() >= (g.result?.revealedAt ?? 0) + revealDelay(g.type, g.result);
+    const open = g.mode && g.mode !== "qr" && g.status === "RUNNING" && !g.closed;
+    const summary =
+      live.platform === "IVS" && g.status === "FINISHED" && revealed
+        ? g.result?.winnerLabel || (g.layout.names ? g.result?.winners?.slice(0, 3).join(" · ") : "발표 완료")
+        : null;
+    return {
+      summary,
+      id: g.id,
+      title: g.title,
+      roundId: g.roundId,
+      type: g.type,
+      open: !!open,
+      event: live.platform === "IVS" && revealed ? g.event : null,
+    };
+  });
+  return Response.json({ game, serverTime: Date.now() }, { headers: { "Cache-Control": "no-store" } });
 }

@@ -54,7 +54,7 @@ export const OWN_HOSTS = ["klivebox.example", "www.klivebox.example", "localhost
 /** 통계에서 빼는 경로 (관리 화면·내부 도구). 앞부분이 "경로 단위"로 같을 때만 제외 → /seller-apply 는 기록됨 */
 const EXCLUDED_PREFIXES = [
   "/admin", "/seller", "/brand", "/middle", "/node",
-  "/api", "/overlay", "/impersonate", "/payment-test",
+  "/api", "/overlay", "/game", "/impersonate", "/payment-test",
   "/auth/login", "/auth/reset-password", "/_next",
 ];
 

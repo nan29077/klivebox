@@ -124,7 +124,7 @@ export default function WatchMyPageSheet({ open, onClose }: Props) {
         { href: "/my/reviews", icon: Star, label: "내 리뷰", count: data.counts.reviews },
         { href: "/my/wishlist", icon: Heart, label: "찜한 상품", count: data.counts.wishlists },
         { href: "/my/seller", icon: Users, label: "구독·알림 셀러", count: data.pickedSellers.length || null },
-        { href: "/my/game-coupons", icon: Gift, label: "게임 쿠폰", count: data.gameCouponCount || null },
+        { href: "/my/game-coupons", icon: Gift, label: "게임 당첨 · 쿠폰", count: data.gameCouponCount || null },
         { href: "/my/addresses", icon: MapPin, label: "배송지", count: null },
       ]
     : [];

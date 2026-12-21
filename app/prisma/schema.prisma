@@ -2035,6 +2035,7 @@ model PlatformFeeSettings {
 // 게임 관리 (OBS 오버레이용)
 // ──────────
 model Game {
+  archivedAt   DateTime?
   id           String        @id @default(cuid())
   sellerId     String
   seller       SellerProfile @relation(fields: [sellerId], references: [id])
@@ -2114,6 +2115,84 @@ model GameParticipant {
 
   @@index([gameId])
   @@map("game_participants")
+}
+
+// 방송실마다 고정 주소 한 개. 원본 게임의 소유자는 실행 시에도 바뀌지 않는다.
+model GameRoom {
+  sellerId String @id
+  token String @unique @db.VarChar(64)
+  gameId String?
+  visible Boolean @default(false)
+  @@map("game_rooms")
+}
+
+// 게임별 마지막 회차를 방마다 보관한다. 이전 추첨의 이행 정보는 GameWinner에 남는다.
+model GameRun {
+  sellerId String
+  gameId String
+  roundId String @unique @db.VarChar(48)
+  liveId String?
+  status String @default("IDLE") @db.VarChar(16)
+  startedAt DateTime
+  closedAt DateTime?
+  result String? @db.LongText
+  layout String @db.Text
+  progress String @db.LongText
+  event String? @db.Text
+  @@id([sellerId, gameId])
+  @@index([gameId, status])
+  @@map("game_runs")
+}
+
+// 이전 버전의 참여 기록은 그대로 보존한다.
+model GameEntry {
+  id String @id @default(cuid())
+  roundId String @db.VarChar(48)
+  userId String
+  name String
+  entry String? @db.Text
+  boardKey String? @db.VarChar(12)
+  createdAt DateTime @default(now())
+  @@unique([roundId, userId])
+  @@unique([roundId, boardKey])
+  @@index([roundId, createdAt])
+  @@map("game_entries")
+}
+
+// 게임 삭제나 초기화와 독립적인 지급 기록. 회원 확인 전에는 userId와 delivery가 비어 있다.
+model GameWinner {
+  id String @id @default(cuid())
+  sellerId String
+  liveId String?
+  gameId String
+  roundId String @db.VarChar(48)
+  title String
+  type String
+  userId String?
+  nickname String
+  delivery String? @db.Text
+  prize String
+  place Int?
+  coupons Int @default(0)
+  note String? @db.Text
+  confirmedAt DateTime?
+  confirmedBy String?
+  fulfilledAt DateTime?
+  createdAt DateTime @default(now())
+  publicAt DateTime @default(now())
+  @@unique([roundId, userId])
+  @@index([sellerId, createdAt])
+  @@index([userId, createdAt])
+  @@index([gameId])
+  @@map("game_winners")
+}
+
+// 회원이 판매자에게 직접 전달하는 단기 일회용 확인 번호
+model GameClaim {
+  userId String @id
+  codeHash String @unique @db.Char(64)
+  expiresAt DateTime
+  @@map("game_claims")
 }
 
 // ─────────────────────────────────────────────

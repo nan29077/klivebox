@@ -14,6 +14,7 @@ const sent = [];
 // 인증과 외부 발송만 대체한다. DB, 인앱 알림 생성, 가격 계산과 상태 전환은 실제 코드를 사용한다.
 Module._load = function (name, ...args) {
   if (name === "server-only") return {};
+  if (name === "@/lib/live/hostRoom") return { roomAuth: async () => session, studioAuth: async () => session };
   if (name === "@/lib/auth") return { auth: async () => session };
   if (name === "@/lib/alimtalkEngine") return { sendTemplatedAlimtalk: async ({ recipients }) => {
     sent.push(...recipients.map(r => r.name));

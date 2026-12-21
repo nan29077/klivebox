@@ -14,8 +14,7 @@
  *   조용히 새어 나간다. 그래서 반대로 "내보내도 되는 키"만 통과시킨다(화이트리스트).
  *   모르는 게임 타입은 아무것도 내보내지 않는다.
  *
- * 방송 화면(OBS 오버레이)은 정답·키워드·확률을 그대로 보여줘야 하므로,
- * 오버레이 주소에 담긴 토큰(overlayToken)을 가진 요청에만 전체 config 를 준다.
+ * 오버레이에서도 방송에 필요한 정보만 공개한다.
  */
 
 import { GAME_TYPES } from "@/lib/gameTypes";
@@ -23,6 +22,11 @@ import { GAME_TYPES } from "@/lib/gameTypes";
 /** 시청자에게 보여도 되는 config 키 — 타입별 화이트리스트 */
 export const PUBLIC_CONFIG_KEYS: Record<string, readonly string[]> = {
   // 항목 기반(셀러가 명단을 넣고 돌리는 게임) — config 를 쓰지 않는다
+  RACE: [],
+  BINGO: [],
+  RPS: [],
+  PAIRS: [],
+  BAG: ["budget", "goods"],
   ROULETTE: [],
   LADDER: [],
   DRAW: [],
@@ -43,15 +47,15 @@ export const PUBLIC_CONFIG_KEYS: Record<string, readonly string[]> = {
 };
 
 /** 절대 시청자에게 나가면 안 되는 키 (검사·테스트용 기준) */
-export const SECRET_CONFIG_KEYS = ["answerIndex", "answer", "keyword", "prob"] as const;
+export const SECRET_CONFIG_KEYS = ["answerIndex", "answer", "keyword", "prob", "hand"] as const;
 
 /** 박스 하나에서 시청자에게 보여도 되는 값 — 확률(prob)은 뺀다 */
 function publicBox(box: unknown): Record<string, unknown> | null {
   if (!box || typeof box !== "object") return null;
   const b = box as Record<string, unknown>;
   const out: Record<string, unknown> = {};
-  if (b.label !== undefined) out.label = b.label;
-  if (b.kind !== undefined) out.kind = b.kind;
+  if (typeof b.label === "string") out.label = b.label;
+  if (typeof b.kind === "string") out.kind = b.kind;
   return out;
 }
 
@@ -76,7 +80,14 @@ export function publicGameConfig(
       out.boxes = boxes.map(publicBox).filter(Boolean);
       continue;
     }
-    out[key] = config[key];
+    if (key === "goods" && Array.isArray(config.goods)) {
+      out.goods = config.goods.map(({ id, name, price }) => ({
+        ...(typeof id === "string" && /^[a-z0-9_-]{1,80}$/i.test(id) ? { id } : {}),
+        name: String(name),
+        price: Number(price),
+      }));
+    } else if (Array.isArray(config[key])) out[key] = (config[key] as unknown[]).map(String);
+    else if (typeof config[key] === "string" || typeof config[key] === "number") out[key] = config[key];
   }
   return out;
 }
@@ -111,14 +122,7 @@ export const OVERLAY_TOKEN_LENGTH = 32;
  * 오버레이 주소 자체에 열쇠를 담는다. 추측할 수 없을 만큼 길어야 한다.
  */
 export function newOverlayToken(): string {
-  // crypto 가 있으면 그것을 쓰고, 없으면 Math.random 으로 떨어진다(테스트 환경)
-  const g: any = globalThis as any;
-  const bytes = new Uint8Array(OVERLAY_TOKEN_LENGTH);
-  if (g.crypto?.getRandomValues) {
-    g.crypto.getRandomValues(bytes);
-  } else {
-    for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
-  }
+  const bytes = globalThis.crypto.getRandomValues(new Uint8Array(OVERLAY_TOKEN_LENGTH));
   let s = "";
   for (let i = 0; i < bytes.length; i++) s += TOKEN_ALPHABET[bytes[i] % TOKEN_ALPHABET.length];
   return s;

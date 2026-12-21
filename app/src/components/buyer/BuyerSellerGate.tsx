@@ -10,7 +10,7 @@ import { useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 
-const SKIP = ["/main-preview", "/business-info", "/find-sellers", "/group", "/welcome", "/auth", "/mall", "/agency", "/api", "/pay", "/payment", "/payment-test", "/checkout", "/o/", "/s/", "/guest", "/overlay", "/impersonate", "/hq-preview", "/site-preview", "/live-code", "/admin", "/seller", "/middle", "/node", "/brand", "/support", "/content", "/docs"];
+const SKIP = ["/main-preview", "/business-info", "/find-sellers", "/group", "/welcome", "/auth", "/mall", "/agency", "/api", "/pay", "/payment", "/payment-test", "/checkout", "/o/", "/s/", "/guest", "/overlay", "/game", "/impersonate", "/hq-preview", "/site-preview", "/live-code", "/admin", "/seller", "/middle", "/node", "/brand", "/support", "/content", "/docs"];
 const KEY = "klb-onb-ok";
 
 export default function BuyerSellerGate() {

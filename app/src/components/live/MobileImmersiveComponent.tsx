@@ -1,4 +1,5 @@
 "use client";
+import WatchGame from "@/components/games/WatchGame";
 
 import { liveScheduleText } from "@/lib/live/scheduleText";
 import LiveSellerAvatar from "./LiveSellerAvatar";
@@ -111,26 +112,6 @@ export default function MobileImmersiveComponent({
     const el = chatScrollRef.current;
     if (chatVisible && el) el.scrollTop = el.scrollHeight;
   }, [chatVisible]);
-
-  // 시청자 참여 게임 폴링
-  const [activeGame, setActiveGame] = useState<{ id: string; type: string; title: string } | null>(null);
-  const pollActiveGame = useCallback(async () => {
-    const code = liveStream?.shareCode;
-    if (!code) return;
-    try {
-      const res = await fetch(`/api/live/${code}/active-game`, { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        setActiveGame(data.game ?? null);
-      }
-    } catch {}
-  }, [liveStream?.shareCode]);
-
-  useEffect(() => {
-    pollActiveGame();
-    const t = setInterval(pollActiveGame, 5000);
-    return () => clearInterval(t);
-  }, [pollActiveGame]);
 
   const seller = channel ?? liveStream?.seller;
   const presenter = liveStream?.appearSeller ?? channel?.appearSeller;
@@ -429,18 +410,7 @@ export default function MobileImmersiveComponent({
           style={{ paddingTop: "0.5rem", paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))" }}
         >
           {/* 게임 참여 FAB */}
-          {activeGame && (
-            <a
-              href={`/game/${activeGame.id}/join`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0 shadow-lg hover:opacity-90 transition-opacity"
-              style={{ backgroundColor: "#7c3aed" }}
-              title={`게임 참여하기 · ${activeGame.title}`}
-            >
-              <Gamepad2 size={16} className="text-white" />
-            </a>
-          )}
+          <WatchGame code={liveStream?.shareCode} compact/>
           {/* 라이브상품 버튼 */}
           <button
             onClick={onOpenMobilePurchase}

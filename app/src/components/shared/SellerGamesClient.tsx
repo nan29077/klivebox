@@ -1,7 +1,10 @@
 "use client";
+import {useRoomLinks} from "@/components/live/useHostRoom";
+import {roomFetch} from "@/lib/live/roomClient";
+import {Awards,RoomLink} from "@/components/games/Awards";
+import {Buddy} from "@/components/games/Party";
 
-import { useRoomLinks } from "@/components/live/useHostRoom";
-import { roomFetch } from "@/lib/live/roomClient";
+import {Flag,Grid3X3,Hand,Heart,ShoppingBag} from "lucide-react";
 import { Icon as CustomIcon } from '@/components/shared/Icon';
 import { useState, useEffect } from "react";
 import Link from "next/link";
@@ -32,11 +35,12 @@ interface Game {
   status: string;
   createdAt: string;
   /** 방송 화면(OBS) 전용 열쇠 — 게임화면 주소에 붙여야 정답·확률을 받아온다 */
+  owned?:boolean;
   overlayToken?: string | null;
 }
 
 const ICONS: Record<string, React.ComponentType<{ size?: number; className?: string }>> = {
-  Disc3, Network, Ticket, Zap, Hash, HelpCircle, BarChart3, Target, Package, ListOrdered,
+  Flag,Grid3X3,Hand,Heart,ShoppingBag,Disc3, Network, Ticket, Zap, Hash, HelpCircle, BarChart3, Target, Package, ListOrdered,
 };
 
 export default function SellerGamesClient({
@@ -46,8 +50,7 @@ export default function SellerGamesClient({
   games: Game[];
   visibleTypes?: string[];
 }) {
-  const links = useRoomLinks();
-  const router = useRouter();
+  const links=useRoomLinks(); const router = useRouter();
   const { appAlert, appConfirm } = useAppDialog();
   const [origin, setOrigin] = useState("");
   useEffect(() => {
@@ -84,7 +87,7 @@ export default function SellerGamesClient({
   };
 
   const changeType = (t: GameTypeId) => {
-    setType(t);
+    setType(t); setCoupons([]);setCoupons([]);
     setConfig(defaultConfig(t));
     if (t === "SEQUENTIAL") setItems((prev) => (prev.length >= 2 ? prev : ["", ""]));
   };
@@ -114,7 +117,7 @@ export default function SellerGamesClient({
       if (res.ok) {
         // 생성된 게임에 초안 쿠폰들을 일괄 등록
         let couponFailed = 0;
-        if (coupons.length > 0 && data.game?.id) {
+        if (type!=="VOTE"&&type!=="GOAL_GAUGE"&&coupons.length > 0 && data.game?.id) {
           const results = await Promise.all(
             coupons.map((c) =>
               roomFetch(`/api/seller/games/${data.game.id}/coupons`, {
@@ -188,7 +191,7 @@ export default function SellerGamesClient({
       {/* 헤더 */}
       <PageHeader
         title="게임 관리"
-        description="룰렛·퀴즈·투표·박스깡 등 방송(OBS/프리즘) 참여 게임을 만들고 오버레이로 사용하세요"
+        description="룰렛·퀴즈·투표·랜덤 선물상자 등 방송(OBS/프리즘) 참여 게임을 만들고 오버레이로 사용하세요"
         actions={
           <Button
             variant={showCreate ? "secondary" : "primary"}
@@ -202,16 +205,7 @@ export default function SellerGamesClient({
         }
       />
 
-      {/* 안내 배너 */}
-      <div className="flex items-start gap-2 bg-brand-50 border border-brand-100 rounded-lg px-4 py-3 mb-6">
-        <CustomIcon name="Warning" size={15} className="text-brand-500 mt-0.5 shrink-0" />
-        <p className="text-xs text-brand-800 leading-relaxed">
-          게임을 만들면 고유 URL이 발급됩니다. 방송 소프트웨어의 <b>브라우저 소스</b>로{" "}
-          <b>?overlay=true</b> URL을 넣으면 투명 배경 위에 게임 화면만 표시됩니다. (크로마키 불필요)
-          시청자는 <b>QR코드</b>로 참여할 수 있습니다.
-        </p>
-      </div>
-
+      <RoomLink/><Awards/>
       {/* 생성 폼 */}
       {showCreate && (
         <div className="bg-white rounded-xl border border-gray-100 p-5 mb-6 animate-fade-in">
@@ -263,7 +257,7 @@ export default function SellerGamesClient({
             onConfig={setConfig}
           />
 
-          <GameCouponDraft value={coupons} onChange={setCoupons} onToast={showToast} />
+          {(usesParticipants(type)||usesItems(type))&&type!=="VOTE"&&<GameCouponDraft value={coupons} onChange={setCoupons} onToast={showToast} />}
 
           {/* 하단 버튼: 왼쪽 취소 · 오른쪽 주 버튼 */}
           <div className="flex gap-2">
@@ -290,8 +284,8 @@ export default function SellerGamesClient({
           description="새 게임을 만들어 방송에서 활용해보세요"
         />
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {games.map((g) => {
+        <div className="kbg-games grid gap-3 sm:grid-cols-2">
+          {games.map((g,gi) => {
             const meta = GAME_TYPE_META[g.type as GameTypeId] || GAME_TYPE_META.ROULETTE;
             const Icon = ICONS[meta.icon] || Disc3;
             const st = getGameStatus(g.status || "IDLE");
@@ -305,7 +299,7 @@ export default function SellerGamesClient({
                 <div className="flex items-start justify-between gap-2 mb-3">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-9 h-9 rounded-lg bg-brand-50 flex items-center justify-center shrink-0">
-                      <Icon size={20} className="text-brand-500" />
+                      <Buddy tone={gi%5}/>
                     </div>
                     <div className="min-w-0">
                       <p className="text-sm font-bold text-gray-900 truncate">{g.title}</p>
@@ -320,12 +314,12 @@ export default function SellerGamesClient({
                   <StatusBadge {...st} className="shrink-0" />
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <Link
-                    href={links.tool("games", g.id)}
+                    href={links.tool("games",g.id)}
                     className={buttonClass("primary", "sm", { className: "flex-1 gap-1" })}
                   >
-                    <Settings2 size={13} /> 관리
+                    <Settings2 size={13} /> 게임 진행
                   </Link>
                   <button
                     onClick={() => setShowGuide({ type: g.type as GameTypeId, title: g.title })}
@@ -335,7 +329,7 @@ export default function SellerGamesClient({
                   >
                     <CustomIcon name="File" size={13} />
                   </button>
-                  <button
+                  {g.owned!==false&&<><button
                     onClick={() => openOverlayUrl(g)}
                     title="게임화면 새 창에서 열기"
                     className={buttonClass("secondary", "sm", { className: "gap-1" })}
@@ -344,7 +338,7 @@ export default function SellerGamesClient({
                   </button>
                   <button
                     onClick={() => copyOverlayUrl(g)}
-                    title="게임화면 URL 복사"
+                    title="게임별 기존 URL 복사"
                     aria-label="게임화면 URL 복사"
                     className={buttonClass("secondary", "sm", { className: "px-2" })}
                   >
@@ -357,7 +351,7 @@ export default function SellerGamesClient({
                     className={buttonClass("ghost", "sm", { className: "px-2 text-gray-400 hover:text-red-500 hover:bg-red-50" })}
                   >
                     <CustomIcon name="Delete" size={15} />
-                  </button>
+                  </button></>}
                 </div>
               </div>
             );
@@ -393,8 +387,8 @@ export default function SellerGamesClient({
                   <CustomIcon name="File" size={13} className="text-gray-400" /> 플레이 방법
                 </h3>
                 <div className="space-y-2 text-[12px] text-gray-600 leading-relaxed">
-                  <p><span className="font-semibold text-gray-700">진행자(셀러):</span> 게임을 생성한 후 라이브 방송 중 컨트롤 패널에서 게임을 시작하세요. 오버레이 URL을 OBS/프리즘 브라우저 소스에 연결하면 방송 화면에 게임이 표시됩니다.</p>
-                  <p><span className="font-semibold text-gray-700">시청자:</span> 방송 화면의 QR코드를 스마트폰으로 스캔하거나 링크로 접속해 참여합니다. 별도 앱 설치 없이 브라우저에서 바로 참여할 수 있습니다.</p>
+                  <p><span className="font-semibold text-gray-700">진행자(셀러):</span> 게임 진행에서 위치와 발표 효과를 정해 주세요. 통합 URL을 등록하면 게임을 바꿀 때 주소를 다시 넣을 필요가 없어요.</p>
+                  {usesParticipants(showGuide.type)&&<p>시청자는 QR코드나 시청 화면의 게임 참여 버튼으로 로그인 후 참여할 수 있어요. 혼합형도 계정당 한 번만 집계해요.</p>}
                 </div>
               </div>
 
@@ -404,9 +398,9 @@ export default function SellerGamesClient({
                   <CustomIcon name="Video" size={13} className="text-gray-400" /> OBS / 프리즘 오버레이 설정
                 </h3>
                 <ol className="text-[12px] text-gray-600 leading-relaxed space-y-1 list-decimal pl-4">
-                  <li>게임 관리 페이지에서 <b>오버레이 URL 복사</b></li>
+                  <li>게임 관리 페이지에서 <b>통합 URL 복사</b></li>
                   <li>OBS: 소스 추가(+) → <b>브라우저</b> → URL 붙여넣기 → <b>Allow transparency(투명도 허용)</b> 체크</li>
-                  <li>너비 <b>1920</b>, 높이 <b>1080</b> 권장 / 게임 소스를 <b>최상단 레이어</b>로 이동</li>
+                  <li>세로 1080×1920 또는 가로 1920×1080 / 게임 소스를 <b>최상단 레이어</b>로 이동</li>
                   <li>프리즘: 소스 추가 → <b>웹 브라우저</b> → URL 입력 → <b>투명 배경</b> 옵션 활성화</li>
                 </ol>
                 <div className="mt-2.5 bg-white rounded-lg border border-gray-200 px-3 py-2">
@@ -417,7 +411,7 @@ export default function SellerGamesClient({
                 </div>
               </div>
 
-              {/* QR코드 활용법 */}
+              {usesParticipants(showGuide.type)&&<>
               <div className="rounded-xl border border-gray-100 bg-gray-50 p-4">
                 <h3 className="text-[12px] font-bold text-gray-700 mb-2 flex items-center gap-1.5">
                   <CustomIcon name="QrCode" size={13} className="text-gray-400" /> QR코드 활용법
@@ -433,9 +427,10 @@ export default function SellerGamesClient({
                   <Trophy size={13} className="text-brand-400" /> 시상 방법
                 </h3>
                 <p className="text-[12px] text-gray-600 leading-relaxed">
-                  게임 종료 후 당첨자 목록에서 쿠폰을 발급하거나 채팅으로 당첨자를 호명하세요. 게임 관리 페이지의 <b>쿠폰 관리</b> 탭에서 당첨자에게 직접 쿠폰을 발급할 수 있습니다.
+                  경품은 당첨 · 경품 지급 내역에서 확인하고 지급 상태를 기록하세요. 게임 쿠폰은 발급 한도와 계정별 사용 규칙에 맞춰 자동 지급해요.
                 </p>
               </div>
+            </>}
             </div>
         )}
       </Modal>

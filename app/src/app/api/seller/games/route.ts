@@ -2,7 +2,7 @@ import { channelMemberIds } from "@/lib/liveChannel";
 import { NextRequest, NextResponse } from "next/server";
 import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
-import { isGameType, usesItems } from "@/lib/gameTypes";
+import { isGameType, usesItems, validateGameInput } from "@/lib/gameTypes";
 import { newOverlayToken } from "@/lib/gameSecrets";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 
@@ -20,7 +20,10 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   try {
     const session = await auth();
-    { const __inf = await influencerApiBlock(session); if (__inf) return __inf; }
+    {
+      const __inf = await influencerApiBlock(session);
+      if (__inf) return __inf;
+    }
     if (!session) return NextResponse.json({ error: "로그인 필요" }, { status: 401 });
     if (session.user.role !== "SELLER") {
       return NextResponse.json({ error: "라이브 셀러 전용" }, { status: 403 });
@@ -33,11 +36,26 @@ export async function GET() {
 
     // 2026-12-08 2차: 채널 방송실은 채널 공용 게임 목록을 함께 쓴다
     const games = await prisma.game.findMany({
-      where: { sellerId: { in: await channelMemberIds(seller.id) } },
+      where: { archivedAt: null, sellerId: { in: await channelMemberIds(seller.id) } },
       orderBy: { createdAt: "desc" },
     });
 
-    return NextResponse.json({ games });
+    const runs = await prisma.gameRun.findMany({
+      where: { sellerId: seller.id },
+      select: { gameId: true, status: true },
+    });
+    return NextResponse.json(
+      {
+        games: games.map((g) => ({
+          id: g.id,
+          title: g.title,
+          type: g.type,
+          status: runs.find((x) => x.gameId === g.id)?.status ?? "IDLE",
+          owned: g.sellerId === seller.id,
+        })),
+      },
+      { headers: { "Cache-Control": "private, no-store" } },
+    );
   } catch (error) {
     console.error("Seller games list error:", error);
     return NextResponse.json({ error: "조회 실패" }, { status: 500 });
@@ -48,7 +66,10 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const session = await auth();
-    { const __inf = await influencerApiBlock(session); if (__inf) return __inf; }
+    {
+      const __inf = await influencerApiBlock(session);
+      if (__inf) return __inf;
+    }
     if (!session) return NextResponse.json({ error: "로그인 필요" }, { status: 401 });
     if (session.user.role !== "SELLER") {
       return NextResponse.json({ error: "라이브 셀러 전용" }, { status: 403 });
@@ -70,14 +91,19 @@ export async function POST(req: NextRequest) {
     if (!title || typeof title !== "string" || !title.trim()) {
       return NextResponse.json({ error: "제목을 입력해주세요" }, { status: 400 });
     }
-    const cleanItems = Array.isArray(items)
-      ? items.map((i) => String(i).trim()).filter(Boolean)
-      : [];
+    const cleanItems = Array.isArray(items) ? items.map((i) => String(i).trim()).filter(Boolean) : [];
     // 항목 기반 게임(룰렛·사다리·제비뽑기·연속룰렛)만 항목 2개 이상 필수
     if (usesItems(type) && cleanItems.length < 2) {
       return NextResponse.json({ error: "항목을 2개 이상 입력해주세요" }, { status: 400 });
     }
 
+    const issue = validateGameInput(
+      type,
+      stripEmoji(title),
+      cleanItems,
+      (config ?? {}) as Record<string, unknown>,
+    );
+    if (issue) return NextResponse.json({ error: issue }, { status: 400 });
     const game = await prisma.game.create({
       data: {
         sellerId: seller.id,

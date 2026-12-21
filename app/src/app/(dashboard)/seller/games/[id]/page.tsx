@@ -1,3 +1,5 @@
+import { channelMemberIds } from "@/lib/liveChannel";
+import { runKey } from "@/lib/gameControl";
 import { redirect, notFound } from "next/navigation";
 import { hostRoomSession } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
@@ -7,7 +9,8 @@ import SellerGameDetailClient from "@/components/shared/SellerGameDetailClient";
 export const dynamic = "force-dynamic";
 
 export default async function SellerGameDetailPage({
-  params, searchParams,
+  params,
+  searchParams,
 }: {
   searchParams?: { room?: string };
   params: Promise<{ id: string }> | { id: string };
@@ -22,9 +25,10 @@ export default async function SellerGameDetailPage({
 
   const { id } = await Promise.resolve(params);
   const game = await prisma.game.findUnique({ where: { id } });
-  if (!game || game.sellerId !== seller.id) notFound();
+  if (!game || game.archivedAt || !(await channelMemberIds(seller.id)).includes(game.sellerId)) notFound();
 
-  const participantCount = await prisma.gameParticipant.count({ where: { gameId: id } });
+  const run = await prisma.gameRun.findUnique({ where: runKey(seller.id, id) });
+  const participantCount = run ? await prisma.gameEntry.count({ where: { roundId: run.roundId } }) : 0;
 
   let config: Record<string, unknown> | null = null;
   if (game.config) {
@@ -37,9 +41,9 @@ export default async function SellerGameDetailPage({
   }
 
   let result: Record<string, unknown> | null = null;
-  if (game.result) {
+  if (run?.result) {
     try {
-      const v = JSON.parse(game.result);
+      const v = JSON.parse(run.result);
       result = v && typeof v === "object" ? v : null;
     } catch {
       result = null;
@@ -53,11 +57,12 @@ export default async function SellerGameDetailPage({
     items: parseJsonArray(game.items),
     config,
     result,
-    status: game.status,
+    status: run?.status ?? "IDLE",
+    owned: game.sellerId === seller.id,
     participantCount,
     createdAt: game.createdAt.toISOString(),
     // 방송 화면 주소에 붙일 열쇠 — 게임 주인에게만 내려간다
-    overlayToken: game.overlayToken ?? null,
+    overlayToken: seller.id === game.sellerId ? game.overlayToken : null,
   };
 
   return (

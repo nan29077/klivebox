@@ -1,6 +1,6 @@
 "use client";
 
-;
+import {Options} from "@/components/games/Options";
 import { Icon } from '@/components/shared/Icon';
 import { usesItems, type GameTypeId } from "@/lib/gameTypes";
 
@@ -44,11 +44,14 @@ export default function GameFields({
     if (choices.length <= 2) return;
     const next = choices.filter((_, idx) => idx !== i);
     const patch: Record<string, any> = { ...config, choices: next };
-    if (type === "QUIZ" && Number(config.answerIndex) >= next.length) patch.answerIndex = 0;
+    if (type === "QUIZ") {
+      const n = Number(config.answerIndex);
+      patch.answerIndex = i === n ? 0 : i < n ? n - 1 : n;
+    }
     onConfig(patch);
   };
 
-  // 박스깡
+  // 랜덤 선물상자
   const boxes: { label: string; kind: string; prob: number }[] = Array.isArray(config.boxes)
     ? config.boxes
     : [];
@@ -60,7 +63,7 @@ export default function GameFields({
     cfg("boxes", boxes.filter((_, idx) => idx !== i));
   };
 
-  // 연속 룰렛 보상
+  // 순위별 연속 추첨 보상
   const rewards: string[] = Array.isArray(config.rewards) ? config.rewards : [];
   const rankCount = config.rankCount ?? 3;
   const setRankCount = (n: number) => {
@@ -80,6 +83,7 @@ export default function GameFields({
         className={inputCls + " mb-4"}
       />
 
+      <Options type={type} config={config} onConfig={onConfig}/>
       {/* ── 항목 기반 (룰렛/사다리/제비뽑기/연속룰렛) ── */}
       {usesItems(type) && (
         <>
@@ -118,7 +122,7 @@ export default function GameFields({
         </>
       )}
 
-      {/* ── 연속 룰렛: 순위 수 + 보상 ── */}
+      {/* ── 순위별 연속 추첨: 순위 수 + 보상 ── */}
       {type === "SEQUENTIAL" && (
         <div className="mb-4 p-3.5 rounded-xl bg-gray-50 border border-gray-100">
           <label className="block text-xs font-semibold text-gray-700 mb-1.5">당첨 순위 수</label>
@@ -156,7 +160,7 @@ export default function GameFields({
           <div>
             <label className="block text-xs font-semibold text-gray-700 mb-1.5">키워드</label>
             <input value={config.keyword ?? ""} onChange={(e) => cfg("keyword", e.target.value)}
-              placeholder="예) K LIVE BOX" maxLength={30} className={inputCls} />
+              placeholder="예) K 라이브 박스" maxLength={30} className={inputCls} />
             <Hint>시청자가 채팅에 입력해야 하는 정확한 단어를 입력하세요. 대소문자는 구분하지 않습니다.</Hint>
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -224,7 +228,7 @@ export default function GameFields({
             <input
               value={type === "QUIZ" ? (config.question ?? "") : (config.topic ?? "")}
               onChange={(e) => cfg(type === "QUIZ" ? "question" : "topic", e.target.value)}
-              placeholder={type === "QUIZ" ? "예) K LIVE BOX 로고 색은?" : "예) 다음 라이브 상품은?"}
+              placeholder={type === "QUIZ" ? "예) K 라이브 박스 로고 색은?" : "예) 다음 라이브 상품은?"}
               maxLength={80} className={inputCls}
             />
           </div>
@@ -285,7 +289,7 @@ export default function GameFields({
       {type === "GOAL_GAUGE" && (
         <div className="mb-4 p-3.5 rounded-xl bg-gray-50 border border-gray-100 space-y-3">
           <div>
-            <label className="block text-xs font-semibold text-gray-700 mb-1.5">목표 주문 수량</label>
+            <label className="block text-xs font-semibold text-gray-700 mb-1.5">목표 주문 건수</label>
             <input type="number" min={1} value={config.target ?? 100}
               onChange={(e) => cfg("target", Number(e.target.value))} className={inputCls} />
             <Hint>해당 라이브에서 달성할 주문 수량 목표입니다.</Hint>
@@ -297,12 +301,12 @@ export default function GameFields({
             <Hint>목표 달성 시 모든 구매자에게 제공할 혜택을 입력하세요. (예: 10% 추가 할인 쿠폰)</Hint>
           </div>
           <p className="text-[11px] text-gray-400 leading-relaxed">
-            진행 상황은 게임 생성 이후 결제 완료 주문 수로 실시간 집계됩니다.
+            이번 방송에서 게임 시작 후 결제된 주문 건수를 집계합니다.
           </p>
         </div>
       )}
 
-      {/* ── 박스깡 ── */}
+      {/* ── 랜덤 선물상자 ── */}
       {type === "BOX_OPEN" && (
         <div className="mb-4 p-3.5 rounded-xl bg-gray-50 border border-gray-100">
           <label className="block text-xs font-semibold text-gray-700 mb-1.5">박스 항목 · 확률(%)</label>

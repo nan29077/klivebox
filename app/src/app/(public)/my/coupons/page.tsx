@@ -77,7 +77,7 @@ export default async function MyCouponsPage() {
             })}
           </ul>
         )}
-        <Link href="/my/game-coupons" className="mt-3 block text-center text-[12px] font-semibold text-brand-600">게임 쿠폰 자세히 보기</Link>
+        <Link href="/my/game-coupons" className="mt-3 block text-center text-[12px] font-semibold text-brand-600">게임 당첨 내역 및 쿠폰 보기</Link>
       </section>
     </div>
   );
