@@ -1,3 +1,5 @@
+import { mobileRooms, mobileSetup, saveMobileShow } from "@/lib/klive/mobile";
+import { isIvsConfigured } from "@/lib/ivs";
 import { readRoomTitle } from "@/lib/live/room";
 import { channelLiveInfo } from "@/lib/liveChannel";
 import { NextRequest, NextResponse } from "next/server";
@@ -11,6 +13,7 @@ import {
   identify,
   claim,
   newPair,
+  switchRoom,
   redeem,
   ownedLive,
 } from "@/lib/klive/auth";
@@ -73,6 +76,7 @@ export async function GET(req: NextRequest) {
         throw new StudioError("연결된 기기만 사용할 수 있습니다.", 403);
       return json(await salesSnapshot(sellerId, live.id, live.startedAt));
     }
+    if (q.has("setup")) return json(await mobileSetup(a, live?.id));
     const now = new Date();
     const [shows, devices, pairs, lease, scene, library] = await Promise.all([
       prisma.liveStream.findMany({
@@ -114,11 +118,14 @@ export async function GET(req: NextRequest) {
       id ? readScene(sellerId, id) : null,
       readLibrary(sellerId),
     ]);
-    const [roomTitle, presenters] = await Promise.all([
+    const [roomTitle, presenters, rooms] = await Promise.all([
       readRoomTitle(sellerId), channelLiveInfo(shows.map(show => ({ id: show.id, sellerId }))),
+      !id && a.hostUserId ? mobileRooms(sellerId) : undefined,
     ]);
     return json({
       name: a.name,
+      roomId: sellerId, rooms,
+      rehearsal: process.env.NODE_ENV === "development" && !isIvsConfigured(),
       roomTitle,
       shows: shows.map(show => ({ ...show, presenter: presenters.get(show.id)?.appear?.shopName ?? null })),
       devices,
@@ -182,6 +189,8 @@ export async function POST(req: NextRequest) {
     }
     const a = await identify(req),
       { sellerId, deviceId } = a;
+    if (action === "switchRoom") return json(await switchRoom(a, b.roomId));
+    if (action === "createShow" || action === "saveProducts") return await saveMobileShow(a, b);
     if (action === "scene" || action === "library")
       return json(await saveProject(a, b));
     if (action === "take" || action === "resume")

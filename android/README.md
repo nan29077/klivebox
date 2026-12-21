@@ -13,16 +13,22 @@ gradle -p ../android assembleDebug testDebugUnitTest lintDebug
 npm run dev
 ```
 
-다른 터미널에서 `adb reverse tcp:3099 tcp:3099`로 테스트 기기와 전용 개발 서버를 연결한다. 개발 APK는 루프백에서만 HTTP를 허용한다. 개발 APK의 패키지명 끝에는 `.debug`가 붙고 설치 이름은 ‘K-LIVE 테스트’다. 앱을 설치한 휴대폰이 PC와 연결돼 있어야 한다. 외부 AWS 접근을 차단한 전용 로컬 서버에서는 실송출이 거절되는 것이 정상이다.
+개발 APK는 루프백에서만 HTTP를 허용한다. 패키지명은 `.debug`로 끝나고 설치 이름은 ‘K-LIVE 테스트’다.
+
+- 기본 빌드는 개발 PC에서 `adb reverse tcp:3099 tcp:3099`로 기기를 연결한다.
+- USB 없이 테스트하려면 외부에서 접근 가능한 K 라이브 박스 전용 HTTPS 주소를 확인하고 `gradle -p ../android assembleDebug -PkliveOrigin=https://승인된호스트`로 빌드한다. 서버와 터널이 켜져 있어야 하며 임시 주소가 바뀌면 새 주소로 다시 빌드해 설치한다. 테스트에는 전용 점검 계정만 사용한다. 운영 계정과 운영 키를 개발 서버에 넣지 않는다.
+- 앱 로그인 화면에서 연결 주소를 확인한다. 전용 개발 서버에서 IVS가 꺼져 있으면 라이브 생성과 상품 관리, 카메라 연습까지 가능하다. 실제 송출과 공개는 차단된다.
 
 1. 웹 셀러 대시보드의 **K-LIVE APK 다운로드**에서 설치 파일을 받는다. **사용법 보기**에서 설치, 연결, 방송, 효과와 도움말을 확인한다.
 2. PC 셀러 대시보드에서 **앱 로그인 QR**을 누르면 60초 동안 한 번만 쓸 수 있는 QR이 표시된다. 휴대폰에서 스캔한 뒤 두 화면의 확인 번호가 같을 때만 PC에서 승인하고 앱에서 연결을 완료한다. **연결 기기**에서 로그인한 휴대폰을 확인하거나 연결을 해제할 수 있다. 방송을 미리 선택하려면 해당 방송의 **송출 설정 → K-LIVE 앱**에서 방송 연결 QR을 만든다.
 3. **라이브 커머스 → 오버레이 관리 → K-LIVE 편집기**에서 연습 화면이나 방송을 선택한다. 다른 기기가 먼저 설정을 변경한 경우 보관함에 내 작업을 저장하고 최신본을 받는다.
 4. 시청자의 웹 구매 알림이 기본값이다. 앱 영상으로 보낸 자막과 가격 및 구매 알림은 녹화와 동시 송출에도 남으므로 적용 전 확인한다. 외부 송출의 구매 소스에만 표시하려면 외부 출력을 선택한다.
 
-## 0.3.0 방송실 연결
+## 0.4.0 휴대폰 방송실
 
-- 개인 셀러는 이메일 또는 QR로 로그인한다. 파트너·에이전시는 웹에서 방송실에 입장하고 해당 방의 앱 로그인 QR을 사용한다. 다른 방으로 옮길 때는 앱에서 로그아웃하고 해당 방송실의 QR로 다시 연결한다.
+- 개인 셀러, 승인된 파트너와 에이전시는 이메일로 직접 로그인한다. 운영자 계정은 처음에 방송실 1을 열고 상단 번호로 방을 옮긴다. 전환 시 인증을 갱신하며 송출 중에는 전환할 수 없다. 웹에서 QR로 승인받은 기기는 해당 방에만 연결된다.
+- 앱의 **새 라이브**에서 제목, 채널의 진행 셀러, 상품을 선택한다. 라이브를 만들면 방송 준비 화면이 열린다. 목록 또는 카메라 화면의 **상품 관리**에서 상품을 교체한다. 다른 기기가 먼저 상품을 변경했다면 다시 열어 확인한다.
+- 전용 DB에 `app/prisma/klivebox-studio-owner.sql`의 선택 필드가 필요하다. 개발 DB에서는 `npm run db:local`이 변경분을 대조한 뒤 추가한다. 기존 QR 기기와 개인 계정은 전환 권한을 갖지 않는다.
 - 앱 목록에는 연결된 방송실 제목과 자체 송출 라이브, 진행 셀러 이름이 나온다. 방송 준비를 눌러 카메라와 효과를 조정하고, 방송 시작 후 신호가 확인되면 고정 대문과 시청 화면에 반영된다.
 - 로컬 테스트 계정으로 두 채널을 준비한 뒤 `node --env-file=.env --require=./scripts/klivebox-local-network.cjs scripts/live-tests/host-room-app.cjs`로 10개 방송실과 QR 접근 범위, 기기 해제, APK 응답을 확인한다.
 
@@ -48,6 +54,8 @@ npm run dev
 웹 개발 서버와 전용 개발 DB가 실행 중인 상태로 점검한다. 모의 송출 점검에서는 임시 셀러와 가상 신호를 사용하며 실제 결제·알림·동시 송출 호출은 하지 않는다.
 
 ```sh
+node --env-file=.env --require=./scripts/klivebox-local-network.cjs scripts/live-tests/mobile-broadcast.cjs
+node --env-file=.env --require=./scripts/klivebox-local-network.cjs scripts/live-tests/tunnel-redirect.cjs
 node --env-file=.env --require=./scripts/klivebox-local-network.cjs --import tsx scripts/klive-tests.cjs
 node --env-file=.env --require=./scripts/klivebox-local-network.cjs --import tsx scripts/klive-signal-tests.cjs
 node --env-file=.env --require=./scripts/klivebox-local-network.cjs --import tsx scripts/klive-photo-tests.cjs

@@ -26,6 +26,7 @@ export async function GET(req: NextRequest) {
       : null;
   const ready = !!file?.isFile() && file.size > 0;
   if (req.nextUrl.searchParams.has("version")) {
+    const wireless = !local || (await readFile(join(debugDir, "connection.txt"), "utf8").catch(() => "")).trim() === "https";
     // 로그인한 셀러 화면에는 다른 브라우저로 넘어가도 받을 수 있는 30분짜리 서명 링크를 같이 준다
     let href: string | null = null;
     if (ready) {
@@ -34,7 +35,7 @@ export async function GET(req: NextRequest) {
       if (token) href = "/api/klive/apk?t=" + token;
     }
     return NextResponse.json(
-      { ready, version, code, local, size: file?.size, href },
+      { ready, version, code, local, wireless, size: file?.size, href },
       { headers: { "Cache-Control": "private, no-store" } },
     );
   }

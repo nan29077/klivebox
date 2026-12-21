@@ -1,6 +1,6 @@
 import { requireApprovedAgency } from "@/lib/agencyAccount";
 import { prisma } from "@/lib/prisma";
-import { getHostSettings, personalLiveBlock, liveChannelReady } from "@/lib/liveChannel";
+import { ensureSlots, getHostSettings, personalLiveBlock, liveChannelReady, requireHost, slotOf } from "@/lib/liveChannel";
 import {
   loginLockKeys,
   loginLocked,
@@ -29,7 +29,7 @@ export const secretSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
 export const deviceName = z.string().trim().min(1).max(64);
 const plus = (seconds: number) => new Date(Date.now() + seconds * 1000);
 const denied = () =>
-  new StudioError("승인된 라이브 셀러 본인만 연결할 수 있습니다.", 403);
+  new StudioError("라이브 권한이 있는 셀러 또는 승인된 채널 운영자만 연결할 수 있습니다.", 403);
 const expired = () =>
   new StudioError("인증이 만료되었습니다. 다시 로그인해 주세요.", 401);
 export async function checkSeller(where: { id: string } | { userId: string }) {
@@ -63,7 +63,7 @@ export async function checkSeller(where: { id: string } | { userId: string }) {
     liveChannelReady(),
   ]);
   if (active || blocked || !flags.liveCommerce || !ready) throw denied();
-  // 방송실은 비밀번호 로그인을 허용하지 않는다. 승인된 운영자가 발급한 QR과 그 방에 연결된 기기만 허용한다.
+  // 숨은 방송실 계정 자체의 비밀번호 로그인은 금지한다. 운영자 본인이나 그 방에서 승인한 QR 기기만 허용한다.
   if (slot) {
     if ("userId" in where || (slot.hostType !== "PARTNER" && slot.hostType !== "AGENCY")) throw denied();
     const settings = await getHostSettings(slot.hostType, slot.hostId);
@@ -85,7 +85,48 @@ export async function checkSeller(where: { id: string } | { userId: string }) {
   }
   return { sellerId: seller.id, name: seller.shopName };
 }
-export type Actor = { sellerId: string; name: string; deviceId: string | null };
+export type Actor = { sellerId: string; name: string; deviceId: string | null; hostUserId?: string | null };
+
+async function getOperator(userId: string) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId, isActive: true, mustResetPassword: false },
+    select: { id: true, role: true },
+  });
+  if (!user || !["MIDDLE_ADMIN", "BUYER"].includes(user.role)) throw denied();
+  const partner = user.role === "MIDDLE_ADMIN"
+    ? await prisma.middleAdminProfile.findUnique({ where: { userId }, select: { id: true } })
+    : null;
+  if (user.role === "MIDDLE_ADMIN" && !partner) throw denied();
+  return requireHost({ user: { ...user, middleAdminId: partner?.id } }).catch(() => { throw denied(); });
+}
+
+async function deviceSeller(device: { sellerId: string; hostUserId: string | null }) {
+  const { sellerId, hostUserId } = device;
+  if (hostUserId) {
+    const [host, slot] = await Promise.all([getOperator(hostUserId), slotOf(sellerId)]);
+    if (!slot || slot.hostType !== host.hostType || slot.hostId !== host.hostId) throw denied();
+  }
+  return checkSeller({ id: sellerId });
+}
+
+export async function switchRoom(a: Actor, target: unknown) {
+  const { hostUserId, deviceId, sellerId } = a;
+  if (!hostUserId || !deviceId) throw denied();
+  const next = studioId.parse(target);
+  await deviceSeller({ hostUserId, sellerId: next });
+  const tokens = issue();
+  await prisma.$transaction(async tx => {
+    const changed = await tx.studioDevice.updateMany({
+      where: { id: deviceId, hostUserId, sellerId, expiresAt: { gt: new Date() } },
+      data: { sellerId: next, ...tokens.fields },
+    });
+    if (!changed.count) throw expired();
+    if (await tx.studioLease.findFirst({ where: { deviceId, expiresAt: { gt: new Date() } } }))
+      throw new StudioError("방송을 종료하고 송출이 끝난 뒤 방송실을 바꿔 주세요.", 409);
+  });
+  return tokens.client;
+}
+
 export async function identify(req: Request, eventRoom = ""): Promise<Actor> {
   const authorization = req.headers.get("authorization");
   if (authorization !== null) {
@@ -95,7 +136,7 @@ export async function identify(req: Request, eventRoom = ""): Promise<Actor> {
     });
     if (!d || d.accessUntil <= new Date() || d.expiresAt <= new Date())
       throw expired();
-    return { ...(await checkSeller({ id: d.sellerId })), deviceId: d.id };
+    return { ...(await deviceSeller(d)), deviceId: d.id, hostUserId: d.hostUserId };
   }
   // 웹 세션에만 Next.js의 요청 컨텍스트를 사용한다.
   const { hostRoomSession } = await import("@/lib/live/hostRoom");
@@ -162,22 +203,34 @@ export async function login(req: Request, b: Record<string, unknown>) {
     throw new StudioError("잠시 후 다시 로그인해 주세요.", 429);
   const u = await prisma.user.findUnique({
     where: { email },
-    select: { id: true, password: true, isActive: true, role: true },
+    select: { id: true, password: true, isActive: true, role: true, mustResetPassword: true },
   });
   if (
     !u?.password ||
     !u.isActive ||
     !(await bcrypt.compare(password, u.password)) ||
-    u.role !== "SELLER"
+    !["SELLER", "MIDDLE_ADMIN", "BUYER"].includes(u.role)
   ) {
     recordLoginFail(keys);
-    throw new StudioError("셀러 계정과 비밀번호를 확인해 주세요.", 401);
+    throw new StudioError("이메일과 비밀번호를 확인해 주세요.", 401);
   }
-  const { sellerId } = await checkSeller({ userId: u.id });
+  if (u.mustResetPassword) throw new StudioError("웹에서 비밀번호를 먼저 변경해 주세요.", 403);
+  let sellerId: string;
+  const hostUserId = u.role === "SELLER" ? null : u.id;
+  if (hostUserId) {
+    const host = await getOperator(hostUserId);
+    const slots = await ensureSlots(host.hostType, host.hostId);
+    const first = slots.find(s => !s.locked);
+    if (!first) throw denied();
+    sellerId = first.sellerId;
+    await checkSeller({ id: sellerId });
+  } else {
+    sellerId = (await checkSeller({ userId: u.id })).sellerId;
+  }
   clearLoginFails(keys);
   const tokens = issue();
   await prisma.studioDevice.create({
-    data: { sellerId, name, ...tokens.fields },
+    data: { sellerId, hostUserId, name, ...tokens.fields },
   });
   return tokens.client;
 }
@@ -187,7 +240,7 @@ export async function refresh(raw: unknown) {
     where: { refreshHash },
   });
   if (!device || device.expiresAt <= new Date()) throw expired();
-  await checkSeller({ id: device.sellerId });
+  await deviceSeller(device);
   const tokens = issue();
   const result = await prisma.studioDevice.updateMany({
     where: { id: device.id, refreshHash, expiresAt: { gt: new Date() } },

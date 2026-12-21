@@ -24,6 +24,8 @@ class StudioController(private val app:Application):AndroidViewModel(app){
     val catalog=JSONObject(app.assets.open("studio.json").bufferedReader().use{it.readText()})
     var account by mutableStateOf<JSONObject?>(null)
     var qr by mutableStateOf<JSONObject?>(null)
+    var setup by mutableStateOf<JSONObject?>(null)
+    var setupError by mutableStateOf("")
     var notice by mutableStateOf("")
     var update by mutableStateOf(false)
     var busy by mutableStateOf(false)
@@ -114,6 +116,42 @@ class StudioController(private val app:Application):AndroidViewModel(app){
     }
     fun login(email:String,password:String)=task{
         api.auth("login","email" to email.trim(),"password" to password);reload()
+    }
+    fun switchRoom(roomId:String)=task{
+        if(started || id.isNotEmpty() || roomId==account?.optString("roomId"))return@task
+        api.switchRoom(roomId)
+        account=null
+        setup=null
+        points=null
+        reload()
+    }
+    fun editShow(liveId:String="")=task{
+        val data=api.setup(liveId)
+        if(data.getString("roomId")!=account?.optString("roomId"))throw ApiFailure(409,"방송실을 새로고침해 주세요.")
+        setupError=""
+        setup=data.put("liveId",liveId)
+    }
+    fun saveShow(title:String,presenter:String,products:List<String>)=task{
+        val data=setup?:return@task
+        val liveId=data.getString("liveId")
+        val creating=liveId.isBlank()
+        setupError=""
+        val result=try {
+            api.post(if(creating)"createShow" else "saveProducts",
+                "roomId" to data.getString("roomId"), "liveId" to liveId,
+                "title" to title.trim(), "appearSellerId" to presenter.takeIf{it.isNotBlank()},
+                "productIds" to org.json.JSONArray(products), "initialProducts" to data.getJSONArray("selected"))
+        }catch(e:ApiFailure){
+            if(e.status==401){setup=null;throw e}
+            setupError=e.message?:"입력 내용을 확인해 주세요."
+            return@task
+        }catch(e:java.io.IOException){
+            setupError="연결이 끊어졌어요. 저장 여부를 목록에서 먼저 확인하세요."
+            return@task
+        }
+        setup=null
+        reload()
+        if(creating)select(result.getString("liveId")) else notice="방송 상품을 저장했습니다."
     }
     fun logout()=task{
         try{api.post("logout")}finally{api.clear();account=null;qr=null}
@@ -390,6 +428,7 @@ class StudioController(private val app:Application):AndroidViewModel(app){
         current=null
     }
     fun leave(){
+        setup=null
         if(started){stop();return}
         events?.cancel();closeCamera();id="";syncedId="";paused=false;original=false
     }

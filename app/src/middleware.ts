@@ -59,6 +59,19 @@ async function channelSession(req: NextRequest): Promise<{ slotNo: number } | nu
   return null;
 }
 
+// Next.js의 req.url은 터널 뒤에서 내부 서버 주소가 된다. 외부 요청의 호스트와 HTTPS를 유지한다.
+function requestOrigin(req: NextRequest) {
+  const host = req.headers.get("host");
+  const forwarded = req.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  const tunnel = [host, forwarded].find(value => value && /^[a-z0-9-]+\.trycloudflare\.com$/i.test(value));
+  return mallShareOrigin({
+    host, forwardedHost: tunnel || forwarded,
+    forwardedProto: tunnel ? "https" : req.headers.get("x-forwarded-proto"),
+    configuredUrl: process.env.NEXT_PUBLIC_APP_URL,
+    production: process.env.NODE_ENV === "production",
+  });
+}
+
 export async function middleware(req: NextRequest) {
   const { pathname, searchParams } = req.nextUrl;
   if (pathname === "/group-studio" || pathname === "/group-seller" || pathname.startsWith("/group-seller/")) {
@@ -72,13 +85,7 @@ export async function middleware(req: NextRequest) {
   const watchMatch = pathname.match(/^\/live\/([^\/?#]+)\/watch$/);
   if (watchMatch && !req.cookies.getAll().some((c) => c.name.includes("klivebox.session"))) {
     // 프록시 뒤에서도 공유한 공개 주소에서 대문 카드와 로그인 안내를 읽는다.
-    const origin = mallShareOrigin({
-      host: req.headers.get("host"),
-      forwardedHost: req.headers.get("x-forwarded-host"),
-      forwardedProto: req.headers.get("x-forwarded-proto"),
-      configuredUrl: process.env.NEXT_PUBLIC_APP_URL,
-      production: process.env.NODE_ENV === "production",
-    });
+    const origin = requestOrigin(req);
     const url = new URL(`/live/${watchMatch[1]}?login=watch`, origin);
     return NextResponse.redirect(url, 307);
   }
@@ -90,7 +97,7 @@ export async function middleware(req: NextRequest) {
       const studio = ch.slotNo === 1;
       if (isSellerPage) {
         const ok = under(pathname, CH_PAGES_ALL) || (studio && under(pathname, CH_PAGES_STUDIO));
-        if (!ok) return NextResponse.redirect(new URL(studio ? "/seller/shop" : "/seller/live", req.url));
+        if (!ok) return NextResponse.redirect(new URL(studio ? "/seller/shop" : "/seller/live", requestOrigin(req)));
       } else if (req.method !== "GET" && req.method !== "HEAD") {
         if (under(pathname, CH_API_DENY_ALL) || (!studio && under(pathname, CH_API_DENY_ROOMS))) {
           return NextResponse.json({ error: studio ? "채널 스튜디오에서는 바꿀 수 없는 설정이에요." : "채널 공통 설정은 채널 스튜디오(방송실 1)에서 바꿔요." }, { status: 403 });

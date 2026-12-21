@@ -1,5 +1,6 @@
 -- CreateTable
 CREATE TABLE `klive_devices` (
+    `hostUserId` VARCHAR(191) NULL,
     `id` VARCHAR(191) NOT NULL,
     `sellerId` VARCHAR(191) NOT NULL,
     `name` VARCHAR(191) NOT NULL,

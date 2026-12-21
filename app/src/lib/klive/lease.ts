@@ -97,6 +97,13 @@ export async function takeControl(a: Actor, b: Record<string, unknown>) {
   const nonce = randomToken();
   await prisma.$transaction(async (tx) => {
     await lock(tx, sellerId);
+    if (a.hostUserId) {
+      const device = await tx.studioDevice.updateMany({
+        where: { id: deviceId, sellerId, hostUserId: a.hostUserId },
+        data: { updatedAt: new Date() },
+      });
+      if (!device.count) throw conflict("현재 방송실을 다시 확인해 주세요.");
+    }
     const current = await tx.sellerProfile.findUnique({
       where: { id: sellerId },
       select: { ivsStreamKey: true },

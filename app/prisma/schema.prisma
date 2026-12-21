@@ -4134,6 +4134,8 @@ model KliveboxBulkShip {
 
 // K-LIVE 전용. 공개 설정과 분리하며 인증 수단은 해시만 보관한다.
 model StudioDevice {
+  // 이메일로 로그인한 채널 운영자만 자신의 방송실 사이를 전환한다. QR 연결과 개인 셀러는 null.
+  hostUserId  String?
   id          String   @id @default(cuid())
   sellerId    String
   name        String

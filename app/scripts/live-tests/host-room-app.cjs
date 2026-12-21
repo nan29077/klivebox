@@ -110,6 +110,8 @@ async function verify(account, otherRoom) {
       const device = { Authorization: "Bearer " + mobile.data.access };
       const list = await api(device);
       assert.equal(list.status, 200);
+      assert.equal(list.data.rooms, undefined);
+      assert.equal((await api(device, { action: "switchRoom", roomId: slots[1].sellerId })).status, 403);
       assert.ok(list.data.shows.some(show => show.id === id));
       assert.equal((await api(device, null, "?liveId=" + id)).status, 200);
       const update = await request(device, "/api/klive/apk?version");

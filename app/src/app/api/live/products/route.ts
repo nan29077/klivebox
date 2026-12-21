@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
-import { liveProductProblemList } from "@/lib/productAccess";
+import { sellerLiveProducts } from "@/lib/live/sellerProducts";
 import { lockLiveProducts } from "@/lib/live/productLock";
 import { notifyLiveProducts } from "@/lib/live/productEvents";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
@@ -19,29 +19,7 @@ export async function GET(req: NextRequest) {
     const seller = await prisma.sellerProfile.findUnique({ where: { userId: session.user!.id } });
     if (!seller) return NextResponse.json({ error: "라이브 셀러 프로필 없음" }, { status: 404 });
 
-    // 셀러가 상품관리에서 자기 샵에 추가한 상품만 노출
-    // - 셀러가 직접 등록한 상품(브랜드 없음) → 내 상품 탭
-    // - 브랜드/관리자 상품을 샵에 추가한 것(브랜드 있음) → K 라이브 박스 상품 탭
-    const shopProducts = await prisma.sellerShopProduct.findMany({
-      where: { sellerId: seller.id, isActive: true, product: { saleChannel: "LIVE" } },
-      include: { product: { include: { brand: true, category: true } } },
-      orderBy: { createdAt: "desc" },
-    });
-
-    const excluded = new Set((await liveProductProblemList(seller.id, shopProducts.map(sp => sp.productId))).map(p => p.id));
-    products = shopProducts.filter(sp => !excluded.has(sp.productId)).map(sp => ({
-      id: sp.product.id,
-      name: sp.product.name,
-      thumbnail: sp.product.thumbnail,
-      basePrice: Number(sp.product.basePrice),
-      comparePrice: sp.product.comparePrice ? Number(sp.product.comparePrice) : null,
-      brandName: sp.product.brand?.brandName || null,
-      categoryName: sp.product.category?.name || null,
-      badges: sp.product.badges,
-      allowLiveCommerce: (sp.product as any).allowLiveCommerce ?? false,
-      // 내 상품 탭 = 내가 직접 등록한 상품(2026-12-03 — 예전에는 브랜드 없는 관리자·파트너 상품도 섞였다)
-      isOwn: sp.product.sellerId === seller.id,
-    }));
+    products = await sellerLiveProducts(seller.id);
   } else if (role === "BRAND_ADMIN") {
     const brand = await prisma.brandProfile.findUnique({ where: { userId: session.user!.id } });
     if (!brand) return NextResponse.json({ error: "브랜드 프로필 없음" }, { status: 404 });

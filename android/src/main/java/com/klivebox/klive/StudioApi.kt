@@ -21,7 +21,7 @@ import javax.crypto.spec.GCMParameterSpec
 fun payload(vararg entries: Pair<String,Any?>) = JSONObject().apply { entries.forEach { put(it.first,it.second) } }
 class ApiFailure(val status:Int, message:String):Exception(message)
 class StudioApi(context:Context) {
-    private val prefs=context.getSharedPreferences("device",Context.MODE_PRIVATE)
+    private val prefs=context.getSharedPreferences(if(BuildConfig.DEBUG)"device-"+BuildConfig.ORIGIN.substringAfter("://").substringBefore(":") else "device",Context.MODE_PRIVATE)
     private val client=OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
         .readTimeout(18,TimeUnit.SECONDS).connectTimeout(8,TimeUnit.SECONDS).retryOnConnectionFailure(false).build()
     private val stream=client.newBuilder().readTimeout(45,TimeUnit.SECONDS).build()
@@ -73,6 +73,15 @@ class StudioApi(context:Context) {
     }
     suspend fun get(id:String="",sales:Boolean=false)=withContext(Dispatchers.IO){
         fetch(if(id.isBlank())"" else "?liveId="+id+if(sales)"&sales" else "",null,bearer())
+    }
+    suspend fun setup(liveId:String)=withContext(Dispatchers.IO){
+        fetch("?setup"+if(liveId.isEmpty()) "" else "&liveId="+liveId,null,bearer())
+    }
+    suspend fun switchRoom(roomId:String)=withContext(Dispatchers.IO){
+        val current=bearer()
+        mutex.withLock {
+            save(fetch("",payload("action" to "switchRoom","roomId" to roomId),current))
+        }
     }
     suspend fun post(action:String,vararg values: Pair<String,Any?>)=withContext(Dispatchers.IO){
         fetch("",payload("action" to action,*values),bearer())

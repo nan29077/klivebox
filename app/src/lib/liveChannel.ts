@@ -566,8 +566,8 @@ export async function checkAppearSeller(channelSellerId: string, appearSellerId:
   return { slot, appearSellerId: id };
 }
 
-export async function setAppearance(liveStreamId: string, slot: SlotInfo, appearSellerId: string) {
-  await db.kliveboxLiveAppearance.upsert({
+export async function setAppearance(liveStreamId: string, slot: SlotInfo, appearSellerId: string, tx: Pick<typeof prisma, "kliveboxLiveAppearance"> = prisma) {
+  await tx.kliveboxLiveAppearance.upsert({
     where: { liveStreamId },
     create: { liveStreamId, appearSellerId, hostType: slot.hostType, hostId: slot.hostId },
     update: { appearSellerId, hostType: slot.hostType, hostId: slot.hostId },
