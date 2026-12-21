@@ -96,13 +96,16 @@ async function loadLiveDetail(code: string) {
   const priceGraceUntil = live.status === "ENDED" && live.endedAt && livePriceWindowOpen({ status: live.status, endedAt: live.endedAt }, "order")
     ? new Date(live.endedAt.getTime() + LIVE_PRICE_GRACE_MINUTES * 60_000)
     : null;
-  const viewerPrices = live.status === "ENDED" && !priceGraceUntil
-    ? null
-    : await viewerLivePrices({ sellerId: live.sellerId, status: priceGraceUntil ? "LIVE" : live.status }, live.products.map((p) => ({ productId: p.productId, livePrice: p.livePrice })));
-  // 판매 상태(품절·판매 종료) — 끝난 방송은 표시하지 않는다(2026-12-03)
-  const saleStates = live.status === "ENDED" ? null : await liveSaleStates(live.sellerId, live.products.map((p) => p.productId));
-  // 채널 방송실 방송이면 채널(방송실 1) 이름·사진으로 보여 준다. seller.id(주문 기준)는 방송실 그대로
-  const chInfo = (await channelLiveInfo([{ id: live.id, sellerId: live.sellerId }]).catch(() => new Map<string, ChannelLiveInfo>())).get(live.id) ?? null;
+  // 상품 가격·재고, 채널, 채팅 설정은 서로 기다리지 않고 읽는다.
+  const [viewerPrices, saleStates, channels, roomTitle, chatState] = await Promise.all([
+    live.status === "ENDED" && !priceGraceUntil ? null
+      : viewerLivePrices({ sellerId: live.sellerId, status: priceGraceUntil ? "LIVE" : live.status }, live.products.map(p => ({ productId: p.productId, livePrice: p.livePrice }))),
+    live.status === "ENDED" ? null : liveSaleStates(live.sellerId, live.products.map(p => p.productId)),
+    channelLiveInfo([{ id: live.id, sellerId: live.sellerId }]).catch(() => new Map<string, ChannelLiveInfo>()),
+    readRoomTitle(live.sellerId),
+    live.status === "LIVE" ? publicChatState(live.id) : null,
+  ]);
+  const chInfo = channels.get(live.id) ?? null;
   const chRoot = chInfo && chInfo.root.id !== live.sellerId
     ? await prisma.sellerProfile.findUnique({ where: { id: chInfo.root.id }, select: { userId: true, shopName: true, slug: true, totalFans: true, shopLogo: true, user: { select: { avatar: true } }, _count: { select: { followers: true, liveStreams: true } } } }).catch(() => null)
     : null;
@@ -123,13 +126,12 @@ async function loadLiveDetail(code: string) {
   const chatMessages = await attachChatProfiles(chatRows, {
     userIds: [sellerUserId, chRoot?.userId ?? ""], shopName: shownShopName, image: shownShopImage,
   }).catch(() => chatRows.map(m => ({ ...m, avatar: null, avatarFallback: null, isOwner: false })));
-  const chatState = live.status === "LIVE" ? await publicChatState(live.id) : null;
   return {
     ...liveSafe,
     externalUrl: paused ? null : liveSafe.externalUrl,
     isPaused: paused,
     siteTitle,
-    roomTitle: await readRoomTitle(live.sellerId),
+    roomTitle,
     // Facebook 댓글에서 온 채팅 표시(FB 배지) — 2026-11-30 / 프로필·방송 주인 — 2026-12-16
     chatMessages,
     // 고정 공지·얼리기·느린 채팅(방송 중일 때만)
@@ -298,15 +300,20 @@ export async function GET(req: NextRequest) {
         },
       });
     }
+    const [purchaseAlerts, roomEffect, chatEffects] = await Promise.all([
+      result.status === "LIVE" && !result.isPaused ? viewerPurchases(result.id, result.sellerId).catch(() => null) : null,
+      readRoomEffect(result.id, result.status),
+      result.status === "LIVE" ? recentChatEffects(result.id) : [],
+    ]);
     return NextResponse.json({
       live: {
         ...result,
         viewerCount: result.status === "LIVE" ? countLiveViewers(result.id) : result.viewerCount,
         // 실시간 연결이 끊긴 시청 화면도 받을 수 있게 최근 20초의 방송 효과(최대 4개)를 함께 내려 준다(2026-12-16)
-        purchaseAlerts: result.status==="LIVE" && !result.isPaused ? await viewerPurchases(result.id,result.sellerId).catch(()=>null) : null,
-        roomEffect: await readRoomEffect(result.id, result.status),
+        purchaseAlerts,
+        roomEffect,
         effectTime: Date.now(),
-        chatEffects: result.status === "LIVE" ? await recentChatEffects(result.id) : [],
+        chatEffects,
       },
       // 시청 화면이 '입장 후 채팅' 기준 시각을 서버 시계로 맞출 때 쓴다(2026-12-17)
       serverTime: Date.now(),

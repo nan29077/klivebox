@@ -59,7 +59,7 @@ export async function createYoutubeLive(token: string, opts: { title: string; de
     {
       snippet: { title, description: (opts.description ?? "").slice(0, 4800), scheduledStartTime: new Date().toISOString() },
       status: { privacyStatus: opts.privacy ?? "public", selfDeclaredMadeForKids: false },
-      contentDetails: { enableAutoStart: true, enableAutoStop: true, latencyPreference: "low", enableDvr: true },
+      contentDetails: { enableAutoStart: true, enableAutoStop: true, latencyPreference: "ultraLow", enableDvr: true },
     },
     YT_COST.broadcastInsert,
   );

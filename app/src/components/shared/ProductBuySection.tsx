@@ -158,6 +158,7 @@ export default function ProductBuySection({
               {showCart && (
               <AddToCartButton
                 productId={productId}
+                liveSelection={fromLive ? { name: productName || "선택한 상품", option: effectiveVariant?.name } : undefined}
                 variantId={finalVariantId}
                 sellerId={sellerId}
                 liveStreamId={liveStreamId}

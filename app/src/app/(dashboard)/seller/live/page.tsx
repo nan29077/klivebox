@@ -3087,7 +3087,7 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard, mobile }
     { label: "해상도", value: "1280×720 (720p)" },
     { label: "프레임레이트", value: "30fps" },
     { label: "비트레이트", value: "2500~4500 kbps" },
-    { label: "키프레임 간격", value: "2초" },
+    { label: "키프레임 간격", value: "1초 (끊기면 2초)" },
     { label: "코덱", value: "H.264 / AAC" },
   ];
 

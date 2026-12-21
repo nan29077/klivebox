@@ -3,11 +3,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
-;
+import { liveCartQuestion } from "@/lib/live/cartQuestion";
 import { useAppDialog } from "@/components/shared/AppDialog";
 
 interface AddToCartButtonProps {
   productId: string;
+  liveSelection?: { name: string; option?: string };
   quantity?: number;
   variantId?: string | null;
   sellerId: string;
@@ -21,6 +22,7 @@ interface AddToCartButtonProps {
 
 export default function AddToCartButton({
   productId,
+  liveSelection,
   variantId,
   quantity = 1,
   sellerId,
@@ -45,6 +47,7 @@ export default function AddToCartButton({
 
     setLoading(true);
     try {
+      if (liveSelection && !await appConfirm(liveCartQuestion(liveSelection.name, quantity, liveSelection.option))) return;
       const res = await fetch("/api/cart", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

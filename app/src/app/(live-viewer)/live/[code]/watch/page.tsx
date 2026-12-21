@@ -29,6 +29,9 @@ import { LIVE_CART_ENABLED } from "@/lib/live/price";
 import { useLiveProductEvents } from "@/lib/live/useLiveProductEvents";
 import MobileImmersiveComponent from "@/components/live/MobileImmersiveComponent";
 import IvsPlayer, { type IvsPlayerHandle } from "@/components/live/IvsPlayer";
+import { detailUrl, EntryPlayer, EntryYouTube, useLiveEntry, youtubeEmbedUrl as getYoutubeEmbedUrl } from "@/components/live/LiveEntry";
+import { liveCartQuestion } from "@/lib/live/cartQuestion";
+import { useAppDialog } from "@/components/shared/AppDialog";
 import FacebookPlayer from "@/components/live/FacebookPlayer";
 import { isFacebookUrl } from "@/lib/livePlatform";
 import LiveLoading from "@/components/live/LiveLoading";
@@ -107,21 +110,6 @@ interface Notice {
   id: string; title: string; content: string; isPinned: boolean; createdAt: string;
 }
 
-// ── YouTube 임베드 URL ─────────────────────────────────────────────
-function getYoutubeEmbedUrl(url: string): string | null {
-  const patterns = [
-    /youtube\.com\/watch\?v=([^&?]+)/,
-    /youtu\.be\/([^?]+)/,
-    /youtube\.com\/live\/([^?/]+)/,
-    /youtube\.com\/embed\/([^?/]+)/,
-  ];
-  for (const pattern of patterns) {
-    const match = url.match(pattern);
-    if (match) return `https://www.youtube-nocookie.com/embed/${match[1]}?enablejsapi=1&autoplay=1&mute=0&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1`;
-  }
-  return null;
-}
-
 // ── 숫자 포맷 ─────────────────────────────────────────────────────
 const formatNum = (n: number) =>
   n >= 10000 ? `${(n / 10000).toFixed(1)}만` : n >= 1000 ? `${(n / 1000).toFixed(1)}천` : n.toLocaleString();
@@ -180,6 +168,8 @@ function BottomSheet({ title, onClose, children }: { title: string; onClose: () 
 // ══════════════════════════════════════════════════════════════════
 export default function LiveWatchPage({ params }: { params: { code: string; roomId?: string; roomTitle?: string } }) {
   const { code, roomId } = params;
+  const { appConfirm } = useAppDialog();
+  const entry = useLiveEntry();
   const router = useRouter();
   const watchUrl = roomId ? liveRoomPath(roomId, "watch") : liveSharePath(code, "watch");
   const { data: session } = useSession();
@@ -234,6 +224,8 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   }, [buyerId, code]);
   const [couponClaimLoading, setCouponClaimLoading] = useState<string | null>(null);
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
+  const liveRef = useRef(live);
+  liveRef.current = live;
   const [cartLoading, setCartLoading] = useState<string | null>(null);
   const [mobileInfoSheet, setMobileInfoSheet] = useState<null | "coupon" | "intro" | "benefits">(null);
   const [showCart, setShowCart] = useState(false);
@@ -314,7 +306,10 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
     const request = new AbortController();
     liveRequest.current = request;
     try {
-      const res = await fetch(`/api/live?mode=detail&code=${encodeURIComponent(code)}`, { signal: request.signal, cache: "no-store" });
+      const early = await entry?.take(code);
+      if (request.signal.aborted) return;
+      const res = early ?? await fetch(detailUrl(code), { signal: request.signal, cache: "no-store" });
+      if (request.signal.aborted) return;
       if ([401, 403, 404, 410].includes(res.status)) setLive(null);
       const data = await res.json();
       if (request.signal.aborted) return;
@@ -334,14 +329,16 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
         setLoading(false);
       }
     }
-  }, [code]);
+  }, [code, entry]);
 
   useEffect(() => {
     setLive(null);
     setError("");
     setLoading(true);
-    void fetchLive();
+    let active = true;
+    queueMicrotask(() => { if (active) void fetchLive(); });
     return () => {
+      active = false;
       liveRequest.current?.abort();
       liveRequest.current = null;
     };
@@ -555,7 +552,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
 
         if (data.event === "onReady") {
           setPlayerReady(true);
-          if (mutedRef.current) postYouTubeCommand(source, "mute");
+          postYouTubeCommand(source, mutedRef.current ? "mute" : "unMute");
           if (pendingSeekRef.current !== null) {
             postYouTubeCommand(source, "seekTo", [pendingSeekRef.current, true]);
             pendingSeekRef.current = null;
@@ -599,6 +596,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
 
   // 현재 보이는 플레이어에 이벤트 구독(listening) 요청 → 재생 위치(infoDelivery)·onReady 수신
   useEffect(() => {
+    if (!isPip && live?.status === "LIVE") return; // 실시간 영상은 EntryYouTube가 직접 구독한다.
     const iframe = isPip ? pipIframeRef.current : isDesktop ? pcIframeRef.current : mobileIframeRef.current;
     if (!iframe) return;
     const subscribe = () =>
@@ -606,7 +604,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
     iframe.addEventListener("load", subscribe);
     subscribe();
     return () => iframe.removeEventListener("load", subscribe);
-  }, [isDesktop, isPip, live?.externalUrl]);
+  }, [isDesktop, isPip, live?.externalUrl, live?.status]);
 
   // ── PiP 전환: 미니 플레이어도 별도 iframe 이므로 보던 위치를 넘겨주고, 숨는 쪽은 멈춘다 ──
   const openPip = () => {
@@ -688,8 +686,9 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   };
 
   const handleAddToCart = async (productId: string, quantity = 1) => {
-    if (!live || saleBlocked(productId)) return;
+    if (!live || cartLoading || saleBlocked(productId)) return;
     const product = live.products.find(lp => lp.product.id === productId)?.product;
+    if (!product) return;
     if (product?.hasVariants) {
       setPcSelectedProductId(null);
       openBuySheet(productId, quantity);
@@ -697,6 +696,13 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
     }
     setCartLoading(productId);
     try {
+      if (!await appConfirm(liveCartQuestion(product.name, quantity))) return;
+      const latest = liveRef.current;
+      const item = latest?.products.find(lp => lp.product.id === productId);
+      if (!latest || latest.id !== live.id || !item || item.saleState === "SOLD_OUT" || item.saleState === "ENDED") {
+        showToast("현재 담을 수 없는 상품이에요.");
+        return;
+      }
       const res = await fetch("/api/cart", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1020,8 +1026,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   // 방송 중 돌려보기(2026-12-20): 녹화 주소가 있을 때만 버튼을 보여 준다
   const canRewind = !!ivsSrc && live.status === "LIVE" && !live.isPaused && (rewinding || !!live.rewindUrl);
   const timeshiftOn = canRewind && rewinding;
-  const ivsNode = ivsSrc ? (
-    <div className="absolute inset-0" data-mall-live-video>
+  const ivsPlayer = ivsSrc ? (
       <IvsPlayer
         key={timeshiftOn ? "timeshift" : "live"}
         ref={ivsPlayerRef}
@@ -1037,7 +1042,18 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
         timeshift={timeshiftOn}
         onGoLive={() => { setRecording(null); setIsPaused(false); }}
       />
+  ) : null;
+  const ivsNode = ivsPlayer ? (
+    <div className="absolute inset-0" data-mall-live-video>
+      {isLive && !timeshiftOn
+        ? <EntryPlayer id={live.id + ":ivs:" + ivsSrc}>{ivsPlayer}</EntryPlayer>
+        : ivsPlayer}
     </div>
+  ) : null;
+  const youtubeNode = isLive && youtubeEmbedUrl && isDesktop !== null ? (
+    <EntryPlayer id={live.id + ":yt:" + youtubeEmbedUrl}>
+      <EntryYouTube src={youtubeEmbedUrl} title={live.title} frame={isDesktop ? pcIframeRef : mobileIframeRef} />
+    </EntryPlayer>
   ) : null;
   const handleRewindToggle = canRewind ? () => {
     setIsPaused(false);
@@ -1049,7 +1065,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   const fbUrl = !ivsNode && live.platform === "FACEBOOK" && live.externalUrl && isFacebookUrl(live.externalUrl) ? live.externalUrl : null;
   const videoPlayerNode = livePaused
     ? <LiveBreakScreen />
-    : ivsNode ?? (fbUrl ? <div className="absolute inset-0" data-mall-live-video><FacebookPlayer onControlReady={setPlayerReady} ref={ivsPlayerRef} url={fbUrl} muted={muted} title={live.title} /></div> : null);
+    : ivsNode ?? youtubeNode ?? (fbUrl ? <div className="absolute inset-0" data-mall-live-video><FacebookPlayer onControlReady={setPlayerReady} ref={ivsPlayerRef} url={fbUrl} muted={muted} title={live.title} /></div> : null);
   // 방송 효과·좋아요 하트 — 영상 위에 겹치고 화면 터치를 막지 않는다
   const stageOverlay = (
     <>
@@ -1525,7 +1541,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
             liveStream={live}
             products={live.products}
             coupons={live.coupons}
-            youtubeUrl={youtubeEmbedUrl ?? undefined}
+            youtubeUrl={isDesktop === null ? undefined : youtubeEmbedUrl ?? undefined}
             videoNode={isDesktop === true && videoPlayerNode ? videoPlayerNode : undefined}
             playbackReady={playerReady && !noSignal && !isScheduled && !!(youtubeEmbedUrl || videoPlayerNode)}
             noSignal={noSignal}
@@ -1574,7 +1590,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
             liveStream={live}
             products={live.products}
             coupons={live.coupons}
-            youtubeUrl={youtubeEmbedUrl ?? undefined}
+            youtubeUrl={isDesktop === null ? undefined : youtubeEmbedUrl ?? undefined}
             videoNode={isDesktop === false && videoPlayerNode ? videoPlayerNode : undefined}
             playbackReady={playerReady && !noSignal && !isScheduled && !!(youtubeEmbedUrl || videoPlayerNode)}
             noSignal={noSignal}
@@ -1928,10 +1944,6 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
                     </button>
                   ) : null;
                 })()}
-                <a href="/cart" target="_blank" rel="noopener"
-                  className="mt-2 w-full h-10 rounded-xl flex items-center justify-center text-[13px] font-semibold text-gray-600 border border-gray-200 hover:bg-gray-50">
-                  장바구니 전체 보기 (새 창)
-                </a>
                 <p className="mt-2 text-center text-[11px] text-gray-400">방송은 그대로 계속 볼 수 있어요</p>
               </div>
             )}

@@ -20,8 +20,6 @@ import {
   type AronRates,
 } from "@/lib/aronCurrency";
 
-const SHOW_SNS_ACCOUNT_INPUT = false;
-
 interface CheckoutItem {
   cartItemId?: string;
   // PRODUCT: 카탈로그 상품(Product) / DIRECT: 셀러 일반상품(DirectProduct)
@@ -228,15 +226,6 @@ export default function CheckoutClient({
   const couponClearedRef = useRef(false);
   const appliedCouponRef = useRef<string | null>(null);
   appliedCouponRef.current = appliedCouponCode;
-  // SNS 계정 (선택사항)
-  const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([]);
-  const [snsHandles, setSnsHandles] = useState<Record<string, string>>({});
-
-  const togglePlatform = (platform: string) => {
-    setSelectedPlatforms((prev) =>
-      prev.includes(platform) ? prev.filter((p) => p !== platform) : [...prev, platform]
-    );
-  };
 
   useEffect(() => {
     fetch(`/api/buyer/discount-info?sellerId=${item.sellerId}`)
@@ -451,10 +440,6 @@ export default function CheckoutClient({
       }
 
       const fullAddress = [shipping.address, shipping.addressDetail].filter(Boolean).join(" ");
-      // SNS 계정 (선택사항) — 선택 + 입력값이 있는 플랫폼만 포함
-      const snsAccounts = selectedPlatforms
-        .filter((p) => snsHandles[p]?.trim())
-        .map((p) => ({ platform: p, handle: snsHandles[p].trim() }));
       const orderRes = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -477,7 +462,6 @@ export default function CheckoutClient({
           shippingPhone: shipping.phone,
           shippingAddress: fullAddress,
           shippingMemo: shipping.memo,
-          snsAccounts: snsAccounts.length > 0 ? snsAccounts : undefined,
           expectedTotal: finalTotal,
           couponCode: appliedCouponCode || undefined,
         }),
@@ -719,46 +703,6 @@ export default function CheckoutClient({
       <div className="px-4 mt-4">
         <ShippingForm value={shipping} onChange={setShipping} isGuest={isGuest} />
       </div>
-
-      {/* SNS 계정 입력은 구매 인증 기능을 쓰지 않아 숨긴다(입력값 처리 코드는 그대로 둠) */}
-      {SHOW_SNS_ACCOUNT_INPUT && (
-      <div className="px-4 mt-4">
-        <div className="bg-white rounded-xl border border-gray-100 p-4">
-          <h3 className="text-sm font-bold text-gray-900 mb-1 flex items-center gap-1.5">
-            <Icon name="SnsFeed_icon" size={15} /> SNS 계정 <span className="text-xs font-normal text-gray-400">(선택사항)</span>
-          </h3>
-          <p className="text-[11px] text-gray-500 mb-3">구매 인증에 사용할 SNS 계정을 입력해 주세요</p>
-
-          {/* 플랫폼 선택 */}
-          <div className="flex flex-wrap gap-3 mb-3">
-            {["YouTube", "Instagram", "TikTok", "Facebook"].map((platform) => (
-              <label key={platform} className="flex items-center gap-1.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={selectedPlatforms.includes(platform)}
-                  onChange={() => togglePlatform(platform)}
-                  className="rounded border-gray-300 text-brand-500 focus:ring-brand-400"
-                />
-                <span className="text-xs text-gray-600">{platform}</span>
-              </label>
-            ))}
-          </div>
-
-          {/* 선택된 플랫폼별 입력 */}
-          {selectedPlatforms.map((platform) => (
-            <div key={platform} className="mb-2">
-              <input
-                type="text"
-                placeholder={`${platform} 계정 아이디 또는 대화명`}
-                value={snsHandles[platform] || ""}
-                onChange={(e) => setSnsHandles((prev) => ({ ...prev, [platform]: e.target.value }))}
-                className="w-full border border-gray-200 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-1 focus:ring-brand-400"
-              />
-            </div>
-          ))}
-        </div>
-      </div>
-      )}
 
       {/* 쿠폰 입력 — 쿠폰은 수령/사용 이력이 계정에 묶여 있어 회원 전용 */}
       {!isGuest && (

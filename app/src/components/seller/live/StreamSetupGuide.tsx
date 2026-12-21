@@ -53,6 +53,19 @@ export default function StreamSetupGuide({ platform, live }: { platform: "IVS" |
             </li>
           ))}
         </ol>
+        {platform !== "EXTERNAL" && (
+          <div className="mx-3.5 mb-3.5 rounded-xl bg-blue-50 px-3 py-2.5 text-xs leading-relaxed text-blue-950 break-keep">
+            <p className="font-bold text-brand-700">{program} 실시간 지연 줄이기</p>
+            {direct ? (
+              <>
+                <p>방송 전에 {program === "OBS" ? "설정 → 출력에서" : "송출 품질 설정에서 변경할 수 있다면"} H.264, 고정 비트레이트(CBR), 키프레임 간격 1초로 맞추세요.</p>
+                <p>화면이 끊기면 간격을 2초로 늘리고 비트레이트를 낮추세요. 송출 지연 기능은 꺼 주세요.</p>
+              </>
+            ) : (
+              <p>YouTube 스튜디오에서 시작 전에 ‘지연 시간 매우 짧게’를 선택하세요. 1080p 이하에서 사용하고, 끊기면 ‘지연 시간 짧게’로 조정하세요. {program}의 송출 지연 기능도 꺼 주세요.</p>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

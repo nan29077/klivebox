@@ -3,7 +3,7 @@
 // Amazon IVS 재생 플레이어 (자체 송출 라이브·녹화 다시보기 공용).
 // - IVS Player SDK 를 CDN 에서 로드해 HLS 를 재생. SDK 미지원/로드 실패 시 Safari 네이티브 HLS 로 폴백.
 // - 부모는 ref 로 mute/pause 를 제어한다 (시청 페이지의 소리·일시정지 버튼).
-// - 방송 전/송출 끊김이면 "방송 준비 중" 안내를 덮어 보여 주고 20초마다 재접속을 시도한다.
+// - 방송 전/송출 끊김이면 "방송 준비 중" 안내를 덮어 보여 주고 첫 재연결은 빠르게, 실패가 반복되면 간격을 늘린다.
 // - 시청 화면(watchMode, 2026-12-20):
 //   · 다른 창·앱에 갔다 오면 브라우저가 멈춰 둔 영상을 알아채 [지금 방송 이어보기] 버튼을 띄운다.
 //     누르면 멈춘 장면이 아니라 지금 방송 중인 장면으로 다시 연결하고 소리도 함께 켠다.
@@ -85,15 +85,12 @@ function setMediaSession(title: string | undefined, artwork: string) {
   } catch {}
 }
 
-/** 미리보기 화질 제한 — 480p 이하 중 가장 좋은 화질로 고정한다 */
-function capQuality(player: any) {
+/** 미리보기는 자동 화질의 상한만 낮춘다. 입장 시 버퍼를 비우는 강제 화질 변경을 피한다. */
+function limitPreview(player: any, preview: boolean) {
   try {
-    const qualities: { height?: number }[] = player.getQualities?.() ?? [];
-    const allowed = qualities.filter(q => (q.height ?? 0) > 0 && (q.height ?? 0) <= 480).sort((a, b) => (b.height ?? 0) - (a.height ?? 0));
-    if (allowed[0]) {
-      player.setAutoQualityMode?.(false);
-      player.setQuality?.(allowed[0]);
-    }
+    const qualities: { height: number; bitrate: number }[] = player.getQualities?.() ?? [];
+    const allowed = qualities.filter(q => !preview || q.height <= 480).sort((a, b) => b.bitrate - a.bitrate);
+    if (allowed[0]) player.setAutoMaxQuality?.(allowed[0]);
   } catch {}
 }
 
@@ -148,6 +145,8 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
   const liveMode = watchMode && !isVod && !timeshift;
   const liveModeRef = useRef(liveMode);
   liveModeRef.current = liveMode;
+  const previewRef = useRef(preview);
+  previewRef.current = preview;
   const watchModeRef = useRef(watchMode);
   watchModeRef.current = watchMode;
   const [recordingRetry, setRecordingRetry] = useState(0);
@@ -200,6 +199,8 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
         player.setMuted(mutedRef.current);
         // 녹화 HLS를 실시간 저지연 모드로 재생하지 않는다.
         player.setLiveLowLatencyEnabled(!isVod);
+        // 끊겼다 다시 재생할 때 지연이 누적되지 않도록 한다. 녹화·되감기는 제외한다.
+        if (!isVod) player.setRebufferToLive?.(true);
         const { PlayerState, PlayerEventType } = IVSPlayer;
         player.addEventListener(PlayerState.PLAYING, () => {
           setOffline(false); setBuffering(false); onPlayingChange?.(true);
@@ -210,9 +211,9 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
             try { actuallyMuted = !!player.isMuted?.() || !!videoRef.current?.muted; } catch {}
             if (actuallyMuted) { setAutoMuted(true); onMutedChangeRef.current?.(true); }
           }
-          if (preview) capQuality(player); else setMediaSession(titleRef.current, artwork);
+          if (!previewRef.current) setMediaSession(titleRef.current, artwork);
         });
-        if (preview) player.addEventListener(PlayerState.READY, () => capQuality(player));
+        if (preview) player.addEventListener(PlayerState.READY, () => limitPreview(player, previewRef.current));
         player.addEventListener(PlayerState.BUFFERING, () => setBuffering(true));
         player.addEventListener(PlayerState.IDLE, () => onPlayingChange?.(false));
         player.addEventListener(PlayerState.ENDED, () => {
@@ -257,16 +258,67 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src, isVod, timeshift]);
 
-  // ── 오프라인이면 20초마다 재접속 (방송 시작 대기·송출 끊김 복구) ──
+  // 이미 준비된 대문 영상은 같은 연결로 이어서 본다. 첫 재생 이벤트가 지난 뒤에도 조작부를 활성화한다.
+  const wasPreview = useRef(preview);
   useEffect(() => {
-    if (!offline || isVod || timeshift) return;
-    const t = setInterval(() => {
-      const p = playerRef.current;
-      if (p) { try { p.load(src); p.play(); } catch {} }
-      else if (videoRef.current && mode === "native") { videoRef.current.src = src; videoRef.current.play().catch(() => {}); }
-    }, 20000);
-    return () => clearInterval(t);
-  }, [offline, isVod, timeshift, src, mode]);
+    const entered = wasPreview.current && !preview && liveMode;
+    wasPreview.current = preview;
+    if (!entered || offline) return;
+    const video = videoRef.current;
+    if (playerRef.current) limitPreview(playerRef.current, false);
+    if (video && video.readyState >= 2) {
+      onControlReady?.(true);
+      setMediaSession(titleRef.current, artwork);
+      if (!pausedRef.current) {
+        video.play().catch(error => { if (isAutoplayBlocked(error)) fallBackToMuted(); });
+      }
+    }
+  }, [preview, liveMode, offline, onControlReady, artwork]);
+
+  // 생방송이 계속 뒤처질 때만 남은 버퍼로 천천히 따라잡는다. 재접속이나 강제 탐색은 하지 않는다.
+  useEffect(() => {
+    if (!liveMode || mode !== "sdk" || paused || stalled || offline || buffering) return;
+    const player = playerRef.current;
+    if (!player?.setPlaybackRate) return;
+    let catchingUp = false;
+    let late = 0;
+    const rate = (fast: boolean) => {
+      if (fast === catchingUp || playerRef.current !== player) return;
+      try { player.setPlaybackRate(fast ? 1.05 : 1); catchingUp = fast; } catch {}
+    };
+    const timer = setInterval(() => {
+      try {
+        const lag = Number(player.getLiveLatency?.());
+        const buffer = Number(player.getBufferDuration?.());
+        if (document.hidden || videoRef.current?.paused || !Number.isFinite(lag) ||
+            !Number.isFinite(buffer) || buffer < 1.5 || lag < 3.5) {
+          late = 0;
+          rate(false);
+          return;
+        }
+        late = lag > 5 && buffer >= 2 ? late + 1 : 0;
+        if (late >= 2) rate(true);
+      } catch { rate(false); }
+    }, 2000);
+    return () => { clearInterval(timer); rate(false); };
+  }, [liveMode, mode, paused, stalled, offline, buffering, src]);
+
+  // 신호보다 먼저 입장한 경우 20초를 기다리지 않는다. 정상 재생 중에는 재요청하지 않는다.
+  useEffect(() => {
+    if (!offline || isVod || timeshift || paused || mode === "unsupported") return;
+    let delay = 2000;
+    const retry = () => {
+      if (!document.hidden) {
+        const p = playerRef.current;
+        if (p) { try { p.load(src); p.play(); } catch {} }
+        else if (videoRef.current && mode === "native") { videoRef.current.src = src; videoRef.current.play().catch(() => {}); }
+        delay = Math.min(delay * 2, 20000);
+      }
+      timer = setTimeout(retry, delay);
+    };
+    let timer = setTimeout(retry, delay);
+    return () => clearTimeout(timer);
+  }, [offline, isVod, timeshift, paused, src, mode]);
 
   // ── 외부 제어 ────────────────────────────────────────────
   useImperativeHandle(ref, () => ({

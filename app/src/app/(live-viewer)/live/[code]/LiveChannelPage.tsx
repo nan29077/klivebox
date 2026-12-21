@@ -18,7 +18,7 @@ import { PLATFORM_INFO, telHref } from "@/lib/platformInfo";
 import { facebookEmbedUrl, isFacebookUrl } from "@/lib/livePlatform";
 
 
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useRef, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -34,20 +34,7 @@ import LiveBreakScreen from "@/components/live/LiveBreakScreen";
 import LiveEntrancePreview from "@/components/live/LiveEntrancePreview";
 import { useLiveScreenWakeLock } from "@/lib/live/useLiveScreenWakeLock";
 
-// ─── YouTube 미리보기 URL 파싱 (음소거 자동재생) ───
-function getYoutubePreviewUrl(url: string): string | null {
-  const patterns = [
-    /youtube\.com\/watch\?v=([^&?]+)/,
-    /youtu\.be\/([^?]+)/,
-    /youtube\.com\/live\/([^?/]+)/,
-    /youtube\.com\/embed\/([^?/]+)/,
-  ];
-  for (const pattern of patterns) {
-    const match = url.match(pattern);
-    if (match) return `https://www.youtube-nocookie.com/embed/${match[1]}?autoplay=1&mute=1&rel=0&modestbranding=1&playsinline=1`;
-  }
-  return null;
-}
+import { EntryPlayer, EntryYouTube, useLiveEntry, youtubeEmbedUrl } from "@/components/live/LiveEntry";
 
 // ─── 앱 테마 색상 ───
 const HONEY = "#0050C8";
@@ -172,6 +159,19 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
   const fromWatchLink = searchParams?.get("login") === "watch";
 
   const [channel, setChannel] = useState<ChannelData | null>(null);
+  const entry = useLiveEntry();
+  const [entering, startEntry] = useTransition();
+  // 대문에서는 시청 화면 코드만 준비한다. 시청 신호는 보내지 않는다.
+  const warmWatch = channel?.status === "LIVE" && channel.isLoggedIn;
+  useEffect(() => {
+    if (!warmWatch || document.hidden) return;
+    const timer = setTimeout(() => { void import("./watch/page").catch(() => {}); }, 350);
+    return () => clearTimeout(timer);
+  }, [warmWatch]);
+  const enterWatch = () => {
+    if (channel?.id && warmWatch && !channel.isPaused) entry?.prepare(code, channel.id);
+    startEntry(() => router.push(watchUrl));
+  };
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [following, setFollowing] = useState(false);
@@ -577,9 +577,15 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
               </div>
 
               {/* LIVE 유튜브 미리보기 (음소거 자동재생) */}
-              {isLive && channel.externalUrl && (() => {
+              {isLive && !channel.isPaused && !channel.previewPlaybackUrl && channel.externalUrl && (() => {
                 // YouTube 또는 Facebook(공개 방송) 미리보기 — 음소거 자동재생
-                const previewUrl = getYoutubePreviewUrl(channel.externalUrl!) ?? (isFacebookUrl(channel.externalUrl) ? facebookEmbedUrl(channel.externalUrl!, { autoplay: true, mute: true }) : null);
+                const youtube = youtubeEmbedUrl(channel.externalUrl!);
+                if (youtube && channel.id) return (
+                  <EntryPlayer id={channel.id + ":yt:" + youtube} preview>
+                    <EntryYouTube src={youtube} title={channel.title} />
+                  </EntryPlayer>
+                );
+                const previewUrl = (isFacebookUrl(channel.externalUrl) ? facebookEmbedUrl(channel.externalUrl!, { autoplay: true, mute: true }) : null);
                 return previewUrl ? (
                   <iframe
                     src={previewUrl}
@@ -592,15 +598,15 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
               })()}
 
               {/* 자체 송출 미리보기(2026-12-16) — 소리 없이, 480p 이하, 터치를 받지 않는다 */}
-              {isLive && !channel.isPaused && channel.previewPlaybackUrl && (
-                <LiveEntrancePreview src={channel.previewPlaybackUrl} title={channel.title} />
+              {isLive && channel.id && !channel.isPaused && channel.previewPlaybackUrl && (
+                <LiveEntrancePreview liveId={channel.id} src={channel.previewPlaybackUrl} title={channel.title} />
               )}
 
               {/* 일시정지 중 — 휴식 화면 + 방송 입장하기 */}
               {isLive && channel.isPaused && (
                 <div className="absolute inset-0">
                   <LiveBreakScreen compact>
-                    <button onClick={() => router.push(watchUrl)} className="mt-2 inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-[13px] font-extrabold shadow-xl" style={{ backgroundColor: THEME, color: readableTextOn(THEME) }}>
+                    <button onClick={enterWatch} className="mt-2 inline-flex items-center gap-1.5 rounded-full px-5 py-2.5 text-[13px] font-extrabold shadow-xl" style={{ backgroundColor: THEME, color: readableTextOn(THEME) }}>
                       <Play size={14} fill="currentColor" /> 방송 입장하기
                     </button>
                   </LiveBreakScreen>
@@ -609,7 +615,7 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
 
               {/* LIVE 방송 중 */}
               {isLive && !channel.isPaused && (
-                <button onClick={() => router.push(watchUrl)} className="absolute inset-0 text-left">
+                <button onClick={enterWatch} aria-busy={entering} disabled={entering} className="absolute inset-0 text-left">
                   <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-black/30" />
                   <div className="absolute top-3 left-3 flex items-center rounded-full overflow-hidden shadow-lg">
                     <span className="text-white text-[10px] font-bold px-2.5 py-1 flex items-center gap-1" style={{ backgroundColor: "#ff3b5c" }}>
@@ -621,7 +627,7 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
                   </div>
                   <div className="absolute inset-0 flex items-center justify-center">
                     <span className="flex items-center gap-2 px-5 py-3 rounded-full font-extrabold text-[14px] shadow-xl animate-pulse-slow" style={{ backgroundColor: THEME, color: readableTextOn(THEME) }}>
-                      <Play size={16} fill="currentColor" /> 지금 시청하기
+                      <Play size={16} fill="currentColor" /> {entering ? "입장 중…" : "지금 시청하기"}
                     </span>
                   </div>
                 </button>
@@ -656,7 +662,7 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
                   <div className="absolute inset-x-0 bottom-0 p-3 space-y-2">
                     {channel.isVodSaved && (
                       <button
-                        onClick={() => router.push(watchUrl)}
+                        onClick={enterWatch}
                         className="w-full py-2.5 rounded-full text-[12px] font-bold bg-white/15 text-white backdrop-blur flex items-center justify-center gap-1.5 border border-white/25"
                       >
                         <Video size={13} /> 지난 방송 다시보기

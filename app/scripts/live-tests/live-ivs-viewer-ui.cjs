@@ -47,7 +47,10 @@ const MOCK = `
         el.addEventListener("pause", function(){ state = PlayerState.IDLE; emit(PlayerState.IDLE); });
         el.addEventListener("ended", function(){ state = PlayerState.ENDED; emit(PlayerState.ENDED); });
       },
-      setAutoplay: function(){}, setLiveLowLatencyEnabled: function(){},
+      setAutoplay: function(){}, setLiveLowLatencyEnabled: function(on){ window.__low = on; },
+      setRebufferToLive: function(on){ window.__rebufferLive = on; },
+      setPlaybackRate: function(rate){ window.__rate = rate; },
+      getBufferDuration: function(){ return window.__buffer ?? 3; },
       setMuted: function(m){ if (v) v.muted = !!m; }, isMuted: function(){ return v ? v.muted : false; },
       load: function(url){ window.__loads.push(url); if (v) { v.autoplay = false; v.src = "/__rewind/kbtest-live.mp4"; } },
       play: function(){ if (!v) return; var r = v.play(); if (r && r.catch) r.catch(function(e){ emit(PlayerEventType.ERROR, { type: e.name, message: e.message }); }); },
@@ -158,6 +161,35 @@ async function run() {
 
     for (const vp of [{ name: "m", width: 390, height: 844, isMobile: true, hasTouch: true }, { name: "pc", width: 1366, height: 860 }]) {
       await page.setViewport(vp);
+      const entryPath = vp.isMobile ? "/live-room/" + seller.id : "/live/" + tag;
+      await page.goto(origin + entryPath, { waitUntil: "domcontentloaded" });
+      await page.waitForFunction(() => {
+        const v = document.querySelector('[data-testid="live-entrance-preview"] video');
+        return v && v.currentTime > 0.4 && !v.paused;
+      });
+      await page.evaluate(() => {
+        [...document.querySelectorAll("button")].find(b => b.innerText.includes("나중에 입력"))?.click();
+        window.__preview = document.querySelector('[data-testid="live-entrance-preview"] video');
+        window.__previewTime = window.__preview.currentTime;
+      });
+      const enter = await page.evaluateHandle(() => [...document.querySelectorAll("button")].find(b => b.innerText.includes("지금 시청하기")));
+      await enter.asElement().click();
+      await visible('[data-testid="live-video-stage"] video');
+      await page.waitForFunction(() => {
+        const v = document.querySelector('[data-testid="live-video-stage"] video');
+        return v && v.currentTime > window.__previewTime && !v.paused;
+      });
+      assert.ok(await page.evaluate(() => window.__low && window.__rebufferLive && window.__loads.length === 1 &&
+        window.__preview === document.querySelector('[data-testid="live-video-stage"] video')), "입장 중 같은 저지연 영상 한 번만 연결");
+      ok(`[${vp.name}] 대문에서 시청 입장 시 영상 이어보기`);
+      if (vp.isMobile) {
+        await page.evaluate(() => { window.__latency = 7; });
+        await page.waitForFunction(() => window.__rate === 1.05, { timeout: 9000 });
+        await page.evaluate(() => { window.__buffer = 1; });
+        await page.waitForFunction(() => window.__rate === 1, { timeout: 6000 });
+        assert.equal(await page.evaluate(() => window.__loads.length), 1);
+        ok("[m] 재접속 없이 지연 보정 후 버퍼 부족 시 정상 속도 복귀");
+      }
       await page.goto(origin + "/live/" + tag + "/watch", { waitUntil: "domcontentloaded" });
       // 1) 새로고침 직후: 브라우저가 소리 자동 재생을 막음 → 음소거로 재생 + "눌러서 소리 켜기" + 소리 버튼은 "소리 켜기"
       await visible('[data-testid="ivs-unmute"]');
@@ -243,6 +275,16 @@ async function run() {
     }
 
     // 5) 장바구니
+    const cartAnswer = async (context, confirm, productName) => {
+      const prompt = await context.waitForSelector('[role="alertdialog"][aria-label="장바구니에 담을까요?"]', { visible: true });
+      assert.ok((await prompt.evaluate(el => el.innerText)).includes(productName));
+      const buttons = await prompt.$$("button");
+      const choice = confirm ? "확인" : "취소";
+      const button = (await Promise.all(buttons.map(async b => (await b.evaluate(el => el.textContent.trim())) === choice ? b : null))).find(Boolean);
+      assert.ok(button);
+      await button.click();
+      await context.waitForSelector('[role="alertdialog"]', { hidden: true });
+    };
     const cartNotice = name => page.waitForFunction(productName =>
       [...document.querySelectorAll('[role="status"]')].some(el =>
         el.offsetWidth && el.textContent.includes("장바구니에 담았어요.") && el.textContent.includes(productName)),
@@ -252,6 +294,11 @@ async function run() {
     await page.goto(origin + "/live/" + tag + "/watch", { waitUntil: "domcontentloaded" });
     await visible('[title="장바구니 담기"]');
     await clickVisible('[title="장바구니 담기"]');
+    await cartAnswer(page, false, "자체 송출 시험 상품");
+    assert.equal(await db.cartItem.count({ where: { userId: "klb-dev-buyer" } }), 0);
+    ok("[m] 장바구니 취소 시 상품 미추가");
+    await clickVisible('[title="장바구니 담기"]');
+    await cartAnswer(page, true, "자체 송출 시험 상품");
     await page.waitForFunction(() => [...document.querySelectorAll('[aria-label="장바구니"] span')].some(s => s.offsetWidth && s.textContent.trim() === "1"));
     await cartNotice("자체 송출 시험 상품");
     await snap("m-4-cart-badge");
@@ -262,6 +309,7 @@ async function run() {
     await snap("m-5-product-list");
     // 목록에서 바로 [담기]
     await clickVisible('[data-testid="live-list-cart"]');
+    await cartAnswer(page, true, "자체 송출 시험 상품");
     await page.waitForFunction(() => [...document.querySelectorAll('[aria-label="장바구니"] span')].some(s => s.offsetWidth && s.textContent.trim() === "2"));
     ok("[m] 라이브 상품 목록의 [담기] → 숫자 바로 2");
     await page.evaluate(() => [...document.querySelectorAll('[role="button"]')].find(b => b.offsetWidth && b.textContent.includes("옵션 있는 시험 상품")).click());
@@ -278,6 +326,7 @@ async function run() {
     // 로그인 상태를 읽는 동안은 버튼이 잠겨 있다 → 풀린 뒤 누른다
     await frame.waitForFunction(() => [...document.querySelectorAll("button")].some(b => b.offsetWidth && b.textContent.trim() === "장바구니" && !b.disabled));
     await frame.evaluate(() => [...document.querySelectorAll("button")].find(b => b.offsetWidth && b.textContent.trim() === "장바구니" && !b.disabled).click());
+    await cartAnswer(frame, true, "빨강");
     await page.waitForFunction(() => [...document.querySelectorAll('[aria-label="장바구니"] span')].some(s => s.offsetWidth && s.textContent.trim() === "3"));
     await cartNotice("옵션 있는 시험 상품");
     ok("[m] 상품 목록 → 구매 창에 장바구니 버튼 있음 → 옵션 고르고 담으면 방송 화면 숫자 바로 3");
@@ -290,6 +339,7 @@ async function run() {
     await visible('[data-testid="live-cart-checkout"]');
     // 휴대폰은 아래에서 올라오는 시트: 화면 맨 아래에 붙고, 위쪽엔 방송이 보인다
     await pause(400);
+    assert.equal(await page.$('[data-testid="live-cart-sheet"] a[href="/cart"]'), null);
     const sheet = await page.$eval('[data-testid="live-cart-sheet"]', el => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, w: r.width }; });
     assert.ok(Math.abs(sheet.bottom - 844) < 2 && sheet.top > 150 && sheet.w === 390, "장바구니 아래 시트 위치 " + JSON.stringify(sheet));
     ok("[m] 장바구니 버튼 → 아래에서 올라오는 시트(위쪽에 방송 보임)");
@@ -299,10 +349,26 @@ async function run() {
     await ch.waitForFunction(() => document.body && /결제|주문/.test(document.body.innerText) && location.pathname === "/checkout", { timeout: 120000 });
     const checkoutText = await ch.evaluate(() => document.body.innerText);
     assert.ok(checkoutText.includes("자체 송출 시험 상품") && checkoutText.includes("옵션 있는 시험 상품"), "두 상품이 결제 화면에");
+    assert.ok(!checkoutText.includes("SNS 계정"), "방송 주문에 SNS 계정 입력이 없어야 함");
     assert.ok(checkoutText.includes("29,000"), "방송 특가 29,000원 유지");
     assert.ok(await page.evaluate(() => location.pathname.endsWith("/watch")), "방송 화면 그대로");
     await snap("m-8-cart-checkout");
     ok("[m] 장바구니 [이 방송 상품 주문하기] → 방송 화면 위 결제 창(특가 29,000원 유지), 방송 화면 유지");
+
+    // 바로 구매도 장바구니 주문과 같은 결제 화면을 사용하되, 방송과 수량은 그대로 넘긴다.
+    await page.goto(origin + "/live/" + tag + "/watch", { waitUntil: "domcontentloaded" });
+    await visible('[data-testid="live-featured-product"]');
+    await page.evaluate(() => [...document.querySelectorAll('[data-testid="live-featured-product"] button')].find(b => b.innerText.includes("구매하기")).click());
+    const buy = await (await page.waitForSelector('iframe[title="상품 상세"]')).contentFrame();
+    await buy.waitForFunction(() => document.querySelector("button[data-strong]:not([disabled])") &&
+      document.body.innerText.includes("29,000"));
+    // 로그인 상태가 반영된 이후 구매하기를 누른다.
+    await buy.waitForFunction(() => [...document.querySelectorAll("button")].some(b => b.innerText.trim() === "장바구니" && !b.disabled));
+    await buy.evaluate(() => [...document.querySelectorAll("button[data-strong]")].find(b => b.innerText.includes("구매하기")).click());
+    await buy.waitForFunction(() => location.pathname === "/checkout" && document.body.innerText.includes("29,000"), { timeout: 90000 });
+    assert.equal(new URL(buy.url()).searchParams.get("live"), live.id);
+    assert.ok(!(await buy.evaluate(() => document.body.innerText)).includes("SNS 계정"));
+    ok("[m] 바로 구매 → 방송 특가 유지, SNS 계정 입력 없음");
 
     // PC: 상품 누르면 뜨는 창에 장바구니
     await page.setViewport({ width: 1366, height: 860 });
@@ -311,7 +377,9 @@ async function run() {
     await page.evaluate(() => { const el = [...document.querySelectorAll("div[class*='cursor-pointer']")].find(d => d.offsetWidth && d.textContent.includes("자체 송출 시험 상품")); el.click(); });
     await page.waitForFunction(() => [...document.querySelectorAll("button")].some(b => b.offsetWidth && b.textContent.trim() === "장바구니"));
     await snap("pc-4-product-modal");
-    ok("[pc] 상품 누르면 뜨는 창에 장바구니 버튼");
+    await page.evaluate(() => [...document.querySelectorAll("button")].find(b => b.offsetWidth && b.textContent.trim() === "장바구니").click());
+    await cartAnswer(page, false, "자체 송출 시험 상품");
+    ok("[pc] 상품 구매 창에서도 장바구니에 추가하기 전에 확인");
 
     assert.deepEqual(errors, [], "화면 오류 없음: " + errors.join(" | "));
     ok("화면 오류(pageerror) 0건");

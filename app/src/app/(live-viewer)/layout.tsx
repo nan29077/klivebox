@@ -1,7 +1,9 @@
+import { LiveEntryProvider } from "@/components/live/LiveEntry";
+
 export default function LiveViewerLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  return <>{children}</>;
+  return <LiveEntryProvider>{children}</LiveEntryProvider>;
 }
