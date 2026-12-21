@@ -23,7 +23,7 @@ export async function generateMetadata({ params, searchParams }: {
   const view = roomView(params);
   const kind = searchParams.login === "watch" ? "watch" : view;
   const room = await getRoom(params.roomId);
-  return liveShareMetadata(room.code, kind, liveRoomPath(params.roomId, kind), room.name);
+  return liveShareMetadata(room.code, kind, liveRoomPath(params.roomId, kind), room.title || room.name);
 }
 
 export default async function Page({ params }: { params: Params }) {

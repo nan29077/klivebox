@@ -2,7 +2,6 @@
 
 import { liveScheduleText } from "@/lib/live/scheduleText";
 import LiveSellerAvatar from "./LiveSellerAvatar";
-import AppearSellerChip from "@/components/live/AppearSellerChip";
 import { useState, useRef, useEffect, useCallback, RefObject } from "react";
 import Link from "next/link";
 import {
@@ -134,6 +133,8 @@ export default function MobileImmersiveComponent({
   }, [pollActiveGame]);
 
   const seller = channel ?? liveStream?.seller;
+  const presenter = liveStream?.appearSeller ?? channel?.appearSeller;
+  const roomName = liveStream?.roomTitle || liveStream?.siteTitle || seller?.shopName;
   const isLive = liveStream?.status === "LIVE";
   const isEnded = liveStream?.status === "ENDED";
   const isScheduled = liveStream?.status === "SCHEDULED";
@@ -221,10 +222,11 @@ export default function MobileImmersiveComponent({
           </button>
         )}
 
-        {/* 상단 바 */}
+        {/* 제목과 재생 버튼의 실제 높이에 맞춰 참여 메뉴를 아래에 놓는다. */}
+        <div className="pointer-events-none absolute inset-0 flex flex-col">
         <header
           aria-label="라이브 방송 메뉴"
-          className={`absolute inset-x-0 top-0 pointer-events-none [&_button]:pointer-events-auto [&_a]:pointer-events-auto px-3 pb-3 bg-gradient-to-b from-black/60 to-transparent text-white ${hideOverlay ? "hidden" : ""}`}
+          className={`relative shrink-0 [&_button]:pointer-events-auto [&_a]:pointer-events-auto px-3 pb-2 bg-gradient-to-b from-black/60 to-transparent text-white ${hideOverlay ? "hidden" : ""}`}
           style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}
         >
           <div className="flex items-center gap-2">
@@ -232,13 +234,13 @@ export default function MobileImmersiveComponent({
               <ArrowLeft size={17} />
             </button>
             <Link href={`/shop/${seller?.slug}`} className="flex min-w-0 flex-1 items-center gap-1.5">
-              <LiveSellerAvatar seller={seller} className="h-8 w-8 shrink-0 ring-1 ring-white/40" />
+              <LiveSellerAvatar seller={seller} appear={presenter} className="h-9 w-9 shrink-0 ring-2 ring-white/60" />
               <div className="min-w-0 leading-tight drop-shadow">
-                <span className="block truncate text-[13px] font-bold" title={liveStream?.siteTitle || seller?.shopName}>{liveStream?.siteTitle || seller?.shopName}</span>
+                <span className="line-clamp-2 break-words text-[13px] font-bold" title={roomName}>{roomName}</span>
+                {presenter && <span className="block truncate text-[11px] font-medium text-blue-100" data-testid="appear-seller-chip">진행 {presenter.shopName}</span>}
                 {seller?.fanCount != null && (
                   <span className="block truncate text-[10px] tabular-nums text-white/85" aria-label={`전체 팬 ${seller.fanCount.toLocaleString("ko-KR")}명`}>전체 팬 {fmt(seller.fanCount)}명</span>
                 )}
-                <AppearSellerChip appear={(liveStream as any)?.appearSeller ?? (channel as any)?.appearSeller} tone="overlay" className="mt-0.5" />
               </div>
             </Link>
             <div className="flex shrink-0 items-center gap-1 whitespace-nowrap [&>button]:h-8">
@@ -254,7 +256,8 @@ export default function MobileImmersiveComponent({
               </button>
             </div>
           </div>
-          <div className="mt-2 flex min-w-0 items-center gap-2">
+          <h1 className="mt-2 truncate text-[16px] font-extrabold leading-6 tracking-tight text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)]" title={liveStream?.title}>{liveStream?.title}</h1>
+          <div className="mt-1 flex min-w-0 items-center gap-2">
             {isLive && (
               <div className="flex min-w-0 items-center overflow-hidden rounded-full text-[10px] font-semibold text-white">
                 {liveStream?.isPaused
@@ -306,8 +309,7 @@ export default function MobileImmersiveComponent({
 
         {/* ── 우측 세로 아이콘 ────────────────────────────────── */}
         <div aria-label="방송 참여 메뉴" role="group"
-          className={`absolute bottom-3 right-2 z-20 flex flex-col items-center gap-2 overflow-y-auto overscroll-contain px-1 [scrollbar-width:none] [&>button]:shrink-0 ${hideOverlay ? "hidden" : ""}`}
-          style={{ top: `max(${productControls ? 132 : 92}px, calc(env(safe-area-inset-top) + ${productControls ? 124 : 84}px))` }}>
+          className={`pointer-events-auto relative z-20 mb-3 ml-auto mr-2 flex min-h-0 flex-col items-center gap-2 overflow-y-auto overscroll-contain px-1 [scrollbar-width:none] [&>button]:shrink-0 ${hideOverlay ? "hidden" : ""}`}>
           {isLive && <LiveHeart count={fmt(liveStream?.likeCount ?? 0)} liked={liked} animations={likeAnim} onLike={onLike} />}
           {/* 쿠폰 */}
           <button onClick={() => onOpenMobileInfoSheet?.("coupon")} className="flex flex-col items-center gap-0.5">
@@ -337,6 +339,7 @@ export default function MobileImmersiveComponent({
             </div>
             <span className="text-white/90 text-[10px] font-medium">공유</span>
           </button>
+        </div>
         </div>
 
         {/* ── 채팅 메시지 (영상 위 오버레이) ──────────────────────

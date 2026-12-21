@@ -1,8 +1,9 @@
 "use client";
 // 채널 방송 만들기 › 진행 셀러 고르기 (2026-12-08, K 라이브 박스) — 파트너·에이전시 방송실에서만 보인다(일반 셀러는 아무것도 그리지 않음)
 import { useEffect, useState } from "react";
+import LiveSellerAvatar from "./LiveSellerAvatar";
 
-type Me = { slot: { hostType: "PARTNER" | "AGENCY"; slotNo: number } | null; hostLabel?: string; hostName?: string; sellers?: { sellerId: string; shopName: string; appearRate: number; liveNow: boolean }[] };
+type Me = { slot: { hostType: "PARTNER" | "AGENCY"; slotNo: number } | null; hostLabel?: string; hostName?: string; sellers?: { sellerId: string; shopName: string; slug: string; image: string | null; appearRate: number; liveNow: boolean }[] };
 
 export default function ChannelAppearancePicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const [me, setMe] = useState<Me | null>(null);
@@ -26,6 +27,15 @@ export default function ChannelAppearancePicker({ value, onChange }: { value: st
           </option>
         ))}
       </select>
+      {picked && (
+        <div className="mt-2 flex items-center gap-2.5 rounded-lg bg-white px-3 py-2">
+          <LiveSellerAvatar appear={picked} className="h-10 w-10 shrink-0 ring-1 ring-blue-100" />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-bold text-slate-900">{picked.shopName}</p>
+            <p className="text-xs text-slate-600">이 프로필이 방송 대문과 시청 화면에 표시돼요.</p>
+          </div>
+        </div>
+      )}
       <p className="mt-1.5 text-[11px] leading-relaxed text-gray-600">
         {me.hostLabel} {me.hostName} 채널 {me.slot.slotNo === 1 ? "스튜디오(방송실 1)" : `방송실 ${me.slot.slotNo}`}이에요. 매출은 채널 것이고, 진행 셀러는 출연 수수료(채널 순이익 × %)만 받아요. 순이익은 셀러가 팔았다면 받을 몫에서 플랫폼 수수료(판매가의 5.5%, 채널 방송은 채널이 내요)를 뺀 금액이에요.
         {picked ? ` 지금 고른 셀러: ${picked.shopName} ${picked.appearRate}%.` : ""} 한 셀러는 동시에 방송 하나에만 나올 수 있어요.

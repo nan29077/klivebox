@@ -9,14 +9,17 @@ import { Package, Radio, Receipt, Search, Store, Users } from "lucide-react";
 import { useAppDialog } from "@/components/shared/AppDialog";
 import PointDebtBanner from "@/components/shared/PointDebtBanner";
 import LiveRoomLinks from "./LiveRoomLinks";
+import LiveRoomTitle from "./LiveRoomTitle";
+import LiveSellerAvatar from "./LiveSellerAvatar";
 
 type HostType = "PARTNER" | "AGENCY";
 type Slot = {
   slotNo: number;
+  roomTitle: string;
   sellerId: string;
   locked: boolean;
   live: { id: string; title: string; status: string; shareCode: string; platform: string | null; startedAt: string | null; scheduledAt: string | null } | null;
-  appearSeller: { sellerId: string; shopName: string } | null;
+  appearSeller: { sellerId: string; shopName: string; slug: string; image: string } | null;
 };
 type SellerRow = { sellerId: string; shopName: string; slug: string; shopLogo: string | null; personalLive: boolean; personalLiveOwn: boolean | null; appearRate: number; appearRateOwn: number | null; liveNow: boolean };
 type Settings = { maxConcurrent: number; personalLiveDefault: boolean; appearRateDefault: number };
@@ -185,8 +188,15 @@ export default function HostLiveChannel({ hostType }: { hostType: HostType }) {
                   <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[11px] text-gray-500">비어 있음</span>
                 )}
               </div>
-              <p className="mt-1 truncate text-[13px] text-gray-700">{sl.live ? sl.live.title : "만든 방송이 없어요"}</p>
-              <p className="text-[12px] text-gray-500">진행 셀러: {sl.appearSeller ? sl.appearSeller.shopName : "없음"}</p>
+              {!sl.locked && <LiveRoomTitle roomId={sl.sellerId} title={sl.roomTitle} onSaved={roomTitle =>
+                setD(prev => prev && ({ ...prev, slots: prev.slots?.map(item => item.sellerId === sl.sellerId ? { ...item, roomTitle } : item) }))} />}
+              <div className="mt-3 flex items-center gap-2">
+                {sl.appearSeller && <LiveSellerAvatar appear={sl.appearSeller} className="h-9 w-9 shrink-0 ring-1 ring-slate-200" />}
+                <div className="min-w-0">
+                  <p className="truncate text-[13px] font-semibold text-gray-800" title={sl.live?.title}>{sl.live ? sl.live.title : "만든 방송이 없어요"}</p>
+                  <p className="truncate text-xs text-gray-500">진행 셀러 {sl.appearSeller?.shopName || "없음"}</p>
+                </div>
+              </div>
               <div className="mt-3 grid gap-2">
                 <button className={`${btn} ${PRIMARY}`} disabled={busy || sl.locked} onClick={() => enter(sl.slotNo)} data-testid="host-live-enter">
                   방송실 들어가기

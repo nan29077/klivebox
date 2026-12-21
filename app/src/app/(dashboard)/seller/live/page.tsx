@@ -3,6 +3,7 @@
 import LiveShareSloganField from "@/components/seller/live/LiveShareSloganField";
 import { liveRoomPath, liveShareCard, liveSharePath, normalizeLiveSlogan, shareLiveChannelOnKakao } from "@/lib/live/share";
 import LiveRoomLinks from "@/components/live/LiveRoomLinks";
+import LiveRoomTitle from "@/components/live/LiveRoomTitle";
 
 import ChannelAppearancePicker, { PersonalLiveNotice } from "@/components/live/ChannelAppearancePicker";
 import LiveMarginDesignPicker from "@/components/seller/LiveMarginDesignPicker";
@@ -157,6 +158,7 @@ export default function SellerLivePage() {
   const { liveCommerce: FEATURE_LIVE_COMMERCE } = useFeatureFlags();
   const [lives, setLives] = useState<LiveStream[]>([]);
   const [roomId, setRoomId] = useState("");
+  const [roomTitle, setRoomTitle] = useState("");
   const [loading, setLoading] = useState(true);
   const [products, setProducts] = useState<Product[]>([]);
   const [creating, setCreating] = useState(false);
@@ -286,6 +288,7 @@ export default function SellerLivePage() {
       const data = await res.json();
       if (!res.ok || !Array.isArray(data.lives)) throw new Error();
       setRoomId(data.roomId);
+      setRoomTitle(data.roomTitle ?? "");
       setLives(data.lives);
       setLivesFailed(false);
       setLastUpdated(new Date().toLocaleTimeString("ko-KR"));
@@ -947,8 +950,9 @@ export default function SellerLivePage() {
 
       {roomId && activeTab === "live" && (
         <section className="mb-4 grid items-center gap-3 rounded-2xl border border-brand-100 bg-white p-4 sm:grid-cols-[1fr_220px]">
-          <div>
+          <div className="min-w-0">
             <h2 className="text-sm font-bold text-gray-900">{channelRoomNo ? `방송실 ${channelRoomNo}` : "내 방송실"} 고정 링크</h2>
+            <LiveRoomTitle roomId={roomId} title={roomTitle} onSaved={setRoomTitle} />
             <p className="mt-1 text-xs leading-5 text-gray-600">대문과 시청 주소는 계속 같아요. 새 라이브를 만들거나 예약해도 기존 방송이 유지되고, 실제로 시작하면 새 방송으로 바뀝니다.</p>
           </div>
           <LiveRoomLinks roomId={roomId} roomNo={channelRoomNo} />
@@ -3547,7 +3551,7 @@ function LiveSiteSettingsPanel() {
             value={settings.siteTitle}
             onChange={e => set("siteTitle", e.target.value)}
           />
-          <p className="text-[11px] text-gray-400 mt-1">방송 입구와 PC·모바일 시청 화면 상단에 표시됩니다. 비워 두면 샵 이름이 표시됩니다.</p>
+          <p className="text-[11px] text-gray-400 mt-1">방송실 제목이 없을 때 대문과 시청 화면에 표시돼요. 둘 다 비우면 샵 이름이 표시됩니다.</p>
         </div>
         <div>
           <label className="text-xs font-semibold text-gray-600 flex items-center gap-1 mb-1.5">

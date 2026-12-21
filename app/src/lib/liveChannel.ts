@@ -11,9 +11,20 @@
 //  - 자체 송출 포인트는 채널 지갑(방송실 1) 하나로 함께 쓴다(lib/livePoints).
 //  - 개인 방송 허용: 기본값 + 셀러별 값(셀러별 우선). 파트너·에이전시 중 한 곳이라도 끄면 그 셀러의 개인 방송을 막는다.
 import crypto from "crypto";
+import type { Prisma } from "@/generated/prisma";
 import { prisma } from "@/lib/prisma";
 import { calcOrderItems, loadSplitRateBook, type ItemCalc } from "@/lib/partnerSplit";
 import { resolveApprover } from "@/lib/productApprover";
+import { resolveSellerAvatar } from "@/lib/defaults";
+import { sellerProfileImage } from "@/lib/sellerLive";
+
+// 셀러샵에서 보여 주는 사진·캐릭터와 같은 우선순위와 기본 캐릭터를 사용한다.
+const presenterSelect = {
+  id: true, userId: true, slug: true, shopName: true, shopLogo: true, user: { select: { avatar: true, image: true } },
+} as const;
+function presenterImage(seller: Prisma.SellerProfileGetPayload<{ select: typeof presenterSelect }>) {
+  return resolveSellerAvatar(seller.userId, sellerProfileImage(seller));
+}
 
 export type HostType = "PARTNER" | "AGENCY";
 export const HOST_TYPES: HostType[] = ["PARTNER", "AGENCY"];
@@ -235,7 +246,7 @@ export async function listHostSellers(hostType: HostType, hostId: string): Promi
   const ids = await hostSellerIds(hostType, hostId);
   if (!ids.length) return [];
   const [profiles, settings, own, busy] = await Promise.all([
-    prisma.sellerProfile.findMany({ where: { id: { in: ids } }, select: { id: true, shopName: true, slug: true, shopLogo: true }, orderBy: { shopName: "asc" } }),
+    prisma.sellerProfile.findMany({ where: { id: { in: ids } }, select: presenterSelect, orderBy: { shopName: "asc" } }),
     getHostSettings(hostType, hostId),
     (await liveChannelReady()) ? db.kliveboxLiveHostSeller.findMany({ where: { hostType, hostId, sellerId: { in: ids } } }).catch(() => []) : [],
     liveNowSet(ids),
@@ -249,7 +260,7 @@ export async function listHostSellers(hostType: HostType, hostId: string): Promi
       sellerId: p.id,
       shopName: p.shopName,
       slug: p.slug,
-      shopLogo: p.shopLogo ?? null,
+      shopLogo: presenterImage(p),
       personalLive: pl ?? settings.personalLiveDefault,
       personalLiveOwn: pl,
       appearRate: ar ?? settings.appearRateDefault,
@@ -361,7 +372,7 @@ export type ChannelSlot = {
   sellerId: string;
   locked: boolean; // 동시 방송 수보다 뒤 칸(최고관리자가 수를 줄인 경우) — 들어갈 수 없다
   live: { id: string; title: string; status: string; shareCode: string; platform: string | null; startedAt: string | null; scheduledAt: string | null } | null;
-  appearSeller: { sellerId: string; shopName: string } | null;
+  appearSeller: { sellerId: string; shopName: string; slug: string; image: string } | null;
 };
 
 /** 방송실을 동시 방송 수만큼 준비하고 상태를 돌려준다(새 칸은 방송실 1의 담은 상품을 복사) */
@@ -406,8 +417,8 @@ export async function ensureSlots(hostType: HostType, hostId: string): Promise<C
   const liveIds = [...liveBy.values()].map((l) => l.id);
   const apps = liveIds.length ? await db.kliveboxLiveAppearance.findMany({ where: { liveStreamId: { in: liveIds } } }).catch(() => []) : [];
   const appBy = new Map<string, string>((apps as any[]).map((a) => [a.liveStreamId, a.appearSellerId]));
-  const appSellers = appBy.size ? await prisma.sellerProfile.findMany({ where: { id: { in: [...new Set(appBy.values())] } }, select: { id: true, shopName: true } }) : [];
-  const nameBy = new Map(appSellers.map((s) => [s.id, s.shopName]));
+  const appSellers = appBy.size ? await prisma.sellerProfile.findMany({ where: { id: { in: [...new Set(appBy.values())] } }, select: presenterSelect }) : [];
+  const presenterById = new Map(appSellers.map(s => [s.id, { sellerId: s.id, shopName: s.shopName, slug: s.slug, image: presenterImage(s) }]));
   return rows.map((r) => {
     const l = liveBy.get(r.sellerId) ?? null;
     const app = l ? appBy.get(l.id) : undefined;
@@ -416,7 +427,7 @@ export async function ensureSlots(hostType: HostType, hostId: string): Promise<C
       sellerId: r.sellerId,
       locked: r.slotNo > settings.maxConcurrent,
       live: l ? { id: l.id, title: l.title, status: l.status, shareCode: l.shareCode, platform: l.platform, startedAt: l.startedAt?.toISOString() ?? null, scheduledAt: l.scheduledAt?.toISOString() ?? null } : null,
-      appearSeller: app ? { sellerId: app, shopName: nameBy.get(app) ?? "셀러" } : null,
+      appearSeller: app ? presenterById.get(app) ?? null : null,
     };
   });
 }
@@ -954,7 +965,7 @@ export async function channelLiveInfo(lives: { id: string; sellerId: string }[])
     const appBy = new Map(apps.map((a) => [a.liveStreamId as string, a.appearSellerId as string]));
     const profIds = [...new Set([...rootKey.values(), ...appBy.values()])];
     const profs = profIds.length
-      ? await prisma.sellerProfile.findMany({ where: { id: { in: profIds } }, select: { id: true, slug: true, shopName: true, shopLogo: true, user: { select: { avatar: true, image: true } } } })
+      ? await prisma.sellerProfile.findMany({ where: { id: { in: profIds } }, select: presenterSelect })
       : [];
     const pBy = new Map(profs.map((p) => [p.id, p]));
     for (const l of chLives) {
@@ -967,7 +978,7 @@ export async function channelLiveInfo(lives: { id: string; sellerId: string }[])
         hostId: s.hostId,
         slotNo: s.slotNo,
         root: { id: r?.id ?? l.sellerId, slug: r?.slug ?? "", shopName: r?.shopName ?? "", shopLogo: r?.shopLogo ?? null },
-        appear: a ? { id: a.id, slug: a.slug, shopName: a.shopName, image: a.shopLogo || (a.user as any)?.avatar || (a.user as any)?.image || null } : null,
+        appear: a ? { id: a.id, slug: a.slug, shopName: a.shopName, image: presenterImage(a) } : null,
       });
     }
   } catch (e) {

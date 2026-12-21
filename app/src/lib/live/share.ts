@@ -1,5 +1,6 @@
 // 공유 카드와 앱의 공유 버튼에서 같은 이미지·문구·주소를 사용한다.
 export const LIVE_SLOGAN_MAX = 30;
+export const LIVE_ROOM_TITLE_MAX = 30;
 export const LIVE_SHARE_CARDS = {
   channel: {
     image: "/klivebox/site-imagery/live-channel-share.jpg",

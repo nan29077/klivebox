@@ -5,7 +5,7 @@ import {RoomLayer, type EffectSource} from "@/components/live/RoomEffect";
 import { liveRoomPath, liveShareCard, liveSharePath, liveShareTitle } from "@/lib/live/share";
 
 import { shippingLabel, computeProductShipping } from "@/lib/shipping";
-import AppearSellerChip from "@/components/live/AppearSellerChip";
+import type { AppearSeller } from "@/components/live/AppearSellerChip";
 import LiveSellerAvatar from "@/components/live/LiveSellerAvatar";
 
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
@@ -72,6 +72,8 @@ interface CartItem {
 }
 
 interface LiveData extends EffectSource {
+  roomTitle: string;
+  appearSeller: AppearSeller;
   purchaseAlerts?:ViewerAlerts|null;
   shareSlogan: string | null; siteTitle?: string;
   id: string; title: string; description: string | null; thumbnailImage: string | null;
@@ -176,14 +178,16 @@ function BottomSheet({ title, onClose, children }: { title: string; onClose: () 
 }
 
 // ══════════════════════════════════════════════════════════════════
-export default function LiveWatchPage({ params }: { params: { code: string; roomId?: string } }) {
+export default function LiveWatchPage({ params }: { params: { code: string; roomId?: string; roomTitle?: string } }) {
   const { code, roomId } = params;
   const router = useRouter();
   const watchUrl = roomId ? liveRoomPath(roomId, "watch") : liveSharePath(code, "watch");
   const { data: session } = useSession();
 
   // ── 기본 상태 ────────────────────────────────────────────────
-  const [live, setLive] = useState<LiveData | null>(null);
+  const [detail, setLive] = useState<LiveData | null>(null);
+  const live = useMemo(() => detail && params.roomTitle !== undefined
+    ? { ...detail, roomTitle: params.roomTitle } : detail, [detail, params.roomTitle]);
   const [productAccess, setProductAccess] = useState<{ liveId: string; userId: string; canRegister: boolean } | null>(null);
   const sellerUserId = session?.user.role === "SELLER" ? session.user.id : null;
   const runningId = live?.status === "LIVE" ? live.id : null;
@@ -909,7 +913,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   const handleNativeShare = () => {
     if (navigator.share && live) {
       navigator.share({
-        title: liveShareTitle("watch", live.siteTitle || live.seller.shopName, live.title),
+        title: liveShareTitle("watch", live.roomTitle || live.siteTitle || live.seller.shopName, live.title),
         text: liveShareCard("watch", code, live.shareSlogan).slogan, url: shareUrl,
       }).catch(() => {});
     }
@@ -1146,7 +1150,9 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
           <Info size={13} style={{ color: PRIMARY }} /> 라이브 소개
         </h3>
         <div className="bg-gray-50 rounded-xl p-4">
-          <p className="text-[13px] text-gray-600 leading-relaxed whitespace-pre-wrap">{live.description || "라이브 소개가 없습니다."}</p>
+          <p className="break-words text-xs font-semibold text-blue-700">{live.roomTitle || live.siteTitle || live.seller.shopName}</p>
+          <p className="mt-1 break-words text-[15px] font-bold text-slate-900">{live.title}</p>
+          {live.description && <p className="mt-2 whitespace-pre-wrap text-[13px] leading-relaxed text-gray-600">{live.description}</p>}
         </div>
       </div>
       <div>
@@ -1154,10 +1160,10 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
           <ShoppingBag size={13} style={{ color: PRIMARY }} /> 셀러 정보
         </h3>
         <Link href={`/shop/${live.seller.slug}`} className="flex items-center gap-3 p-4 bg-gray-50 rounded-xl hover:bg-gray-100 transition-colors">
-          <LiveSellerAvatar seller={live.seller} className="w-12 h-12 shrink-0 border border-slate-200" />
+          <LiveSellerAvatar seller={live.seller} appear={live.appearSeller} className="w-12 h-12 shrink-0 border border-slate-200" />
           <div className="flex-1 min-w-0">
             <p className="text-[14px] font-bold text-gray-900">{live.seller.shopName}</p>
-            <AppearSellerChip appear={(live as any).appearSeller} className="mt-1" />
+            {live.appearSeller && <p className="mt-1 truncate text-xs font-semibold text-blue-700">진행 {live.appearSeller.shopName}</p>}
             <p className="text-[11px] text-gray-400 mt-0.5">{live.seller.fanCount != null && <>전체 팬 {formatNum(live.seller.fanCount)}명 · </>}라이브 {live.seller._count.liveStreams}회</p>
           </div>
           <ChevronRight size={16} className="text-gray-300 flex-shrink-0" />
@@ -1415,7 +1421,9 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
           <Info size={13} style={{ color: PRIMARY }} /> 라이브 소개
         </h3>
         <div className="bg-white/5 rounded-xl p-4">
-          <p className="text-[13px] text-white/50 leading-relaxed whitespace-pre-wrap">{live.description || "라이브 소개가 없습니다."}</p>
+          <p className="break-words text-xs font-semibold text-blue-200">{live.roomTitle || live.siteTitle || live.seller.shopName}</p>
+          <p className="mt-1 break-words text-[15px] font-bold text-white">{live.title}</p>
+          {live.description && <p className="mt-2 whitespace-pre-wrap text-[13px] leading-relaxed text-white/70">{live.description}</p>}
         </div>
       </div>
       <div>
@@ -1423,10 +1431,10 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
           <ShoppingBag size={13} style={{ color: PRIMARY }} /> 셀러 정보
         </h3>
         <Link href={`/shop/${live.seller.slug}`} className="flex items-center gap-3 p-4 bg-white/5 rounded-xl hover:bg-white/10 transition-colors">
-          <LiveSellerAvatar seller={live.seller} className="w-12 h-12 shrink-0 border border-slate-200" />
+          <LiveSellerAvatar seller={live.seller} appear={live.appearSeller} className="w-12 h-12 shrink-0 border border-slate-200" />
           <div className="flex-1 min-w-0">
             <p className="text-[14px] font-bold text-white/80">{live.seller.shopName}</p>
-            <AppearSellerChip appear={(live as any).appearSeller} tone="dark" className="mt-1" />
+            {live.appearSeller && <p className="mt-1 truncate text-xs font-semibold text-blue-300">진행 {live.appearSeller.shopName}</p>}
             <p className="text-[11px] text-white/30 mt-0.5">{live.seller.fanCount != null && <>전체 팬 {formatNum(live.seller.fanCount)}명 · </>}라이브 {live.seller._count.liveStreams}회</p>
           </div>
           <ChevronRight size={16} className="text-white/20 flex-shrink-0" />

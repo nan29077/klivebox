@@ -100,6 +100,17 @@ async function run() {
       }, group, like);
       assert.equal(positions.length, 3);
       assert(positions.every(([,top,clickable]) => top < 150 && clickable), JSON.stringify(positions));
+      assert.equal(await page.$eval("header h1", el => el.textContent), live.title);
+      if (width < 1024) {
+        const clear = await page.evaluate(() => {
+          const cart = document.querySelector('header button[aria-label="장바구니"]');
+          const menu = document.querySelector('[aria-label="방송 참여 메뉴"]');
+          const rect = cart.getBoundingClientRect();
+          return menu.getBoundingClientRect().top >= rect.bottom &&
+            cart.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+        });
+        assert(clear, `${width}px에서 방송 제목 아래 참여 메뉴와 장바구니 겹침`);
+      }
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       const click = async selector => width < 1024 ? page.tap(selector) : page.click(selector);
       for (const name of ["일시정지", "재생", "소리 끄기", "소리 켜기"]) await click('[aria-label="' + name + '"]');

@@ -2,7 +2,6 @@
 
 import { liveScheduleText } from "@/lib/live/scheduleText";
 import { shippingLabel } from "@/lib/shipping";
-import AppearSellerChip from "@/components/live/AppearSellerChip";
 import LiveSellerAvatar from "@/components/live/LiveSellerAvatar";
 
 import NoImagePlaceholder from "@/components/shared/NoImagePlaceholder";
@@ -157,6 +156,8 @@ export default function PCDirectorSuiteComponent({
   }, [pollActiveGame]);
 
   const seller = channel ?? liveStream?.seller;
+  const presenter = liveStream?.appearSeller ?? channel?.appearSeller;
+  const roomName = liveStream?.roomTitle || liveStream?.siteTitle || seller?.shopName;
   const isLive = liveStream?.status === "LIVE";
   const isEnded = liveStream?.status === "ENDED";
   const isScheduled = liveStream?.status === "SCHEDULED";
@@ -346,7 +347,9 @@ export default function PCDirectorSuiteComponent({
           <Info size={13} style={{ color: AMBER }} /> 라이브 소개
         </h3>
         <div className="bg-white/5 rounded-xl p-4">
-          <p className="text-[13px] text-white/70 leading-relaxed whitespace-pre-wrap">{liveStream?.description || "라이브 소개가 없습니다."}</p>
+          <p className="break-words text-xs font-semibold text-blue-200">{roomName}</p>
+          <p className="mt-1 break-words text-[15px] font-bold text-white">{liveStream?.title}</p>
+          {liveStream?.description && <p className="mt-2 whitespace-pre-wrap text-[13px] leading-relaxed text-white/70">{liveStream.description}</p>}
         </div>
       </div>
       <div>
@@ -354,10 +357,10 @@ export default function PCDirectorSuiteComponent({
           <ShoppingBag size={13} style={{ color: AMBER }} /> 셀러 정보
         </h3>
         <Link href={`/shop/${seller?.slug}`} className="flex items-center gap-3 p-4 bg-white/5 rounded-xl hover:bg-white/[0.08] transition-colors">
-          <LiveSellerAvatar seller={seller} className="h-12 w-12 shrink-0 border border-white/20" />
+          <LiveSellerAvatar seller={seller} appear={presenter} className="h-12 w-12 shrink-0 border border-white/20" />
           <div className="flex-1 min-w-0">
             <p className="text-[14px] font-bold text-white truncate">{seller?.shopName}</p>
-            <AppearSellerChip appear={(liveStream as any)?.appearSeller ?? (channel as any)?.appearSeller} tone="dark" className="mt-1" />
+            {presenter && <p className="mt-1 truncate text-xs font-semibold text-blue-300">진행 {presenter.shopName}</p>}
             <p className="text-[11px] text-white/60 mt-0.5">{seller?.fanCount != null && <>전체 팬 {fmt(seller.fanCount)}명 · </>}라이브 {seller?._count?.liveStreams ?? 0}회</p>
           </div>
           <ChevronRight size={16} className="text-white/60 flex-shrink-0" />
@@ -483,7 +486,10 @@ export default function PCDirectorSuiteComponent({
               {isScheduled ? "방송 예정" : youtubeUrl || videoNode ? "다시보기" : "방송 종료"}
             </span>
           )}
-          <h1 className="min-w-0 flex-1 truncate border-l border-white/15 pl-4 text-[15px] font-semibold" title={liveStream?.title}>{liveStream?.title}</h1>
+          <div className="min-w-0 flex-1 border-l border-white/15 pl-4">
+            <p className="truncate text-[12px] font-semibold text-blue-200" title={roomName}>{roomName}</p>
+            <h1 className="truncate text-[17px] font-bold tracking-tight" title={liveStream?.title}>{liveStream?.title}</h1>
+          </div>
           {playbackReady && <PlaybackControls muted={muted} paused={isPaused} onPause={onPauseToggle} onMute={onMuteToggle} onRewind={onRewindToggle} rewinding={rewinding} onPip={onSystemPip} />}
           {isLive && <LiveHeart count={fmt(liveStream?.likeCount ?? 0)} liked={liked} animations={likeAnim} onLike={onLike} />}
         </header>
@@ -596,12 +602,13 @@ export default function PCDirectorSuiteComponent({
         {/* 셀러 헤더 - compact */}
         <div className="px-4 py-2 flex items-center gap-2.5 flex-shrink-0 border-b border-white/10 min-h-16">
           <Link href={`/shop/${seller?.slug}`} className="flex-shrink-0">
-            <LiveSellerAvatar seller={seller} className="h-8 w-8 ring-2 ring-brand-400/20" />
+            <LiveSellerAvatar seller={seller} appear={presenter} className="h-10 w-10 ring-2 ring-blue-300/40" />
           </Link>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-1.5">
-              <Link href={`/shop/${seller?.slug}`} className="text-white font-bold text-[13px] hover:underline truncate" title={liveStream?.siteTitle || seller?.shopName}>{liveStream?.siteTitle || seller?.shopName}</Link>
-              <AppearSellerChip appear={(liveStream as any)?.appearSeller ?? (channel as any)?.appearSeller} tone="dark" className="flex-shrink min-w-0" />
+              <Link href={`/shop/${seller?.slug}`} className="text-white font-bold text-[13px] hover:underline truncate" title={seller?.shopName}>
+                {presenter ? <span data-testid="appear-seller-chip">진행 {presenter.shopName}</span> : seller?.shopName}
+              </Link>
             </div>
             {seller?.fanCount != null && <span className="block truncate text-[11px] tabular-nums text-white/75" title={`전체 팬 ${seller.fanCount.toLocaleString("ko-KR")}명`}>전체 팬 {fmt(seller.fanCount)}명</span>}
           </div>

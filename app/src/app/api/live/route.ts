@@ -4,6 +4,7 @@ import { notifyShow } from "@/lib/klive/events";
 import { readRoomEffect } from "@/lib/live/roomEffectServer";
 import { liveCouponExpired } from "@/lib/live/couponExpiry";
 import { LIVE_SLOGAN_MAX, normalizeLiveSlogan } from "@/lib/live/share";
+import { readRoomTitle } from "@/lib/live/room";
 import { NextRequest, NextResponse } from "next/server";
 import { integrationNotReady } from "@/lib/integrations";
 import { liveProductProblemMessage, liveSaleStates } from "@/lib/productAccess";
@@ -129,6 +130,7 @@ async function loadLiveDetail(code: string) {
     externalUrl: paused ? null : liveSafe.externalUrl,
     isPaused: paused,
     siteTitle,
+    roomTitle: await readRoomTitle(live.sellerId),
     // Facebook 댓글에서 온 채팅 표시(FB 배지) — 2026-11-30 / 프로필·방송 주인 — 2026-12-16
     chatMessages,
     // 고정 공지·얼리기·느린 채팅(방송 중일 때만)
@@ -404,6 +406,7 @@ export async function GET(req: NextRequest) {
   const priceIssues = await livePriceIssues(seller.id, openRows);
   return NextResponse.json({
     roomId: seller.id,
+    roomTitle: await readRoomTitle(seller.id),
     lives: lives.map(l => ({
       ...l,
       ...(l.platform === "FACEBOOK" ? { fbChatForward: fbFlags[l.id]?.forward ?? true, fbLastError: fbFlags[l.id]?.lastError ?? null } : {}),

@@ -3,6 +3,14 @@ import "server-only";
 import { getHostSettings, slotOf } from "@/lib/liveChannel";
 import { prisma } from "@/lib/prisma";
 
+// 채널 스튜디오가 모든 방에 복사하는 사이트 설정과 분리한다.
+export const roomTitleKey = (roomId: string) => "live.roomTitle." + roomId;
+
+export async function readRoomTitle(roomId: string) {
+  const row = await prisma.setting.findUnique({ where: { key: roomTitleKey(roomId) }, select: { value: true } });
+  return row?.value ?? "";
+}
+
 // 방송실마다 실제 시작한 방송만 연결한다. 예약·생성 시각, 송출 신호, 출연 셀러는 기준이 아니다.
 export async function resolveLiveRoom(roomId: string) {
   if (!/^[a-zA-Z0-9_-]{1,64}$/.test(roomId)) return null;
@@ -29,7 +37,7 @@ export async function resolveLiveRoom(roomId: string) {
     orderBy: [{ startedAt: "desc" }, { endedAt: "desc" }],
     select: { shareCode: true },
   });
-  return { code: broadcast?.shareCode ?? null, name: seller.shopName, slug: seller.slug };
+  return { code: broadcast?.shareCode ?? null, name: seller.shopName, slug: seller.slug, title: await readRoomTitle(roomId) };
 }
 
 export type LiveRoomState = NonNullable<Awaited<ReturnType<typeof resolveLiveRoom>>>;

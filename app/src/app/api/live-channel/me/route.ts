@@ -22,7 +22,7 @@ export async function GET() {
       slot,
       hostLabel: HOST_LABEL[slot.hostType],
       hostName: await hostName(slot.hostType, slot.hostId),
-      sellers: sellers.map((s) => ({ sellerId: s.sellerId, shopName: s.shopName, appearRate: s.appearRate, liveNow: s.liveNow })),
+      sellers: sellers.map((s) => ({ sellerId: s.sellerId, shopName: s.shopName, slug: s.slug, image: s.shopLogo, appearRate: s.appearRate, liveNow: s.liveNow })),
     });
   } catch (e) {
     return channelFail(e, "me");

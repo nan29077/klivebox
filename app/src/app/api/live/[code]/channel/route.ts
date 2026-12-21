@@ -4,6 +4,7 @@ import { canViewOriginalVod } from "@/lib/vodAccess";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { sellerProfileImage } from "@/lib/sellerLive";
+import { readRoomTitle } from "@/lib/live/room";
 import { readPreviewSellerDesign } from "@/lib/hq/seller-preview-design";
 import { countLiveViewers } from "@/lib/liveViewers";
 import { viewerLivePrices } from "@/lib/live/priceServer";
@@ -159,6 +160,7 @@ export async function GET(
     return NextResponse.json({
       channel: {
         roomEffect: await readRoomEffect(live.id, live.status),
+        roomTitle: await readRoomTitle(live.sellerId),
         effectTime: Date.now(),
         id: live.id,
         title: live.title,

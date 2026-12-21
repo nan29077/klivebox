@@ -9,6 +9,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { ensureSlots, getHostSettings, listChannelOrders, listChannelProducts, listHostSellers, liveChannelReady, requireHost, saveHostDefaults, saveHostSeller, setChannelProducts, syncChannelRooms } from "@/lib/liveChannel";
 import { channelFail } from "../_shared";
+import { roomTitleKey } from "@/lib/live/room";
+import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +28,10 @@ export async function GET(req: NextRequest) {
     }
     const [settings, allSlots, sellers] = await Promise.all([getHostSettings(host.hostType, host.hostId), ensureSlots(host.hostType, host.hostId), listHostSellers(host.hostType, host.hostId)]);
     // 정한 개수만큼만 보여 준다. 개수를 줄일 때 방송 중이던 뒤 칸은 그 방송이 끝날 때까지만 보인다
-    const slots = allSlots.filter((s) => s.slotNo <= settings.maxConcurrent || s.live?.status === "LIVE");
+    const visible = allSlots.filter((s) => s.slotNo <= settings.maxConcurrent || s.live?.status === "LIVE");
+    const titles = await prisma.setting.findMany({ where: { key: { in: visible.map(s => roomTitleKey(s.sellerId)) } } });
+    const byKey = new Map(titles.map(row => [row.key, row.value]));
+    const slots = visible.map(s => ({ ...s, roomTitle: byKey.get(roomTitleKey(s.sellerId)) ?? "" }));
     // 채널 스튜디오 설정을 방송실에 맞춰 둔다(화면을 열 때마다 — 빠진 것이 있어도 스스로 고쳐진다)
     void syncChannelRooms(host.hostType, host.hostId);
     return NextResponse.json({ ready: true, host, settings, slots, sellers });

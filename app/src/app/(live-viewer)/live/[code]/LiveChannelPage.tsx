@@ -4,7 +4,7 @@ import {useLiveProductEvents} from "@/lib/live/useLiveProductEvents";
 
 import { liveRoomPath, liveShareCard, liveSharePath, liveShareTitle } from "@/lib/live/share";
 
-import AppearSellerChip from "@/components/live/AppearSellerChip";
+import type { AppearSeller } from "@/components/live/AppearSellerChip";
 import LiveMarginBackdrop from "@/components/shared/LiveMarginBackdrop";
 import LiveSellerAvatar from "@/components/live/LiveSellerAvatar";
 import { LIVE_MARGIN_PATTERN, parseLiveSiteSettings, readableTextOn } from "@/lib/liveSiteSettings";
@@ -83,6 +83,8 @@ interface ChannelCoupon {
 }
 
 interface ChannelData extends EffectSource {
+  roomTitle: string;
+  appearSeller: AppearSeller;
   shareSlogan: string | null;
   id: string;
   title: string;
@@ -161,7 +163,7 @@ const formatDateTime = (d: string | null) => {
   return dt.toLocaleString("ko-KR", { month: "long", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit" });
 };
 
-export default function LiveChannelPage({ code, roomId }: { code: string; roomId?: string }) {
+export default function LiveChannelPage({ code, roomId, roomTitle }: { code: string; roomId?: string; roomTitle?: string }) {
   const router = useRouter();
   const channelUrl = roomId ? liveRoomPath(roomId, "channel") : liveSharePath(code, "channel");
   const watchUrl = roomId ? liveRoomPath(roomId, "watch") : liveSharePath(code, "watch");
@@ -348,7 +350,7 @@ export default function LiveChannelPage({ code, roomId }: { code: string; roomId
   const handleNativeShare = () => {
     if (navigator.share && channel) {
       navigator.share({
-        title: liveShareTitle("channel", siteSettings.siteTitle || channel.seller.shopName, channel.title),
+        title: liveShareTitle("channel", roomName, channel.title),
         text: liveShareCard("channel", code, channel.shareSlogan).slogan, url: shareUrl,
       }).catch(() => {});
     }
@@ -426,6 +428,7 @@ export default function LiveChannelPage({ code, roomId }: { code: string; roomId
     : channel.thumbnailImage;
 
   const siteSettings = parseLiveSiteSettings(channel.seller.liveSiteSettings);
+  const roomName = (roomTitle ?? channel.roomTitle) || siteSettings.siteTitle || channel.seller.shopName;
   const THEME = siteSettings.themeColor || HONEY;
   const BTN_COLOR = siteSettings.buttonColor || HONEY;
   const productUrl = (id: string) => `/products/${id}?sellerId=${channel.seller.id}${isLive ? `&from=live&live=${channel.id}` : ""}`;
@@ -457,29 +460,21 @@ export default function LiveChannelPage({ code, roomId }: { code: string; roomId
       <RoomLayer live={channel} lobby />
       <LiveMarginBackdrop designId={siteSettings.marginDesign} />
       {/* 비로그인 사용자: 소셜 로그인 유도 */}
-      <ShopLoginGate sellerName={channel.seller.shopName} sellerSlug={channel.seller.slug} callbackPath={fromWatchLink ? watchUrl : undefined} />
+      <ShopLoginGate sellerName={roomName} sellerSlug={channel.seller.slug} callbackPath={fromWatchLink ? watchUrl : undefined} />
       {/* 배송지 미등록 사용자: 배송지 입력 팝업 (1회, DB에 저장된 사용자는 표시 안 함) */}
       <ShopAddressPopup sellerSlug={channel.seller.slug} />
       <div className="max-w-[480px] mx-auto min-h-screen flex flex-col bg-white/60 shadow-[0_0_24px_rgba(212,160,23,0.08)]">
 
         {/* ═══ 상단 헤더 ═══ */}
-        <header className="bg-white/85 backdrop-blur-sm border-b-2 border-brand-100 sticky top-0 z-30">
-          {/* 메인 행: 프로필 + 셀러명 + 알림 버튼 */}
-          <div className="px-4 py-2 h-12 flex items-center gap-3">
+        <header className="sticky top-0 z-30 border-b border-slate-200/80 bg-white/95 shadow-sm backdrop-blur-md">
+          <div className="flex items-center gap-2 px-3 pt-3 sm:gap-3 sm:px-4">
             <Link href={`/shop/${channel.seller.slug}`} className="shrink-0 rounded-full ring-2 ring-offset-1"
               style={{ ["--tw-ring-color" as string]: THEME }}>
-              <LiveSellerAvatar seller={channel.seller} className="h-9 w-9" />
+              <LiveSellerAvatar seller={channel.seller} appear={channel.appearSeller} className="h-10 w-10" />
             </Link>
-            <div className="flex-1 min-w-0 flex items-center gap-1.5">
-              <h1 className="text-[15px] font-extrabold truncate" style={{ color: BROWN }}>{siteSettings.siteTitle || channel.seller.shopName}</h1>
-              {isLive && (
-                <span className="flex-shrink-0 text-white text-[9px] font-bold px-2 py-0.5 rounded-full flex items-center gap-1" style={{ backgroundColor: "#ff3b5c" }}>
-                  <span className="w-1 h-1 bg-white rounded-full animate-pulse" /> LIVE
-                </span>
-              )}
-              {isOff && (
-                <span className="flex-shrink-0 text-[9px] font-bold px-2 py-0.5 rounded-full bg-gray-700 text-white">• OFF</span>
-              )}
+            <div className="min-w-0 flex-1">
+              <h1 className="line-clamp-2 break-words text-sm font-bold leading-[18px] text-slate-800" title={roomName}>{roomName}</h1>
+              {channel.appearSeller && <p className="mt-0.5 truncate text-[11px] font-semibold text-slate-500" data-testid="appear-seller-chip">진행 {channel.appearSeller.shopName}</p>}
             </div>
             {/* 구독(1명 = 셀러) — 2026-11-23 */}
             <PickSellerButton sellerId={channel.seller.id} sellerName={channel.seller.shopName} variant="subscribe-chip" />
@@ -492,11 +487,11 @@ export default function LiveChannelPage({ code, roomId }: { code: string; roomId
               {followLoading ? <Loader2 size={14} className="animate-spin" /> : following ? "알림 받는 중" : "알림 받기"}
             </button>
           </div>
-          {/* 방송 제목 별도 줄 */}
-          <div className="px-4 py-1 text-[11px] text-gray-500 bg-brand-50/60 border-t border-brand-100 truncate text-center">
-            {channel.title}
-            {/* 채널 방송이면 진행 셀러 이름·사진(2026-12-08 2차) */}
-            {(channel as any).appearSeller ? <AppearSellerChip appear={(channel as any).appearSeller} className="ml-1.5 align-middle" /> : null}
+          <div className="flex items-start gap-2 px-3 pb-3 pt-2.5 sm:px-4">
+            <span className={`mt-0.5 flex h-[19px] shrink-0 items-center gap-1 rounded-md px-1.5 text-[10px] font-extrabold ${isLive ? "bg-rose-600 text-white" : isOff ? "bg-slate-100 text-slate-600" : "bg-blue-50 text-blue-700"}`}>
+              {isLive && <span className="h-1 w-1 rounded-full bg-white" />}{isLive ? "LIVE" : isOff ? "종료" : "예정"}
+            </span>
+            <h2 className="line-clamp-2 min-w-0 break-words text-[17px] font-extrabold leading-[23px] tracking-tight text-slate-950" title={channel.title}>{channel.title}</h2>
           </div>
         </header>
 
