@@ -15,8 +15,6 @@ const contentSecurityPolicy =
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  // Windows 로컬 빌드는 설치된 node_modules로 실행한다. 패키징용 파일 추적은 배포 플랫폼에서 수행한다.
-  outputFileTracing: process.platform !== "win32",
   distDir: process.env.NODE_ENV === "development" ? ".next-klivebox-dev" : ".next-klivebox",
   webpack: (config, { dev, nextRuntime, webpack }) => {
     if (dev || process.env.KLIVEBOX_BUILD_LOW_MEMORY === "1") {
@@ -62,8 +60,13 @@ const nextConfig = {
     serverComponentsExternalPackages: ["@resvg/resvg-js"],
     ...(process.env.KLIVEBOX_BUILD_LOW_MEMORY === "1" ? { cpus: 1, webpackBuildWorker: true } : {}),
     optimizePackageImports: ["date-fns", "@prisma/client"],
-    // Windows에서 사용자 홈 디렉터리까지 추적해 EPERM이 나는 Prisma 생성 파일을 제외한다.
-    ...(process.platform === "win32" ? { outputFileTracingExcludes: { "**/*": ["./src/generated/prisma/**/*"] } } : {}),
+    // 로컬 설정과 시험용 Prisma 스키마는 배포 파일이 아니다. Windows에서는 경로 패턴 대신 파일명도 명시한다.
+    outputFileTracingExcludes: {
+      "**/*": [
+        ".env", ".env.local", ".env.production", ".env.production.local", ".env.*", ".klivebox/**/*", "tmp/**/*",
+        ...(process.platform === "win32" ? require("node:fs").globSync?.("tmp/**/schema.prisma") ?? [] : []),
+      ],
+    },
     serverActions: {
       bodySizeLimit: "25mb",
     },

@@ -19,6 +19,13 @@ const env = {
   AWS_SHARED_CREDENTIALS_FILE: path.join(root, ".klivebox", "no-aws-credentials"),
   NODE_OPTIONS: '--max-old-space-size=8192 --require "' + path.join(__dirname, "klivebox-local-network.cjs").split(path.sep).join("/") + '"'
 };
+if (mode === "build" && process.platform === "win32") {
+  // Prisma의 ~ 경로를 분석할 때 파일 추적기가 사용자 홈 전체와 접근 제한된 연결 폴더를 훑지 않게 한다.
+  const buildHome = path.join(root, ".next-klivebox", "cache", "build-home");
+  fs.mkdirSync(buildHome, { recursive: true });
+  env.USERPROFILE = buildHome;
+  env.HOME = buildHome;
+}
 const args = mode === "build" ? ["build"] : [mode, "-H", "127.0.0.1", "-p", "3099"];
 const result = spawnSync(process.execPath, [require.resolve("next/dist/bin/next"), ...args], { cwd: root, env, stdio: "inherit", windowsHide: true });
 process.exitCode = result.status ?? 1;
