@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { collectLiveUsage, recordingPlaybackUrl } from "@/lib/ivsUsage";
 import { IVS_PLATFORM } from "@/lib/ivsRatesShared";
 import { startSimulcast } from "@/lib/simulcast";
+import { watchSignalLost } from "@/lib/live/signalAlert";
 
 export const dynamic = "force-dynamic";
 
@@ -88,6 +89,8 @@ export async function POST(req: NextRequest) {
         const r = await collectLiveUsage(live.id).catch((e) => ({ ok: false, reason: String(e?.message || e) }));
         return NextResponse.json({ ok: true, liveId: live.id, event: name, collected: r.ok });
       }
+      // 방송 중인데 마지막 신호가 끝났다 → 잠시 뒤에도 끊겨 있으면 셀러에게 알린다(2026-12-22)
+      if (live?.status === "LIVE" && live.ivsStreamId === streamId) watchSignalLost(live.id, streamId, channelArn);
       return NextResponse.json({ ok: true, event: name, skipped: "종료 전(셀러가 앱에서 종료하면 집계)" });
     }
     return NextResponse.json({ ok: true, event: name, skipped: "무시" });

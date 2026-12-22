@@ -44,6 +44,8 @@ export interface PCDirectorSuiteProps {
   products: any[];
   coupons: any[];
   youtubeUrl?: string;
+  /** 영상이 실제 방송보다 늦은 시간(초) — 게임 결과를 영상과 맞춘다(2026-12-22) */
+  videoDelay?: () => number | null;
   videoNode?: ReactNode; // 자체 송출(IVS) 플레이어 등 — 있으면 유튜브 iframe 대신 이 노드를 영상 영역에 넣는다
   noSignal?: boolean; // 지난 방송 유튜브 영상이 내려감 → 노시그널 화면
   onBack: () => void;
@@ -96,6 +98,7 @@ export default function PCDirectorSuiteComponent({
   coupons,
   youtubeUrl,
   videoNode,
+  videoDelay,
   noSignal,
   onBack,
   onOpenCart,
@@ -665,7 +668,7 @@ export default function PCDirectorSuiteComponent({
           </div>
 
           {/* 시청자 참여 게임 버튼 */}
-          <WatchGame code={liveStream?.shareCode} />
+          <WatchGame code={isLive ? liveStream?.shareCode : undefined} videoDelay={videoDelay} />
           {/* 채팅 입력창 (항상 하단 고정) */}
           <div className="border-t border-white/[0.07] flex-shrink-0 px-4 py-3 flex items-center gap-2">
           {isEnded ? (

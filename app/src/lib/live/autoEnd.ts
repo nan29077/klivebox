@@ -2,6 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { getIvsStreamState, isIvsConfigured } from "@/lib/ivs";
 import { IVS_PLATFORM } from "@/lib/ivsRatesShared";
 import { endRunningLive } from "@/lib/liveEnd";
+import { alertSignalLost } from "@/lib/live/signalAlert";
+import { healSimulcast } from "@/lib/simulcast";
 
 // 방송 자동 종료(2026-12-16, 구영 님 결정)
 //  - 자체 송출: 송출 신호가 1시간 동안 끊겨 있으면 종료
@@ -33,7 +35,7 @@ export async function autoEndStaleLives(opts: {
   const out: AutoEndResult = { checked: 0, ended: [], skippedIvs: 0, errors: [] };
   const lives = await prisma.liveStream.findMany({
     where: { status: "LIVE" },
-    select: { id: true, sellerId: true, platform: true, startedAt: true, ivsSignalAt: true, seller: { select: { ivsChannelArn: true } } },
+    select: { id: true, sellerId: true, platform: true, startedAt: true, ivsSignalAt: true, ivsStreamId: true, seller: { select: { ivsChannelArn: true } } },
   });
   const ivsReady = !!opts.streamState || isIvsConfigured();
   const stateOf = opts.streamState ?? ((arn: string) => getIvsStreamState(arn));
@@ -50,8 +52,17 @@ export async function autoEndStaleLives(opts: {
       if (!ivsReady || !live.seller.ivsChannelArn) { out.skippedIvs += 1; continue; }
       const state = await stateOf(live.seller.ivsChannelArn).catch(() => null);
       if (state === null) { out.skippedIvs += 1; continue; } // 상태를 모르면 끝내지 않는다
-      if (state.live) { await markSignalSeen(live.id, now); continue; }
+      if (state.live) {
+        await markSignalSeen(live.id, now);
+        // 유튜브 중계가 방송 도중 멈췄으면 다시 켠다(2026-12-22)
+        await healSimulcast(live.id).catch(() => {});
+        continue;
+      }
       const seen = Math.max(started, live.ivsSignalAt?.getTime() ?? 0, (await lastSignalSeen(live.id)) ?? 0);
+      // 신호 종료 이벤트가 오지 않는 환경에서도 끊김을 알린다(신호 하나에 한 번, 2026-12-22)
+      if (live.ivsStreamId && now - seen >= 60_000 && now - seen < SELF_STREAM_SIGNAL_LOST_MS) {
+        await alertSignalLost(live.id, live.ivsStreamId).catch(() => {});
+      }
       if (now - seen >= SELF_STREAM_SIGNAL_LOST_MS) {
         if (await endRunningLive(live.id, live.sellerId)) out.ended.push({ id: live.id, reason: "ivs-signal-lost-1h" });
       }

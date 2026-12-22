@@ -26,6 +26,7 @@ import LiveGames from "@/components/games/LiveGames";
 import ImageUploader from "@/components/shared/ImageUploader";
 import ChatBotManager from "@/components/seller/ChatBotManager";
 import LiveChatManager from "@/components/seller/LiveChatManager";
+import { LiveSignalBadge, LiveSignalBanner, readSignal, useStreamSignal, type StreamSignal } from "@/components/seller/LiveSignalNotice";
 import {GetApp, PairPanel} from "@/components/seller/klive/Connect";
 import dynamic from "next/dynamic";
 const StudioEditor=dynamic(()=>import("@/components/seller/klive/Editor"),{ssr:false,loading:()=> <p className="py-6 text-sm">편집기를 여는 중입니다.</p>});
@@ -66,6 +67,7 @@ interface LiveStream {
   vodUrl: string | null; shareCode: string; viewerCount: number; peakViewerCount: number;
   likeCount: number; isVodSaved: boolean; kakaoNotified: boolean;
   isPaused?: boolean;
+  ivsStreamId?: string | null; // 자체 송출 영상이 들어온 적이 있으면 값이 있다
   showPastInShop?: boolean;
   ytChatForward?: boolean;
   fbChatForward?: boolean; fbLastError?: string | null;
@@ -281,6 +283,8 @@ export default function SellerLivePage() {
   // 라이브 시작 확인 팝업 (충돌 여부에 따라 안내 문구 변경)
   const [startPrompt, setStartPrompt] = useState<{ liveId: string; conflict: boolean; replaceLiveId?: string; ivs?: boolean } | null>(null);
   const [startProcessing, setStartProcessing] = useState(false);
+  // 시작 전에 영상 신호가 들어오는지(2026-12-22) — 신호 없이 시작하면 시청자는 준비 중 화면만 본다
+  const [startSignal, setStartSignal] = useState<StreamSignal>("unknown");
 
   // 알림톡 연동 안됨 경고 모달
   const [alimtalkWarnMsg, setAlimtalkWarnMsg] = useState<string | null>(null);
@@ -328,6 +332,9 @@ export default function SellerLivePage() {
   // 목록(lives)만 바꾸므로 열려 있는 모달의 입력값(폼·상품관리·채팅 입력)에는 영향이 없다.
   const runningLive = lives.find(l => l.status === "LIVE");
   useLiveProductEvents(runningLive?.shareCode, fetchLives);
+  // 자체 송출 방송 중 영상 끊김·불안정을 바로 알린다(2026-12-22)
+  const selfLive = runningLive?.platform === "IVS" ? runningLive : null;
+  const streamSignal = useStreamSignal(selfLive?.id ?? null);
   // 방송 중에는 셀러 방송실 휴대폰 화면도 꺼지지 않게(2026-12-16)
   useLiveScreenWakeLock(!!runningLive);
   const hasLiveNow = !!runningLive;
@@ -845,7 +852,10 @@ export default function SellerLivePage() {
     const conflict = lives.some(l => l.status === "LIVE") || shopManualLive;
     // 2026-12-19 자체 송출은 시작 전에 남은 방송 가능 시간·미납을 다시 확인해 팝업에 보여 준다.
     const ivs = lives.find(l => l.id === liveId)?.platform === "IVS";
-    if (ivs) loadIvsInfo();
+    setStartSignal("unknown");
+    if (ivs) {
+      requestRoom("/api/seller/live/ivs?state=1").then(r => r.json()).then(d => { setIvsInfo(d); setStartSignal(readSignal(d)); }).catch(() => {});
+    }
     setStartPrompt({ liveId, conflict, replaceLiveId: lives.find(l => l.status === "LIVE")?.id, ivs });
   };
 
@@ -976,6 +986,7 @@ export default function SellerLivePage() {
 
       {/* 자체 송출 포인트 알림(2026-12-16): 새 키 발급 안내·남은 송출 시간 경고 */}
       <LivePointChargeReturnNotice onDone={loadIvsInfo} />
+      {selfLive && <LiveSignalBanner signal={streamSignal} hadSignal={!!selfLive.ivsStreamId} onSetup={() => setShowStreamSetup(selfLive.id)} />}
       <LivePointAlertBanner points={ivsInfo?.points ?? null} selfStreaming={runningLive?.platform === "IVS"} onRefresh={loadIvsInfo} />
 
       {/* Tab: Live / VOD / AI Bot / Site Settings */}
@@ -1033,6 +1044,7 @@ export default function SellerLivePage() {
                 <Section title="진행 중" badge={<span className="w-2 h-2 bg-red-500 rounded-full animate-pulse" />}>
                   {activeLivesPg.pageItems.map(live => (
                     <LiveCard key={live.id} live={live} onAction={handleAction} actionLoading={actionLoading}
+                      signal={live.id === selfLive?.id ? streamSignal : undefined}
                       onDetail={() => {
                         setShowDetail(live.id);
                         // 현재 노출 중인 상품 찾기
@@ -1886,7 +1898,7 @@ export default function SellerLivePage() {
       {showChatManager && (
         <Modal title="채팅 관리" onClose={() => setShowChatManager(null)} wide>
           {/* 채팅·효과·설정·통계(2026-12-16) */}
-          <LiveChatManager liveId={showChatManager} />
+          <LiveChatManager liveId={showChatManager} code={lives.find(l => l.id === showChatManager)?.shareCode} />
         </Modal>
       )}
 
@@ -1998,6 +2010,17 @@ export default function SellerLivePage() {
                   라이브 방송을 시작하시겠습니까?<br />팔로워에게 시작 알림이 발송됩니다.
                 </p>
               )}
+              {startPrompt.ivs && startSignal === "live" && (
+                <p data-testid="start-signal-ok" className="mt-3 rounded-lg bg-green-50 border border-green-200 px-3 py-2 text-[12px] font-bold text-green-800">방송 영상이 정상으로 들어오고 있어요.</p>
+              )}
+              {startPrompt.ivs && (startSignal === "none" || startSignal === "unstable") && (
+                <div data-testid="start-signal-warning" className="mt-3 rounded-lg bg-amber-50 border border-amber-300 px-3 py-2.5 text-[12px] text-amber-900 leading-relaxed text-left break-keep">
+                  <p className="font-bold">{startSignal === "none" ? "아직 방송 영상이 들어오지 않아요." : "방송 영상이 불안정해요."}</p>
+                  <p className="mt-0.5">{startSignal === "none"
+                    ? "지금 시작하면 시청자에게 준비 중 화면만 보여요. PRISM·OBS는 송출을 먼저 켜 주세요. K-LIVE 앱은 앱에서 [방송 시작]을 누르면 영상과 함께 시작돼요."
+                    : "인터넷 업로드 속도가 부족해 시청자 화면이 멈출 수 있어요."}</p>
+                </div>
+              )}
               {startPrompt.ivs && startPointDebt > 0 && (
                 <div data-testid="start-point-debt" className="mt-3 rounded-lg bg-red-50 border border-red-200 px-3 py-2.5 text-[12px] text-red-700 leading-relaxed text-left">
                   <p className="font-bold">자체 송출 포인트 미납 {fmtPoint(startPointDebt)}</p>
@@ -2033,7 +2056,7 @@ export default function SellerLivePage() {
                 disabled={startProcessing || (!!startPrompt.ivs && (startPointDebt > 0 || startBelowMin))}
                 className={buttonClass("primary", "lg", { className: "flex-1" })}
               >
-                {startProcessing ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />} {startPrompt.ivs && startPointDebt <= 0 && !startBelowMin && startMinutesLeft != null && startMinutesLeft < 30 ? "그대로 시작" : "라이브 시작"}
+                {startProcessing ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />} {startPrompt.ivs && startPointDebt <= 0 && !startBelowMin && startMinutesLeft != null && startMinutesLeft < 30 ? "그대로 시작" : startPrompt.ivs && startSignal === "none" ? "영상 없이 시작" : "라이브 시작"}
               </button>
             </div>
           </div>
@@ -2212,7 +2235,8 @@ function Modal({ title, onClose, children, wide, escToClose = true }: { title: s
   );
 }
 
-function LiveCard({ live, onAction, actionLoading, onDetail, productControls, onPauseChanged, onChatManage, onGameManage, copyToClipboard, onExposeProduct, exposedProductId, exposingLoading, onUpdateExternalUrl, onTogglePastInShop, pastToggleLoading, onStart, onCouponManage, onStreamSetup, onToggleVisible, visibleLoading, onEditInfo }: {
+function LiveCard({ live, onAction, actionLoading, onDetail, productControls, onPauseChanged, onChatManage, onGameManage, copyToClipboard, onExposeProduct, exposedProductId, exposingLoading, onUpdateExternalUrl, onTogglePastInShop, pastToggleLoading, onStart, onCouponManage, onStreamSetup, onToggleVisible, visibleLoading, onEditInfo, signal }: {
+  signal?: StreamSignal;
   onEditInfo?: () => void;
   onToggleVisible?: (liveId: string, productId: string, visible: boolean) => void; visibleLoading?: string | null;
   live: LiveStream; onAction: any; actionLoading: string | null;
@@ -2264,6 +2288,7 @@ function LiveCard({ live, onAction, actionLoading, onDetail, productControls, on
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-1 flex-wrap">
             <StatusBadge {...sc} />
+            {signal && <LiveSignalBadge signal={signal} />}
             {live.isVodSaved && <span className="text-[10px] bg-purple-50 text-purple-600 px-1.5 py-0.5 rounded-full font-medium border border-purple-100">VOD</span>}
             {live.kakaoNotified && <span className="text-[10px] bg-yellow-50 text-yellow-600 px-1.5 py-0.5 rounded-full font-medium border border-yellow-100">알림발송</span>}
           </div>

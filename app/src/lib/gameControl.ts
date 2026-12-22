@@ -6,6 +6,7 @@ import { newOverlayToken } from "./gameSecrets";
 import { allowsRedraw, bingoAt, celebration, defaults, layoutOf, readObj, revealDelay } from "./gameStudio";
 import { usesItems, usesParticipants, validateGameInput } from "./gameTypes";
 import { invalidateHotCache } from "./hotCache";
+import { publishLiveGame } from "./live/productEvents";
 import { parseJsonArray } from "./utils";
 
 type Db = Prisma.TransactionClient;
@@ -609,6 +610,9 @@ export async function controlGame(
   );
   invalidateHotCache("active-game:");
   invalidateHotCache("scene:" + id);
+  // 시청 화면은 게임이 없을 때 천천히 확인하므로 바뀐 순간을 알려 준다(2026-12-22)
+  void prisma.liveStream.findFirst({ where: { sellerId, status: "LIVE" }, select: { id: true } })
+    .then(live => { if (live) publishLiveGame(live.id); }).catch(() => {});
   return response;
 }
 

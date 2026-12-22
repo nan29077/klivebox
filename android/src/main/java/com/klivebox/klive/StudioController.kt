@@ -26,7 +26,8 @@ class StudioController(private val app:Application):AndroidViewModel(app){
     var section by mutableIntStateOf(0)
     var offline by mutableStateOf(false)
     val onAir get() = account?.optJSONObject("live")?.optString("status") == "LIVE" && id == syncedId
-    val occupied get() = account?.optJSONObject("lease") != null && !started
+    // 이 휴대폰이 쓰던 연결은 남아 있어도 다시 붙을 수 있으므로 다른 기기의 연결만 막는다(2026-12-22)
+    val occupied get() = account?.optJSONObject("lease")?.optBoolean("mine") == false && !started
     var qr by mutableStateOf<JSONObject?>(null)
     var setup by mutableStateOf<JSONObject?>(null)
     var setupError by mutableStateOf("")
@@ -90,6 +91,8 @@ class StudioController(private val app:Application):AndroidViewModel(app){
     private var revision=-1
     private val sync=Mutex()
     private var stopping=false
+    // 영상 서버와 붙어 있는지. 확인을 기다리는 사이 끊긴 것도 놓치지 않는다.
+    private var linked=false
     private val cleanup=CoroutineScope(Dispatchers.Main+SupervisorJob())
 
     init{
@@ -191,6 +194,9 @@ class StudioController(private val app:Application):AndroidViewModel(app){
         try{api.post("logout")}finally{api.clear();account=null;qr=null;points=null;section=0;offline=false}
     }
     fun refresh()=task{reload()}
+    private fun endedElsewhere(){
+        if(started)stop(message="웹에서 방송을 종료했습니다.",resumable=false) else{returnHome();notice="웹에서 방송을 종료했습니다."}
+    }
     fun returnHome(){
         leave()
         if(!started)refresh()
@@ -208,7 +214,7 @@ class StudioController(private val app:Application):AndroidViewModel(app){
                     api.events(key){kind->
                         if(kind!="applied")launch(Dispatchers.Main){
                             if(key!=id)return@launch
-                            if(kind=="end"){returnHome();notice="웹에서 방송을 종료했습니다.";return@launch}
+                            if(kind=="end"){endedElsewhere();return@launch}
                             try{reload();if(kind=="products")lastSale=0}
                             catch(e:Exception){fail(e)}
                         }
@@ -235,9 +241,13 @@ class StudioController(private val app:Application):AndroidViewModel(app){
             if(key.isNotEmpty()){
                 paused=data.optJSONObject("live")?.optBoolean("paused")?:false
                 if(status=="방송 중"){
-                    if(data.optJSONObject("lease")?.optBoolean("mine")!=true){
-                        stop();notice="기기 연결이 해제되었습니다."
-                    }else setCover(paused)
+                    val lease=data.optJSONObject("lease")
+                    if(lease?.optBoolean("mine")==false)stop(message="다른 기기로 연결이 바뀌어 이 휴대폰의 송출을 멈췄어요.",resumable=false)
+                    else{
+                        // 서버와 잠시 연락이 끊겨 연결 기록이 만료된 것뿐이면 바로 다시 알려 되살린다
+                        if(lease==null)lastAck=0
+                        setCover(paused)
+                    }
                 }
                 load()
             }
@@ -293,7 +303,7 @@ class StudioController(private val app:Application):AndroidViewModel(app){
         zoom=1f;ev=0f
         try{
             val cfg=BroadcastConfiguration()
-            cfg.video.apply{setSize(720,1280);setTargetFramerate(30);setMaxBitrate(3400000);setMinBitrate(550000);setInitialBitrate(2200000);setUseAutoBitrate(true);setKeyframeInterval(2f)}
+            cfg.video.apply{setSize(720,1280);setTargetFramerate(30);setMaxBitrate(3400000);setMinBitrate(550000);setInitialBitrate(2200000);setUseAutoBitrate(true);setKeyframeInterval(1f)}
             cfg.logLevel=BroadcastConfiguration.LogLevel.ERROR
             cfg.autoReconnect.setEnabled(false)
             cfg.mixer.slots=arrayOf(BroadcastConfiguration.Mixer.Slot.with{
@@ -307,8 +317,9 @@ class StudioController(private val app:Application):AndroidViewModel(app){
                     viewModelScope.launch{
                         if(!started||stopping)return@launch
                         when(state){
-                            BroadcastSession.State.CONNECTED->pending?.complete(Unit)
+                            BroadcastSession.State.CONNECTED->{linked=true;pending?.complete(Unit)}
                             BroadcastSession.State.ERROR,BroadcastSession.State.DISCONNECTED->{
+                                linked=false
                                 pending?.completeExceptionally(IllegalStateException())
                                 if(status=="방송 중")connect(true)
                             }
@@ -318,6 +329,7 @@ class StudioController(private val app:Application):AndroidViewModel(app){
                 }
                 override fun onError(error:BroadcastException){
                     if(error.isFatal)viewModelScope.launch{
+                        linked=false
                         pending?.completeExceptionally(IllegalStateException())
                         if(status=="방송 중")connect(true)
                     }
@@ -332,7 +344,7 @@ class StudioController(private val app:Application):AndroidViewModel(app){
             sdk.awaitDeviceChanges{if(session===sdk)gain()}
             preview=sdk.getPreviewTextureView(BroadcastConfiguration.AspectMode.FIT)
             val draw=StudioRenderer(app,requireNotNull(source.inputSurface),catalog,images){message,fatal->
-                viewModelScope.launch{if(session===sdk){if(fatal)leave();notice=message}}
+                viewModelScope.launch{if(session===sdk){if(fatal)leave(message) else notice=message}}
             }
             renderer=draw;draw.mirrored=mirror;draw.start(front)
             loaded=-1;load()
@@ -343,18 +355,18 @@ class StudioController(private val app:Application):AndroidViewModel(app){
                         slow=power.currentThermalStatus>=PowerManager.THERMAL_STATUS_MODERATE
                         draw.slow=slow
                         if(power.currentThermalStatus>=PowerManager.THERMAL_STATUS_CRITICAL){
-                            leave();notice="기기 발열로 카메라를 종료했습니다.";break
+                            leave("휴대폰이 뜨거워져 카메라를 껐어요.");break
                         }
                     }
                     val now=SystemClock.elapsedRealtime()
                     if(startedAt!=0L)seconds=(now-startedAt)/1000
                     if(draw.ready&&now-draw.lastFrame>8000){
-                        leave();notice="영상 입력이 끊겨 종료했습니다.";break
+                        leave("카메라 영상이 들어오지 않아 송출을 멈췄어요.");break
                     }
                     delay(1000)
                 }
             }
-        }catch(_:Exception){leave();notice="기기에서 송출 카메라를 시작할 수 없습니다."}
+        }catch(_:Exception){leave("기기에서 송출 카메라를 시작할 수 없습니다.")}
     }
     fun start(){
         val draw=renderer?:return
@@ -367,61 +379,75 @@ class StudioController(private val app:Application):AndroidViewModel(app){
             app.startForegroundService(service)
             original=false;draw.original=false;notice=""
             connect(false)
-        }catch(_:Exception){stop();notice="앱을 화면에 열고 카메라와 마이크 권한을 확인하세요."}
+        }catch(_:Exception){stop(message="앱을 화면에 열고 카메라와 마이크 권한을 확인하세요.")}
     }
+    /** 다시 시도해도 이어질 수 없는 응답(로그인 해제·다른 기기가 이어받음·방송 종료) */
+    private fun lost(e:Throwable)=e is ApiFailure&&e.status in listOf(400,401,403,404,410)
+    /**
+     * 처음 연결은 55초 안에 붙지 않으면 그만둔다.
+     * 방송 중에 끊긴 경우(retry)는 셀러가 끝내거나 다른 기기가 이어받을 때까지 계속 다시 붙인다(2026-12-22, 끊김=방송사고 방지).
+     */
     private fun connect(retry:Boolean){
         val sdk=session?:return
         val key=id
         maintain?.cancel()
         status=if(retry)"재연결 중" else "신호 확인 중"
+        if(retry)notice="인터넷이 끊겨 다시 연결하고 있어요. 방송은 끝나지 않았으니 앱을 켜 두세요."
         setCover(true)
         connect=viewModelScope.launch{
-            try{
-                withTimeout(55000){
-                    val ticket=if(retry){
+            var again=retry
+            var attempt=0
+            while(isActive){
+                try{
+                    if(again){
                         runCatching{sdk.stop()}
-                        var result:JSONObject?=null
-                        for(attempt in 1..5){
-                            delay(2500L*attempt)
-                            try{
-                                result=api.post("resume","nonce" to token,"liveId" to key);break
-                            }catch(e:ApiFailure){if(e.status !in listOf(409,503))throw e}
-                            catch(_:java.io.IOException){}
-                        }
-                        result?:throw ApiFailure(409,"기존 신호가 남아 있어 재연결을 중단합니다.")
-                    }else api.post("take","liveId" to key)
-                    token=ticket.getString("nonce")
-                    while(renderer?.wasCovered!=true)delay(50)
-                    val gate=CompletableDeferred<Unit>();pending=gate
-                    sdk.start(ticket.getString("endpoint"),ticket.getString("key"))
-                    withTimeout(15000){gate.await()}
-                    pending=null
-                    for(attempt in 1..8){
-                        try{
-                            api.post("confirm","nonce" to token,"liveId" to key);break
-                        }catch(e:ApiFailure){if(e.status!=425||attempt==8)throw e;delay(1500)}
+                        delay(minOf(10000L,2500L+1500L*attempt));attempt++
                     }
-                    if(startedAt==0L)startedAt=SystemClock.elapsedRealtime()
+                    withTimeout(55000){open(sdk,key,again)}
+                    // 확인을 기다리는 사이 다시 끊겼으면 처음부터 다시 붙인다
+                    if(!linked){again=true;continue}
+                    if(startedAt==0L){startedAt=SystemClock.elapsedRealtime();warned.clear()}
                     status="방송 중";setCover(paused)
-                    if(!retry)warned.clear()
+                    if(attempt>0)notice="다시 연결됐어요. 방송이 이어지고 있어요."
                     lastAck=0;lastSale=0;revision=-1
                     keepAlive()
+                    return@launch
+                }catch(e:Exception){
+                    if(!isActive)return@launch
+                    pending=null
+                    if(!again||lost(e)){
+                        stop(message=(e as? ApiFailure)?.message?:"송출 연결을 확인할 수 없습니다. PC에서 상태를 확인하세요.",resumable=false)
+                        return@launch
+                    }
                 }
-            }catch(e:Exception){
-                if(isActive||e is TimeoutCancellationException){stop();notice=(e as? ApiFailure)?.message?:"송출 연결을 확인할 수 없습니다. PC에서 상태를 확인하세요."}
             }
+        }
+    }
+    private suspend fun open(sdk:BroadcastSession,key:String,retry:Boolean){
+        val ticket=if(retry)api.post("resume","nonce" to token,"liveId" to key) else api.post("take","liveId" to key)
+        token=ticket.getString("nonce")
+        while(renderer?.wasCovered!=true)delay(50)
+        val gate=CompletableDeferred<Unit>();pending=gate
+        sdk.start(ticket.getString("endpoint"),ticket.getString("key"))
+        withTimeout(15000){gate.await()}
+        pending=null
+        for(attempt in 1..8){
+            try{
+                api.post("confirm","nonce" to token,"liveId" to key);break
+            }catch(e:ApiFailure){if(e.status !in listOf(425,503)||attempt==8)throw e}
+            catch(e:java.io.IOException){if(attempt==8)throw e}
+            delay(1500)
         }
     }
     private fun keepAlive(){
         maintain=viewModelScope.launch{
-            var lastContact=SystemClock.elapsedRealtime()
             while(isActive){
                 val now=SystemClock.elapsedRealtime()
                 try{
                     val applied=renderer?.applied?:-1
                     if(now-lastAck>24000||applied!=revision||lastAck==0L){
                         val ack=api.post("ack","nonce" to token,"liveId" to id,"revision" to applied)
-                        lastContact=now;lastAck=now;revision=applied
+                        lastAck=now;revision=applied
                         paused=ack.optBoolean("paused");setCover(paused)
                         applyPoints(ack.optJSONObject("points"))
                         if(ack.optInt("revision")!=loaded)reload()
@@ -437,28 +463,49 @@ class StudioController(private val app:Application):AndroidViewModel(app){
                         renderer?.sales(data)
                     }
                 }catch(e:ApiFailure){
-                    if(e.status in listOf(401,403,404,409)){stop();notice="서버의 방송 상태가 변경되어 종료합니다.";break}
+                    if(e.status in listOf(401,403,404,409)){stop(message="방송 연결 상태가 바뀌어 이 휴대폰의 송출을 멈췄어요. 방송 목록에서 상태를 확인해 주세요.",resumable=false);break}
                 }catch(_:java.io.IOException){}
-                if(now-lastContact>60000){stop();notice="연결이 만료되었습니다. PC에서 종료 상태를 확인하세요.";break}
+                // 서버와 잠시 연락이 안 돼도 영상이 나가고 있으면 끊지 않는다. 영상이 끊기면 connect(true)가 다시 붙인다.
                 delay(1200)
             }
         }
     }
-    fun stop(){
+    /**
+     * 휴대폰 송출을 멈춘다.
+     * end=true는 셀러가 [방송 종료]를 누른 경우뿐이다. 발열·카메라 오류·앱 닫힘 등은 연결만 놓고 방송은 유지한다(2026-12-22).
+     */
+    fun stop(end:Boolean=false,message:String="",resumable:Boolean=true){
         if(stopping||!started)return
         stopping=true
         val key=id;val stamp=token
+        val aired=startedAt!=0L
         token="";pending=null;connect?.cancel();maintain?.cancel()
         status="종료 중";setCover(true)
         runCatching{session?.stop()}
         closeCamera()
         app.stopService(service)
         cleanup.launch{
-            if(stamp.isNotBlank())runCatching{api.post("finish","nonce" to stamp,"liveId" to key)}
-                .onFailure{notice="휴대폰 송출이 중단되었습니다. PC에서 방송 종료를 확인하세요."}
+            var done=stamp.isBlank()
+            for(attempt in 1..(if(end)3 else 1)){
+                if(done)break
+                if(attempt>1)delay(2000)
+                try{
+                    api.post("finish","nonce" to stamp,"liveId" to key,"end" to end);done=true
+                }catch(_:java.io.IOException){}
+                catch(e:Exception){if(e !is ApiFailure||e.status<500)break}
+            }
             stopping=false;status="";startedAt=0;seconds=0
             leave()
-            if(account!=null)refresh()
+            notice=when{
+                end&&!done->"인터넷이 불안정해 방송 종료를 확인하지 못했어요. PC에서 방송이 끝났는지 확인해 주세요."
+                end->""
+                aired&&resumable->(message+" 방송은 끝나지 않았어요. 목록에서 [송출 연결]을 누르면 이어서 방송할 수 있어요.").trim()
+                else->message
+            }
+            // 안내를 남겨 둔 채 목록만 새로고침한다
+            if(account!=null)try{reload()}catch(e:Exception){
+                if(e is ApiFailure&&e.status in listOf(401,403))fail(e) else if(e !is CancellationException)offline=true
+            }
         }
     }
     fun closeCamera(){
@@ -470,10 +517,11 @@ class StudioController(private val app:Application):AndroidViewModel(app){
         if(draw!=null)draw.close{sdk?.release()} else sdk?.release()
         current=null
     }
-    fun leave(){
+    fun leave(message:String=""){
         setup=null
-        if(started){stop();return}
+        if(started){stop(message=message);return}
         events?.cancel();closeCamera();id="";syncedId="";paused=false;original=false
+        if(message.isNotEmpty())notice=message
     }
     override fun onCleared(){leave();super.onCleared()}
 }

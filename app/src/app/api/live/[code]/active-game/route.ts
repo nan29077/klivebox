@@ -28,6 +28,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ code: st
       roundId: g.roundId,
       type: g.type,
       open: !!open,
+      // 룰렛처럼 시작과 함께 결과가 정해진 게임은 발표 뒤에도 진행 상태로 남는다
+      running: g.status === "RUNNING" && !(g.result?.revealedAt && revealed),
       event: live.platform === "IVS" && revealed ? g.event : null,
     };
   });

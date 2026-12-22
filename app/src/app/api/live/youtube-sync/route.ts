@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isMissingDbColumnError } from "@/lib/prismaErrors";
 import { isForwardedText } from "@/lib/youtubeChatForward";
-import { invalidateHotCache } from "@/lib/hotCache";
+import { pushLiveChat } from "@/lib/live/chatPush";
 import { simulcastVideoId } from "@/lib/simulcast";
 import { chatPollIntervalMs, recordYoutubeQuota, YT_COST, youtubeApiKey } from "@/lib/youtube/quota";
 
@@ -172,8 +172,8 @@ async function handleSync(req: NextRequest) {
       if (items.length > 0) {
         const res = await prisma.liveChatMessage.createMany({ data: items, skipDuplicates: true });
         inserted = res.count;
-        // 새 유튜브 채팅이 시청 페이지 상세 캐시(2초)에 바로 반영되게 비운다
-        if (inserted > 0) invalidateHotCache("live-detail:");
+        // 새 유튜브 채팅을 상세 캐시(2초)와 열린 시청 화면에 바로 반영한다
+        if (inserted > 0) pushLiveChat(liveId, items.reduce((min: Date, m: { createdAt: Date }) => m.createdAt < min ? m.createdAt : min, now));
       }
     }
 

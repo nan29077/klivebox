@@ -497,7 +497,7 @@ class MainActivity:ComponentActivity(){
             else if(left!=null&&left<30)"\n\n지금 포인트로는 약 ${maxOf(0,left)}분만 방송할 수 있어요. 충전하고 시작하시겠어요? 그대로 시작해도 방송 중에는 끊기지 않고, 모자란 만큼은 미납으로 남아요." else ""
         AlertDialog(onDismissRequest={confirm=""},title={Text(confirm)},text={Text((if(end)"현재 휴대폰의 송출과 방송을 종료할까요?" else if(m.onAir)"이미 공개된 방송에 이 휴대폰의 영상과 소리를 연결합니다. 기존 송출이 있으면 연결하지 않습니다. 송출 시 포인트가 차감돼요." else "같은 채널에서 PRISM·OBS와 동시에 송출할 수 없어요. 다른 기기의 송출이 끝났는지 확인하세요. PC에서 채팅·상품·효과는 계속 관리할 수 있습니다.\n\n신호가 확인되면 방송이 공개되고 포인트가 사용됩니다. 영상 효과는 녹화에도 남습니다.")+pointWarn)},
             dismissButton={TextButton(onClick={confirm=""}){Text("취소")}},
-            confirmButton={Button(onClick={confirm="";if(end)m.stop() else m.start()}){Text(if(!end&&left!=null&&left<30&&m.pointDebt<=0)"그대로 시작" else confirm)}})
+            confirmButton={Button(onClick={confirm="";if(end)m.stop(end=true) else m.start()}){Text(if(!end&&left!=null&&left<30&&m.pointDebt<=0)"그대로 시작" else confirm)}})
     }
     Column(Modifier.fillMaxSize()){
         Row(Modifier.fillMaxWidth().padding(horizontal=10.dp),verticalAlignment=Alignment.CenterVertically){
@@ -510,7 +510,7 @@ class MainActivity:ComponentActivity(){
             }
             if(m.id=="draft" || m.account?.optBoolean("rehearsal")==true) Text("연습 전용",color=Color.White,fontSize=13.sp)
             else if(m.occupied)TextButton(onClick=m::refresh){Text("연결 확인",color=Color.White)}
-            else if(m.id!="draft")Button(shape=fieldShape,enabled=(!m.busy && m.status.isEmpty() && m.preview!=null && m.scene!=null)||m.status=="방송 중",onClick={confirm=if(m.started)"방송 종료" else if(m.onAir)"송출 연결" else "방송 시작"},
+            else if(m.id!="draft")Button(shape=fieldShape,enabled=(!m.busy && m.status.isEmpty() && m.preview!=null && m.scene!=null)||m.status in listOf("방송 중","재연결 중"),onClick={confirm=if(m.started)"방송 종료" else if(m.onAir)"송출 연결" else "방송 시작"},
                 colors=ButtonDefaults.buttonColors(containerColor=if(m.started)Color(0xffbf1742) else blue,contentColor=Color.White,disabledContainerColor=Color(0xff354667),disabledContentColor=Color(0xffe3ebff))){
                 Text(if(m.started)"방송 종료" else if(m.onAir)"송출 연결" else "방송 시작")
             }

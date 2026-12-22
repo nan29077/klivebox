@@ -279,6 +279,61 @@ async function main() {
     assert.equal(await hasActiveLease(prisma, id), false);
     console.log("앱 준비·송출 중 수동 키 재발급 차단 및 종료 후 해제 통과");
     await assert.rejects(finish(owner, secondSignal), { status: 409 });
+    // 2026-12-22 끊김 복구: 휴대폰이 끊겨도 방송은 유지되고 같은 휴대폰이 이어 간다.
+    await prisma.liveStream.update({ where: { id }, data: {
+      status: "SCHEDULED", startedAt: null, endedAt: null, ivsStreamId: null, ivsSignalAt: null,
+    } });
+    ends = 0;
+    const expire = () => prisma.studioLease.update({ where: { sellerId: id }, data: { expiresAt: new Date(Date.now() - 1000) } });
+    const attach = async (streamId, nonce) => {
+      state = signal(streamId);
+      await confirm(owner, { liveId, nonce });
+      return { liveId, nonce };
+    };
+    state = offline;
+    let link = await attach("r1", (await takeControl(owner, { liveId })).nonce);
+    await expire();
+    await acknowledge(owner, { ...link, revision: scene.revision });
+    assert.equal(await hasActiveLease(prisma, id), true);
+    // 90초 넘게 끊기고 포인트가 바닥나도 이어진다. 재연결 응답을 못 받았으면 이전 확인값으로 다시 받는다.
+    state = offline;
+    allow = false;
+    await expire();
+    await takeControl(owner, { ...link, action: "resume" });
+    await assert.rejects(takeControl(second, { ...link, action: "resume" }), { status: 410 });
+    // 웹훅이 새 신호를 먼저 기록한 뒤 다시 끊겨도 이어진다.
+    state = signal("r2");
+    await event("r2", "Stream Start");
+    state = offline;
+    link = await attach("r3", (await takeControl(owner, { ...link, action: "resume" })).nonce);
+    assert.equal(await status(), "LIVE");
+    // 발열·앱 닫힘(end: false)은 연결만 놓는다.
+    await finish(owner, { ...link, end: false });
+    assert.equal(await status(), "LIVE");
+    assert.equal(await hasActiveLease(prisma, id), false);
+    assert.equal(ends, 0);
+    state = offline;
+    await assert.rejects(takeControl(owner, { ...link, action: "resume" }), { status: 410 });
+    // 앱이 꺼졌다 켜진 같은 휴대폰은 바로, 다른 휴대폰은 기존 연결이 끝난 뒤에만 이어받는다.
+    await takeControl(owner, { liveId });
+    await assert.rejects(takeControl(second, { liveId }), { status: 409 });
+    link = await attach("r4", (await takeControl(owner, { liveId })).nonce);
+    // 예전 앱(end 없음)이 재연결을 포기하면 방송을 끝내지 않는다.
+    state = offline;
+    link.nonce = (await takeControl(owner, { ...link, action: "resume" })).nonce;
+    await finish(owner, link);
+    assert.equal(await status(), "LIVE");
+    // 다시 연결하는 중에 [방송 종료]를 누르면 이전 확인값이라도 끝난다.
+    link = await attach("r5", (await takeControl(owner, { liveId })).nonce);
+    state = offline;
+    await takeControl(owner, { ...link, action: "resume" });
+    await assert.rejects(finish(second, { ...link, end: true }), { status: 409 });
+    await finish(owner, { ...link, end: true });
+    assert.equal(await status(), "ENDED");
+    assert.equal(ends, 1);
+    assert.equal(starts, 2);
+    allow = true;
+    console.log("끊김 뒤 방송 유지·같은 휴대폰 재연결·미납 중 재연결·앱 닫힘·종료 버튼 구분 통과");
     console.log(
       "모의 IVS 신호, 기기 경합, 미수신 비공개, 잔액 부족, 재연결, 종료, 중복 알림 방지 통과",
     );

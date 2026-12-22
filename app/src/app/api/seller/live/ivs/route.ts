@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { integrationMessage, integrationNotReady } from "@/lib/integrations";
+import { hotCached } from "@/lib/hotCache";
 import { AppStreamBusy, hasActiveLease } from "@/lib/klive/active";
 import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
@@ -97,7 +98,9 @@ export async function GET(req: NextRequest) {
   const wantState = new URL(req.url).searchParams.get("state") === "1";
   let stream = null;
   if (wantState) {
-    stream = await getIvsStreamState(channel.channelArn).catch((e: any) => ({ live: false, error: String(e?.message || e) }));
+    // 방송실 화면이 10초마다 묻는다. 여러 화면이 열려 있어도 AWS 조회 한도를 넘지 않게 잠깐 함께 쓴다(2026-12-22)
+    const arn = channel.channelArn;
+    stream = await hotCached("ivs-state:" + arn, 4000, () => getIvsStreamState(arn)).catch((e: any) => ({ live: false, error: String(e?.message || e) }));
   }
   const { channelArn: _arn, ...channelPublic } = channel;
   if (appActive) channelPublic.streamKey = "";

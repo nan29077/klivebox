@@ -8,6 +8,10 @@ type Handlers = {
   onPause?: () => void;
   /** 진행자가 보낸 방송 효과 */
   onChatEffect?: (effect: LiveChatEffectEvent) => void;
+  /** 새 채팅(2026-12-22) — 화면에 그릴 내용이 그대로 온다 */
+  onChat?: (messages: any[]) => void;
+  /** 게임 상태가 바뀜(2026-12-22) */
+  onGame?: () => void;
 };
 
 /** 등록한 기기 외의 시청 화면과 방송 카드도 새로고침 없이 함께 바꾼다. */
@@ -24,9 +28,20 @@ export function useLiveProductEvents(code: string | undefined, refresh: () => vo
     const onEffect = (e: MessageEvent) => {
       try { handlersRef.current?.onChatEffect?.(JSON.parse(e.data)); } catch {}
     };
+    const onChat = (e: MessageEvent) => {
+      try {
+        const list = JSON.parse(e.data);
+        if (Array.isArray(list)) handlersRef.current?.onChat?.(list);
+      } catch {}
+    };
+    const onGame = () => handlersRef.current?.onGame?.();
     events.addEventListener("chat-effect", onEffect as EventListener);
+    events.addEventListener("chat", onChat as EventListener);
+    events.addEventListener("game", onGame);
     return () => {
       events.removeEventListener("chat-effect", onEffect as EventListener);
+      events.removeEventListener("chat", onChat as EventListener);
+      events.removeEventListener("game", onGame);
       events.close();
     };
   }, [code, refresh]);

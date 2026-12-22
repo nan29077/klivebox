@@ -7,7 +7,7 @@ import { prisma } from "@/lib/prisma";
 // (운영 예: totalFans 15,434 인데 실제 팬은 6명)
 //
 // 팬 관리 화면이 목록으로 보여주는 모집단과 동일하게
-//   팔로워(Pick) ∪ 추천인 유입 ∪ 주력팬
+//   팔로워(Pick) ∪ 추천인 유입 ∪ 주력팬 ∪ 구독자(2026-12-22)
 // 을 buyerId 기준으로 중복 제거해 센다.
 //
 // includeReferred: 추천인(레퍼럴) 기능 플래그가 꺼져 있으면 팬 관리 목록도
@@ -16,18 +16,23 @@ export async function getSellerFanCount(
   sellerId: string,
   includeReferred = true,
 ): Promise<number> {
-  const [followers, referred, primary] = await Promise.all([
+  const [followers, referred, primary, subscribed] = await Promise.all([
     prisma.sellerFollower.findMany({ where: { sellerId }, select: { buyerId: true } }),
     includeReferred
       ? prisma.buyerProfile.findMany({ where: { referredBySellerId: sellerId }, select: { id: true } })
       : Promise.resolve([] as { id: string }[]),
     prisma.buyerProfile.findMany({ where: { primarySellerId: sellerId }, select: { id: true } }),
+    // 구독 표가 아직 없는 설치에서는 예전 기준으로 센다
+    prisma.sellerSubscription.findMany({ where: { sellerId }, select: { userId: true } })
+      .then(rows => rows.length ? prisma.buyerProfile.findMany({ where: { userId: { in: rows.map(r => r.userId) } }, select: { id: true } }) : [])
+      .catch(() => [] as { id: string }[]),
   ]);
 
   const buyerIds = new Set<string>();
   for (const f of followers) buyerIds.add(f.buyerId);
   for (const b of referred) buyerIds.add(b.id);
   for (const b of primary) buyerIds.add(b.id);
+  for (const b of subscribed) buyerIds.add(b.id);
   return buyerIds.size;
 }
 

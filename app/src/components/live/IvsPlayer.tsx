@@ -61,6 +61,8 @@ type Props = {
   onGoLive?: () => void;
   /** 미니 플레이어처럼 작은 창(2026-12-20): 이어보기 버튼을 작게, 소리 안내는 숨긴다 */
   compact?: boolean;
+  /** 방송 중이고 영상이 한 번이라도 들어왔던 방송(2026-12-22) — 영상이 없으면 '준비 중'이 아니라 '잠시 끊김'으로 안내한다 */
+  interrupted?: boolean;
 };
 
 /** 돌려보기 막대용 "1:05:09" / "3:07" 표시 */
@@ -131,7 +133,7 @@ function loadIvsSdk(): Promise<any> {
 
 const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
   { src, isVod = false, muted = false, title, className = "", bufferingIndicator, onTimeUpdate, onPlayingChange, onControlReady, preview = false,
-    watchMode = false, paused = false, onMutedChange, timeshift = false, onGoLive, compact = false },
+    watchMode = false, paused = false, onMutedChange, timeshift = false, onGoLive, compact = false, interrupted = false },
   ref,
 ) {
   const artwork = useBrandAsset("media-artwork-512.png");
@@ -140,6 +142,9 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
   const [mode, setMode] = useState<"loading" | "sdk" | "native" | "unsupported">("loading");
   const [offline, setOffline] = useState(false);
   const [buffering, setBuffering] = useState(true);
+  // 이 화면에서 한 번이라도 재생했으면 그 뒤의 끊김은 '잠시 끊김'이다. 방송 주소가 바뀌면 다시 센다.
+  const [playedSrc, setPlayedSrc] = useState<string | null>(null);
+  const dropped = interrupted || playedSrc === src;
   useEffect(() => {
     if (offline || mode === "unsupported") onControlReady?.(false);
   }, [offline, mode, onControlReady]);
@@ -197,8 +202,15 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
     const video = videoRef.current;
     if (!video || timeshift) return;
 
+    // 재생 SDK를 못 쓰는 브라우저도 끊김 안내와 자동 재연결을 받게 한다(2026-12-22)
+    const nativeEvents = new AbortController();
     const startNativePlayback = () => {
       if (video.canPlayType("application/vnd.apple.mpegurl")) {
+        const lost = () => { if (!disposed) { setBuffering(false); setOffline(true); onPlayingChange?.(false); } };
+        const listen = { signal: nativeEvents.signal };
+        video.addEventListener("error", lost, listen);
+        if (!isVod) video.addEventListener("ended", lost, listen);
+        video.addEventListener("playing", () => { if (!disposed) { setPlayedSrc(src); setOffline(false); onPlayingChange?.(true); } }, listen);
         video.src = src;
         video.muted = mutedRef.current;
         video.play().catch((e) => { if (!disposed && isAutoplayBlocked(e)) fallBackToMuted(); });
@@ -235,6 +247,7 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
         const { PlayerState, PlayerEventType } = IVSPlayer;
         player.addEventListener(PlayerState.PLAYING, () => {
           setOffline(false); setBuffering(false); onPlayingChange?.(true);
+          setPlayedSrc(src);
           setStalled(false);
           // 소리를 켜 둔 상태인데 브라우저가 음소거로 재생시켰으면 표시를 실제와 맞춘다(새로고침 직후)
           if (watchModeRef.current && !mutedRef.current) {
@@ -283,6 +296,7 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
     setStalled(false);
     return () => {
       disposed = true;
+      nativeEvents.abort();
       try { playerRef.current?.delete?.(); } catch {}
       playerRef.current = null;
       video.removeAttribute("src");
@@ -378,13 +392,14 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
         const p = playerRef.current;
         if (p) { try { p.load(src); p.play(); } catch {} }
         else if (videoRef.current && mode === "native") { videoRef.current.src = src; videoRef.current.play().catch(() => {}); }
-        delay = Math.min(delay * 2, 20000);
+        // 방송 중에 끊긴 화면은 곧 이어지므로 더 자주 확인한다
+        delay = Math.min(delay * 2, dropped ? 6000 : 20000);
       }
       timer = setTimeout(retry, delay);
     };
     let timer = setTimeout(retry, delay);
     return () => clearTimeout(timer);
-  }, [offline, isVod, timeshift, paused, src, mode, liveMode]);
+  }, [offline, isVod, timeshift, paused, src, mode, liveMode, dropped]);
 
   // ── 외부 제어 ────────────────────────────────────────────
   useImperativeHandle(ref, () => ({
@@ -739,12 +754,12 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
         </div>
       )}
       {offline && mode !== "unsupported" && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-gradient-to-b from-gray-900 to-black text-center px-6">
+        <div role="status" data-testid="player-offline" data-dropped={dropped || undefined} className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-gradient-to-b from-gray-900 to-black text-center px-6 break-keep">
           <Radio size={40} className="text-gray-600" />
-          <p className="text-white font-bold text-sm">{isVod || timeshift ? "다시보기를 불러오지 못했습니다" : "방송 준비 중입니다"}</p>
+          <p className="text-white font-bold text-sm">{isVod || timeshift ? "다시보기를 불러오지 못했습니다" : dropped ? "방송 연결이 잠시 끊겼어요" : "방송 준비 중입니다"}</p>
           {timeshift && <button type="button" onClick={() => setRecordingRetry(n => n + 1)}
             className="rounded-full bg-white/15 px-4 py-2 font-bold text-white">녹화 다시 불러오기</button>}
-          <p className="text-white/70 text-xs">{isVod ? "녹화 파일이 아직 처리 중이거나 삭제되었습니다" : timeshift ? "녹화가 아직 준비 중이에요. [실시간 보기]로 돌아갈 수 있어요" : "셀러가 송출을 시작하면 자동으로 연결됩니다"}</p>
+          <p className="max-w-[210px] text-white/70 text-xs leading-relaxed sm:max-w-none">{isVod ? "녹화 파일이 아직 처리 중이거나 삭제되었습니다" : timeshift ? "녹화가 아직 준비 중이에요. [실시간 보기]로 돌아갈 수 있어요" : dropped ? "다시 연결하고 있어요. 기다리면 자동으로 이어져요" : "셀러가 송출을 시작하면 자동으로 연결됩니다"}</p>
         </div>
       )}
     </div>

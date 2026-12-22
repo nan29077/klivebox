@@ -27,6 +27,9 @@ import ChatLine from "./ChatLine";
 const headerIconClass = "relative inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/25 bg-black/45 text-white backdrop-blur-sm";
 
 // 같은 Props 타입 재사용
+// 밝은 영상 위에서도 읽히게 글자 둘레를 어둡게 받친다(2026-12-22)
+const sideLabelClass = "text-white text-[11px] font-bold [text-shadow:0_0_2px_#000,0_1px_3px_#000,0_0_6px_rgba(0,0,0,0.85)]";
+
 type MobileImmersiveProps = PCDirectorSuiteProps & {
   onOpenMobilePurchase?: () => void;
   onOpenMobileInfoSheet?: (type: "coupon" | "intro" | "benefits") => void;
@@ -53,6 +56,7 @@ export default function MobileImmersiveComponent({
   coupons,
   youtubeUrl,
   videoNode,
+  videoDelay,
   noSignal,
   onBack,
   onOpenCart,
@@ -294,31 +298,31 @@ export default function MobileImmersiveComponent({
           {isLive && <LiveHeart count={fmt(liveStream?.likeCount ?? 0)} liked={liked} animations={likeAnim} onLike={onLike} />}
           {/* 쿠폰 */}
           <button onClick={() => onOpenMobileInfoSheet?.("coupon")} className="flex flex-col items-center gap-0.5">
-            <div className="w-10 h-10 rounded-full bg-black/35 backdrop-blur-sm flex items-center justify-center text-white">
+            <div className="w-10 h-10 rounded-full bg-black/50 backdrop-blur-sm flex items-center justify-center text-white">
               <Ticket size={18} />
             </div>
-            <span className="text-white/90 text-[10px] font-medium">쿠폰</span>
+            <span className={sideLabelClass}>쿠폰</span>
           </button>
           {/* 소개 */}
           <button onClick={() => onOpenMobileInfoSheet?.("intro")} className="flex flex-col items-center gap-0.5">
-            <div className="w-10 h-10 rounded-full bg-black/35 backdrop-blur-sm flex items-center justify-center text-white">
+            <div className="w-10 h-10 rounded-full bg-black/50 backdrop-blur-sm flex items-center justify-center text-white">
               <Info size={18} />
             </div>
-            <span className="text-white/90 text-[10px] font-medium">소개</span>
+            <span className={sideLabelClass}>소개</span>
           </button>
           {/* 혜택 */}
           <button onClick={() => onOpenMobileInfoSheet?.("benefits")} className="flex flex-col items-center gap-0.5">
-            <div className="w-10 h-10 rounded-full bg-black/35 backdrop-blur-sm flex items-center justify-center text-white">
+            <div className="w-10 h-10 rounded-full bg-black/50 backdrop-blur-sm flex items-center justify-center text-white">
               <Gift size={18} />
             </div>
-            <span className="text-white/90 text-[10px] font-medium">혜택</span>
+            <span className={sideLabelClass}>혜택</span>
           </button>
           {/* 공유 */}
           <button onClick={onShare} className="flex flex-col items-center gap-0.5">
-            <div className="w-10 h-10 rounded-full bg-black/35 backdrop-blur-sm flex items-center justify-center text-white">
+            <div className="w-10 h-10 rounded-full bg-black/50 backdrop-blur-sm flex items-center justify-center text-white">
               <Share2 size={18} />
             </div>
-            <span className="text-white/90 text-[10px] font-medium">공유</span>
+            <span className={sideLabelClass}>공유</span>
           </button>
         </div>
         </div>
@@ -410,7 +414,7 @@ export default function MobileImmersiveComponent({
           style={{ paddingTop: "0.5rem", paddingBottom: "max(0.625rem, env(safe-area-inset-bottom))" }}
         >
           {/* 게임 참여 FAB */}
-          <WatchGame code={liveStream?.shareCode} compact/>
+          <WatchGame code={isLive ? liveStream?.shareCode : undefined} compact videoDelay={videoDelay} />
           {/* 라이브상품 버튼 */}
           <button
             onClick={onOpenMobilePurchase}

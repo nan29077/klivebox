@@ -54,7 +54,7 @@ export function LiveHeart({ count, liked, onLike, animations }: {
     <button type="button" aria-label={`좋아요 보내기, 현재 ${count}개`} title="좋아요 보내기" onClick={onLike}
       className="relative inline-flex min-h-10 min-w-10 shrink-0 flex-col items-center justify-center gap-0.5 rounded-full bg-black/50 px-1 text-white backdrop-blur-sm hover:bg-white/15 focus-visible:ring-2 focus-visible:ring-white lg:flex-row lg:gap-2 lg:px-3.5 lg:ring-1 lg:ring-inset lg:ring-white/15">
       <Heart size={18} className={liked ? "text-rose-400" : "text-white"} fill={liked ? "currentColor" : "none"} />
-      <span className="text-[10px] font-semibold leading-tight tabular-nums lg:text-xs">{count}</span>
+      <span className="text-[11px] font-bold leading-tight tabular-nums [text-shadow:0_0_2px_#000,0_1px_3px_#000] lg:text-xs">{count}</span>
       {animations.map(id => (
         <Heart key={id} size={14} fill="currentColor" className="pointer-events-none absolute text-rose-400" style={{ animation: "float-up 1.4s ease-out forwards" }} />
       ))}

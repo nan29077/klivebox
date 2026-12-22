@@ -8,6 +8,7 @@ import ChatAvatar from "@/components/live/ChatAvatar";
 import LiveChatEffect, { EffectSticker, type PlayingEffect } from "@/components/live/LiveChatEffect";
 import { useAppDialog } from "@/components/shared/AppDialog";
 import { useToast } from "@/components/ui/Toast";
+import { useLiveProductEvents } from "@/lib/live/useLiveProductEvents";
 import {
   BANNED_MAX, FLOOD_OPTIONS, MUTE_OPTIONS, PIN_MAX, QUICK_MAX, QUICK_TEXT_MAX, type MuteOptionId,
 } from "@/lib/live/chatShared";
@@ -34,7 +35,7 @@ type Filter = "all" | "intent" | "host" | "hidden";
 const DEFAULT_QUICK = ["환영합니다!", "잠시 후 시작합니다", "지금 주문하시면 특별 혜택!", "상품 교체 중입니다", "질문은 채팅으로 남겨주세요"];
 const timeText = (iso: string) => new Date(iso).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
 
-export default function LiveChatManager({ liveId }: { liveId: string }) {
+export default function LiveChatManager({ liveId, code }: { liveId: string; code?: string }) {
   const { appConfirm, appAlert } = useAppDialog();
   const toast = useToast();
   const [tab, setTab] = useState<Tab>("chat");
@@ -56,6 +57,15 @@ export default function LiveChatManager({ liveId }: { liveId: string }) {
     const t = setInterval(() => { if (!document.hidden) void load(); }, 4000);
     return () => clearInterval(t);
   }, [load]);
+
+  // 새 채팅은 실시간 연결로 바로 다시 읽는다(2026-12-22). 몰려 올라와도 1초에 한 번만 읽는다.
+  const soon = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const loadSoon = useCallback(() => {
+    if (soon.current) return;
+    soon.current = setTimeout(() => { soon.current = null; void load(); }, 700);
+  }, [load]);
+  useEffect(() => () => { if (soon.current) { clearTimeout(soon.current); soon.current = null; } }, [loadSoon]);
+  useLiveProductEvents(code, loadSoon, { onChat: loadSoon });
 
   const call = useCallback(async (action: string, payload: Record<string, unknown> = {}, okText?: string) => {
     setBusy(action);

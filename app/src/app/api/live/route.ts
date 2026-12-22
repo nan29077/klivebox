@@ -39,6 +39,7 @@ import { canViewOriginalVod } from "@/lib/vodAccess";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 import { checkViewerChat, publicChatState } from "@/lib/live/chatControl";
 import { attachChatProfiles } from "@/lib/live/chatProfiles";
+import { pushLiveChat } from "@/lib/live/chatPush";
 
 // 공개 시청 페이지 라이브 상세 캐시 (공유코드별)
 const LIVE_DETAIL_CACHE = "live-detail:";
@@ -56,7 +57,7 @@ async function loadLiveDetail(code: string) {
   const live = await prisma.liveStream.findUnique({
     where: { shareCode: code },
     select: {
-      ...publicLiveFields, externalUrl: true, isVodSaved: true, vodUrl: true, ivsRecordPrefix: true,
+      ...publicLiveFields, externalUrl: true, isVodSaved: true, vodUrl: true, ivsRecordPrefix: true, ivsStreamId: true,
       offThumbnailUrl: true, offLinkUrl: true, offLinkText: true,
       seller: { select: { id: true, userId: true, shopName: true, shopLogo: true, user: { select: { avatar: true } }, slug: true, totalFans: true, liveSiteSettings: true, ivsPlaybackUrl: true, _count: { select: { followers: true, liveStreams: true } } } },
       // 셀러가 노출을 끈 상품은 시청 화면에 내려보내지 않는다(2026-12-03)
@@ -73,18 +74,21 @@ async function loadLiveDetail(code: string) {
     },
   });
   if (!live || live.status === "CANCELLED") return null;
-  const { vodUrl, ivsRecordPrefix, ...liveSafe } = live;
+  const { vodUrl, ivsRecordPrefix, ivsStreamId, ...liveSafe } = live;
   const { user: _sellerUser, ivsPlaybackUrl, liveSiteSettings, userId: sellerUserId, ...sellerRest } = live.seller;
   const { siteTitle } = parseLiveSiteSettings(liveSiteSettings);
   // 지난 방송: 유튜브에서 영상을 내렸으면(삭제·비공개) 시청 페이지가 노시그널 화면을 띄운다
   const ytVideoId = live.status === "ENDED" ? getYoutubeVideoId(live.externalUrl) : null;
   const ytUnavailable = ytVideoId ? !(await isYoutubeVideoAvailable(ytVideoId)) : false;
-  // 자체 송출(IVS): 진행 중·예정이면 채널 HLS, 종료면 녹화 다시보기(있을 때만)
+  // 자체 송출(IVS): 진행 중이면 채널 HLS, 종료면 녹화 다시보기(있을 때만)
+  // 예정 방송에는 주소를 주지 않는다 — 셀러가 시작 전에 시험 삼아 보낸 영상이 시청자에게 보이지 않게(2026-12-22)
   // 일시정지 중(2026-12-16)에는 영상 주소(외부 방송·자체 송출 재생 주소)를 내려 주지 않는다 — 시청 화면은 휴식 화면을 보여 준다
   const paused = live.status === "LIVE" && live.isPaused;
   const playbackUrl = live.platform === IVS_PLATFORM && !paused
-    ? (live.status === "ENDED" ? (vodUrl && /^https?:\/\//.test(vodUrl) ? vodUrl : null) : ivsPlaybackUrl)
+    ? (live.status === "ENDED" ? (vodUrl && /^https?:\/\//.test(vodUrl) ? vodUrl : null) : live.status === "LIVE" ? ivsPlaybackUrl : null)
     : null;
+  // 방송 중에 영상이 한 번이라도 들어왔는지 — 끊겼을 때 '준비 중'이 아니라 '잠시 끊김'으로 안내한다(2026-12-22)
+  const hadSignal = live.status === "LIVE" && !!ivsStreamId;
   // 방송 중 돌려보기(2026-12-20): 방송하면서 함께 저장되는 녹화(S3)를 재생한다. 녹화 공개 주소가 설정돼 있을 때만.
   const rewindUrl = live.platform === IVS_PLATFORM && live.status === "LIVE" && !paused && ivsPlaybackUrl && ivsRecordPrefix
     ? recordingPlaybackUrl(ivsRecordPrefix)
@@ -138,6 +142,7 @@ async function loadLiveDetail(code: string) {
     chatState,
     ytUnavailable,
     playbackUrl,
+    hadSignal,
     rewindUrl,
     priceGraceUntil,
     seller: chRoot
@@ -723,6 +728,8 @@ async function handlePost(req: NextRequest) {
       },
     });
     if (check.hidden) return NextResponse.json({ message: msg, hidden: true });
+    // 유튜브·페이스북 전달을 기다리지 않고 열린 시청 화면에 먼저 보낸다(2026-12-22)
+    pushLiveChat(target.id, msg.createdAt);
     // 사이트 채팅 → YouTube 라이브 채팅 전달 (시스템 메시지 제외, 실패해도 채팅 저장에 영향 없음)
     if (!msg.isSystem) {
       if (target.platform === "FACEBOOK") {

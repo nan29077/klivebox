@@ -509,12 +509,13 @@ async function main() {
     const gl = await json(await games.GET(req("/api/seller/games", "GET")));
     check("방송실 1에서 방송실 2가 만든 게임이 보임", gl.body.games?.some((x) => x.id === g.id), gl.body.games?.length);
     const gid = require("@/app/api/seller/games/[id]/route");
-    const gs = await json(await gid.PATCH(req(`/api/seller/games/${g.id}`, "PATCH", { action: "start" }), { params: { id: g.id } }));
-    const g2 = await prisma.game.findUnique({ where: { id: g.id } });
-    check("방송실 1에서 시작하면 게임이 방송실 1로(시청 화면에서 보임)", gs.status === 200 && g2.sellerId === pSlot1 && g2.status === "RUNNING", { s: gs.status, e: gs.body?.error, sid: g2.sellerId === pSlot1 });
+    const gs = await json(await gid.PATCH(req(`/api/seller/games/${g.id}`, "PATCH", { action: "start", roundId: "" }), { params: { id: g.id } }));
+    // 게임 진행은 원본 게임이 아니라 방송실마다 따로(gameRun) 저장된다
+    const run = await prisma.gameRun.findFirst({ where: { gameId: g.id, sellerId: pSlot1 } });
+    check("방송실 1에서 시작하면 방송실 1에서 진행(시청 화면에서 보임)", gs.status === 200 && run?.status === "RUNNING", { s: gs.status, e: gs.body?.error, run: run?.status });
     SESSION = { user: { id: S4.user.id, role: "SELLER" } };
-    const gDeny = await json(await gid.PATCH(req(`/api/seller/games/${g.id}`, "PATCH", { action: "finish" }), { params: { id: g.id } }));
-    check("다른 셀러는 채널 게임을 못 건드림", gDeny.status === 403, gDeny.status);
+    const gDeny = await json(await gid.PATCH(req(`/api/seller/games/${g.id}`, "PATCH", { action: "finish", roundId: "" }), { params: { id: g.id } }));
+    check("다른 셀러는 채널 게임을 못 건드림", [403, 404, 409].includes(gDeny.status), gDeny.status);
   }
 
   console.log("── 2차: 방송 시작 잠금(같은 셀러 동시 시작)");

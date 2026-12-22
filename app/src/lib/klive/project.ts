@@ -118,7 +118,6 @@ export async function acknowledge(a: Actor, b: Record<string, unknown>) {
     lease.nonce !== secretSchema.parse(b.nonce) ||
     lease.liveId !== live.id ||
     lease.deviceId !== a.deviceId ||
-    lease.expiresAt <= new Date() ||
     live.status !== "LIVE" ||
     lease.applied === -2 ||
     !lease.streamId ||
@@ -131,7 +130,7 @@ export async function acknowledge(a: Actor, b: Record<string, unknown>) {
     where: {
       sellerId: a.sellerId,
       nonce: lease.nonce,
-      expiresAt: { gt: new Date() },
+      // 서버와 잠시 연락이 끊겨 만료됐어도 영상이 이어지고 다른 기기가 이어받지 않았으면 되살린다(2026-12-22).
     },
     data: { applied, expiresAt: new Date(Date.now() + 90000) },
   });

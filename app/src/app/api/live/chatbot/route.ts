@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { sendBotMessagesToFacebook } from "@/lib/facebook/chat";
 import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
+import { pushLiveChat } from "@/lib/live/chatPush";
 import { viewerLivePrices } from "@/lib/live/priceServer";
 import { liveSaleStates } from "@/lib/productAccess";
 import { getValidYoutubeAccessToken, fetchLiveChatIdWithToken, sendYoutubeChatMessage } from "@/lib/youtubeOAuth";
@@ -302,6 +303,7 @@ async function handleTick(req: NextRequest) {
     await prisma.liveChatMessage.createMany({
       data: toSend.map(m => ({ liveStreamId: live.id, nickname: BOT_NICKNAME, message: m, isBot: true })),
     });
+    pushLiveChat(live.id, now);
   }
 
   // ── YouTube 채팅 동시 전송 (OAuth 연결 + "YouTube로 전송" ON + 라이브 채팅 확보 시)

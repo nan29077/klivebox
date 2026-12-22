@@ -11,10 +11,12 @@ export class AppStreamBusy extends Error {
 export async function hasActiveLease(
   tx: Prisma.TransactionClient,
   sellerId: string,
+  /** 이 기기가 이 방송에 쓰던 연결은 세지 않는다 */
+  except?: { deviceId: string; liveId: string },
 ) {
   try {
     return !!(await tx.studioLease.findFirst({
-      where: { sellerId, expiresAt: { gt: new Date() } },
+      where: { sellerId, expiresAt: { gt: new Date() }, ...(except ? { NOT: except } : {}) },
       select: { liveId: true },
     }));
   } catch (e) {

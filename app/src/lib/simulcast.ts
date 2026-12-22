@@ -10,7 +10,7 @@ import "server-only";
 //   SIMULCAST_CONTAINER(기본 relay), SIMULCAST_ASSIGN_PUBLIC_IP(기본 ENABLED), SIMULCAST_REGION(기본 AWS 지역)
 import { prisma } from "@/lib/prisma";
 import { AWS_REGION, signedFetch } from "@/lib/shortform/aws";
-import { completeYoutubeLive, createYoutubeLive } from "@/lib/youtube/live";
+import { completeYoutubeLive, createYoutubeLive, resumableYoutubeLive } from "@/lib/youtube/live";
 import { youtubeQuotaRatio } from "@/lib/youtube/quota";
 import { getValidYoutubeAccessToken } from "@/lib/youtubeOAuth";
 
@@ -22,7 +22,7 @@ export function simulcastConfigured() {
   return !!(env("SIMULCAST_CLUSTER") && env("SIMULCAST_TASK_DEFINITION") && list("SIMULCAST_SUBNETS").length);
 }
 
-async function ecs(target: "RunTask" | "StopTask", body: object) {
+async function ecs(target: "RunTask" | "StopTask" | "DescribeTasks", body: object) {
   const host = `ecs.${region()}.amazonaws.com`;
   const res = await signedFetch({
     service: "ecs",
@@ -93,7 +93,8 @@ export async function startSimulcast(liveStreamId: string): Promise<{ started: b
 
     // 중복 시작 방지: 진행 중(STARTING/LIVE) 기록이 있으면 그대로 둔다
     const existing = await prisma.liveSimulcast.findUnique({ where: { liveStreamId: live.id } });
-    if (existing && (existing.status === "STARTING" || existing.status === "LIVE")) return { started: false, reason: "already" };
+    if (existing?.status === "LIVE") return healSimulcast(live.id);
+    if (existing?.status === "STARTING") return { started: false, reason: "already" };
     await prisma.liveSimulcast.upsert({
       where: { liveStreamId: live.id },
       create: { liveStreamId: live.id, sellerId: live.sellerId, status: "STARTING" },
@@ -116,6 +117,48 @@ export async function startSimulcast(liveStreamId: string): Promise<{ started: b
     const msg = (e as Error).message || "동시 송출을 시작하지 못했어요.";
     console.error("[simulcast] 시작 실패", liveStreamId, msg);
     await prisma.liveSimulcast.updateMany({ where: { liveStreamId }, data: { status: "FAILED", error: msg.slice(0, 500) } }).catch(() => {});
+    return { started: false, reason: msg };
+  }
+}
+
+/**
+ * 방송 도중 중계 작업이 멈췄으면 다시 켠다(2026-12-22). 자동 종료 크론(5분)과 송출 재연결 때 부른다.
+ * 유튜브 방송이 살아 있으면 같은 방송으로 이어 보내고, 이미 끝났으면 새 방송을 만든다.
+ * 중계 상태를 확인할 수 없으면 겹쳐 보내지 않도록 아무것도 하지 않는다.
+ */
+export async function healSimulcast(liveStreamId: string): Promise<{ started: boolean; reason?: string }> {
+  if (!simulcastConfigured()) return { started: false, reason: "not_configured" };
+  try {
+    const s = await prisma.liveSimulcast.findUnique({ where: { liveStreamId } });
+    if (!s || s.status !== "LIVE" || !s.taskRef) return { started: false, reason: "not_running" };
+    const live = await prisma.liveStream.findUnique({
+      where: { id: liveStreamId }, select: { status: true, seller: { select: { ivsPlaybackUrl: true } } },
+    });
+    if (live?.status !== "LIVE" || !live.seller.ivsPlaybackUrl) return { started: false, reason: "not_ivs_live" };
+    if (!(await getSimulcastSetting(s.sellerId)).enabled) return { started: false, reason: "off" };
+    const data = await ecs("DescribeTasks", { cluster: env("SIMULCAST_CLUSTER"), tasks: [s.taskRef] });
+    const task = data?.tasks?.[0];
+    const gone = task ? task.lastStatus === "STOPPED" : data?.failures?.[0]?.reason === "MISSING";
+    if (!gone) return { started: false, reason: "already" };
+    // 두 곳에서 동시에 확인해도 한 곳만 다시 켠다
+    const claimed = await prisma.liveSimulcast.updateMany({
+      where: { liveStreamId, status: "LIVE", taskRef: s.taskRef }, data: { status: "STARTING", taskRef: null },
+    });
+    if (!claimed.count) return { started: false, reason: "already" };
+    const token = await getValidYoutubeAccessToken(s.sellerId);
+    const output = token && s.broadcastId && s.streamId ? await resumableYoutubeLive(token, s.broadcastId, s.streamId) : null;
+    if (!output) {
+      await prisma.liveSimulcast.update({ where: { liveStreamId }, data: { status: "FAILED", error: "유튜브 방송이 끝나 새 방송으로 다시 시작합니다." } });
+      return startSimulcast(liveStreamId);
+    }
+    const arn = await runRelay(liveStreamId, live.seller.ivsPlaybackUrl, output);
+    await prisma.liveSimulcast.update({ where: { liveStreamId }, data: { taskRef: arn, status: "LIVE", error: null } });
+    return { started: true };
+  } catch (e) {
+    const msg = (e as Error).message || "동시 송출을 다시 시작하지 못했어요.";
+    console.error("[simulcast] 중계 복구 실패", liveStreamId, msg);
+    // 다시 켜는 도중 실패했을 때만 실패로 남긴다(상태 확인 실패는 다음 확인 때 다시 본다)
+    await prisma.liveSimulcast.updateMany({ where: { liveStreamId, status: "STARTING", taskRef: null }, data: { status: "FAILED", error: msg.slice(0, 500) } }).catch(() => {});
     return { started: false, reason: msg };
   }
 }

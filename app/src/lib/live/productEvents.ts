@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 // 같은 서버의 시청 화면에 방송 변경 사실을 바로 알린다(다른 서버의 시청 화면은 8초 주기 조회로 받는다). 상품·가격은 기존 공개 조회에서 다시 받는다.
 //  - data: products  → 상품·방송 정보가 바뀜(다시 읽기)
 //  - data: pause     → 일시정지·재개(다시 읽고 영상·소리를 바로 끈다/켠다) — 2026-12-16
+//  - event: chat        → 새 채팅(내용을 함께 보낸다) — 2026-12-22
+//  - event: game        → 게임 상태가 바뀜(다시 읽기) — 2026-12-22
 //  - event: chat-effect → 진행자가 고른 방송 효과(내용을 함께 보낸다) — 2026-12-16
 type Listener = (message: string) => void;
 const scope = globalThis as typeof globalThis & {
@@ -29,6 +31,19 @@ const recentEffects = scope.liveRecentEffects ??= new Map<string, LiveChatEffect
 
 function broadcast(liveId: string, message: string) {
   listeners.get(liveId)?.forEach(send => send(message));
+}
+
+/** 이 방송을 실시간 연결로 보고 있는 화면이 있는지 */
+export const hasLiveListeners = (liveId: string) => !!listeners.get(liveId)?.size;
+
+/** 새 채팅 내용을 바로 보낸다(lib/live/chatPush.ts) — 2026-12-22 */
+export function publishLiveChat(liveId: string, messages: unknown[]) {
+  broadcast(liveId, `event: chat\ndata: ${JSON.stringify(messages)}\n\n`);
+}
+
+/** 게임이 시작·마감·발표·종료됐다. 시청 화면이 게임을 바로 다시 읽는다 — 2026-12-22 */
+export function publishLiveGame(liveId: string) {
+  broadcast(liveId, "event: game\ndata: 1\n\n");
 }
 
 export function notifyRoomEffect(liveId: string) {

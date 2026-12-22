@@ -9,7 +9,7 @@ class StudioService:Service(){
     override fun onBind(intent:Intent?)=null
     override fun onStartCommand(intent: Intent?, flags:Int, startId:Int):Int{
         if(intent?.action=="stop"){
-            StudioController.current?.stop()
+            StudioController.current?.stop(end=true)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -24,5 +24,6 @@ class StudioService:Service(){
         else startForeground(371,notif)
         return START_NOT_STICKY
     }
+    // 앱을 밀어서 닫아도 방송은 유지한다. 다시 열어 [송출 연결]로 이어 간다.
     override fun onTaskRemoved(rootIntent:Intent?){ StudioController.current?.stop();stopSelf() }
 }

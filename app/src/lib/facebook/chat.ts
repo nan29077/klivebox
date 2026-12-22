@@ -5,7 +5,7 @@ import "server-only";
 //  - 우리가 올린 댓글이 다시 읽혀 두 번 보이지 않게 거른다. 사용량 한도에 걸리면 잠시 쉬었다 다시 한다.
 //  - 실패해도 우리 채팅 저장·표시에는 영향을 주지 않는다.
 import { prisma } from "@/lib/prisma";
-import { invalidateHotCache } from "@/lib/hotCache";
+import { pushLiveChat } from "@/lib/live/chatPush";
 import { FB_MESSAGE_PREFIX, facebookVideoIdFromUrl } from "@/lib/livePlatform";
 import { pageAccessOf } from "@/lib/facebook/connection";
 import { findPageLiveVideo, isFbRateLimited, isFbTokenInvalid, listVideoComments, postVideoComment } from "@/lib/facebook/graph";
@@ -136,7 +136,7 @@ export async function syncFacebookComments(liveId: string): Promise<{ inserted?:
     if (!updated.count || !items.length) return 0;
     return (await tx.liveChatMessage.createMany({ data: items, skipDuplicates: true })).count;
   });
-  if (inserted > 0) invalidateHotCache("live-detail:");
+  if (inserted > 0) pushLiveChat(live.id, items.reduce((min, m) => m.createdAt < min ? m.createdAt : min, now));
   return { inserted };
 }
 

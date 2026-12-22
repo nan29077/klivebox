@@ -59,7 +59,8 @@ export async function createYoutubeLive(token: string, opts: { title: string; de
     {
       snippet: { title, description: (opts.description ?? "").slice(0, 4800), scheduledStartTime: new Date().toISOString() },
       status: { privacyStatus: opts.privacy ?? "public", selfDeclaredMadeForKids: false },
-      contentDetails: { enableAutoStart: true, enableAutoStop: true, latencyPreference: "ultraLow", enableDvr: true },
+      // 신호가 잠깐 끊겨도 유튜브 방송이 끝나지 않게 자동 종료를 끈다. 종료는 우리 방송이 끝날 때 completeYoutubeLive 가 한다(2026-12-22).
+      contentDetails: { enableAutoStart: true, enableAutoStop: false, latencyPreference: "ultraLow", enableDvr: true },
     },
     YT_COST.broadcastInsert,
   );
@@ -82,12 +83,29 @@ export async function createYoutubeLive(token: string, opts: { title: string; de
   };
 }
 
-/** 방송 종료(자동 종료가 켜져 있어 보통 필요 없지만, 확실히 끝내려고 호출). 이미 끝났으면 무시. */
+/** 이어 보낼 수 있는 방송이면 송출 주소를 다시 읽는다. 이미 끝난 방송이면 null */
+export async function resumableYoutubeLive(token: string, broadcastId: string, streamId: string): Promise<string | null> {
+  const [broadcast, stream] = await Promise.all([
+    call(token, "GET", "liveBroadcasts", { part: "status", id: broadcastId }, null, 1),
+    call(token, "GET", "liveStreams", { part: "cdn", id: streamId }, null, 1),
+  ]);
+  const status = broadcast?.items?.[0]?.status?.lifeCycleStatus;
+  const ing = stream?.items?.[0]?.cdn?.ingestionInfo;
+  if (!status || status === "complete" || status === "revoked" || !ing?.ingestionAddress || !ing?.streamName) return null;
+  return `${String(ing.ingestionAddress).replace(/\/$/, "")}/${ing.streamName}`;
+}
+
+/** 방송 종료. 자동 종료를 쓰지 않으므로 실패하면 두 번까지 다시 시도한다. 이미 끝났으면 무시. */
 export async function completeYoutubeLive(token: string, broadcastId: string) {
-  try {
-    await call(token, "POST", "liveBroadcasts/transition", { broadcastStatus: "complete", id: broadcastId, part: "status" }, null, YT_COST.broadcastTransition);
-    return true;
-  } catch {
-    return false;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await call(token, "POST", "liveBroadcasts/transition", { broadcastStatus: "complete", id: broadcastId, part: "status" }, null, YT_COST.broadcastTransition);
+      return true;
+    } catch (e) {
+      // 이미 끝났거나 시작하지 않은 방송은 다시 시도해도 같다
+      if (["redundantTransition", "invalidTransition", "liveBroadcastNotFound"].includes((e as YoutubeLiveError).reason ?? "")) return false;
+      if (attempt < 2) await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)));
+    }
   }
+  return false;
 }

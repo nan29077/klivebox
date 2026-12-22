@@ -29,6 +29,7 @@ import PCDirectorSuiteComponent from "@/components/live/PCDirectorSuiteComponent
 import { LIVE_CART_ENABLED } from "@/lib/live/price";
 import { useLiveProductEvents } from "@/lib/live/useLiveProductEvents";
 import MobileImmersiveComponent from "@/components/live/MobileImmersiveComponent";
+import { GAME_CHANGED_EVENT } from "@/lib/live/gameEvent";
 import IvsPlayer, { type IvsPlayerHandle } from "@/components/live/IvsPlayer";
 import { detailUrl, EntryPlayer, EntryYouTube, useLiveEntry, youtubeEmbedUrl as getYoutubeEmbedUrl } from "@/components/live/LiveEntry";
 import { useLiveCart } from "@/lib/live/useLiveCart";
@@ -81,6 +82,7 @@ interface LiveData extends EffectSource {
   externalUrl?: string | null;
   ytUnavailable?: boolean; // 지난 방송인데 유튜브 영상이 삭제·비공개됨 (서버 oEmbed 확인)
   priceGraceUntil?: string | null; // 끝난 지 30분 안이면 특가 유예 끝 시각(2026-12-17)
+  hadSignal?: boolean; // 자체 송출 방송 중 영상이 한 번이라도 들어왔는지(2026-12-22)
   playbackUrl?: string | null; // 자체 송출(IVS): 진행 중이면 채널 HLS, 종료면 녹화 다시보기 URL
   rewindUrl?: string | null; // 자체 송출 방송 중 돌려보기용 녹화 주소(2026-12-20, 녹화 공개 주소 설정 시만)
   seller: { id: string; shopName: string; shopLogo: string | null; slug: string; totalFans: number; fanCount?: number | null; _count: { followers: number; liveStreams: number } };
@@ -97,6 +99,12 @@ interface LiveData extends EffectSource {
 
 /** 입장 이후 채팅만 보여 줄 때 들어오기 직전 여유 */
 const CHAT_FROM_GRACE_MS = 30_000;
+/** 실시간으로 받은 채팅을 조회 결과와 함께 보여 줄 시간 */
+const PUSHED_CHAT_KEEP_MS = 4_000;
+/** 화면에 들고 있을 채팅 수 */
+const CHAT_KEEP = 200;
+const sortChat = (list: LiveData["chatMessages"]) =>
+  list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 /** 같은 탭에서 이 시간 안에 새로고침하면 처음 들어온 시각을 이어 쓴다 */
 const CHAT_FROM_KEEP_MS = 120_000;
 
@@ -298,6 +306,14 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   const liveRequest = useRef<AbortController | null>(null);
   // 서버 시각 − 기기 시각(ms). 처음 받은 값으로 고정한다(null = 아직 모름)
   const [clockOffset, setClockOffset] = useState<number | null>(null);
+  // 실시간으로 먼저 받은 채팅(2026-12-22). 조금 전에 읽기 시작한 조회 결과가 덮어써 사라졌다 다시 나타나지 않게 잠깐만 함께 보여 준다.
+  const pushedChat = useRef(new Map<string, { at: number; message: LiveData["chatMessages"][number] }>());
+  const withPushedChat = useCallback((list: LiveData["chatMessages"]) => {
+    const now = Date.now();
+    pushedChat.current.forEach((v, id) => { if (now - v.at > PUSHED_CHAT_KEEP_MS) pushedChat.current.delete(id); });
+    const extra = Array.from(pushedChat.current.values(), v => v.message).filter(m => !list.some(x => x.id === m.id));
+    return extra.length ? sortChat([...list, ...extra]) : list;
+  }, []);
   const fetchLive = useCallback(async () => {
     if (liveRequest.current) return;
     const request = new AbortController();
@@ -314,7 +330,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
         setError(data.error || "라이브 정보를 불러올 수 없습니다.");
         return;
       }
-      setLive(data.live);
+      setLive({ ...data.live, chatMessages: withPushedChat(data.live.chatMessages) });
       // 서버 시계와 이 기기 시계의 차이(2026-12-17) — 입장 후 채팅 기준 시각을 서버 시계로 맞춘다
       if (typeof data.serverTime === "number") setClockOffset(prev => prev ?? data.serverTime - Date.now());
       setError("");
@@ -326,9 +342,10 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
         setLoading(false);
       }
     }
-  }, [code, entry]);
+  }, [code, entry, withPushedChat]);
 
   useEffect(() => {
+    pushedChat.current.clear();
     setLive(null);
     setError("");
     setLoading(true);
@@ -353,6 +370,12 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   useLiveProductEvents(runningId ? code : undefined, refreshProducts, {
     onPause: () => stopPlayersNow.current(),
     onChatEffect: (effect) => receiveEffects([effect], "live"),
+    onChat: (messages) => {
+      const at = Date.now();
+      messages.forEach(message => pushedChat.current.set(message.id, { at, message }));
+      setLive(prev => prev && { ...prev, chatMessages: withPushedChat(prev.chatMessages).slice(0, CHAT_KEEP) });
+    },
+    onGame: () => window.dispatchEvent(new Event(GAME_CHANGED_EVENT)),
   });
   useEffect(() => {
     if (live?.status !== "LIVE" && live?.status !== "SCHEDULED") return;
@@ -1022,8 +1045,11 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
         onMutedChange={setMuted}
         timeshift={timeshiftOn}
         onGoLive={() => { setRecording(null); setIsPaused(false); }}
+        interrupted={isLive && !!live.hadSignal}
       />
   ) : null;
+  // 게임 결과를 영상과 맞추기 위한 지연(초). 돌려보기 중에는 실시간 결과를 늦출 기준이 없어 그대로 둔다.
+  const videoDelay = () => ivsPlayerRef.current?.liveDelay?.() ?? null;
   const ivsNode = ivsPlayer ? (
     <div className="absolute inset-0" data-mall-live-video>
       {isLive && !timeshiftOn
@@ -1561,6 +1587,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
             chatState={live.chatState}
             isHost={isHost}
             stageOverlay={stageOverlay}
+            videoDelay={videoDelay}
           />
         </div>
       )}
@@ -1610,6 +1637,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
             chatState={live.chatState}
             isHost={isHost}
             stageOverlay={stageOverlay}
+            videoDelay={videoDelay}
           />
         </div>
       )}
