@@ -4,6 +4,7 @@ import { Icon } from "@/components/shared/Icon";
 import { useState } from "react";
 import NoImagePlaceholder from "@/components/shared/NoImagePlaceholder";
 import { isNoImageSrc, normalizeProfileAvatar } from "@/lib/defaults";
+import { nameCardDisplaySrc } from "@/lib/live/nameCardShared";
 
 interface SafeImageProps {
   src: string | null | undefined;
@@ -114,7 +115,8 @@ export default function SafeImage({
   if (!imgSrc.startsWith('http') && !imgSrc.startsWith('/')) {
     imgSrc = '/' + imgSrc;
   }
-  // 재시도 시에만 캐시 무효화 파라미터를 붙인다(handleError 의 1회 재시도용).
+  imgSrc = nameCardDisplaySrc(imgSrc);
+  // 로드 실패 후 한 번 재시도할 때 별도 주소를 사용한다.
   if (retryCount > 0) {
     imgSrc += (imgSrc.includes('?') ? '&' : '?') + `_r=${retryCount}`;
   }

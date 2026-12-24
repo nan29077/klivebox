@@ -15,6 +15,9 @@ export const nameCardVersion = () => Date.now().toString(36);
 export const nameCardPath = (productId: string, version: string = nameCardVersion()) => `/name-card/${productId}/${version}.png`;
 export const isNameCardPath = (v: unknown): v is string => typeof v === "string" && /^\/name-card\/[A-Za-z0-9_-]{6,64}\/[a-z0-9]{1,16}\.png$/.test(v);
 
+// 카드 PNG는 1년간 캐시된다. 디자인이 바뀌면 표시할 때만 새 주소를 써서 저장된 원본 주소와 번호를 유지한다.
+export const nameCardDisplaySrc = (src: string) => isNameCardPath(src) ? `${src}?design=2` : src;
+
 export const formatWon = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
 
 /** 그림 글꼴에 없는 그림 글자(이모지)는 뺀다 — 서버가 바깥에서 글자 그림을 받아 오느라 멈추지 않게 */

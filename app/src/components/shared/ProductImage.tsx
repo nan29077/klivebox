@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import NoImagePlaceholder from "@/components/shared/NoImagePlaceholder";
 import { isNoImageSrc } from "@/lib/defaults";
+import { nameCardDisplaySrc } from "@/lib/live/nameCardShared";
 
 interface ProductImageProps {
   src?: string | null;
@@ -50,7 +51,7 @@ export default function ProductImage({
   return (
     <img
       ref={image}
-      src={imgSrc}
+      src={nameCardDisplaySrc(imgSrc)}
       alt={alt}
       width={width}
       height={height}

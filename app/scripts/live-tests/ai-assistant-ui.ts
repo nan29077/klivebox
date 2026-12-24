@@ -4,6 +4,7 @@
 //  · 마지막에 점검용 상품과 방송 표시를 치운다.
 // 실행(app 폴더, 3099 개발 서버를 켠 뒤): npx tsx --env-file=.env scripts/live-tests/ai-assistant-ui.ts <화면을 저장할 폴더>
 import { databaseUrl } from "../klivebox-sim-guard.cjs";
+import { isNameCardPath, nameCardDisplaySrc } from "../../src/lib/live/nameCardShared";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -232,10 +233,15 @@ async function main() {
     await page.waitForFunction(() => document.querySelector('section[aria-label="음성 입력"]')?.innerText.includes("50,000원 이상 무료배송"));
     await say(page, "박스야 1번 가격 2만 5천 원으로");
     await text(page, "1번 가격을 25,000원으로 바꿨어요");
-    await page.waitForFunction(() => [...document.querySelectorAll("li img")].some((i: any) => i.src.includes("/name-card/") && i.naturalWidth === 800));
-    ok("카드 그림이 목록에 보임", true);
-    await shot(page, "m4-등록됨", true);
     const product = await readItem();
+    ok("DB에 원래 카드 주소와 디자인 번호 유지", isNameCardPath(product.thumbnail) && product.nameCardDesign >= 1 && product.nameCardDesign <= 20);
+    const cardSrc = nameCardDisplaySrc(product.thumbnail);
+    const seeCard = (p: any, selector: string) => p.waitForFunction((selector, src) =>
+      [...document.querySelectorAll(selector)].some((i: any) => i.getAttribute("src") === src && i.naturalWidth === 800 && i.naturalHeight === 800),
+      {}, selector, cardSrc);
+    await seeCard(page, "li img");
+    ok("새 카드가 AI 비서 상품 목록에 보임", true);
+    await shot(page, "m4-등록됨", true);
     ok("상품 가격 변경 후에도 배송 조건 유지", Number(product.shippingFee) === 3000 && Number(product.freeShippingThreshold) === 50000);
 
     const buyer = (await login(browser, "buyer")).page;
@@ -256,6 +262,8 @@ async function main() {
     const info = await body();
     ok("상품명·재고·배송 조건·셀러·24시간 안내와 빈 설명 숨김", ["꽃무늬 원피스", "10개", "3,000원", "50,000원 이상 무료배송", seller.shopName, "24시간"].every(s => info.includes(s)) && !info.includes("상세정보가 없습니다."), info);
     await visibleBuy();
+    await seeCard(buyer, detail + " img");
+    ok("구매자 상세와 AI 비서에서 동일한 새 카드 사용", true);
     ok("셀러샵 하단 메뉴가 구매 버튼을 가리지 않음", true);
     await shot(buyer, "m6-상품상세", true);
     for (const query of ["embedded=true", "from=live"]) {

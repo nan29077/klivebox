@@ -1,4 +1,5 @@
 "use client";
+import { nameCardDisplaySrc } from "@/lib/live/nameCardShared";
 import WatchGame from "@/components/games/WatchGame";
 
 import { liveScheduleText } from "@/lib/live/scheduleText";
@@ -367,7 +368,7 @@ export default function MobileImmersiveComponent({
             <div className="flex-shrink-0 relative">
               {(exposedProduct.product.thumbnail && !productImgErr)
                 ? <img
-                    src={getImageUrl(exposedProduct.product.thumbnail)}
+                    src={nameCardDisplaySrc(getImageUrl(exposedProduct.product.thumbnail))}
                     alt=""
                     className="w-11 h-11 rounded-lg object-cover border border-gray-100"
                     onError={() => setProductImgErr(true)}

@@ -1,4 +1,5 @@
 "use client";
+import { nameCardDisplaySrc } from "@/lib/live/nameCardShared";
 import ViewerPurchase, {type ViewerAlerts} from "@/components/live/ViewerPurchase";
 import {RoomLayer, type EffectSource} from "@/components/live/RoomEffect";
 
@@ -1250,7 +1251,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
             style={lp.isActive ? { borderLeftColor: PRIMARY } : {}}>
             <div className="relative flex-shrink-0">
               {lp.product.thumbnail
-                ? <img src={lp.product.thumbnail} alt="" className="w-[72px] h-[72px] rounded-xl object-cover border border-gray-100" />
+                ? <img src={nameCardDisplaySrc(lp.product.thumbnail)} alt="" className="w-[72px] h-[72px] rounded-xl object-cover border border-gray-100" />
                 : <div className="w-[72px] h-[72px] rounded-xl bg-gray-100 flex items-center justify-center border border-gray-100"><Package size={22} className="text-gray-300" /></div>
               }
               {lp.isActive && isLive && (
@@ -1300,7 +1301,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
       <div className="bg-white px-3 py-2.5 flex items-center gap-2.5 border-t border-gray-100 shadow-[0_-4px_16px_rgba(0,0,0,0.18)]">
         <div className="flex-shrink-0">
           {currentProduct.product.thumbnail
-            ? <img src={currentProduct.product.thumbnail} alt="" className="w-11 h-11 rounded-lg object-cover border border-gray-100" />
+            ? <img src={nameCardDisplaySrc(currentProduct.product.thumbnail)} alt="" className="w-11 h-11 rounded-lg object-cover border border-gray-100" />
             : <div className="w-11 h-11 rounded-lg bg-gray-100 flex items-center justify-center"><Package size={14} className="text-gray-300" /></div>
           }
         </div>
@@ -1349,7 +1350,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
             style={lp.isActive ? { borderLeftColor: PRIMARY } : {}}>
             <div className="relative flex-shrink-0">
               {lp.product.thumbnail
-                ? <img src={lp.product.thumbnail} alt="" className="w-[72px] h-[72px] rounded-xl object-cover border border-white/10" />
+                ? <img src={nameCardDisplaySrc(lp.product.thumbnail)} alt="" className="w-[72px] h-[72px] rounded-xl object-cover border border-white/10" />
                 : <div className="w-[72px] h-[72px] rounded-xl bg-white/10 flex items-center justify-center border border-white/10"><Package size={22} className="text-white/30" /></div>
               }
               {lp.isActive && isLive && (
@@ -1762,7 +1763,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
                     className="w-full text-left flex items-center gap-3 px-4 py-3.5 border-b border-gray-50 hover:bg-gray-50 cursor-pointer">
                     <div className="relative flex-shrink-0">
                       {lp.product.thumbnail
-                        ? <img src={lp.product.thumbnail} alt="" className="w-16 h-16 rounded-lg object-cover border border-gray-100" />
+                        ? <img src={nameCardDisplaySrc(lp.product.thumbnail)} alt="" className="w-16 h-16 rounded-lg object-cover border border-gray-100" />
                         : <div className="w-16 h-16 rounded-lg bg-gray-100 flex items-center justify-center"><Package size={20} className="text-gray-300" /></div>
                       }
                       <span className="absolute -top-1 -left-1 text-white text-[9px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center leading-none shadow-sm" style={{ backgroundColor: PRIMARY }}>#{lp.sortOrder + 1}</span>
@@ -1906,7 +1907,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
                     <div key={item.id} className="flex items-start gap-3 px-4 py-3.5">
                       <div className="flex-shrink-0 w-[60px] h-[60px] rounded-lg overflow-hidden bg-gray-100 border border-gray-100">
                         {item.product.thumbnail
-                          ? <img src={item.product.thumbnail} alt="" className="w-full h-full object-cover" />
+                          ? <img src={nameCardDisplaySrc(item.product.thumbnail)} alt="" className="w-full h-full object-cover" />
                           : <div className="w-full h-full flex items-center justify-center"><Package size={18} className="text-gray-300" /></div>
                         }
                       </div>
@@ -2076,7 +2077,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
                 <div className="flex-shrink-0 w-72 h-72 rounded-xl bg-gray-100 border border-white/10 overflow-hidden flex items-center justify-center">
                   {pcSelectedLp.product.thumbnail
                     ? <img
-                        src={pcSelectedLp.product.thumbnail}
+                        src={nameCardDisplaySrc(pcSelectedLp.product.thumbnail)}
                         alt=""
                         className="w-full h-full object-cover"
                         onError={e => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}

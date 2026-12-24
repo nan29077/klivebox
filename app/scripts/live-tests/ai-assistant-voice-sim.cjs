@@ -277,7 +277,12 @@ async function microphone() {
 
 function checkCards() {
   const { NAME_CARD_DESIGNS } = require("../../src/lib/live/nameCardDesigns.tsx");
-  const { contrastRatio, NAME_CARD_MIN_CONTRAST } = require("../../src/lib/live/nameCardShared.ts");
+  const { contrastRatio, NAME_CARD_MIN_CONTRAST, nameCardPath, nameCardDisplaySrc } = require("../../src/lib/live/nameCardShared.ts");
+  const saved = nameCardPath("product123", "abc");
+  const display = nameCardDisplaySrc(saved);
+  check(display.startsWith(saved + "?design="), true, "기존 상품의 카드도 새 디자인 주소로 표시");
+  check(nameCardDisplaySrc(display), display, "카드에 디자인 버전을 중복해서 붙이지 않음");
+  check(nameCardDisplaySrc("/uploads/seller.png"), "/uploads/seller.png", "직접 올린 상품 사진의 주소 유지");
   assert.deepEqual(NAME_CARD_DESIGNS.map(d => d.id), Array.from({ length: 20 }, (_, i) => i + 1), "카드 번호 1~20");
   let lowest = Infinity;
   for (const { id, pairs } of NAME_CARD_DESIGNS) {

@@ -1,4 +1,5 @@
 "use client";
+import { nameCardDisplaySrc } from "@/lib/live/nameCardShared";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -403,7 +404,7 @@ export default function WatchMyPageSheet({ open, onClose }: Props) {
                               <div className="relative aspect-square rounded-lg overflow-hidden bg-gray-800 mb-1">
                                 {p.thumbnail && !imgErrors[`w${wish.id}`] ? (
                                   <img
-                                    src={p.thumbnail}
+                                    src={nameCardDisplaySrc(p.thumbnail)}
                                     alt={p.name}
                                     className="w-full h-full object-cover"
                                     onError={() => setImgErrors((prev) => ({ ...prev, [`w${wish.id}`]: true }))}

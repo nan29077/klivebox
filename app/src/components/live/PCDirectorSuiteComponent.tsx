@@ -1,4 +1,5 @@
 "use client";
+import { nameCardDisplaySrc } from "@/lib/live/nameCardShared";
 import WatchGame from "@/components/games/WatchGame";
 
 import { liveScheduleText } from "@/lib/live/scheduleText";
@@ -207,7 +208,7 @@ export default function PCDirectorSuiteComponent({
               <div className="w-[68px] h-[68px] rounded-xl bg-gray-100 border border-white/10 overflow-hidden relative">
                 {lp.product.thumbnail
                   ? <img
-                      src={lp.product.thumbnail}
+                      src={nameCardDisplaySrc(lp.product.thumbnail)}
                       alt=""
                       className="absolute inset-0 w-full h-full object-cover"
                       loading="eager"
@@ -545,7 +546,7 @@ export default function PCDirectorSuiteComponent({
               <div className="w-12 h-12 rounded-xl bg-gray-100 flex-shrink-0 overflow-hidden relative">
                 {lp.product.thumbnail
                   ? <img
-                      src={lp.product.thumbnail}
+                      src={nameCardDisplaySrc(lp.product.thumbnail)}
                       alt=""
                       className="absolute inset-0 w-full h-full object-cover"
                       loading="eager"

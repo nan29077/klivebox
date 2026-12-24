@@ -7,6 +7,7 @@ import { AudioLines, Mic, MicOff, X, Camera, Loader2, Package, RotateCcw, Volume
 import IvsPlayer from "@/components/live/IvsPlayer";
 import { roomFetch } from "@/lib/live/roomClient";
 import { SHOP_TARGET } from "@/lib/live/assistantShared";
+import { nameCardDisplaySrc } from "@/lib/live/nameCardShared";
 import { useLiveScreenWakeLock } from "@/lib/live/useLiveScreenWakeLock";
 import WakeWordField from "@/components/seller/live/WakeWordField";
 import ShippingDefaults, { LiveShippingEditor } from "./LiveShippingEditor";
@@ -644,7 +645,7 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
                 {items.map((it) => (
                   <li key={it.productId} className="flex items-center gap-2.5 py-3 last:pb-1 sm:gap-3">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={it.thumbnail || "/no-image.png"} alt="" className="h-16 w-16 flex-none rounded-xl bg-gray-100 object-cover sm:h-20 sm:w-20" />
+                    <img src={nameCardDisplaySrc(it.thumbnail || "/no-image.png")} alt="" className="h-16 w-16 flex-none rounded-xl bg-gray-100 object-cover sm:h-20 sm:w-20" />
                     <div className="min-w-0 flex-1">
                       <p className="break-keep text-base font-bold leading-snug sm:text-lg"><span className="text-brand-700">{it.no}번</span> · {it.name}</p>
                       <strong className="block text-xl font-extrabold leading-snug tracking-tight sm:text-2xl">{won(it.price)}</strong>
