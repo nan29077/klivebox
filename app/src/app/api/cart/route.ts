@@ -2,6 +2,7 @@ import type { Prisma } from "@/generated/prisma";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { LIVE_ONLY_CLOSED_MSG, liveOnlyOpenIds } from "@/lib/productAccess";
 import { cartLiveOrigin, cartLineLivePrice } from "@/lib/cartLive";
 
 export const dynamic = "force-dynamic";
@@ -110,6 +111,11 @@ export async function POST(request: Request) {
   }
   if (typeof productId !== "string" || typeof sellerId !== "string" || (variantId != null && typeof variantId !== "string")) {
     return NextResponse.json({ error: "상품 또는 옵션을 확인해 주세요." }, { status: 400 });
+  }
+  // 방송 전용 상품은 판매 시간(방송 중 + 종료 후 24시간)에만 담을 수 있다(2026-12-24)
+  const target = await prisma.product.findUnique({ where: { id: productId }, select: { isLiveOnly: true, sellerId: true } });
+  if (target?.isLiveOnly && (target.sellerId !== sellerId || !(await liveOnlyOpenIds(sellerId, [productId])).has(productId))) {
+    return NextResponse.json({ error: LIVE_ONLY_CLOSED_MSG }, { status: 409 });
   }
   const userId = session.user!.id;
   const where = { userId, sellerId, productId, variantId: variantId || null, liveStreamId: liveOrigin };

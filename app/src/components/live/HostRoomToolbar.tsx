@@ -10,7 +10,7 @@ import { hostRoomPath } from "@/lib/live/roomClient";
 import { RoomContext, type HostRoom, type Slot } from "./useHostRoom";
 
 const tabs = [
-  ["live", "라이브/예정"], ["channels", "YouTube 연동"], ["vod", "지난 방송"],
+  ["live", "라이브/예정"], ["assistant", "AI 비서"], ["channels", "YouTube 연동"], ["vod", "지난 방송"],
   ["overlay", "K-LIVE 효과"], ["games", "게임"], ["orders", "주문"],
   ["bot", "AI 챗봇"], ["settings", "라이브 사이트 설정"],
   ["shop", "채널 샵"], ["shortform", "숏폼"], ["alimtalk", "알림톡"],
@@ -23,7 +23,7 @@ export default function HostRoomToolbar({ name, slots, children, ...room }: Host
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const studio = slot.slotNo === 1;
-  const common = ["live", "channels", "vod", "overlay", "games", "orders"];
+  const common = ["live", "assistant", "channels", "vod", "overlay", "games", "orders"];
   const settings = tabs.filter(([key]) => !common.includes(key));
   return (
     <RoomContext.Provider value={room}>

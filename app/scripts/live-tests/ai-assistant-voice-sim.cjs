@@ -1,0 +1,302 @@
+// AI 비서 말 해석·마이크 구간과 상품명 카드 검사. 실제 마이크, 외부 API, DB를 쓰지 않는다.
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const ts = require("typescript");
+
+function load(name, imports = {}, globals = {}) {
+  const file = path.resolve(__dirname, "../../src/lib/live", name + ".ts");
+  const js = ts.transpileModule(fs.readFileSync(file, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+  }).outputText;
+  const exports = {};
+  const req = (id) => {
+    if (id === "server-only") return {};
+    assert.ok(Object.hasOwn(imports, id), id);
+    return imports[id];
+  };
+  new Function("exports", "require", ...Object.keys(globals), js)(exports, req, ...Object.values(globals));
+  return exports;
+}
+
+let count = 0;
+function check(actual, expected, label) {
+  assert.deepEqual(actual, expected, label);
+  console.log("통과", ++count, label);
+}
+
+const shipping = load("../quickProductShipping");
+const voice = load("voiceCommand", { "../quickProductShipping": shipping });
+
+async function commands() {
+  let calls = 0;
+  const ai = load("voiceAi", { "./voiceCommand": voice }, { fetch: async () => { calls++; return { ok: false }; } });
+  for (const input of [
+    "3번 가격이 얼마예요?", "3번 품절하지 마", "3번 원피스 품절 아니에요", "방금 거 취소하지 말아 줘",
+    "배송비가 3천 원인가요?", "배송비 3천 원 안 받을게요", "3번 무료배송으로 바꾸지 마", "3번 5만 원 이상 무료배송 맞나요",
+  ]) {
+    const { command } = await ai.understandVoice(input, { apiKey: "mock", model: "mock" });
+    check(command.kind, "unknown", input);
+  }
+  check(calls, 0, "질문과 부정문은 AI로 다시 해석하지 않음");
+  for (const input of ["배송비 3천 원?", "배송비는 무료 아니에요", "3번 배송비 삼천 원으로 할까요?"]) {
+    const { command } = await ai.understandVoice(input, { apiKey: "mock", model: "mock" });
+    check(command.kind, "unknown", `배송비를 확정하거나 판매가로 바꾸지 않음 — ${input}`);
+  }
+  check((await ai.understandVoice("3번 배송비 삼천 원으로", { apiKey: "mock", model: "mock" })).command,
+    { kind: "set_shipping", no: 3, shippingFee: 3000, freeShippingThreshold: null }, "명확한 번호·배송비 변경 요청은 판매가와 구분");
+  check(calls, 0, "모호한 배송비 요청으로 AI가 상품 변경을 추측하지 않음");
+  check(voice.ruleParse("3번 이 원피스 보여 줘"), { kind: "feature", no: 3 }, "‘이 원피스’를 2원으로 오인하지 않음");
+  check(voice.ruleParse("3번 이름 로즈 원피스로"), { kind: "rename", no: 3, name: "로즈 원피스" }, "이름 중간의 ‘로’ 보존");
+  check(voice.ruleParse("3번 가격이 만 원으로 변경"), { kind: "set_price", no: 3, price: 10000 }, "가격이 뒤의 금액");
+  check(voice.ruleParse("3번 가격 이만 원으로 바꿔 줘"), { kind: "set_price", no: 3, price: 20000 }, "가격 뒤의 이만 원");
+  check(voice.ruleParse("가격이 2만 9천 원"), { kind: "fill", price: 29000 }, "되묻기에 가격만 대답");
+  check(voice.fillAnswer("name", "꽃무늬 원피스"), { kind: "fill", name: "꽃무늬 원피스" }, "상품명만 대답");
+  check(voice.fillAnswer("price", "2만 9천"), { kind: "fill", price: 29000 }, "원 단위 생략");
+  check(voice.fillAnswer("stock", "열"), { kind: "fill", stock: 10 }, "개 단위 생략");
+  check(voice.fillAnswer(undefined, "열"), { kind: "unknown" }, "완성된 상품의 값은 임의로 바꾸지 않음");
+
+  for (const text of [
+    "응 등록 해 줘.", "네, 등록해 주세요!", "그래.", "예", "좋아", "확인", "등록", "응", "네", "맞아",
+    "네 확인", "그래, 그대로 등록해 줘", "네. 등록 해 주세요。", "오케이!", "맞습니다", "네, 맞아요.",
+  ]) {
+    check([voice.isVoiceConfirmation(text), voice.ruleParse(text).kind], [true, "confirm"], `명확한 별도 승인 — ${text}`);
+  }
+  for (const text of ["아니", "응 등록하지 마.", "등록 취소해 줘", "네, 등록하지 마세요.", "아니요, 다시", "틀렸어"]) {
+    check([voice.isVoiceConfirmation(text), voice.ruleParse(text).kind], [false, "retry"], `거절 — ${text}`);
+  }
+  for (const text of ["등록할까요?", "등록할까요", "응?", "등록해 주세요？", "확인?", "네, 등록해도 될까요?"]) {
+    check([voice.isVoiceConfirmation(text), voice.ruleParse(text).kind], [false, "unknown"], `질문 — ${text}`);
+  }
+  check(voice.ruleParse("아니, 가격은 3만 원"), { kind: "fill", price: 30000 }, "가격만 정정할 때 기존 상품명 유지");
+  const offer = "꽃무늬 원피스 2만 9천 원 재고 열 개 등록해 줘";
+  check([voice.isVoiceConfirmation(offer), voice.ruleParse(offer).kind], [false, "register"], "상품과 함께 말한 ‘등록해 줘’는 새 상품 초안");
+  check(voice.findWake(offer + " 박스야 확인", "박스야").found, false, "상품 설명 뒤에 붙은 부르는 말과 확인으로는 승인하지 않음");
+  check(voice.ruleParse(voice.findWake("박스야, 확인?", "박스야").rest).kind, "unknown", "부르는 말을 제거해도 물음표 유지");
+  check(voice.DEFAULT_WAKE_WORD, "박스야", "기본 부르는 말");
+  for (const [text, rest] of [
+    ["박스야 상품 등록 원피스", "상품 등록 원피스"], ["박스 야, 3번 품절", "3번 품절"], ["박쓰야 3번 품절", "3번 품절"],
+    ["박스야.", ""], ["네. 박스야, 원피스 만 원", "원피스 만 원"], ["박스야, 응, 등록해 줘", "응, 등록해 줘"],
+  ]) check(voice.findWake(text, "박스야"), { found: true, rest }, `부르면 켜짐 — ${text}`);
+  for (const text of [
+    "박스 3번 품절", "박스 하나 더 드릴게요", "이 상품은 박스야 정말 예쁘죠", "오늘은 한 박스야", "박스야말로 최고예요",
+    "박스도 예쁘죠", "넷플릭스야", "택배 박스야",
+  ]) check(voice.findWake(text, "박스야").found, false, `켜지지 않음 — ${text}`);
+  check(voice.findWake("하늘아 3번 품절", "하늘아"), { found: true, rest: "3번 품절" }, "셀러가 바꾼 부르는 말");
+  check(voice.findWake("클로버 3번 품절", "클로버"), { found: true, rest: "3번 품절" }, "야·아로 끝나지 않는 말도 사용");
+  const falseConfirm = load("voiceAi", { "./voiceCommand": voice }, {
+    fetch: async () => ({ ok: true, json: async () => ({ choices: [{ message: { content: '{"intent":"confirm"}' } }] }) }),
+  });
+  const guessed = await falseConfirm.understandVoice("오늘 오신 분들 반가워요", { apiKey: "mock", model: "mock" });
+  check(guessed.command.kind, "unknown", "AI가 임의로 확인을 제시해도 실제 발화가 다르면 승인하지 않음");
+}
+
+function shippingCommands() {
+  const item = { name: "꽃무늬 원피스", price: 29000, stock: 10, freeShippingThreshold: null };
+  const paid = { ...item, shippingFee: 3000 };
+  const free = { ...item, shippingFee: 0 };
+  const conditional = { ...paid, freeShippingThreshold: 50000 };
+  const input = "꽃무늬 원피스, 2만 9천 원, 재고 10개";
+  check(voice.ruleParse(input + ", 배송비 3천 원"), { kind: "register", ...paid }, "상품명·가격·재고·배송비 한 번에 등록 요청");
+  check(voice.ruleParse(input + ", 무료배송"), { kind: "register", ...free }, "무료배송과 상품 가격을 구분");
+  check(voice.ruleParse("꽃무늬 원피스, 배송비 삼천 원, 가격 29,000원, 재고 열 개"),
+    { kind: "register", ...paid }, "배송비를 판매가보다 먼저 말해도 서로 바뀌지 않음");
+  check(voice.ruleParse("상품 등록 꽃무늬 원피스 재고 열 개 배송비 3천 원"),
+    { kind: "register", ...paid, price: null }, "판매가를 빼먹어도 배송비가 판매가로 들어가지 않음");
+  check(voice.ruleParse(input + ", 배송비 3천 원, 5만 원 이상 무료배송"),
+    { kind: "register", ...conditional }, "판매가·배송비·무료배송 기준의 세 금액을 구분");
+  check(voice.ruleParse("상품 등록. 꽃무늬 원피스, 2만 9천 원, 재고 수량 열 개. 배송비 삼천 원이고 오만 원 이상은 무료배송"),
+    { kind: "register", ...conditional }, "한글로 읽은 조건부 무료배송");
+  check(voice.ruleParse("꽃무늬 원피스, 29,000원, 재고 1,000개, 배송비는 3,000원으로 하고 50,000원 이상 무료배송"),
+    { kind: "register", ...conditional, stock: 1000 }, "쉼표가 들어간 판매가·재고·배송비·조건을 서로 구분");
+  check(voice.ruleParse("상품 등록 꽃무늬 원피스 재고 열 개 배송비 3천 원, 5만 원 이상 무료배송"),
+    { kind: "register", ...conditional, price: null }, "무료배송 기준을 판매가로 쓰지 않음");
+  for (const [text, shippingFee, freeShippingThreshold] of [
+    ["3번 배송비 삼천 원", 3000, null],
+    ["3번 무료배송", 0, null],
+    ["3번 배송비 3천 원, 5만 원 이상 무료배송", 3000, 50000],
+    ["3번 배송비 3,500원 50,000원 이상 무료 배송으로 바꿔 줘", 3500, 50000],
+    ["3번 배송비 999,999원, 99,999,999원 이상 무료배송", 999999, 99999999],
+  ]) {
+    check(voice.ruleParse(text), { kind: "set_shipping", no: 3, shippingFee, freeShippingThreshold }, text);
+  }
+  for (const text of [
+    "3번 5만 원 이상 무료배송", "3번 배송비 100만 원", "3번 배송비 -100원", "3번 배송비 1.5원",
+    "3번 배송비 0원, 5만 원 이상 무료배송", "3번 배송비 3천 원, 1억 원 이상 무료배송",
+    input + ", 배송비 100만 원", input + ", 배송비 3천 원, 0원 이상 무료배송", input + ", -5만 원 이상 무료배송",
+    input + ", -15,500원 이상 무료배송", input + ", 배송비 3,00원", input + ", 조건부 무료배송",
+  ]) {
+    check(voice.ruleParse(text), { kind: "unknown" }, `잘못된 배송 조건은 기본값으로 대신하지 않음 — ${text}`);
+  }
+  const missing = voice.ruleParse(input);
+  check(missing, { kind: "register", ...item, shippingFee: null }, "배송비 미입력을 무료로 처리하지 않음");
+  const defaults = { shippingFee: 3000, freeShippingThreshold: 50000 };
+  const freeDefaults = { shippingFee: 0, freeShippingThreshold: null };
+  check(voice.applyShippingDefaults(missing, defaults), { kind: "register", ...conditional }, "배송비 생략 시 기본 배송비와 기준 적용");
+  check(voice.applyShippingDefaults(missing, freeDefaults), { kind: "register", ...free }, "기본값이 무료배송인 경우");
+  check(voice.applyShippingDefaults(paid, defaults), paid, "배송비를 명시하면 기본 무료배송 기준 미적용");
+  check(voice.applyShippingDefaults(free, defaults), free, "명시한 무료배송을 유료 기본값으로 바꾸지 않음");
+  const thresholdOnly = voice.ruleParse(input + ", 5만 원 이상 무료배송");
+  check(voice.applyShippingDefaults(thresholdOnly, { shippingFee: 3000, freeShippingThreshold: 30000 }),
+    { kind: "register", ...conditional }, "기준만 명시하면 기본 배송비는 유지하고 기준만 교체");
+  const askFee = voice.applyShippingDefaults(thresholdOnly, freeDefaults);
+  check(voice.missingFields(askFee), ["shippingFee"], "무료배송 기본값에 조건만 말하면 배송비 되묻기");
+  check(voice.missingFields(voice.applyShippingDefaults(voice.ruleParse("꽃무늬 원피스 2만 9천 원"), defaults)), ["stock"], "기본값이 있으면 재고만 되묻기");
+
+  const answer = text => voice.resolveAnswer("shippingFee", text, voice.ruleParse(text));
+  for (const text of ["배송비 3천 원", "삼천 원", "3,000", "삼천", "삼천이요", "3000이에요"]) {
+    check(answer(text), { kind: "fill", shippingFee: 3000 }, `배송비 답변 — ${text}`);
+  }
+  for (const text of ["무료배송", "무료", "무료예요", "0원"]) {
+    check(answer(text), { kind: "fill", shippingFee: 0 }, `무료배송 답변 — ${text}`);
+  }
+  check(voice.mergeFill(missing, answer("삼천 원")), paid, "배송비 질문에 금액만 답해도 상품 가격과 재고 보존");
+  check(voice.mergeFill(askFee, answer("삼천 원")), conditional, "기준만 말한 뒤 배송비 답변 시 기준 보존");
+  check(voice.mergeFill(free, voice.ruleParse("배송비 3천 원, 5만 원 이상 무료배송")), conditional, "등록 전 조건부 무료배송으로 정정");
+  check(voice.mergeFill(conditional, voice.ruleParse("배송비 3천 원")), paid, "등록 전 배송비만 다시 말하면 조건 해제");
+  check(voice.mergeFill(conditional, voice.ruleParse("무료배송")), free, "등록 전 무료배송으로 정정하면 조건 해제");
+  check(voice.mergeFill(paid, voice.ruleParse("5만 원 이상 무료배송")), conditional, "유료 배송에 조건만 추가");
+  check(voice.missingFields(voice.mergeFill(free, voice.ruleParse("5만 원 이상 무료배송"))), ["shippingFee"], "무료 배송에 조건만 추가하면 배송비 되묻기");
+  check(voice.mergeFill(paid, voice.ruleParse("무료배송")), free, "유료 배송비를 0원으로 정정");
+  check(voice.missingFields(free), [], "명시적으로 답한 0원은 다시 묻지 않음");
+  check(voice.mergeFill(free, voice.ruleParse("아니, 배송비는 삼천오백 원")),
+    { ...item, shippingFee: 3500 }, "배송비만 정정할 때 가격과 상품명 유지");
+  check(voice.mergeFill(paid, voice.ruleParse("아니, 가격은 3만 원")),
+    { ...paid, price: 30000 }, "판매가만 정정할 때 배송비 유지");
+  check(answer("가격 2만 원"), { kind: "fill", price: 20000 }, "배송비를 묻는 중에도 명시한 가격은 판매가로 정정");
+  check(voice.resolveAnswer("price", "삼천 원", voice.ruleParse("삼천 원")),
+    { kind: "fill", price: 3000 }, "판매가 질문의 금액은 배송비와 구분");
+  for (const text of ["-1원", "1.5원", ".5원", "100만 원"]) {
+    check(answer(text), { kind: "unknown" }, `허용하지 않는 배송비 답변 — ${text}`);
+  }
+  const guessed = voice.normalizeAiCommand({ intent: "register", ...free }, input);
+  check(guessed.shippingFee, null, "말하지 않은 무료배송을 AI가 임의로 넣지 못함");
+  check(voice.normalizeAiCommand({ intent: "register", ...conditional }, input).freeShippingThreshold, null, "AI가 임의로 무료배송 기준을 넣지 못함");
+  check(voice.normalizeAiCommand({ intent: "set_shipping", no: 3, ...defaults }, "오늘 반가워요"), { kind: "unknown" }, "AI가 배송 변경을 추측하지 못함");
+  check(voice.isVoiceConfirmation(input + " 배송비 3천 원 등록해 줘"), false, "배송비를 포함해 한 번에 한 등록 요청은 별도 승인이 아님");
+}
+
+function shippingApprovals() {
+  const { issueVoiceApproval, voiceApprovalId } = load("voiceApproval", {
+    "node:crypto": require("node:crypto"),
+    "@/lib/productInput": load("../productInput"),
+    "@/lib/live/liveShipping": load("liveShipping", { "@/lib/productInput": load("../productInput"), "@/lib/quickProductShipping": shipping }),
+  }, { process: { env: { AUTH_SECRET: "local-voice-test-only" } } });
+  const item = { liveId: "shop", name: "머그컵", price: 15000, stock: 20, freeShippingThreshold: null };
+  const issue = shippingFee => issueVoiceApproval("seller", JSON.stringify({ ...item, shippingFee }));
+  for (const fee of [undefined, null, "", "0", false, -1, 1.5, shipping.SHIPPING_FEE_MAX + 1]) {
+    check(issue(fee), null, `배송비 누락 또는 형식 오류 시 승인 거절 — ${JSON.stringify(fee)}`);
+  }
+  for (const fee of [0, 3000, shipping.SHIPPING_FEE_MAX]) {
+    const token = issue(fee);
+    const valid = shippingFee => !!voiceApprovalId("seller", { ...item, shippingFee }, token);
+    check(valid(fee), true, `확인한 배송비 ${fee}원으로 등록 가능`);
+    check([valid(undefined), valid(fee === 0 ? 3000 : 0), valid(fee + 1)], [false, false, false], `확인한 배송비 ${fee}원을 누락하거나 바꾸면 등록 거절`);
+  }
+  const conditional = { ...item, shippingFee: 3000, freeShippingThreshold: 50000 };
+  const token = issueVoiceApproval("seller", JSON.stringify(conditional));
+  check(!!voiceApprovalId("seller", conditional, token), true, "확인한 조건부 무료배송 기준으로 승인");
+  for (const threshold of [null, 30000, 60000]) {
+    check(voiceApprovalId("seller", { ...conditional, freeShippingThreshold: threshold }, token), null, "무료배송 기준 변경 시 이전 승인 무효");
+  }
+  for (const [fee, threshold] of [[0, 50000], [3000, -1], [3000, 0], [3000, 1.5], [3000, 100000000], [3000, "50000"]]) {
+    check(issueVoiceApproval("seller", JSON.stringify({ ...item, shippingFee: fee, freeShippingThreshold: threshold })), null, `잘못된 무료배송 조건 거절 — ${fee}, ${threshold}`);
+  }
+  const { computeOrderShipping } = load("../shipping");
+  check([49999, 50000, 50001].map(amount => computeOrderShipping([{ ...conditional, freeShipping: false }], amount)), [3000, 0, 0], "조건부 무료배송 기준 직전·일치·초과 주문 배송비");
+}
+
+async function microphone() {
+  const clips = [];
+  let node, cleanup, stopped = 0, rate = 16_000, startedAt;
+  const hooks = {
+    useCallback: (fn) => fn,
+    useEffect: (fn) => { cleanup = fn(); },
+    useRef: (current) => ({ current }),
+    useState: (initial) => [initial, () => {}],
+  };
+  class AudioContext {
+    sampleRate = rate;
+    createMediaStreamSource() { return { connect() {} }; }
+    createScriptProcessor() { return node = { connect() {}, disconnect() {} }; }
+    async close() {}
+  }
+  const mediaDevices = { getUserMedia: async () => ({ getTracks: () => [{ stop() { stopped++; } }] }) };
+  const { useVoiceEars } = load("useVoiceEars", { react: hooks }, {
+    window: { AudioContext }, navigator: { mediaDevices },
+    document: { addEventListener() {}, removeEventListener() {} },
+  });
+  const start = async (mode, opts = {}) => {
+    const ears = useVoiceEars({ enabled: true, mode, ...opts, onSegment: (wav, at) => { startedAt = at; clips.push(wav); } });
+    await Promise.resolve();
+    return ears;
+  };
+  const speak = (level, frames) => {
+    for (let i = 0; i < frames; i++) {
+      node.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(4096).fill(level) } });
+    }
+  };
+  await start("wake");
+  speak(0.5, 2);
+  speak(0, 5);
+  check(clips.length, 1, "부르는 말 모드에서 말소리 전송");
+  check(new DataView(await clips[0].arrayBuffer()).getUint32(24, true), 16000, "16kHz WAV");
+  speak(0.5, 2);
+  cleanup();
+  check(node.onaudioprocess, null, "모드 변경 시 이전 녹음 중단");
+  const button = await start("button");
+  speak(-0.5, 6);
+  button.arm();
+  speak(0.25, 1);
+  speak(0.75, 1);
+  speak(0, 6);
+  check(clips.length, 2, "버튼 모드에서 한 번 전송");
+  const samples = new Int16Array(await clips[1].arrayBuffer(), 44);
+  check(samples[0], 8191, "16kHz에서 첫 음절 보존");
+  check(samples.some((v) => v < 0), false, "버튼 누르기 전 소리를 전송하지 않음");
+  speak(0.5, 6);
+  speak(0, 6);
+  check(clips.length, 2, "다시 누를 때까지 추가 전송하지 않음");
+  cleanup();
+  check(stopped, 2, "중단 시 마이크 모두 해제");
+
+  rate = 48_000;
+  const prompting = { current: true };
+  await start("wake", { prompting, waitingForAnswer: true });
+  speak(-0.5, 6);
+  speak(0, 12);
+  check(clips.length, 2, "등록할까요 안내 중에는 비서 목소리를 명령으로 전송하지 않음");
+  const askedAt = Date.now();
+  prompting.current = false;
+  speak(0.25, 2);
+  speak(0, 12);
+  check(clips.length, 3, "질문 뒤 약 170ms의 ‘네’도 확인 답변으로 전송");
+  check(startedAt >= askedAt, true, "발화 시작 시각이 질문 이후인지 확인 가능");
+  cleanup();
+}
+
+function checkCards() {
+  const { NAME_CARD_DESIGNS } = require("../../src/lib/live/nameCardDesigns.tsx");
+  const { contrastRatio, NAME_CARD_MIN_CONTRAST } = require("../../src/lib/live/nameCardShared.ts");
+  assert.deepEqual(NAME_CARD_DESIGNS.map(d => d.id), Array.from({ length: 20 }, (_, i) => i + 1), "카드 번호 1~20");
+  let lowest = Infinity;
+  for (const { id, pairs } of NAME_CARD_DESIGNS) {
+    assert.ok(pairs.length, `카드 ${id} 색상 쌍 누락`);
+    for (const [text, background] of pairs) {
+      for (const color of [text, background]) assert.match(color, /^#[0-9a-f]{6}$/i, `카드 ${id} 색상 표기`);
+      const ratio = contrastRatio(text, background);
+      assert.ok(ratio >= NAME_CARD_MIN_CONTRAST, `카드 ${id} ${text} / ${background} 명암비 ${ratio}`);
+      lowest = Math.min(lowest, ratio);
+    }
+  }
+  console.log(`카드 ${NAME_CARD_DESIGNS.length}종 통과 · 최소 명암비 ${lowest.toFixed(2)}:1`);
+}
+
+(async () => {
+  await commands();
+  await microphone();
+  checkCards();
+  shippingCommands();
+  shippingApprovals();
+  console.log(`음성 검사 모두 통과: ${count}건`);
+})().catch((e) => { console.error(e); process.exitCode = 1; });

@@ -88,6 +88,15 @@
   background-color: #f8faff;
 }
 
+/* 셀러샵을 먼저 방문해도 음성 상품 구매 바 위로 샵 하단 메뉴가 겹치지 않게 한다. */
+.public-app-surface:has([data-voice-product]) ~ nav.fixed.bottom-0,
+.public-app-surface:has([data-voice-product="embedded"]) > header,
+.public-app-surface:has([data-voice-product="embedded"]) ~ :is(
+  nav.fixed, .main-live-root, button.fixed[aria-label="맨 위로"], button.fixed[aria-label="문의하기"]
+) {
+  display: none;
+}
+
 /* 라이브 "두근두근" 링 펄스 — 셀러샵/단골픽/내픽/라이브검색 공통 (LiveBadge) */
 @keyframes heartbeat {
   0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.4); }

@@ -30,6 +30,8 @@ interface CartItem {
   freeShippingThreshold: number | null;
   /** 방송에서 담은 상품 — 그 방송 id(결제 화면이 방송 특가로 다시 계산한다) */
   liveStreamId?: string | null;
+  /** 판매 시간이 끝난 방송 전용 상품 */
+  saleClosed?: boolean;
   /** 방송 특가가 적용 중이면 정가(취소선 표시용) */
   listPrice?: number | null;
   /** 셀러 이름(여러 셀러 상품을 셀러별로 결제할 때 표시) */
@@ -56,7 +58,7 @@ export default function CartClient({ initialItems }: CartClientProps) {
   const { shop } = useShopChrome();
   const shoppingHref = shop ? `/shop/${shop.slug}` : "/";
   const [items, setItems] = useState<CartItem[]>(initialItems);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set(initialItems.map((i) => i.id)));
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set(initialItems.filter((i) => !i.saleClosed).map((i) => i.id)));
   const [loading, setLoading] = useState<Record<string, boolean>>({});
   const [ordering, setOrdering] = useState(false);
   // 장바구니 할인 설정 per seller
@@ -196,6 +198,10 @@ export default function CartClient({ initialItems }: CartClientProps) {
   const goCheckout = (lines: CartItem[]) => {
     if (lines.length === 0) return;
     if (lines.length > CART_CHECKOUT_LIMIT) { void appAlert(CART_LIMIT_MESSAGE); return; }
+    if (lines.some(line => line.saleClosed)) {
+      void appAlert("판매가 끝난 방송 상품이 있어요. 장바구니에서 빼고 주문해 주세요.");
+      return;
+    }
     if (lines.some(line => line.missingOptions?.length)) {
       void appAlert("장바구니에서 필수 옵션을 먼저 선택해 주세요.");
       return;
@@ -336,6 +342,9 @@ export default function CartClient({ initialItems }: CartClientProps) {
                   <div className="flex items-start gap-1">
                     <p className="text-sm font-medium text-gray-900 truncate flex-1">{item.name}</p>
                   </div>
+                  {item.saleClosed && (
+                    <p className="mt-1 text-xs font-semibold text-red-600">방송 전용 상품 판매가 끝났어요</p>
+                  )}
                   {!!item.missingOptions?.length && (
                     <select aria-label={item.name + " 필수 옵션"} defaultValue="" onChange={async e => {
                       const select = e.currentTarget;

@@ -8,6 +8,7 @@ import ProductRegisterForm from "@/components/shared/ProductRegisterForm";
 import PackageRegisterForm from "@/components/shared/PackageRegisterForm";
 import SellerProductTabs from "@/components/shared/SellerProductTabs";
 import CartDiscountSettings from "@/components/seller/CartDiscountSettings";
+import LiveOnlyProductManager from "@/components/seller/live/LiveOnlyProductManager";
 import ShopExposeManager from "@/components/shared/ShopExposeManager";
 import ProductTypeGuideButton from "@/components/seller/ProductTypeGuide";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -104,6 +105,7 @@ export default async function SellerProductsPage() {
           ? sp.product.description.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 300) || null
           : null,
         totalStock: sp.product.totalStock,
+        isLiveOnly: sp.product.isLiveOnly,
         isActive: sp.product.isActive,
         // 셀러 본인 등록 상품이면 등록 셀러 id, 브랜드/관리자 상품이면 null
         sellerId: sp.product.sellerId,
@@ -146,7 +148,7 @@ export default async function SellerProductsPage() {
         initialDirectExpose={Boolean((seller as any).shopDirectExpose)}
         initialNumbering={Boolean((seller as any).shopNumbering)}
         products={seller.shopProducts
-          .filter((sp) => sp.isActive && sp.isApproved)
+          .filter((sp) => sp.isActive && sp.isApproved && !sp.product.isLiveOnly)
           .map((sp) => ({
             id: sp.id,
             name: formatProductName(sp.product.name, sp.product.middleAdminId),
@@ -157,6 +159,9 @@ export default async function SellerProductsPage() {
 
       {/* 장바구니 할인 설정 */}
       <CartDiscountSettings />
+
+      {/* 방송에서 만든 상품은 판매 시간이 따로 있어 아래 목록과 나눠 보여 준다 */}
+      {seller.shopProducts.some((sp) => sp.product.isLiveOnly) && <LiveOnlyProductManager editable />}
 
       <SellerProductTabs data={tabData} />
     </div>

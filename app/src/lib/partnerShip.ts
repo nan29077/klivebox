@@ -83,11 +83,15 @@ export function partnerShipperOf(order: { paidAt?: Date | null; createdAt?: Date
   return order.sellerMiddleAdminId;
 }
 
-/** 주문 전체를 파트너가 보내는가(본사 상품·그 파트너 상품만, 1개 이상) → 배송비를 파트너가 받는다 */
-export function orderFullyShippedByPartner(items: ShipItemLike[], productOf: (id: string) => ShipProductLike, middleAdminId: string): boolean {
+/**
+ * 주문 전체를 파트너가 보내는가(본사 상품·그 파트너 상품만, 1개 이상) → 배송비를 파트너가 받는다.
+ * channelSellerId: 그 파트너의 채널 방송실에서 판 주문이면 방송실 id — 방송실에서 바로 등록한 상품도 파트너가 보낸다.
+ */
+export function orderFullyShippedByPartner(items: ShipItemLike[], productOf: (id: string) => ShipProductLike, middleAdminId: string, channelSellerId?: string | null): boolean {
   if (!items.length) return false;
   return items.every((it) => {
     const live = it.productId ? productOf(it.productId) : null;
+    if (channelSellerId && (it.recipientRole ? it.recipientRole === "SELLER" : live?.sellerId === channelSellerId)) return true;
     return isHqItem(it, live) || isPartnerItem(it, live, middleAdminId);
   });
 }

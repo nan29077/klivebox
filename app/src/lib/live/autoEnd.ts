@@ -4,17 +4,19 @@ import { IVS_PLATFORM } from "@/lib/ivsRatesShared";
 import { endRunningLive } from "@/lib/liveEnd";
 import { alertSignalLost } from "@/lib/live/signalAlert";
 import { healSimulcast } from "@/lib/simulcast";
+import { autoEndManualLives } from "@/lib/live/manualLive";
 
 // 방송 자동 종료(2026-12-16, 구영 님 결정)
 //  - 자체 송출: 송출 신호가 1시간 동안 끊겨 있으면 종료
 //  - 외부 방송(YouTube·Facebook 등): 시작하고 12시간이 지나면 종료
+//  - YouTube만 방송(셀러샵 "라이브 중 표시"를 AI 비서로 켠 것): 시작하고 12시간이 지나면 끔(2026-12-24)
 // 셀러가 종료를 잊어 방송이 계속 "방송 중"으로 남는 것을 막는다. 크론이 5분마다 부른다.
 
 export const SELF_STREAM_SIGNAL_LOST_MS = 60 * 60_000;
 export const EXTERNAL_LIVE_MAX_MS = 12 * 60 * 60_000;
 const signalKey = (liveId: string) => `live.signalSeen.${liveId}`;
 
-export type AutoEndResult = { checked: number; ended: { id: string; reason: string }[]; skippedIvs: number; errors: { id: string; error: string }[] };
+export type AutoEndResult = { checked: number; ended: { id: string; reason: string }[]; manualEnded: string[]; skippedIvs: number; errors: { id: string; error: string }[] };
 
 async function lastSignalSeen(liveId: string): Promise<number | null> {
   const row = await prisma.setting.findUnique({ where: { key: signalKey(liveId) } }).catch(() => null);
@@ -32,7 +34,7 @@ export async function autoEndStaleLives(opts: {
   streamState?: (channelArn: string) => Promise<{ live: boolean } | null>;
 } = {}): Promise<AutoEndResult> {
   const now = opts.now ?? Date.now();
-  const out: AutoEndResult = { checked: 0, ended: [], skippedIvs: 0, errors: [] };
+  const out: AutoEndResult = { checked: 0, ended: [], manualEnded: [], skippedIvs: 0, errors: [] };
   const lives = await prisma.liveStream.findMany({
     where: { status: "LIVE" },
     select: { id: true, sellerId: true, platform: true, startedAt: true, ivsSignalAt: true, ivsStreamId: true, seller: { select: { ivsChannelArn: true } } },
@@ -69,6 +71,11 @@ export async function autoEndStaleLives(opts: {
     } catch (e: any) {
       out.errors.push({ id: live.id, error: String(e?.message || e) });
     }
+  }
+  try {
+    out.manualEnded = await autoEndManualLives(now);
+  } catch (e: any) {
+    out.errors.push({ id: "manual", error: String(e?.message || e) });
   }
   return out;
 }

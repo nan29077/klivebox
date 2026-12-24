@@ -21,9 +21,10 @@ import SimulcastToggle from "@/components/shortform/SimulcastToggle";
 import NoImagePlaceholder from "@/components/shared/NoImagePlaceholder";
 import { Icon } from '@/components/shared/Icon';
 import { useState, useEffect, useCallback, useRef } from "react";
-import {Radio, Play, Square, X, Loader2, Clock, CheckCircle, MonitorPlay, Image as ImageIcon, Hash, GripVertical, Bot, Settings, Palette, Globe, Link, Save, Type, AlignLeft, Gamepad2, Disc3, Network, Ticket, Zap, HelpCircle, BarChart3, Target, Package, ListOrdered, Monitor} from 'lucide-react';
+import {Radio, Play, Square, X, Loader2, Clock, CheckCircle, MonitorPlay, Image as ImageIcon, Hash, GripVertical, Bot, Settings, Palette, Globe, Link, Save, Type, AlignLeft, Gamepad2, Disc3, Network, Ticket, Zap, HelpCircle, BarChart3, Target, Package, ListOrdered, Monitor, Mic} from 'lucide-react';
 import LiveGames from "@/components/games/LiveGames";
 import ImageUploader from "@/components/shared/ImageUploader";
+import LiveAssistantPanel from "@/components/seller/live/LiveAssistantPanel";
 import ChatBotManager from "@/components/seller/ChatBotManager";
 import LiveChatManager from "@/components/seller/LiveChatManager";
 import { LiveSignalBadge, LiveSignalBanner, readSignal, useStreamSignal, type StreamSignal } from "@/components/seller/LiveSignalNotice";
@@ -187,7 +188,7 @@ export default function SellerLivePage() {
   // 방송 정보 수정(제목·소개·슬로건·예약 시간, 2026-12-17)
   const [showEditInfo, setShowEditInfo] = useState<string | null>(null);
   const [overlayTab,setOverlayTab] = useState(0);
-  type LiveTab = "live" | "vod" | "channels" | "bot" | "overlay" | "settings" | "games";
+  type LiveTab = "live" | "vod" | "channels" | "bot" | "overlay" | "settings" | "games" | "assistant";
   const [personalTab, setPersonalTab] = useState<LiveTab>("live");
   const activeTab = hostRoom ? hostRoom.panel as LiveTab : personalTab;
   const setActiveTab = (tab: LiveTab) => {
@@ -506,6 +507,7 @@ export default function SellerLivePage() {
   // 주소로 탭 열기: ?tab=channels&ch=facebook&facebook=connected (Facebook 로그인에서 돌아올 때)
   useEffect(() => {
     const sp = new URLSearchParams(window.location.search);
+    if (sp.get("tab") === "assistant") setPersonalTab("assistant");
     if (sp.get("tab") === "channels" || sp.get("panel") === "channels") {
       setPersonalTab("channels");
       setChannelTab(sp.get("ch") === "facebook" ? "facebook" : "youtube");
@@ -1000,6 +1002,7 @@ export default function SellerLivePage() {
           { key: "live", label: "라이브/예정", icon: <Radio size={14} />, count: activeLives.length + scheduledLives.length },
           { key: "vod", label: "지난 방송", icon: <Clock size={14} />, count: endedLives.length },
           ...(studioOnlyTabs ? [] : [{ key: "channels" as const, label: "채널 연동", icon: <Network size={14} /> }, { key: "bot" as const, label: "AI 챗봇", icon: <Bot size={14} />, alert: botEnabled }]),
+          { key: "assistant", label: "AI 비서", icon: <Mic size={14} /> },
           { key: "games", label:"게임", icon:<Gamepad2 size={14}/> },
           { key: "overlay", label: "오버레이 관리", icon: <Monitor size={14} /> },
           ...(studioOnlyTabs ? [] : [{ key: "settings" as const, label: "라이브 사이트 설정", icon: <Settings size={14} /> }]),
@@ -1019,7 +1022,7 @@ export default function SellerLivePage() {
       )}
       {studioOnlyTabs && (activeTab === "channels" || activeTab === "bot" || activeTab === "settings") ? (
         <p className="py-10 text-center text-sm text-gray-500">채널 스튜디오(방송실 1)에서 설정해요.</p>
-      ) : activeTab === "games" ? <LiveGames/> : activeTab === "channels" ? (
+      ) : activeTab === "assistant" ? <LiveAssistantPanel /> : activeTab === "games" ? <LiveGames/> : activeTab === "channels" ? (
         <ChannelLinkPanel initialChannel={channelTab} fbResult={fbResult} onGoBot={() => setActiveTab("bot")} />
       ) : activeTab === "settings" ? (
         <LiveSiteSettingsPanel />
@@ -1051,7 +1054,7 @@ export default function SellerLivePage() {
                         const activeP = live.products.find((p: any) => p.isActive);
                         setExposedProductId(activeP ? (activeP.product?.id || activeP.productId) : null);
                       }}
-                      productControls={<LiveProductControls liveId={live.id} isLive={live.status === "LIVE"} canRegister={channelRoomNo === 0} onChanged={onProductsChanged} />}
+                      productControls={<LiveProductControls liveId={live.id} isLive={live.status === "LIVE"} canRegister onChanged={onProductsChanged} />}
                       onPauseChanged={() => { void fetchLives(); }}
                       onChatManage={() => setShowChatManager(live.id)}
                       onGameManage={() => setActiveTab("games")}
@@ -1077,7 +1080,7 @@ export default function SellerLivePage() {
                         setShowDetail(live.id);
                         setExposedProductId(null);
                       }}
-                      productControls={<LiveProductControls liveId={live.id} isLive={live.status === "LIVE"} canRegister={channelRoomNo === 0} onChanged={onProductsChanged} />}
+                      productControls={<LiveProductControls liveId={live.id} isLive={live.status === "LIVE"} canRegister onChanged={onProductsChanged} />}
                       onStart={() => requestStart(live.id)}
                       onUpdateExternalUrl={handleUpdateExternalUrl}
                       onStreamSetup={() => setShowStreamSetup(live.id)}
@@ -1560,11 +1563,9 @@ export default function SellerLivePage() {
                   </div>
                 )}
 
-                {channelRoomNo === 0 && (
-                  <button type="button" onClick={() => setQuickCreate(true)} className={buttonClass("secondary", "sm", { className: "w-full h-9 text-[12px] gap-1" })} data-testid="quick-product-create">
-                    <Icon name="Plus" size={14} /> 빠른 상품 등록
-                  </button>
-                )}
+                <button type="button" onClick={() => setQuickCreate(true)} className={buttonClass("secondary", "sm", { className: "w-full h-9 text-[12px] gap-1" })} data-testid="quick-product-create">
+                  <Icon name="Plus" size={14} /> 빠른 상품 등록
+                </button>
 
                 {productsFailed && (
                   <p role="alert" className="text-sm text-red-700">

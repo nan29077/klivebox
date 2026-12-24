@@ -86,7 +86,7 @@ interface LiveData extends EffectSource {
   playbackUrl?: string | null; // 자체 송출(IVS): 진행 중이면 채널 HLS, 종료면 녹화 다시보기 URL
   rewindUrl?: string | null; // 자체 송출 방송 중 돌려보기용 녹화 주소(2026-12-20, 녹화 공개 주소 설정 시만)
   seller: { id: string; shopName: string; shopLogo: string | null; slug: string; totalFans: number; fanCount?: number | null; _count: { followers: number; liveStreams: number } };
-  products: { id: string; product: { id: string; name: string; thumbnail: string | null; basePrice: number; comparePrice: number | null; badges: any; hasVariants: boolean; shippingFee: number; freeShipping: boolean; freeShippingThreshold: number | null; description?: string }; livePrice: number | null; upcomingLivePrice?: number | null; sortOrder: number; isActive: boolean; saleState?: "ON" | "SOLD_OUT" | "ENDED" }[];
+  products: { id: string; product: { id: string; name: string; thumbnail: string | null; basePrice: number; comparePrice: number | null; badges: any; hasVariants: boolean; shippingFee: number; freeShipping: boolean; freeShippingThreshold: number | null; description?: string }; livePrice: number | null; upcomingLivePrice?: number | null; sortOrder: number; isActive: boolean; saleState?: "ON" | "SOLD_OUT" | "ENDED" | "WAIT" }[];
   chatMessages: { id: string; nickname: string; message: string; isManager: boolean; isSystem: boolean; isBot?: boolean; isYoutube?: boolean; isFacebook?: boolean; isSms?: boolean; createdAt: string; userId?: string | null; avatar?: string | null; avatarFallback?: string | null; isOwner?: boolean }[];
   coupons: LiveCoupon[];
   /** 일시정지 중(2026-12-16) — 영상 주소가 비어 오고 휴식 화면을 보여 준다 */
@@ -719,7 +719,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
       if (!await appConfirm(liveCartQuestion(product.name, quantity))) return;
       const latest = liveRef.current;
       const item = latest?.products.find(lp => lp.product.id === productId);
-      if (!latest || latest.id !== live.id || !item || item.saleState === "SOLD_OUT" || item.saleState === "ENDED") {
+      if (!latest || latest.id !== live.id || !item || item.saleState === "SOLD_OUT" || item.saleState === "ENDED" || item.saleState === "WAIT") {
         showToast("현재 담을 수 없는 상품이에요.");
         return;
       }
@@ -943,6 +943,10 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   // 품절·판매 종료 상품은 구매 창을 열지 않고 알려 준다(2026-12-03)
   const saleBlocked = (productId: string): boolean => {
     const st = live?.products.find((p) => p.product.id === productId)?.saleState;
+    if (st === "WAIT") {
+      showToast("방송이 시작되면 구매할 수 있어요.");
+      return true;
+    }
     if (st === "SOLD_OUT" || st === "ENDED") {
       showToast(st === "SOLD_OUT" ? "품절된 상품이에요." : "판매가 끝난 상품이에요.");
       return true;
@@ -1264,7 +1268,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
                 <span className="text-[11px] text-gray-300 line-through mt-0.5">{lp.product.basePrice.toLocaleString()}원</span>
               )}
               {lp.saleState && lp.saleState !== "ON" && (
-                <span className="block text-[10px] font-bold mt-0.5 text-gray-500">{lp.saleState === "SOLD_OUT" ? "품절" : "판매 종료"}</span>
+                <span className="block text-[10px] font-bold mt-0.5 text-gray-500">{lp.saleState === "SOLD_OUT" ? "품절" : lp.saleState === "WAIT" ? "방송 시작 후 구매" : "판매 종료"}</span>
               )}
               {lp.upcomingLivePrice != null && (
                 <span className="block text-[10px] font-bold mt-0.5" style={{ color: "#ff3b5c" }}>방송 중 특가 {lp.upcomingLivePrice.toLocaleString()}원 예정</span>
@@ -1363,7 +1367,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
                 <span className="text-[11px] text-white/30 line-through mt-0.5">{lp.product.basePrice.toLocaleString()}원</span>
               )}
               {lp.saleState && lp.saleState !== "ON" && (
-                <span className="block text-[10px] font-bold mt-0.5 text-gray-500">{lp.saleState === "SOLD_OUT" ? "품절" : "판매 종료"}</span>
+                <span className="block text-[10px] font-bold mt-0.5 text-gray-500">{lp.saleState === "SOLD_OUT" ? "품절" : lp.saleState === "WAIT" ? "방송 시작 후 구매" : "판매 종료"}</span>
               )}
               {lp.upcomingLivePrice != null && (
                 <span className="block text-[10px] font-bold mt-0.5" style={{ color: "#ff3b5c" }}>방송 중 특가 {lp.upcomingLivePrice.toLocaleString()}원 예정</span>
@@ -1773,7 +1777,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
                         <span className="text-[11px] text-gray-300 line-through">{lp.product.basePrice.toLocaleString()}원</span>
                       )}
                       {lp.saleState && lp.saleState !== "ON" && (
-                <span className="block text-[10px] font-bold mt-0.5 text-gray-500">{lp.saleState === "SOLD_OUT" ? "품절" : "판매 종료"}</span>
+                <span className="block text-[10px] font-bold mt-0.5 text-gray-500">{lp.saleState === "SOLD_OUT" ? "품절" : lp.saleState === "WAIT" ? "방송 시작 후 구매" : "판매 종료"}</span>
               )}
               {lp.upcomingLivePrice != null && (
                         <span className="block text-[10px] font-bold mt-0.5" style={{ color: "#ff3b5c" }}>방송 중 특가 {lp.upcomingLivePrice.toLocaleString()}원 예정</span>

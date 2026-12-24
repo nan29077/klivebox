@@ -71,7 +71,8 @@ export default function ShopLiveSettings({ initial }: Props) {
       setLoadingProducts(true);
       roomFetch("/api/live/products")
         .then((r) => (r.ok ? r.json() : Promise.reject(new Error("load failed"))))
-        .then((data) => setShopProducts(data.products || []))
+        // 방송 전용 상품(말로 등록 등)은 AI 비서에서만 넣고 뺀다
+        .then((data) => setShopProducts((data.products || []).filter((p: { isLiveOnly?: boolean }) => !p.isLiveOnly)))
         .catch(() => {})
         .finally(() => setLoadingProducts(false));
     }

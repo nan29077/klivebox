@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
 
     // 1. 셀러 자신의 상품 (항상 표시)
     const shopProducts = await prisma.sellerShopProduct.findMany({
-      where: { sellerId: seller.id, isActive: true, product: { saleChannel: "LIVE" } },
+      where: { sellerId: seller.id, isActive: true, product: { saleChannel: "LIVE", isLiveOnly: false } },
       include: {
         product: {
           include: {

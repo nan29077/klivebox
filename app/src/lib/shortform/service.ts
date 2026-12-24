@@ -161,8 +161,9 @@ export async function setShortFormProducts(id: string, owner: Owner, input: Link
       if (!d) throw new ShortformError("내 일반상품만 연결할 수 있어요.");
     } else if (kind === "PRODUCT") {
       if (!owner.sellerId) throw new ShortformError("몰 숏폼에는 몰 상품만 연결할 수 있어요.");
-      const p = await prisma.product.findUnique({ where: { id: productId }, select: { id: true, sellerId: true } });
+      const p = await prisma.product.findUnique({ where: { id: productId }, select: { id: true, sellerId: true, isLiveOnly: true } });
       if (!p) throw new ShortformError("상품을 찾을 수 없어요.");
+      if (p.isLiveOnly) throw new ShortformError("방송 전용 상품은 숏폼에 연결할 수 없어요. 정식 상품으로 바꾼 뒤 연결해 주세요.");
       if (p.sellerId !== owner.sellerId) {
         const inShop = await prisma.sellerShopProduct.findFirst({ where: { sellerId: owner.sellerId, productId, isApproved: true, isActive: true }, select: { id: true } });
         if (!inShop) throw new ShortformError("내 셀러샵에 승인된 상품만 연결할 수 있어요.");

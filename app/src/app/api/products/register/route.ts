@@ -2,16 +2,18 @@ import { readCampaign, CampaignInputError } from "@/lib/klivebox/campaign";
 import { syncHeadOfficeProduct } from "@/lib/mall/linkedProduct";
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { roomAuth } from "@/lib/live/hostRoom";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 import { MallLinkError, canLinkMall, parseMallLinkInput, precheckMallLink, syncLinkedMall } from "@/lib/mall/linkedProduct";
 import { ProductInputError, checkProductName, parseOptionGroups, parsePositivePrice, parseStock, parseVariants } from "@/lib/productInput";
 import { partnerPendingResponse } from "@/lib/partnerSignup";
-import { slotOf } from "@/lib/liveChannel";
 import { checkLivePrice } from "@/lib/live/price";
 import { lockLiveProducts } from "@/lib/live/productLock";
 import { notifyLiveProducts } from "@/lib/live/productEvents";
+import { sellerShippingDefaults } from "@/lib/live/liveOnlyProduct";
+import { liveShippingData, parseLiveShipping } from "@/lib/live/liveShipping";
 
 // 금액(배송비 등) 파싱: 음수/NaN은 기본값으로 보정
 function toMoney(value: any, fallback = 0): number {
@@ -95,7 +97,8 @@ export async function GET(req: NextRequest) {
 // POST: Register a new product (Admin/Brand/Seller)
 export async function POST(req: NextRequest) {
   try {
-    const session = await auth();
+    // 방송 중 빠른 등록은 파트너·에이전시 채널 방송실에서도 쓴다(2026-12-24)
+    const session = await roomAuth();
     { const __inf = await influencerApiBlock(session); if (__inf) return __inf; }
     if (!session) {
       return NextResponse.json({ error: "로그인이 필요합니다" }, { status: 401 });
@@ -263,8 +266,8 @@ export async function POST(req: NextRequest) {
     const target = body.liveTarget;
     let livePrice: number | null = null;
     if (target != null) {
-      if (!sellerProfile || session.user.channelSlotNo || await slotOf(sellerProfile.id)) {
-        return NextResponse.json({ error: "개인 방송의 셀러만 상품을 바로 등록할 수 있어요." }, { status: 403 });
+      if (!sellerProfile) {
+        return NextResponse.json({ error: "방송하는 셀러만 상품을 바로 등록할 수 있어요." }, { status: 403 });
       }
       if (typeof target.liveId !== "string" || !target.liveId || typeof target.feature !== "boolean" || totalStock < 1) {
         return NextResponse.json({ error: "방송 정보와 재고를 확인해 주세요." }, { status: 400 });
@@ -282,6 +285,17 @@ export async function POST(req: NextRequest) {
     const requestId = body.quickRequestId;
     if (requestId != null && (!sellerProfile || typeof requestId !== "string" || !/^[a-zA-Z0-9_-]{16,64}$/.test(requestId))) {
       return NextResponse.json({ error: "빠른 등록 요청 번호를 확인해 주세요." }, { status: 400 });
+    }
+    // 방송 빠른 등록만 배송 조건을 엄격히 확인한다. 구버전에서 배송 조건을 아예 보내지 않으면 셀러 기본값을 쓴다.
+    let quickShipping: ReturnType<typeof liveShippingData> | undefined;
+    if (requestId && sellerProfile) {
+      const input = shippingFee === undefined && freeShipping === undefined && freeShippingThreshold == null
+        ? await sellerShippingDefaults(sellerProfile.id)
+        : { shippingFee: shippingFee === undefined && freeShipping === true ? 0 : shippingFee, freeShippingThreshold };
+      quickShipping = liveShippingData(parseLiveShipping(input));
+      if (freeShipping !== undefined && freeShipping !== quickShipping.freeShipping) {
+        throw new ProductInputError("무료배송 여부와 배송비가 맞지 않아요. 배송 조건을 확인해 주세요.");
+      }
     }
     const payloadHash = requestId ? createHash("sha256").update(JSON.stringify(body)).digest("hex") : "";
     // Create product
@@ -327,6 +341,8 @@ export async function POST(req: NextRequest) {
           middleAdminId: productMiddleAdminId,
           // 셀러 직접 등록 상품은 등록 셀러를 기록 → 다른 셀러의 '상품 신청' 목록에서 제외됨
           sellerId: role === "SELLER" && sellerProfile ? sellerProfile.id : null,
+          // 방송에서 빠르게 등록한 상품은 방송 중과 종료 후 24시간에만 판다(2026-12-24 구영 님 결정)
+          isLiveOnly: Boolean(sellerProfile && (requestId || target)),
           thumbnail: thumbnail || (images && images.length > 0 ? images[0] : null),
           isActive: true,
           isApproved,
@@ -334,9 +350,11 @@ export async function POST(req: NextRequest) {
           requireSellerApproval: role !== "SELLER" ? Boolean(requireSellerApproval) : false,
           badges: badges && Array.isArray(badges) && badges.length > 0 ? JSON.stringify(badges) : null,
           ...(optionGroupsValue ? { optionGroups: optionGroupsValue } as any : {}),
-          shippingFee: toMoney(shippingFee, 0),
-          freeShipping: !!freeShipping,
-          freeShippingThreshold: toMoneyOrNull(freeShippingThreshold),
+          ...(quickShipping ?? {
+            shippingFee: toMoney(shippingFee, 0),
+            freeShipping: !!freeShipping,
+            freeShippingThreshold: toMoneyOrNull(freeShippingThreshold),
+          }),
           remoteAreaFee: toMoney(remoteAreaFee, 0),
           // 외부 최저가 (브랜드·관리자만 입력, 셀러는 null)
           coupangLowestPrice: role !== "SELLER" ? toMoneyOrNull(coupangLowestPrice) : null,
@@ -403,6 +421,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ success: true, product, ...(mallError ? { mallError } : {}) });
   } catch (e: any) {
+    if (e instanceof ProductInputError) return NextResponse.json({ error: e.message }, { status: 400 });
     if (e instanceof CampaignInputError) return NextResponse.json({error:e.message},{status:400});
     // 원인 파악을 위한 상세 로깅 (Prisma 코드/메시지 포함)
     console.error("[products/register] 상품 등록 실패:", {

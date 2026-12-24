@@ -48,6 +48,7 @@ export default async function SearchPage({
     where: publicProductScope({
       isActive: true,
       isApproved: true,
+      isLiveOnly: false, // 방송 전용 상품은 셀러샵·시청 화면에서만 판다
       ...(keywords.length > 0 && {
         OR: keywords.flatMap((kw) => [
           { name: { contains: kw! } },

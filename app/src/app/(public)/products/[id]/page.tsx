@@ -1,11 +1,13 @@
-import { escapeHtml } from "@/lib/sanitizeHtml";
+import { escapeHtml, sanitizeHtml } from "@/lib/sanitizeHtml";
+import { isNameCardPath } from "@/lib/live/nameCardShared";
+import RefundPolicyBlock from "@/components/shared/RefundPolicyBlock";
 import BackLink from "@/components/shared/BackLink";
 import { Icon } from '@/components/shared/Icon';
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { formatPrice } from "@/lib/utils";
-import {} from 'lucide-react';
+import { ChevronRight, Clock3, Package, Radio, Store, Truck } from "lucide-react";
 import ShareButton from "@/components/shared/ShareButton";
 import SafeImage from "@/components/shared/SafeImage";
 import ProductBuySection from "@/components/shared/ProductBuySection";
@@ -14,6 +16,7 @@ import { LIVE_PRICE_GRACE_MINUTES } from "@/lib/live/price";
 import ProductImageGallery from "@/components/shared/ProductImageGallery";
 import ProductDetailTabs from "@/components/shared/ProductDetailTabs";
 import { auth } from "@/lib/auth";
+import { liveOnlyOpenIds } from "@/lib/productAccess";
 import { getHqSettings } from "@/lib/hq/settings";
 import { catalogPrice, viewerOf } from "@/lib/hq/pricing";
 import CatalogActionBar from "@/components/hq/CatalogActionBar";
@@ -51,8 +54,6 @@ export default async function ProductDetailPage({
   const liveIdFromUrl = typeof resolvedSearchParams.live === "string" ? resolvedSearchParams.live : null;
   // 방송 화면(PC 구매창)에서 고른 수량(?qty=) — 결제 화면까지 그대로 이어간다(없으면 1개)
   const qtyFromUrl = Math.min(99, Math.max(1, parseInt(typeof resolvedSearchParams.qty === "string" ? resolvedSearchParams.qty : "1", 10) || 1));
-  // 브랜드 상품(샵) 목록에서 바로 들어온 경우 — 셀러샵(?ref)·라이브·팝업 진입은 기존 구매 화면을 그대로 쓴다.
-  const catalogView = !refSlug && !fromLive && !embedded && !sellerIdFromUrl;
   const id = resolvedParams.id;
   // id가 유효한지 먼저 확인
   if (!id || typeof id !== "string" || id.length < 1) {
@@ -89,6 +90,9 @@ export default async function ProductDetailPage({
 
   if (!product) notFound();
 
+  // 방송 전용 상품(2026-12-24)은 브랜드 상품 화면이 아니라 언제나 구매 화면으로 연다
+  const catalogView = !refSlug && !fromLive && !embedded && !sellerIdFromUrl && !product.isLiveOnly;
+
   // 2026-11-26 저녁: 판매 승인 전 브랜드 상품은 구매자·비로그인 화면에서 열지 않는다(관리자·브랜드·파트너·총판·셀러는 확인용으로 열 수 있음)
   if (!product.isApproved && !product.sellerId && !PRODUCT_PREVIEW_ROLES.includes(String(session?.user?.role ?? ""))) notFound();
   // 판매 셀러 = 승인된 내 샵 상품(또는 셀러 본인 등록 상품)만 — 서버 주문 확인과 같은 기준
@@ -123,9 +127,13 @@ export default async function ProductDetailPage({
     : 0;
 
   // 라이브에서 진입 시 sellerIdFromUrl을 최우선 적용 (셀러 미등록 상품도 구매 가능하도록)
-  const defaultSellerId = sellerIdFromUrl
+  // 방송 전용 상품은 만든 셀러만 판다
+  const defaultSellerId = (product.isLiveOnly ? product.sellerId : null)
+    || sellerIdFromUrl
     || product.sellerProducts[0]?.sellerId
     || null;
+  const saleClosed = product.isLiveOnly
+    && !(product.isActive && product.sellerId && (await liveOnlyOpenIds(product.sellerId, [product.id])).has(product.id));
 
   // Serialize variant data
   const variants = product.variants.map(v => ({
@@ -211,8 +219,272 @@ export default async function ProductDetailPage({
     </div>
   `).join('');
 
+  const header = !hideChrome && (
+    <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-gray-100">
+      <div className="flex items-center justify-between px-3 h-14">
+        <BackLink fallback={backHref} className="-ml-1 p-1.5 text-gray-900 hover:opacity-60 transition-opacity" aria-label="뒤로 가기">
+          <Icon name="ArrowRight" size={28} strokeWidth={1.5} className="rotate-180" />
+        </BackLink>
+        {product.isVoiceRegistered && <span className="text-[15px] font-bold text-slate-900">상품 상세</span>}
+        <ShareButton title={product.name} />
+      </div>
+    </div>
+  );
+
+  const priceClass = product.isVoiceRegistered
+    ? "text-[clamp(22px,6.6vw,30px)] font-extrabold leading-tight tracking-tight text-brand-700"
+    : "text-xl font-bold text-gray-900";
+  const priceBlock = catalog ? (
+    <div className="px-4 pb-4">
+      {catalog.kind === "public" ? (
+        <div>
+          <p className="text-[11px] text-gray-400">정상 판매가</p>
+          <p className="text-xl font-bold text-gray-900 min-h-[28px]">
+            {catalog.listPrice !== null ? formatPrice(catalog.listPrice) : ""}
+          </p>
+          {catalogConfig?.guestNotice && (
+            <p className="mt-2 text-[12px] text-gray-500">{catalogConfig.guestNotice}</p>
+          )}
+        </div>
+      ) : (
+        <dl className="grid grid-cols-3 gap-2 text-center">
+          <div className="rounded-xl bg-gray-50 px-2 py-2.5">
+            <dt className="text-[11px] text-gray-400">정상 판매가</dt>
+            <dd className="text-[14px] font-semibold text-gray-500 line-through decoration-gray-300">
+              {catalog.listPrice !== null ? formatPrice(catalog.listPrice) : "-"}
+            </dd>
+          </div>
+          <div className="rounded-xl bg-brand-50 px-2 py-2.5">
+            <dt className="text-[11px] text-brand-700">라이브 판매가</dt>
+            <dd className="text-[15px] font-bold text-gray-900">{formatPrice(catalog.salePrice)}</dd>
+          </div>
+          <div className="rounded-xl bg-gray-900 px-2 py-2.5">
+            <dt className="text-[11px] text-gray-300">{catalog.supply.type === "supply" ? "공급가" : "수수료"}</dt>
+            <dd className="text-[15px] font-bold text-white">
+              {catalog.supply.type === "supply"
+                ? formatPrice(catalog.supply.amount)
+                : catalog.supply.rate !== null
+                  ? `${catalog.supply.rate}%`
+                  : formatPrice(catalog.supply.amount ?? 0)}
+            </dd>
+          </div>
+        </dl>
+      )}
+      <MarketPriceLine variant="detail" market={market} price={myPrice || undefined} />
+    </div>
+  ) : (
+    <div className={product.isVoiceRegistered ? "mt-1.5" : "px-4 pb-4"}>
+      {liveDeal ? (
+        <div>
+          <div className="flex items-baseline gap-2 flex-wrap">
+            <span className="text-xl font-bold text-red-500">{Math.round((1 - liveDeal.price / liveDeal.listPrice) * 100)}%</span>
+            <span className={priceClass}>{formatPrice(liveDeal.price)}</span>
+            <span className="text-sm text-gray-400 line-through">{formatPrice(liveDeal.listPrice)}</span>
+            <span className="text-[10px] bg-rose-50 text-rose-600 px-1.5 py-0.5 rounded-full font-bold">방송 특가</span>
+          </div>
+          <p className="mt-1 text-[11px] text-gray-500">
+            {liveDealUntil
+              ? `방송은 끝났지만 ${liveDealUntil.toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "numeric", minute: "2-digit" })}까지 이 가격으로 살 수 있어요. 그 뒤에는 ${formatPrice(liveDeal.listPrice)}으로 돌아가요.`
+              : `방송 중에만 이 가격으로 살 수 있어요. 방송이 끝나면 ${formatPrice(liveDeal.listPrice)}으로 돌아가요.`}
+          </p>
+        </div>
+      ) : (
+        <div className={product.isVoiceRegistered ? "flex flex-wrap items-baseline gap-x-2" : "flex items-baseline gap-2"}>
+          {discountPercent > 0 && (
+            <span className="text-xl font-bold text-red-500">{discountPercent}%</span>
+          )}
+          <span className={priceClass}>
+            {isBrandAdmin ? `공급가 ${formatPrice(displayPrice)}` : formatPrice(displayPrice)}
+          </span>
+          {discountPercent > 0 && effectiveComparePrice && (
+            <span className="text-sm text-gray-400 line-through">
+              {formatPrice(effectiveComparePrice)}
+            </span>
+          )}
+        </div>
+      )}
+      <MarketPriceLine variant="detail" market={market} price={myPrice || undefined} />
+    </div>
+  );
+
+  const withPurchase = (detailBody: React.ReactNode) => catalogView ? (
+    <>
+      {detailBody}
+      <CatalogActionBar
+        productId={product.id}
+        productName={product.name}
+        role={session?.user?.role ?? null}
+        inMyShop={inMyShop}
+      />
+    </>
+  ) : (
+    <ProductBuySection
+      productId={product.id}
+      basePrice={displayPrice}
+      variants={variants}
+      optionGroups={optionGroups}
+      defaultSellerId={defaultSellerId}
+      fromLive={fromLive}
+      liveStreamId={liveDeal?.liveStreamId ?? (fromLive ? liveIdFromUrl : null)}
+      livePrice={liveDeal?.price ?? null}
+      quantity={qtyFromUrl}
+      productName={product.name}
+      saleClosed={saleClosed}
+      voiceStock={product.isVoiceRegistered ? product.totalStock : undefined}
+    >
+      {detailBody}
+    </ProductBuySection>
+  );
+
+  if (product.isVoiceRegistered) {
+    // 셀러가 사진을 추가했다면 자동 생성 카드보다 먼저 보여 준다.
+    const photos = allImages.filter((url) => !isNameCardPath(url));
+    const card = allImages.find(isNameCardPath);
+    const seller = sellerProducts.find((sp) => sp.sellerId === defaultSellerId)?.seller
+      ?? (product.sellerId && product.sellerId === defaultSellerId
+        ? await prisma.sellerProfile.findUnique({
+            where: { id: product.sellerId },
+            select: { shopName: true, shopLogo: true, slug: true },
+          })
+        : null);
+    // 일반 상품의 탭에서 불러오는 배송·교환 규정은 입력된 것만 표시한다.
+    const policies = await prisma.setting.findMany({
+      where: { key: { in: ["shippingPolicy", "refundPolicy"] } },
+      select: { key: true, value: true },
+    });
+    const shippingPolicy = policies.find((p) => p.key === "shippingPolicy")?.value.trim();
+    const refundPolicy = policies.find((p) => p.key === "refundPolicy")?.value.trim();
+    const sellerInfo = seller && (
+      <>
+        {seller.shopLogo && (
+          <SafeImage src={seller.shopLogo} alt="" width={28} height={28} className="h-7 w-7 shrink-0 rounded-full object-cover" />
+        )}
+        <span>{seller.shopName}</span>
+      </>
+    );
+
+    return (
+      <div className="bg-white pb-24 text-slate-900 [overflow-wrap:anywhere]" data-testid="voice-product-detail" data-voice-product={hideChrome ? "embedded" : "page"}>
+        {header}
+        {photos.length > 0 && <ProductImageGallery images={photos} productName={product.name} />}
+        <div className="bg-white px-4 py-5 sm:px-6 sm:py-6">
+          <div className="flex items-center gap-4 sm:gap-6">
+            {!photos.length && card && (
+              <SafeImage
+                src={card}
+                alt={`${product.name} 상품 카드`}
+                width={800}
+                height={800}
+                className="aspect-square h-auto w-[39%] max-w-[212px] shrink-0 rounded-2xl object-contain ring-1 ring-inset ring-black/5"
+              />
+            )}
+            <div className="min-w-0 flex-1">
+              {product.isLiveOnly && (
+                <span className="mb-2 inline-flex items-center gap-1 rounded-md bg-brand-50 px-2 py-1 text-xs font-bold text-brand-700">
+                  <Radio size={15} aria-hidden="true" /> 방송 상품
+                </span>
+              )}
+              <h1 className="break-keep !text-[clamp(18px,5.2vw,24px)] !font-bold !leading-snug tracking-tight">
+                {product.name}
+              </h1>
+              {!catalog && priceBlock}
+            </div>
+          </div>
+          {catalog && <div className="mt-4">{priceBlock}</div>}
+
+          {product.isLiveOnly && (
+            <div
+              data-testid="live-only-notice"
+              className={`mt-5 flex items-center gap-3 rounded-2xl p-3.5 text-sm leading-relaxed ${saleClosed ? "bg-slate-100 text-slate-700" : "bg-brand-50 text-brand-900"}`}
+            >
+              <Clock3 className="shrink-0" size={23} aria-hidden="true" />
+              <p className="break-keep">
+                {saleClosed ? (
+                  <><strong>이 방송 상품은 지금 판매 시간이 아니에요.</strong> 방송 중과 방송 종료 후 24시간 동안만 구매할 수 있어요.</>
+                ) : (
+                  <>방송에서 소개한 상품이에요. 방송이 끝나도 <strong className="text-brand-700">24시간 동안 구매</strong>할 수 있어요.</>
+                )}
+              </p>
+            </div>
+          )}
+
+          <dl className="mt-2 divide-y divide-slate-100 text-sm">
+            <div className="flex items-center justify-between gap-4 py-3.5">
+              <dt className="flex shrink-0 items-center gap-2 text-slate-600">
+                <Package size={17} aria-hidden="true" /> 남은 재고
+              </dt>
+              <dd className="font-bold tabular-nums">
+                {product.totalStock > 0 ? `${product.totalStock.toLocaleString("ko-KR")}개` : "품절"}
+              </dd>
+            </div>
+            <div className="flex items-start justify-between gap-4 py-3.5">
+              <dt className="flex shrink-0 items-center gap-2 text-slate-600">
+                <Truck size={17} aria-hidden="true" /> 배송 안내
+              </dt>
+              <dd className="break-keep text-right font-semibold">
+                {shippingLabel}
+                {remoteAreaFee > 0 && <p className="mt-1 text-xs font-normal text-slate-600">도서산간 +{formatPrice(remoteAreaFee)}</p>}
+              </dd>
+            </div>
+            {seller && (
+              <div className="flex items-center justify-between gap-4 pt-3.5">
+                <dt className="flex shrink-0 items-center gap-2 text-slate-600">
+                  <Store size={17} aria-hidden="true" /> 판매 셀러
+                </dt>
+                <dd className="text-right font-semibold">
+                  {hideChrome ? (
+                    <div className="flex items-center gap-2">{sellerInfo}</div>
+                  ) : (
+                    <Link href={`/shop/${seller.slug}`} className="flex min-h-10 items-center gap-2 text-brand-700 hover:underline">
+                      {sellerInfo}
+                      <ChevronRight size={16} className="shrink-0" aria-hidden="true" />
+                    </Link>
+                  )}
+                </dd>
+              </div>
+            )}
+          </dl>
+        </div>
+        {withPurchase(
+          <div className="divide-y divide-slate-100 bg-white px-4 sm:px-6">
+            {(product.description?.trim() || product.detailContent?.trim()) && (
+              <section className="space-y-3 border-t border-slate-100 py-5">
+                <h2 className="font-bold">상품 상세정보</h2>
+                {product.description && <p className="whitespace-pre-line text-sm leading-relaxed text-slate-700">{product.description}</p>}
+                {product.detailContent && (
+                  <div className="product-detail-content overflow-x-auto text-sm text-slate-700"
+                    dangerouslySetInnerHTML={{ __html: sanitizeHtml(product.detailContent) }} />
+                )}
+              </section>
+            )}
+            {product.reviews.length > 0 && (
+              <details className="py-4">
+                <summary className="cursor-pointer text-sm font-bold">리뷰 {product.reviews.length}개 · 평점 {avgRating.toFixed(1)}</summary>
+                <div className="mt-4" dangerouslySetInnerHTML={{ __html: reviewsHtml }} />
+              </details>
+            )}
+            {(shippingPolicy || refundPolicy) && (
+              <details className="space-y-3 py-4">
+                <summary className="cursor-pointer text-sm font-bold">배송·교환 안내</summary>
+                {shippingPolicy && <p className="whitespace-pre-line text-sm leading-relaxed text-slate-700">{shippingPolicy}</p>}
+                {refundPolicy && <RefundPolicyBlock text={refundPolicy} />}
+              </details>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   const detailBody = (
     <>
+      {product.isLiveOnly && (
+        <div className="mx-4 my-4 rounded-xl border border-brand-100 bg-brand-50 px-4 py-3 text-[13px] leading-relaxed text-brand-900" data-testid="live-only-notice">
+          {saleClosed
+            ? "이 방송 상품은 지금 판매 시간이 아니에요. 방송 중과 방송 종료 후 24시간 동안만 구매할 수 있어요."
+            : "방송에서 소개한 상품이에요. 방송이 끝나도 24시간 동안 구매할 수 있어요."}
+        </div>
+      )}
       {/* ── Seller Info ── 라이브 시청 화면에서 연 상세(from=live·끼워 넣은 창)에서는 다른 판매 셀러 목록을 숨긴다(2026-12-16) */}
       {sellerProducts.length > 0 && !hideChrome && (
         <>
@@ -255,17 +527,7 @@ export default async function ProductDetailPage({
 
   return (
     <div className="animate-fade-in pb-32 bg-white">
-      {/* ── Sticky Header (라이브 팝업/라이브 진입 시 전체 숨김) ── */}
-      {!hideChrome && (
-        <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-gray-100">
-          <div className="flex items-center justify-between px-3 h-14">
-            <BackLink fallback={backHref} className="-ml-1 p-1.5 text-gray-900 hover:opacity-60 transition-opacity" aria-label="뒤로 가기">
-              <Icon name="ArrowRight" size={28} strokeWidth={1.5} className="rotate-180" />
-            </BackLink>
-            <ShareButton title={product.name} />
-          </div>
-        </div>
-      )}
+      {header}
 
       {/* ── Product Images Gallery (Client Component) ── */}
       <ProductImageGallery images={allImages} productName={product.name} />
@@ -296,79 +558,7 @@ export default async function ProductDetailPage({
         )}
       </div>
 
-      {/* ── Price Block ── */}
-      {catalog ? (
-        <div className="px-4 pb-4">
-          {catalog.kind === "public" ? (
-            <div>
-              <p className="text-[11px] text-gray-400">정상 판매가</p>
-              <p className="text-xl font-bold text-gray-900 min-h-[28px]">
-                {catalog.listPrice !== null ? formatPrice(catalog.listPrice) : ""}
-              </p>
-              {catalogConfig?.guestNotice && (
-                <p className="mt-2 text-[12px] text-gray-500">{catalogConfig.guestNotice}</p>
-              )}
-            </div>
-          ) : (
-            <dl className="grid grid-cols-3 gap-2 text-center">
-              <div className="rounded-xl bg-gray-50 px-2 py-2.5">
-                <dt className="text-[11px] text-gray-400">정상 판매가</dt>
-                <dd className="text-[14px] font-semibold text-gray-500 line-through decoration-gray-300">
-                  {catalog.listPrice !== null ? formatPrice(catalog.listPrice) : "-"}
-                </dd>
-              </div>
-              <div className="rounded-xl bg-brand-50 px-2 py-2.5">
-                <dt className="text-[11px] text-brand-700">라이브 판매가</dt>
-                <dd className="text-[15px] font-bold text-gray-900">{formatPrice(catalog.salePrice)}</dd>
-              </div>
-              <div className="rounded-xl bg-gray-900 px-2 py-2.5">
-                <dt className="text-[11px] text-gray-300">{catalog.supply.type === "supply" ? "공급가" : "수수료"}</dt>
-                <dd className="text-[15px] font-bold text-white">
-                  {catalog.supply.type === "supply"
-                    ? formatPrice(catalog.supply.amount)
-                    : catalog.supply.rate !== null
-                      ? `${catalog.supply.rate}%`
-                      : formatPrice(catalog.supply.amount ?? 0)}
-                </dd>
-              </div>
-            </dl>
-          )}
-          <MarketPriceLine variant="detail" market={market} price={myPrice || undefined} />
-        </div>
-      ) : (
-      <div className="px-4 pb-4">
-        {liveDeal ? (
-          <div>
-            <div className="flex items-baseline gap-2 flex-wrap">
-              <span className="text-xl font-bold text-red-500">{Math.round((1 - liveDeal.price / liveDeal.listPrice) * 100)}%</span>
-              <span className="text-xl font-bold text-gray-900">{formatPrice(liveDeal.price)}</span>
-              <span className="text-sm text-gray-400 line-through">{formatPrice(liveDeal.listPrice)}</span>
-              <span className="text-[10px] bg-rose-50 text-rose-600 px-1.5 py-0.5 rounded-full font-bold">방송 특가</span>
-            </div>
-            <p className="mt-1 text-[11px] text-gray-500">
-              {liveDealUntil
-                ? `방송은 끝났지만 ${liveDealUntil.toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "numeric", minute: "2-digit" })}까지 이 가격으로 살 수 있어요. 그 뒤에는 ${formatPrice(liveDeal.listPrice)}으로 돌아가요.`
-                : `방송 중에만 이 가격으로 살 수 있어요. 방송이 끝나면 ${formatPrice(liveDeal.listPrice)}으로 돌아가요.`}
-            </p>
-          </div>
-        ) : (
-        <div className="flex items-baseline gap-2">
-          {discountPercent > 0 && (
-            <span className="text-xl font-bold text-red-500">{discountPercent}%</span>
-          )}
-          <span className="text-xl font-bold text-gray-900">
-            {isBrandAdmin ? `공급가 ${formatPrice(displayPrice)}` : formatPrice(displayPrice)}
-          </span>
-          {discountPercent > 0 && effectiveComparePrice && (
-            <span className="text-sm text-gray-400 line-through">
-              {formatPrice(effectiveComparePrice)}
-            </span>
-          )}
-        </div>
-        )}
-        <MarketPriceLine variant="detail" market={market} price={myPrice || undefined} />
-      </div>
-      )}
+      {priceBlock}
 
       <div className="h-2 bg-gray-50" />
 
@@ -397,34 +587,7 @@ export default async function ProductDetailPage({
 
       <div className="h-2 bg-gray-50" />
 
-      {/* ── Variants / Options + Seller Info + Tabs + Fixed Bottom Bar ──
-          옵션 선택 상태를 하단 구매 버튼과 공유하기 위해 클라이언트 컴포넌트로 묶음 */}
-      {catalogView ? (
-        <>
-          {detailBody}
-          <CatalogActionBar
-            productId={product.id}
-            productName={product.name}
-            role={session?.user?.role ?? null}
-            inMyShop={inMyShop}
-          />
-        </>
-      ) : (
-        <ProductBuySection
-          productId={product.id}
-          basePrice={displayPrice}
-          variants={variants}
-          optionGroups={optionGroups}
-          defaultSellerId={defaultSellerId}
-          fromLive={fromLive}
-          liveStreamId={liveDeal?.liveStreamId ?? (fromLive ? liveIdFromUrl : null)}
-          livePrice={liveDeal?.price ?? null}
-          quantity={qtyFromUrl}
-          productName={product.name}
-        >
-          {detailBody}
-        </ProductBuySection>
-      )}
+      {withPurchase(detailBody)}
     </div>
   );
 }

@@ -12,6 +12,8 @@ const db = new PrismaClient();
 const tag = randomUUID().slice(0, 8);
 const controls = '[data-testid="live-product-controls"]';
 const quick = '[data-testid="quick-live-product"]';
+const shipping = quick + ' [data-testid="live-shipping-field"]';
+const review = quick + ' [data-testid="quick-live-review"]';
 const ordered = 'ol[aria-label="방송 상품 순서"]';
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const goto = (page, path) => page.goto(origin + path, { waitUntil: "domcontentloaded", timeout: 120000 });
@@ -58,21 +60,82 @@ async function click(page, label) {
       b.offsetWidth && !b.disabled && b.innerText.trim().startsWith(text)), {}, label);
   await button.asElement().click();
 }
-async function fill(page, name, price) {
-  await page.waitForSelector(quick);
-  const fields = await page.$$(quick + " input:not([type=file])");
-  await fields[0].click();
-  await page.keyboard.type(name);
-  await fields[1].type("125000");
-  if (price) await fields[2].type(price);
+async function setField(page, field, text) {
+  const input = await page.waitForSelector(quick + ' input[name="' + field + '"]', { visible: true });
+  await input.click();
+  await input.evaluate(el => el.select());
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type(text);
 }
-async function submit(page, label) {
+async function chooseShipping(page, label) {
+  await page.$eval(shipping, (field, label) => {
+    [...field.querySelectorAll("button")].find(b => b.innerText.trim() === label).click();
+  }, label);
+  await page.waitForFunction((selector, label) =>
+    document.querySelector(selector + ' button[aria-pressed="true"]')?.innerText.trim() === label, {}, shipping, label);
+}
+async function fitQuick(page) {
+  const width = page.viewport().width;
+  assert.ok(await page.$eval(quick, field => {
+    const dlg = field.closest('[role="dialog"]');
+    return [dlg, field, ...field.querySelectorAll('button,fieldset,dd')].every(el => el.scrollWidth <= el.clientWidth + 1);
+  }), width + "px 빠른 등록 가로 넘침");
+}
+async function fill(page, name, defaults, price) {
+  await page.waitForSelector(quick);
+  await setField(page, "name", name);
+  await setField(page, "basePrice", "125000");
+  if (price) await setField(page, "livePrice", price);
+  assert.equal(await page.$eval(quick + ' input[name="stock"]', el => el.value), "", "재고를 임의로 채우지 않음");
+  if (price) {
+    await invalidAmount(page, "stock", "", "재고를 입력");
+    await invalidAmount(page, "stock", "0", "1 이상");
+  }
+  await setField(page, "stock", "24");
+  await page.waitForSelector(shipping + ' button[aria-pressed="true"]');
+  const selected = await page.$eval(shipping, field => ({
+    mode: field.querySelector('button[aria-pressed="true"]').innerText.trim(),
+    fee: field.querySelector('input[name="shippingFee"]')?.value || "",
+    threshold: field.querySelector('input[name="freeShippingThreshold"]')?.value || "",
+  }));
+  assert.deepEqual(selected, {
+    mode: defaults.freeShippingThreshold ? "조건부 무료배송" : defaults.shippingFee ? "유료배송" : "무료배송",
+    fee: defaults.shippingFee ? String(defaults.shippingFee) : "",
+    threshold: defaults.freeShippingThreshold ? String(defaults.freeShippingThreshold) : "",
+  }, "상품별 수정과 관계없이 화면을 열 때 셀러 기본 배송 조건을 적용");
+  await fitQuick(page);
+}
+async function invalidAmount(page, field, value, message) {
+  await setField(page, field, value);
+  await click(page, "등록 내용 확인");
+  await page.waitForFunction((selector, message) =>
+    document.querySelector(selector)?.closest('[role="dialog"]').querySelector('[role="alert"]')?.innerText.includes(message),
+    {}, quick, message);
+  assert.equal(await page.$(review), null);
+}
+async function preview(page, name, expected) {
+  await click(page, "등록 내용 확인");
+  await page.waitForSelector(review, { visible: true });
+  const text = await page.$eval(review, el => el.innerText.replace(/\s+/g, " "));
+  for (const value of [name, "125,000원", "24개", ...expected]) {
+    assert.ok(text.includes(value), "등록 전 확인 누락 " + value + " / " + text);
+  }
+  assert.equal(await db.product.count({ where: { name } }), 0, "확인 단계에서는 상품을 만들지 않음");
+  await fitQuick(page);
+}
+async function submit(page, label, fee, threshold = null) {
   const result = page.waitForResponse(r => r.url() === origin + "/api/products/register" && r.request().method() === "POST");
   await click(page, label);
   const response = await result;
   const data = await response.json();
   assert.equal(response.status(), 200, data.error);
   await page.waitForSelector(quick, { hidden: true });
+  const row = await db.product.findUniqueOrThrow({ where: { id: data.product.id },
+    select: { totalStock: true, shippingFee: true, freeShipping: true, freeShippingThreshold: true } });
+  assert.equal(row.totalStock, 24);
+  assert.equal(Number(row.shippingFee), fee);
+  assert.equal(row.freeShipping, fee === 0);
+  assert.equal(row.freeShippingThreshold == null ? null : Number(row.freeShippingThreshold), threshold);
   return data.product.id;
 }
 async function snapshot(page, name) {
@@ -94,7 +157,9 @@ async function run() {
     seller = await db.sellerProfile.findUniqueOrThrow({ where: { userId: "klb-dev-live" } });
     assert.equal(await db.liveStream.count({ where: { sellerId: seller.id, status: "LIVE" } }), 0, "개발 셀러의 방송이 진행 중이에요.");
     const firstName = "프리미엄 겨울 한정 구성 캐시미어 가디건 롱슬리브 레이어드 세트 " + tag;
-    const first = await post(host, "/api/products/register", { name: firstName, basePrice: 12345678, stock: 20 });
+    const first = await post(host, "/api/products/register", {
+      name: firstName, basePrice: 12345678, stock: 20, shippingFee: 4200, freeShipping: false, freeShippingThreshold: 100000,
+    });
     assert.equal(first.status, 200, first.data.error);
     const firstId = first.data.product.id;
     const created = await post(host, "/api/live", { action: "create", title: "라이브 상품 등록 점검 " + tag, productIds: [firstId] });
@@ -130,13 +195,34 @@ async function run() {
     console.log("통과 · 구매자와 다른 셀러에게 관리 버튼 미표시");
 
     await host.bringToFront();
+    const defaults = await host.evaluate(async () => (await (await fetch("/api/seller/live/assistant/command", { cache: "no-store" })).json()).shippingDefaults);
+    assert.ok(defaults && Number.isInteger(defaults.shippingFee), "셀러 기본 배송 조건을 조회할 수 있어야 함");
     await host.$eval(controls, node => node.scrollIntoView({ block: "center" }));
     await snapshot(host, "dashboard");
     await host.click(controls + " button:nth-child(2)");
     const secondName = "여성 울 니트 특별 구성 " + tag;
-    await fill(host, secondName, "89000");
+    await fill(host, secondName, defaults, "89000");
+    await chooseShipping(host, "조건부 무료배송");
+    await invalidAmount(host, "shippingFee", "0", "배송비");
+    await invalidAmount(host, "shippingFee", "1000000", "배송비");
+    await setField(host, "shippingFee", "3000");
+    await invalidAmount(host, "freeShippingThreshold", "0", "무료배송 기준");
+    await invalidAmount(host, "freeShippingThreshold", "100000000", "무료배송 기준");
+    await setField(host, "freeShippingThreshold", "150000");
     await snapshot(host, "quick");
-    const secondId = await submit(host, "등록하고 바로 소개");
+    await preview(host, secondName, ["89,000원", "바로 소개", "3,000원", "150,000원 이상 무료배송"]);
+    await click(host, "수정하기");
+    await setField(host, "shippingFee", "3500");
+    for (const width of [320, 375, 430]) {
+      await host.setViewport({ width, height: width === 320 ? 640 : 812, isMobile: true, hasTouch: true });
+      await fitQuick(host);
+      await snapshot(host, "shipping-" + width);
+    }
+    await host.setViewport({ width: 375, height: 812, isMobile: true, hasTouch: true });
+    await preview(host, secondName, ["89,000원", "바로 소개", "3,500원", "150,000원 이상 무료배송"]);
+    await snapshot(host, "review");
+    const secondId = await submit(host, "등록하고 바로 소개", 3500, 150000);
+    console.log("통과 · 기본 배송 조건 자동 적용, 배송비·기준액 범위 검사, 확인 후 수정, 조건부 무료배송 저장");
     const start = Date.now();
     await buyer.waitForFunction(n => document.body.innerText.includes(n) && document.body.innerText.includes("89,000원"), { polling: 50, timeout: 30000 }, secondName);
     console.log("통과 · 방송 카드에서 등록한 특가 상품을 구매자가 새로고침 없이 확인", Date.now() - start, "ms");
@@ -159,9 +245,13 @@ async function run() {
     await host.click('[aria-label="2번 위로 이동"]');
     await host.type('[aria-label="2번 방송 특가"]', "79000");
     await host.click('[data-testid="quick-product-manage"]');
-    await fill(host, "방송 목록 추가 " + tag);
+    const thirdName = "방송 목록 추가 " + tag;
+    await fill(host, thirdName, defaults);
+    await chooseShipping(host, "유료배송");
+    await setField(host, "shippingFee", "3000");
     await click(host, "목록에만 추가");
-    const thirdId = await submit(host, "등록하고 방송에 추가");
+    await preview(host, thirdName, ["목록에만 추가", "3,000원"]);
+    const thirdId = await submit(host, "등록하고 방송에 추가", 3000);
     assert.equal(await host.$eval('[aria-label="2번 방송 특가"]', el => el.value), "79000");
     const saved = () => db.liveStreamProduct.findMany({ where: { liveStreamId: live.id }, orderBy: { sortOrder: "asc" } });
     let rows = await saved();
@@ -194,8 +284,11 @@ async function run() {
     assert.equal(rows[1].isVisible, false);
     assert.deepEqual(rows.filter(r => r.isActive).map(r => r.productId), [thirdId]);
     await host.click(controls + " button:nth-child(2)");
-    await fill(host, "시청 화면에서 등록 " + tag);
-    const fourthId = await submit(host, "등록하고 바로 소개");
+    const fourthName = "시청 화면에서 등록 " + tag;
+    await fill(host, fourthName, defaults);
+    await chooseShipping(host, "무료배송");
+    await preview(host, fourthName, ["바로 소개", "무료배송"]);
+    const fourthId = await submit(host, "등록하고 바로 소개", 0);
     rows = await saved();
     assert.deepEqual(rows.map(r => r.sortOrder), [0, 1, 2, 3]);
     assert.deepEqual(rows.filter(r => r.isActive).map(r => r.productId), [fourthId]);

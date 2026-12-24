@@ -34,7 +34,7 @@ export default async function HostRoomWorkspace({ hostType, query }: { hostType:
   const slot = slots.find(s => s.sellerId === query.room);
   if (!slot) return unavailable;
   const room = slot.sellerId;
-  const panel = typeof query.panel === "string" && ["vod","channels","overlay","bot","settings","games","orders","shop","shortform","alimtalk"].includes(query.panel) ? query.panel : "live";
+  const panel = typeof query.panel === "string" && ["assistant","vod","channels","overlay","bot","settings","games","orders","shop","shortform","alimtalk"].includes(query.panel) ? query.panel : "live";
   if (slot.slotNo !== 1 && ["shop", "shortform", "alimtalk", "settings", "bot", "channels"].includes(panel)) return unavailable;
   return (
     <HostRoomToolbar key={room} hostType={hostType} name={host.name} slot={slot} slots={slots} studioId={slots[0].sellerId}

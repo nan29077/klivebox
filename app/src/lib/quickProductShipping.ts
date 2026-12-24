@@ -53,6 +53,8 @@ export interface ShippingPlan {
 
 /** 배송비로 넣을 수 있는 최대값 (오타로 억 단위가 들어가는 것만 막는다) */
 export const SHIPPING_FEE_MAX = 999_999;
+/** 조건부 무료배송을 적용할 주문 금액의 최댓값 */
+export const FREE_SHIPPING_THRESHOLD_MAX = 99_999_999;
 /** 1인 최대 구매수량으로 넣을 수 있는 최대값 */
 export const MAX_QTY_LIMIT = 999;
 /** 상품마다 따로 지정하지 않았을 때의 1인 최대 구매수량 */
@@ -80,7 +82,7 @@ export function cleanMaxQty(v: unknown): number | null {
 export function cleanFreeShippingThreshold(v: unknown): number | null {
   if (v === null || v === undefined || v === "") return null;
   const n = Math.round(Number(v));
-  if (!Number.isFinite(n) || n <= 0 || n > 99_999_999) return null;
+  if (!Number.isFinite(n) || n <= 0 || n > FREE_SHIPPING_THRESHOLD_MAX) return null;
   return n;
 }
 

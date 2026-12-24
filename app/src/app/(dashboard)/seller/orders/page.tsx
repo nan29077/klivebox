@@ -60,8 +60,10 @@ export default async function SellerOrdersPage({
     ]),
   ];
   const products = productIds.length
-    ? await prisma.product.findMany({ where: { id: { in: productIds } }, select: { id: true, name: true, thumbnail: true, basePrice: true } })
+    ? await prisma.product.findMany({ where: { id: { in: productIds } }, select: { id: true, name: true, thumbnail: true, basePrice: true, isVoiceRegistered: true } })
     : [];
+  // 말로 등록한 상품(AI 비서)은 주문 내역에서도 구분해 보여 준다
+  const voiceIds = new Set(products.filter((p) => p.isVoiceRegistered).map((p) => p.id));
   const productThumbMap = Object.fromEntries(products.map((p) => [p.id, p.thumbnail]));
   const productNameMap = Object.fromEntries(products.map((p) => [p.id, p.name]));
   const productPriceMap = Object.fromEntries(products.map((p) => [p.id, Number(p.basePrice)]));
@@ -175,6 +177,7 @@ export default async function SellerOrdersPage({
       quantity: i.quantity,
       totalPrice: Number(i.totalPrice),
       thumbnail: productThumbMap[i.productId] || null,
+      isVoiceRegistered: voiceIds.has(i.productId),
     })),
     feeInfo: feeMap[o.id] ?? null,
     deliveryStatus: (o as any).deliveryStatus || null,

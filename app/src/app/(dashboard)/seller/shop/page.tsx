@@ -2,6 +2,7 @@ import { CREW_LABEL } from "@/lib/accountLabels";
 import { Icon } from '@/components/shared/Icon';
 import { redirect } from "next/navigation";
 import { hostRoomSession } from "@/lib/live/hostRoom";
+import { parseManualIds } from "@/lib/live/manualLive";
 import { prisma } from "@/lib/prisma";
 import {Link2} from 'lucide-react';
 import ShopLinkButton from "@/components/shared/ShopLinkButton";
@@ -64,6 +65,13 @@ export default async function SellerShopPage({ searchParams }: { searchParams?: 
       })
     : [];
 
+  // 말로 등록한 방송 전용 상품은 AI 비서에서 관리하므로 이 화면의 선택 목록에서는 뺀다
+  const manualIds = parseManualIds(seller.manualLiveProductIds);
+  const liveOnlyIds = manualIds.length
+    ? new Set((await prisma.product.findMany({ where: { id: { in: manualIds }, isLiveOnly: true }, select: { id: true } })).map((p) => p.id))
+    : new Set<string>();
+  const regularManualIds = manualIds.filter((id) => !liveOnlyIds.has(id));
+
   const pastBroadcastItems = endedLives.map((l) => ({
     id: l.id,
     title: l.title,
@@ -85,6 +93,7 @@ export default async function SellerShopPage({ searchParams }: { searchParams?: 
         sellerId: seller.id,
         isActive: true,
         product: {
+          isLiveOnly: false,
           OR: [
             { brandId: null },
             { brand: { assignedNodeId: null } },
@@ -208,9 +217,7 @@ export default async function SellerShopPage({ searchParams }: { searchParams?: 
             isManualLive: seller.isManualLive ?? false,
             livePlatform: seller.livePlatform ?? null,
             liveLink: seller.liveLink ?? null,
-            manualLiveProductIds: (() => {
-              try { return JSON.parse((seller as any).manualLiveProductIds || "[]"); } catch { return []; }
-            })(),
+            manualLiveProductIds: regularManualIds,
           }}
         />
       </div>

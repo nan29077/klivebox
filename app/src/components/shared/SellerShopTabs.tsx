@@ -20,6 +20,8 @@ interface ProductInfo {
   thumbnail: string | null;
   basePrice: number;
   comparePrice?: number | null;
+  /** 방송 전용 상품을 파는 셀러(채널 방송실은 샵과 다를 수 있다) */
+  buySellerId?: string | null;
 }
 
 interface LiveProduct {
@@ -42,6 +44,8 @@ interface LiveInfo {
   scheduledAt?: string | null;
   startedAt?: string | null;
   endedAt?: string | null;
+  /** 방송 전용 상품을 살 수 있는 마감 시각(종료 후 24시간) */
+  buyableUntil?: string | null;
   products: LiveProduct[];
 }
 
@@ -51,6 +55,8 @@ interface ManualProduct {
   thumbnail: string | null;
   basePrice: number;
   comparePrice?: number | null;
+  /** YouTube만 방송이 끝난 방송 전용 상품의 구매 마감 시각 */
+  buyableUntil?: string | null;
 }
 
 interface DirectProduct {
@@ -99,6 +105,11 @@ function liveMinPrice(live: LiveInfo): number | null {
 function formatBroadcastDate(dateStr: string | null | undefined): string {
   if (!dateStr) return "방송일 미정";
   return new Date(dateStr).toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "short" });
+}
+
+/** 방송 전용 상품 구매 마감 표시 — 예: 12월 25일 오후 9:30 */
+function formatUntil(dateStr: string): string {
+  return new Date(dateStr).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" });
 }
 
 function formatThumbnailDate(dateStr: string | null | undefined): string {
@@ -287,7 +298,7 @@ export default function SellerShopTabs({
                       return (
                         <Link
                           key={lp.id}
-                          href={`/products/${lp.product.id}?${sellerId ? `sellerId=${sellerId}&` : ""}${lp.livePrice ? `live=${currentLive.id}&` : ""}ref=${sellerSlug}`}
+                          href={`/products/${lp.product.id}?${lp.product.buySellerId || sellerId ? `sellerId=${lp.product.buySellerId || sellerId}&` : ""}${lp.livePrice ? `live=${currentLive.id}&` : ""}ref=${sellerSlug}`}
                           prefetch={true}
                           className="flex items-center gap-2.5 p-2.5 rounded-xl bg-red-50 border border-red-100 hover:bg-red-100 transition-colors"
                         >
@@ -383,7 +394,7 @@ export default function SellerShopTabs({
             <div className="flex items-center gap-2 mb-1">
               <Icon name="Calendar" size={14} className="text-gray-500" />
               <h2 className="text-[15px] font-bold text-gray-900">지난 방송 상품</h2>
-              <span className="text-[10px] text-gray-400">{endedLives.length}회 방송</span>
+              {endedLives.length > 0 && <span className="text-[10px] text-gray-400">{endedLives.length}회 방송</span>}
             </div>
 
             {/* 셀러가 고른 라이브 노출 상품('라이브 중 표시' 꺼짐) — 2026-11-25 */}
@@ -400,6 +411,9 @@ export default function SellerShopTabs({
                     <div className="flex-1 min-w-0">
                       <p className="text-[11px] font-medium text-gray-900 line-clamp-2">{p.name}</p>
                       <span className="text-[11px] font-bold text-gray-900 mt-1 block">{p.basePrice.toLocaleString()}원</span>
+                      {p.buyableUntil && (
+                        <span className="mt-1 block text-[10px] font-semibold leading-snug text-brand-700">{formatUntil(p.buyableUntil)}까지 구매 가능</span>
+                      )}
                     </div>
                   </Link>
                 ))}
@@ -456,6 +470,11 @@ export default function SellerShopTabs({
                           {minPrice.toLocaleString()}원~
                         </p>
                       )}
+                      {live.buyableUntil && (
+                        <p className="mt-1 text-[10px] font-semibold leading-snug text-brand-700" data-testid="shop-buyable-until">
+                          방송 전용 상품은 {formatUntil(live.buyableUntil)}까지 구매할 수 있어요
+                        </p>
+                      )}
                     </div>
                     <Icon name="ChevronDown" size={18} className={`text-gray-300 flex-shrink-0 transition-transform ${isOpen ? "rotate-180" : ""}`} />
                   </button>
@@ -471,7 +490,7 @@ export default function SellerShopTabs({
                             return (
                               <Link
                                 key={lp.id}
-                                href={`/products/${lp.product.id}?${sellerId ? `sellerId=${sellerId}&` : ""}ref=${sellerSlug}`}
+                                href={`/products/${lp.product.id}?${lp.product.buySellerId || sellerId ? `sellerId=${lp.product.buySellerId || sellerId}&` : ""}ref=${sellerSlug}`}
                                 prefetch={true}
                                 className="flex items-center gap-2.5 p-2.5 rounded-xl bg-red-50 border border-red-100 hover:bg-red-100 transition-colors"
                               >

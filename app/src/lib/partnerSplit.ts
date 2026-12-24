@@ -100,7 +100,7 @@ export function calcItem(opts: {
   const supply = Math.max(0, Math.round(opts.supply));
   const feeRate = Number(opts.feeRate) || 0;
   const fee = Math.round((payBase * feeRate * 1.1) / 100);
-  const kind = opts.partnerId && opts.kind && opts.type !== "direct" ? opts.kind : null;
+  const kind = opts.partnerId && opts.kind ? opts.kind : null;
   const rates = kind ? opts.rates ?? null : null;
   const partnerRate = rates ? rates.partnerRate : 0;
   const bonusRate = rates ? rates.bonusRate : 0;
@@ -117,7 +117,7 @@ export function calcItem(opts: {
     partnerShare -= shortfallFromPartner;
     sellerNet = 0;
   }
-  const bonus = kind === "SUPPLIED" ? Math.round(((bonusBase === "SUPPLY" ? supply : payBase) * bonusRate) / 100) : 0;
+  const bonus = kind === "SUPPLIED" && opts.type !== "direct" ? Math.round(((bonusBase === "SUPPLY" ? supply : payBase) * bonusRate) / 100) : 0;
   const partnerTotal = kind ? (kind === "SOURCED" ? supply : 0) + partnerShare + bonus : 0;
   const hq = !!opts.hq && opts.type !== "direct" && kind !== "SOURCED";
   const hqRate = hq ? Number(opts.hqRate) || 0 : 0;
@@ -257,6 +257,7 @@ export class SplitRateBook {
     private bonusDefault: { bonusRate: number; bonusBase: BonusBase },
     readonly locked: boolean,
     readonly hqRate: number = DEFAULT_HQ_FEE_RATE,
+    private channelPartner: Map<string, string> = new Map(), // 파트너 채널 방송실(숨은 셀러) → 파트너
   ) {}
 
   /** 지금 설정 기준 비율(주문 기록 무시) */
@@ -270,21 +271,36 @@ export class SplitRateBook {
     return { partnerRate: DEFAULT_PARTNER_RATE, bonusRate, bonusBase, source: "DEFAULT" };
   }
 
+  /** 파트너 채널 방송실에서 바로 등록한 상품의 비율 */
+  channelRates(): SplitRates {
+    return { partnerRate: 100, bonusRate: 0, bonusBase: this.bonusDefault.bonusBase, source: "SELLER" };
+  }
+
   sellerPartnerOf(sellerId: string | null | undefined): string | null {
     return sellerId ? this.sellerPartner.get(sellerId) ?? null : null;
+  }
+
+  /** 파트너 채널 방송실이면 그 파트너 id */
+  channelPartnerOf(sellerId: string | null | undefined): string | null {
+    return sellerId ? this.channelPartner.get(sellerId) ?? null : null;
   }
 
   /**
    * 이 주문 상품의 파트너 배분: 고정 이후에는 주문 시점 기록만 사용하고, 고정 전에는
    * 직접 소싱 상품 → 그 파트너 / 그 밖의 공급 상품 → 판매 셀러의 지금 소속 파트너.
+   * 셀러 직접 등록 상품은 배분하지 않는다. 다만 파트너 채널 방송실에서 바로 등록한 상품(말로 등록·빠른 등록, 2026-12-24)은
+   * 방송실 매출이 모두 파트너 것이므로 100% 파트너 몫으로 계산한다(추가 수수료 없음).
    */
   resolve(opts: { orderItemId?: string | null; sellerId?: string | null; sourcedPartnerId?: string | null; type: ItemType }): { partnerId: string; kind: PartnerKind; rates: SplitRates } | null {
-    if (!PARTNER_SPLIT_ENABLED || opts.type === "direct") return null;
+    if (!PARTNER_SPLIT_ENABLED) return null;
+    const channel = opts.type === "direct" ? this.channelPartnerOf(opts.sellerId) : null;
+    if (opts.type === "direct" && !channel) return null;
     if (this.locked && opts.orderItemId) {
       const s = this.snaps.get(opts.orderItemId);
       if (!s) return null; // 고정 당시 미소속 주문은 이후 소속에도 배분하지 않는다
       return { partnerId: s.middleAdminId, kind: s.kind, rates: { partnerRate: s.partnerRate, bonusRate: s.bonusRate, bonusBase: s.bonusBase, source: "ORDER" } };
     }
+    if (channel) return { partnerId: channel, kind: "SUPPLIED", rates: this.channelRates() };
     if (opts.sourcedPartnerId) {
       // 파트너 직접 소싱 상품은 그 파트너 소속 셀러만 팔 수 있다. 소속이 다르면(옮긴 경우) 배분 없이 기존처럼 계산
       const sp = this.sellerPartnerOf(opts.sellerId);
@@ -306,6 +322,7 @@ export async function loadSplitRateBook(
   const sellerRates = new Map<string, { middleAdminId: string; partnerRate: number }>();
   const sellerPartner = new Map<string, string | null>();
   const snaps = new Map<string, Snap>();
+  const channelPartner = new Map<string, string>();
   const clean = (it?: Iterable<string | null | undefined>) => [...new Set([...(it ?? [])].filter((x): x is string => !!x))];
   const sids = clean(opts.sellerIds);
   const oids = clean(opts.orderItemIds);
@@ -314,6 +331,10 @@ export async function loadSplitRateBook(
   if (sids.length) {
     const rows = await db.sellerProfile.findMany({ where: { id: { in: sids } }, select: { id: true, middleAdminId: true } });
     for (const r of rows) sellerPartner.set(r.id, r.middleAdminId ?? null);
+    // 채널 표가 없는 설치(P2021)에서는 방송실이 없다. 그 밖의 오류는 정산이 틀어지지 않게 그대로 올린다.
+    const slots = await db.kliveboxLiveChannelSlot?.findMany({ where: { sellerId: { in: sids }, hostType: "PARTNER" }, select: { sellerId: true, hostId: true } })
+      .catch((e: any) => { if (e?.code === "P2021") return []; throw e; });
+    for (const r of slots ?? []) channelPartner.set(r.sellerId, r.hostId);
   }
   const bonusDefault = await getBonusDefaults(db);
   const ready = await partnerSplitReady();
@@ -336,7 +357,7 @@ export async function loadSplitRateBook(
         bonusBase: toBase(r.bonusBase) ?? DEFAULT_BONUS_BASE,
       });
   }
-  return new SplitRateBook(partners, sellerRates, sellerPartner, snaps, bonusDefault, !!lockedAt);
+  return new SplitRateBook(partners, sellerRates, sellerPartner, snaps, bonusDefault, !!lockedAt, DEFAULT_HQ_FEE_RATE, channelPartner);
 }
 
 // ───── 주문 하나 계산 (할인을 상품 금액 비율로 나눠 결제 금액을 만든다) ─────
@@ -397,7 +418,13 @@ async function snapRowsForOrder(order: any, book: SplitRateBook, productOf: (id:
   for (const it of order.items) {
     const live = productOf(it.productId);
     const b = itemBasics(it, live, order.sellerId, 5);
-    if (!b || b.type === "direct") continue;
+    if (!b) continue;
+    const channel = b.type === "direct" ? book.channelPartnerOf(order.sellerId) : null;
+    if (channel) {
+      const { partnerRate, bonusRate, bonusBase } = book.channelRates();
+      out.push({ orderItemId: it.id, orderId: order.id, middleAdminId: channel, kind: "SUPPLIED", partnerRate, bonusRate, bonusBase });
+    }
+    if (b.type === "direct") continue;
     // 고정 기록을 만들 때는 '지금 설정'으로 판정한다(기존 기록 무시)
     const sourced = sourcedPartnerOf(it, live);
     let partnerId: string | null = null;

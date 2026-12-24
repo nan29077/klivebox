@@ -36,6 +36,8 @@ interface ProductInfo {
   reviewCount: number;
   description?: string | null;
   totalStock?: number;
+  /** 방송에서 만든 상품 — [방송 상품 관리]에서 따로 보여 준다 */
+  isLiveOnly?: boolean;
 }
 
 interface ShopProductItem {
@@ -88,7 +90,8 @@ const priceOf = (sp: ShopProductItem) => sp.product.basePrice;
 const REQUEST_PAGE_SIZE = 20;
 
 export default function SellerProductTabs({ data }: { data: TabData }) {
-  const { shopProducts, brands = [], currentUserId, currentSellerId, availableProductsCount, directProductCount, partnerName, partnerProductsCount } = data;
+  const { shopProducts: allShopProducts, brands = [], currentUserId, currentSellerId, availableProductsCount, directProductCount, partnerName, partnerProductsCount } = data;
+  const shopProducts = allShopProducts.filter((sp) => !sp.product.isLiveOnly);
   const { appConfirm, appAlert } = useAppDialog();
   const router = useRouter();
   // 상품신청 메뉴 노출은 최고관리자 권한설정(productRequest 토글)을 따른다.

@@ -11,7 +11,7 @@ import { formatPrice } from "@/lib/format";
 import QuickLiveProductModal, { type QuickCreatedProduct } from "./QuickLiveProductModal";
 
 type Product = Pick<QuickCreatedProduct, "id" | "name" | "thumbnail" | "basePrice"> & {
-  saleState?: "ON" | "SOLD_OUT" | "ENDED";
+  saleState?: "ON" | "SOLD_OUT" | "ENDED" | "WAIT";
 };
 type SavedRow = { saleState?: Product["saleState"]; product: Product; livePrice: number | null; isVisible: boolean; isActive: boolean };
 type Draft = {
@@ -199,7 +199,7 @@ function ProductList({ draft, isLive, change }: { draft: Draft; isLive: boolean;
                   <p className="line-clamp-2 break-all text-sm font-semibold leading-snug text-gray-900" title={product.name}>{product.name}</p>
                   <p className="mt-0.5 whitespace-nowrap text-xs font-medium tabular-nums text-gray-600">{formatPrice(product.basePrice)}</p>
                   {product.saleState && product.saleState !== "ON" && (
-                    <p className="mt-1 text-xs font-semibold text-red-700">{product.saleState === "SOLD_OUT" ? "품절" : "판매 종료"}</p>
+                    <p className="mt-1 text-xs font-semibold text-red-700">{product.saleState === "SOLD_OUT" ? "품절" : product.saleState === "WAIT" ? "방송 시작 후 구매" : "판매 종료"}</p>
                   )}
                 </div>
                 <button type="button" aria-label={`${number}번 방송에서 제외`} className="-mr-1 shrink-0 rounded-lg p-2 text-gray-500 hover:bg-red-50 hover:text-red-600"

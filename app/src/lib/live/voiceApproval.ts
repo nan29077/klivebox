@@ -1,0 +1,47 @@
+import "server-only";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { checkProductName, parsePositivePrice, parseStock } from "@/lib/productInput";
+import { parseLiveShipping, type LiveShipping } from "@/lib/live/liveShipping";
+
+type Draft = { liveId: string; name: string; price: number; stock: number } & LiveShipping;
+
+// 확인 뒤 방송 장면 캡처·업로드 시간까지 허용한다. 승인 내용은 별도 저장하지 않는다.
+const VALID_MS = 90_000;
+
+function signature(sellerId: string, draft: Draft, expires: string, id: string) {
+  const secret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
+  if (!secret) throw new Error("음성 등록 확인 설정이 없습니다.");
+  const { liveId, name, price, stock, shippingFee, freeShippingThreshold } = draft;
+  const payload = JSON.stringify(["voice-registration-v3", sellerId, liveId, name, price, stock, shippingFee, freeShippingThreshold, expires, id]);
+  return createHmac("sha256", secret).update(payload).digest();
+}
+
+/** 듣기 API에서 명확한 확인 답변을 받았을 때만 호출한다. */
+export function issueVoiceApproval(sellerId: string, raw: unknown, now = Date.now()): string | null {
+  if (typeof raw !== "string" || !raw || raw.length > 2_048) return null;
+  let draft: Draft;
+  try {
+    const input = JSON.parse(raw);
+    const { liveId, name, price, stock } = input;
+    if (typeof liveId !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(liveId)) return null;
+    if (!Number.isSafeInteger(price) || !Number.isSafeInteger(stock) || stock < 1) return null;
+    draft = {
+      liveId, name: checkProductName(name), price: parsePositivePrice(price, "판매가"),
+      stock: parseStock(stock), ...parseLiveShipping(input),
+    };
+  } catch { return null; }
+  const expires = String(now + VALID_MS);
+  const id = randomUUID();
+  return `${expires}.${id}.${signature(sellerId, draft, expires, id).toString("hex")}`;
+}
+
+/** 승인된 상품과 일치할 때만 slug에 사용할 일회성 등록 번호를 반환한다. */
+export function voiceApprovalId(sellerId: string, draft: Draft, token: unknown, now = Date.now()): string | null {
+  if (typeof token !== "string") return null;
+  const match = /^(\d{13})\.([0-9a-f-]{36})\.([0-9a-f]{64})$/.exec(token);
+  if (!match) return null;
+  const [, expires, id, mac] = match;
+  if (Number(expires) <= now) return null;
+  const expected = signature(sellerId, draft, expires, id);
+  return timingSafeEqual(expected, Buffer.from(mac, "hex")) ? id : null;
+}

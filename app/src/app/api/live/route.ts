@@ -7,7 +7,8 @@ import { liveCouponExpired } from "@/lib/live/couponExpiry";
 import { LIVE_SLOGAN_MAX, normalizeLiveSlogan } from "@/lib/live/share";
 import { readRoomTitle } from "@/lib/live/room";
 import { NextRequest, NextResponse } from "next/server";
-import { liveSaleStates } from "@/lib/productAccess";
+import { liveViewSaleStates } from "@/lib/productAccess";
+import { endManualLiveTx } from "@/lib/live/manualLive";
 import { parseLiveSiteSettings } from "@/lib/liveSiteSettings";
 import { LIVE_PRICE_GRACE_MINUTES, livePriceWindowOpen, shownLivePrice } from "@/lib/live/price";
 import { lockLiveProducts } from "@/lib/live/productLock";
@@ -104,7 +105,7 @@ async function loadLiveDetail(code: string) {
   const [viewerPrices, saleStates, channels, roomTitle, chatState] = await Promise.all([
     live.status === "ENDED" && !priceGraceUntil ? null
       : viewerLivePrices({ sellerId: live.sellerId, status: priceGraceUntil ? "LIVE" : live.status }, live.products.map(p => ({ productId: p.productId, livePrice: p.livePrice }))),
-    live.status === "ENDED" ? null : liveSaleStates(live.sellerId, live.products.map(p => p.productId)),
+    liveViewSaleStates(live.sellerId, live.products.map(p => p.productId), live.status),
     channelLiveInfo([{ id: live.id, sellerId: live.sellerId }]).catch(() => new Map<string, ChannelLiveInfo>()),
     readRoomTitle(live.sellerId),
     live.status === "LIVE" ? publicChatState(live.id) : null,
@@ -238,7 +239,7 @@ export async function GET(req: NextRequest) {
       : null;
     return NextResponse.json({
       canManage: !!owner,
-      canRegister: !!owner && !viewer?.user.channelSlotNo && !(await slotOf(owner.sellerId)),
+      canRegister: !!owner,
     }, { headers: { "Cache-Control": "private, no-store" } });
   }
 
@@ -267,7 +268,7 @@ export async function GET(req: NextRequest) {
     // 스트림 키는 송출용 비밀값 — 인증 없는 상세 조회 응답에서 제외
     const { streamKey: _sk1, ...liveSafe } = live;
     const saleStates = searchParams.get("saleStates") === "1"
-      ? await liveSaleStates(live.sellerId, live.products.map(p => p.productId))
+      ? await liveViewSaleStates(live.sellerId, live.products.map(p => p.productId), live.status)
       : null;
     return NextResponse.json({
       live: {
@@ -495,6 +496,7 @@ async function handlePost(req: NextRequest) {
         where: { id: body.liveId, status: "SCHEDULED", platform: target?.platform },
         data: { status: "LIVE", startedAt: new Date(), isPaused: false },
       });
+      await endManualLiveTx(tx, live.sellerId); // YouTube만 방송 중이었다면 그 상품은 24시간 판매로 옮긴다
       await tx.sellerProfile.update({
         where: { id: live.sellerId }, data: { isManualLive: false, purchaseOverlayResetAt: new Date() },
       });

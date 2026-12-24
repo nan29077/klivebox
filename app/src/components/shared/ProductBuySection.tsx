@@ -38,6 +38,10 @@ interface ProductBuySectionProps {
   livePrice?: number | null;
   /** 결제 화면에 넘길 수량(기본 1개) */
   quantity?: number;
+  /** 판매 시간이 끝난 방송 전용 상품이면 구매 버튼을 막는다 */
+  saleClosed?: boolean;
+  /** 말로 등록한 상품에만 전달하는 남은 수량 */
+  voiceStock?: number;
 }
 
 export default function ProductBuySection({
@@ -53,6 +57,8 @@ export default function ProductBuySection({
   liveStreamId = null,
   livePrice = null,
   quantity = 1,
+  saleClosed = false,
+  voiceStock,
 }: ProductBuySectionProps) {
   const { status } = useSession();
   const router = useRouter();
@@ -81,6 +87,8 @@ export default function ProductBuySection({
   const finalVariantId = isGroupMode ? (selectedVariantByGroup?.id ?? null) : selectedVariantId;
 
   const sellerId = defaultSellerId || null;
+  const isVoice = voiceStock !== undefined;
+  const soldOut = isVoice && voiceStock <= 0;
   // 방송에서 들어온 상세도 장바구니에 담을 수 있다(2026-12-09) — 담은 방송을 기억해 장바구니로 살 때도 방송 특가가 이어진다
   const showCart = (!liveStreamId && !fromLive) || LIVE_CART_ENABLED;
 
@@ -110,8 +118,12 @@ export default function ProductBuySection({
   const renderButtons = (layout: "row" | "col") => {
     const rowClass = layout === "row";
     const notReady = requireVariant && !ready;
-    const cartClass = `${rowClass ? "flex-1 h-12" : "w-full h-10"} border border-gray-900 text-gray-900 font-semibold text-sm rounded-lg hover:bg-gray-50 transition-colors flex items-center justify-center`;
-    const buyClass = `${rowClass ? "flex-1 h-12" : "w-full h-10"} bg-black text-white font-semibold text-sm rounded-lg hover:bg-gray-800 transition-colors flex items-center justify-center gap-1.5`;
+    const cartClass = isVoice
+      ? "flex h-12 flex-1 items-center justify-center rounded-xl border border-brand-200 bg-brand-50 text-[15px] font-bold text-brand-700 transition-colors hover:bg-brand-100"
+      : `${rowClass ? "flex-1 h-12" : "w-full h-10"} border border-gray-900 text-gray-900 font-semibold text-sm rounded-lg hover:bg-gray-50 transition-colors flex items-center justify-center`;
+    const buyClass = isVoice
+      ? "flex h-12 flex-1 items-center justify-center rounded-xl bg-brand-600 text-[15px] font-bold text-white transition-colors hover:bg-brand-700"
+      : `${rowClass ? "flex-1 h-12" : "w-full h-10"} bg-black text-white font-semibold text-sm rounded-lg hover:bg-gray-800 transition-colors flex items-center justify-center gap-1.5`;
     return (
       <>
         <WishlistButton
@@ -119,7 +131,7 @@ export default function ProductBuySection({
           className={`${rowClass ? "w-12 h-12" : "w-full h-10"} flex items-center justify-center border border-gray-200 rounded-lg text-gray-500 hover:text-black transition-colors`}
           size={20}
         />
-        {sellerId ? (
+        {sellerId && !saleClosed && !soldOut ? (
           notReady ? (
             <>
               {showCart && (
@@ -186,10 +198,12 @@ export default function ProductBuySection({
           <button
             type="button"
             disabled
-            className={`${rowClass ? "flex-1 h-12" : "w-full h-10"} bg-gray-200 text-gray-500 font-semibold text-sm rounded-lg flex items-center justify-center gap-1.5 cursor-not-allowed`}
+            className={isVoice
+              ? "flex h-12 flex-1 cursor-not-allowed items-center justify-center gap-1.5 rounded-xl bg-slate-100 text-[15px] font-bold text-slate-600"
+              : `${rowClass ? "flex-1 h-12" : "w-full h-10"} bg-gray-200 text-gray-500 font-semibold text-sm rounded-lg flex items-center justify-center gap-1.5 cursor-not-allowed`}
           >
             <Icon name="Cart" size={16} strokeWidth={1.5} />
-            판매 준비 중
+            {saleClosed ? "판매 종료" : soldOut ? "품절" : "판매 준비 중"}
           </button>
         )}
       </>

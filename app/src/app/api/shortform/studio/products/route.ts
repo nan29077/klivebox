@@ -35,12 +35,12 @@ export async function GET(req: NextRequest) {
     } else if (owner.sellerId) {
       const [shop, own] = await Promise.all([
         prisma.sellerShopProduct.findMany({
-          where: { sellerId: owner.sellerId, isApproved: true, isActive: true, product: { isActive: true, ...nameFilter } },
+          where: { sellerId: owner.sellerId, isApproved: true, isActive: true, product: { isActive: true, isLiveOnly: false, ...nameFilter } },
           orderBy: { displayOrder: "asc" },
           take: 40,
           select: { product: { select: { id: true, name: true, thumbnail: true, basePrice: true, priceModel: true } } },
         }),
-        prisma.product.findMany({ where: { sellerId: owner.sellerId, isActive: true, ...nameFilter }, take: 20, select: { id: true, name: true, thumbnail: true, basePrice: true, priceModel: true } }),
+        prisma.product.findMany({ where: { sellerId: owner.sellerId, isActive: true, isLiveOnly: false, ...nameFilter }, take: 20, select: { id: true, name: true, thumbnail: true, basePrice: true, priceModel: true } }),
       ]);
       const seen = new Set<string>();
       for (const p of [...shop.map((s) => s.product), ...own]) {

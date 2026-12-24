@@ -51,7 +51,7 @@ interface ChannelProduct {
   /** 예정 방송: 방송이 시작되면 적용될 특가(안내용) */
   upcomingLivePrice?: number | null;
   /** 품절·판매 종료 표시(2026-12-03) */
-  saleState?: "ON" | "SOLD_OUT" | "ENDED";
+  saleState?: "ON" | "SOLD_OUT" | "ENDED" | "WAIT";
   product: { id: string; name: string; thumbnail: string | null; basePrice: number; comparePrice: number | null };
 }
 interface ScheduledLive {
@@ -807,7 +807,7 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
                       {price.toLocaleString()}<span className="text-[10px] font-bold">원</span>
                     </p>
                     {lp.saleState && lp.saleState !== "ON" && (
-                      <p className="text-[10px] font-bold mt-0.5 text-gray-500">{lp.saleState === "SOLD_OUT" ? "품절" : "판매 종료"}</p>
+                      <p className="text-[10px] font-bold mt-0.5 text-gray-500">{lp.saleState === "SOLD_OUT" ? "품절" : lp.saleState === "WAIT" ? "방송 시작 후 구매" : "판매 종료"}</p>
                     )}
                     {lp.upcomingLivePrice != null && (
                       <p className="text-[10px] font-bold mt-0.5" style={{ color: "#ff3b5c" }}>방송 중 특가 {lp.upcomingLivePrice.toLocaleString()}원 예정</p>

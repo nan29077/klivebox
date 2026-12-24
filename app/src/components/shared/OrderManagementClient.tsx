@@ -122,6 +122,11 @@ interface OrderItem {
   productMiddleAdminId?: string | null; // 상품 직접 등록 파트너
   brandId?: string | null; // 상품의 브랜드 id
   brandMiddleAdminId?: string | null; // 브랜드를 관리하는 파트너
+  isVoiceRegistered?: boolean; // AI 비서에 말로 등록한 상품(셀러 페이지에서만 채워짐)
+}
+
+function VoiceTag() {
+  return <span className="ml-1 inline-flex items-center rounded bg-brand-50 px-1.5 py-0.5 align-middle text-[10px] font-bold text-brand-700">말로 등록</span>;
 }
 
 interface Order {
@@ -2144,6 +2149,7 @@ export default function OrderManagementClient({
                           <div key={item.id} className="flex justify-between py-1">
                             <span className="text-xs text-gray-700">
                               {item.productName}
+                              {item.isVoiceRegistered && <VoiceTag />}
                               {item.variantName && (
                                 <span className="ml-1.5 inline-flex items-center text-[11px] font-medium text-brand-700 bg-brand-50 px-1.5 py-0.5 rounded">
                                   옵션 {item.variantName}
@@ -2531,7 +2537,7 @@ export default function OrderManagementClient({
                           )}
                         </div>
                         <div className="min-w-0">
-                          <p className="text-xs font-medium text-gray-900">{item.productName}</p>
+                          <p className="text-xs font-medium text-gray-900">{item.productName}{item.isVoiceRegistered && <VoiceTag />}</p>
                           {item.variantName && (
                             <p className="text-[11px] text-gray-500 mt-0.5">
                               <span className="font-semibold text-brand-700">옵션</span> · {item.variantName}

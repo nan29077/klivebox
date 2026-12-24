@@ -239,6 +239,8 @@ export default function PurchaseOverlayPanel() {
         <p>1. 소스 추가 → <b>브라우저</b> → 위 주소를 URL 에 붙여 넣고 너비·높이를 권장 크기로 맞춥니다.</p>
         <p>2. 효과음을 쓰려면 <b>&ldquo;OBS를 통해 오디오 제어&rdquo;</b> 를 체크합니다.</p>
         <p>3. 배경이 보이면 사용자 정의 CSS 에 <code className="px-1 rounded bg-white">body {"{"} background: transparent !important; {"}"}</code> 를 넣습니다.</p>
+        <p className="pt-1 font-bold text-gray-800">프리즘(PRISM) 휴대폰 앱으로 방송할 때</p>
+        <p>방송 화면의 <b>위젯</b> → <b>웹 위젯</b>을 열고 위 주소를 붙여 넣은 뒤, 화면에서 위치와 크기를 맞춥니다. 메뉴 이름은 앱 버전에 따라 조금 다를 수 있어요.</p>
         <p>· 표시 이름: 셀러샵 주문서는 구매자가 적은 닉네임, 일반 주문은 가린 이름(김*송)입니다.</p>
         <p>· 셀러샵 주문서는 제출 즉시, 일반 주문은 결제 완료 시 표시됩니다. 대기 신청·취소 완료 건은 빠집니다.</p>
       </div>

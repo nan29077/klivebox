@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
     }));
   } else if (role === "SUPER_ADMIN") {
     const allProducts = await prisma.product.findMany({
-      where: { isActive: true, saleChannel: "LIVE" },
+      where: { isActive: true, saleChannel: "LIVE", isLiveOnly: false },
       include: { brand: true, category: true },
       orderBy: { createdAt: "desc" },
       take: 100,

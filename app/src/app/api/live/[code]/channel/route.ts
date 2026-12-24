@@ -9,7 +9,7 @@ import { readRoomTitle, resolveLiveRoom } from "@/lib/live/room";
 import { readPreviewSellerDesign } from "@/lib/hq/seller-preview-design";
 import { countLiveViewers } from "@/lib/liveViewers";
 import { viewerLivePrices } from "@/lib/live/priceServer";
-import { liveSaleStates } from "@/lib/productAccess";
+import { liveViewSaleStates } from "@/lib/productAccess";
 import { channelLiveInfo } from "@/lib/liveChannel";
 
 const channelSeller = {
@@ -179,7 +179,7 @@ export async function GET(
       ? null
       : await viewerLivePrices({ sellerId: live.sellerId, status: live.status }, live.products.map((p) => ({ productId: p.productId, livePrice: p.livePrice })));
     // 판매 상태(품절·판매 종료) — 끝난 방송은 표시하지 않는다(2026-12-03)
-    const saleStates = !live.id || live.status === "ENDED" ? null : await liveSaleStates(live.sellerId, live.products.map((p) => p.productId));
+    const saleStates = !live.id ? null : await liveViewSaleStates(live.sellerId, live.products.map((p) => p.productId), live.status);
     return NextResponse.json({
       channel: {
         roomEffect: live.id ? await readRoomEffect(live.id, live.status) : null,

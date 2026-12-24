@@ -326,6 +326,7 @@ export async function POST(request: Request) {
         commissionRate: true,
         sellerId: true,
         middleAdminId: true,
+        isLiveOnly: true,
       },
     });
     if (!product || !product.isActive) {

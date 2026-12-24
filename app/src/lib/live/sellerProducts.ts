@@ -24,5 +24,7 @@ export async function sellerLiveProducts(sellerId: string) {
     allowLiveCommerce: (sp.product as any).allowLiveCommerce ?? false,
     // 내 상품 탭 = 내가 직접 등록한 상품(2026-12-03 — 예전에는 브랜드 없는 관리자·파트너 상품도 섞였다)
     isOwn: sp.product.sellerId === sellerId,
+    // 빠른 등록·말로 등록한 방송 전용 상품
+    isLiveOnly: sp.product.isLiveOnly,
   }));
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { editVoiceImages } from "@/lib/live/nameCardEdit";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 
 export const dynamic = "force-dynamic";
@@ -133,8 +134,9 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   }
 
   // 상품 필드 업데이트 + 갤러리 이미지 재구성을 트랜잭션으로 처리
-  const imagesToSet = newImages; // const 로 고정해 클로저 내부 narrowing 유지
   await prisma.$transaction(async (tx) => {
+    const product = await tx.product.findUniqueOrThrow({ where: { id }, select: { id: true, name: true, basePrice: true, thumbnail: true, isVoiceRegistered: true } });
+    const imagesToSet = product.isVoiceRegistered ? await editVoiceImages(tx, product, data, newImages) : newImages;
     if (Object.keys(data).length > 0) {
       await tx.product.update({ where: { id }, data });
     }

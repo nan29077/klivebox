@@ -6,6 +6,7 @@
 import { prisma } from "@/lib/prisma";
 import { sellerCanUseProduct } from "@/lib/partnerProducts";
 import { agencySlotCanUsePartnerProduct } from "@/lib/liveChannel";
+import { LIVE_ONLY_SALE_AFTER_END_MS, manualOpenIds } from "@/lib/live/manualLive";
 
 export type AccessProduct = {
   id: string;
@@ -14,11 +15,14 @@ export type AccessProduct = {
   isApproved: boolean;
   sellerId: string | null;
   middleAdminId?: string | null;
+  /** 방송 전용 상품(빠른 등록·말로 등록, 2026-12-24) — 방송 중과 종료 후 24시간에만 판다 */
+  isLiveOnly?: boolean | null;
 };
 
 export const NOT_SELLABLE_MSG = "판매 중이 아닌 상품이 포함되어 있습니다.";
 export const NOT_APPROVED_MSG = "아직 판매 승인이 나지 않은 상품이 포함되어 있어요.";
 export const NOT_HANDLED_MSG = "이 셀러가 판매하지 않는 상품이 포함되어 있어요.";
+export const LIVE_ONLY_CLOSED_MSG = "방송 전용 상품은 방송 중과 방송 종료 후 24시간 동안만 구매할 수 있어요. 지금은 판매 시간이 아니에요.";
 
 /** 방송이 끝난 뒤에도 결제 단계 주문을 받아 주는 시간(방송 특가 유예와 같음) */
 const LIVE_ORDER_GRACE_MS = 30 * 60_000;
@@ -35,6 +39,63 @@ async function extraBlock(sellerId: string, product: AccessProduct): Promise<boo
   return !sellerCanUseProduct(product, s?.middleAdminId ?? null);
 }
 
+/** 지난 방송 상품: 일반 상품은 셀러가 공개한 방송만, 방송 전용 상품은 종료 후 24시간 동안만 보여 준다. */
+export function pastShopBroadcasts<
+  T extends { status: string; showPastInShop: boolean; endedAt: Date | null; products: { product: { isLiveOnly: boolean } }[] },
+>(lives: T[], now = Date.now()) {
+  return lives.flatMap((live) => {
+    if (live.status !== "ENDED") return [];
+    const until = live.endedAt ? live.endedAt.getTime() + LIVE_ONLY_SALE_AFTER_END_MS : 0;
+    const products = live.products.filter((p) => (p.product.isLiveOnly ? until > now : live.showPastInShop));
+    // 상품 없이 공개한 지난 방송은 예전처럼 그대로 보여 준다
+    if (!products.length && (!live.showPastInShop || live.products.length > 0)) return [];
+    const buyableUntil = products.some((p) => p.product.isLiveOnly) ? new Date(until).toISOString() : null;
+    return [{ ...live, products, buyableUntil }];
+  });
+}
+
+/**
+ * 방송 전용 상품 가운데 지금 살 수 있는 것.
+ *  - 이 셀러의 진행 중 방송, 또는 끝난 지 24시간이 안 된 방송에 노출이 켜져 있는 상품
+ *  - YouTube만 방송(셀러샵 "라이브 중 표시")에 올라가 있거나, 끈 지 24시간이 안 된 상품
+ * 예정 방송은 포함하지 않는다(방송이 시작돼야 살 수 있다).
+ */
+export async function liveOnlyOpenIds(sellerId: string, productIds: string[]): Promise<Set<string>> {
+  const ids = Array.from(new Set(productIds.map((x) => String(x)).filter(Boolean)));
+  if (!sellerId || ids.length === 0) return new Set();
+  const [rows, manual] = await Promise.all([
+    prisma.liveStreamProduct.findMany({
+      where: {
+        productId: { in: ids },
+        isVisible: true,
+        liveStream: {
+          sellerId,
+          OR: [{ status: "LIVE" }, { status: "ENDED", endedAt: { gt: new Date(Date.now() - LIVE_ONLY_SALE_AFTER_END_MS) } }],
+        },
+      },
+      select: { productId: true },
+    }),
+    manualOpenIds(sellerId, ids),
+  ]);
+  return new Set([...rows.map((r) => r.productId), ...manual]);
+}
+
+/** 장바구니 줄 가운데 판매 시간이 끝난 방송 전용 상품 — 화면 안내용(주문은 서버가 다시 확인한다) */
+export async function closedLiveOnlyIds(lines: { productId: string; sellerId: string }[]): Promise<Set<string>> {
+  if (!lines.length) return new Set();
+  const only = await prisma.product.findMany({
+    where: { id: { in: Array.from(new Set(lines.map((l) => l.productId))) }, isLiveOnly: true },
+    select: { id: true, sellerId: true, isActive: true },
+  });
+  const closed = new Set<string>();
+  for (const sellerId of Array.from(new Set(only.map((p) => p.sellerId ?? "")))) {
+    const mine = only.filter((p) => (p.sellerId ?? "") === sellerId);
+    const open = await liveOnlyOpenIds(sellerId, mine.map((p) => p.id));
+    for (const p of mine) if (!p.isActive || !open.has(p.id)) closed.add(p.id);
+  }
+  return closed;
+}
+
 /** 주문 한 줄 확인 — 문제가 있으면 안내 문구, 없으면 null */
 export async function orderProductProblem(
   sellerId: string,
@@ -42,6 +103,10 @@ export async function orderProductProblem(
   opts: { shortFormItemId?: string | null } = {},
 ): Promise<string | null> {
   if (!product.isActive || product.saleChannel === "GROUP") return NOT_SELLABLE_MSG;
+  if (product.isLiveOnly) {
+    if (product.sellerId !== sellerId) return NOT_HANDLED_MSG;
+    return (await liveOnlyOpenIds(sellerId, [product.id])).has(product.id) ? null : LIVE_ONLY_CLOSED_MSG;
+  }
   if (product.sellerId === sellerId) return null; // 셀러 본인 등록 상품
   if (!product.isApproved) return NOT_APPROVED_MSG;
   if (await extraBlock(sellerId, product)) return NOT_HANDLED_MSG;
@@ -142,7 +207,8 @@ export async function liveProductProblemMessage(sellerId: string, productIds: un
   return `라이브에 올릴 수 없는 상품이 있어요: ${lines}`;
 }
 
-export type LiveSaleState = "ON" | "SOLD_OUT" | "ENDED";
+/** WAIT = 방송 전용 상품인데 아직 방송 전 — 방송이 시작되면 살 수 있다 */
+export type LiveSaleState = "ON" | "SOLD_OUT" | "ENDED" | "WAIT";
 
 /**
  * 시청 화면 표시용 판매 상태(2026-12-03)
@@ -175,6 +241,34 @@ export async function liveSaleStates(sellerId: string, productIds: string[]): Pr
     }
   } catch (e) {
     console.error("[productAccess] 판매 상태 확인 실패", (e as Error)?.message || e);
+  }
+  return out;
+}
+
+/**
+ * 시청 화면용 판매 상태 — 방송 상태까지 반영한다.
+ *  - 끝난 방송: 일반 상품은 예전처럼 표시하지 않고(ON), 방송 전용 상품만 판매 종료로 표시한다.
+ *  - 방송 전용 상품: 지금 살 수 없으면 예정 방송은 WAIT, 그 밖에는 ENDED.
+ * 확인에 실패하면 예전 값 그대로 둔다(실제 주문은 서버가 다시 막는다).
+ */
+export async function liveViewSaleStates(
+  sellerId: string,
+  productIds: string[],
+  liveStatus: string,
+): Promise<Map<string, LiveSaleState>> {
+  const ids = Array.from(new Set(productIds.filter(Boolean)));
+  const out: Map<string, LiveSaleState> =
+    liveStatus === "ENDED" ? new Map(ids.map((id) => [id, "ON" as LiveSaleState])) : await liveSaleStates(sellerId, ids);
+  if (!ids.length) return out;
+  try {
+    const only = await prisma.product.findMany({ where: { id: { in: ids }, isLiveOnly: true }, select: { id: true } });
+    if (only.length === 0) return out;
+    const open = await liveOnlyOpenIds(sellerId, only.map((p) => p.id));
+    for (const p of only) {
+      if (!open.has(p.id)) out.set(p.id, liveStatus === "SCHEDULED" ? "WAIT" : "ENDED");
+    }
+  } catch (e) {
+    console.error("[productAccess] 방송 전용 상품 상태 확인 실패", (e as Error)?.message || e);
   }
   return out;
 }

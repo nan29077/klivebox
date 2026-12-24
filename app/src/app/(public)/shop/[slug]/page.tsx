@@ -36,6 +36,8 @@ import {
 import { getShopOrderFormExposure } from "@/lib/shopSalesModeServer";
 import { isInfluencerShop } from "@/lib/kliveboxGuard";
 import { auth } from "@/lib/auth";
+import { pastShopBroadcasts } from "@/lib/productAccess";
+import { readManualState } from "@/lib/live/manualLive";
 import { ShopNotReady, ShopPreviewBanner } from "@/components/shared/ShopNotReady";
 
 // 예전 기본 테마색(노랑 #f5a700, 임시 로즈 #d14963)은 본사 블루로 바꿔 보여 준다. 셀러가 직접 고른 다른 색은 그대로 쓴다.
@@ -88,7 +90,7 @@ export default async function SellerShopPage({
         include: {
           products: {
             where: { isVisible: true }, // 셀러가 노출을 끈 상품은 보이지 않는다(2026-12-03)
-            include: { product: { select: { id: true, name: true, thumbnail: true, basePrice: true, comparePrice: true } } },
+            include: { product: { select: { id: true, name: true, thumbnail: true, basePrice: true, comparePrice: true, isLiveOnly: true } } },
             orderBy: { sortOrder: "asc" },
           },
         },
@@ -111,7 +113,7 @@ export default async function SellerShopPage({
         include: {
           products: {
             where: { isVisible: true },
-            include: { product: { select: { id: true, name: true, thumbnail: true, basePrice: true, comparePrice: true } } },
+            include: { product: { select: { id: true, name: true, thumbnail: true, basePrice: true, comparePrice: true, isLiveOnly: true } } },
             orderBy: { sortOrder: "asc" },
           },
         },
@@ -225,7 +227,8 @@ export default async function SellerShopPage({
   const scheduledLives = sellerLiveOn ? seller.liveStreams.filter((l) => l.status === "SCHEDULED") : [];
   // 지난 방송 상품: 라이브 커머스 스위치와 무관하게, 셀러가 일자별 노출 스위치(showPastInShop)를
   //   켠 종료 방송은 항상 셀러샵에 노출한다. (지난방송 = 별도 노출 스위치로 관리)
-  const endedLives = seller.liveStreams.filter((l) => l.status === "ENDED" && l.showPastInShop);
+  // 방송 전용 상품(빠른 등록·말로 등록)은 그 스위치와 상관없이 종료 후 24시간 동안만 보여 준다(2026-12-24)
+  const endedLives = pastShopBroadcasts(seller.liveStreams);
 
   // 방송 특가(2026-12-02) — 방송 중인 방송만 특가를 보여 준다(결제에 실제로 적용되는 값).
   // 예정 방송·지난 방송은 정가만 보여 준다(특가는 방송 중에만 적용).
@@ -242,22 +245,30 @@ export default async function SellerShopPage({
       .filter((sp) => manualProductIds.includes(sp.product.id))
       .map((sp) => [sp.product.id, sp.product])
   );
-  const manualProductsData = manualProductIds
-    .map((id) => manualProductMap.get(id))
-    .filter(Boolean)
-    .map((p) => ({
-      id: p!.id,
-      name: p!.name,
-      thumbnail: p!.thumbnail,
-      basePrice: Number(p!.basePrice),
-      comparePrice: p!.comparePrice ? Number(p!.comparePrice) : null,
-    }));
+  // YouTube만 방송이 끝난 방송 전용 상품 — 마감 시각(ms). 끝난 지 24시간이 지나면 자동으로 사라진다
+  const manualPastUntil = (await readManualState(seller.id).catch(() => null))?.past ?? {};
+  const toManualProduct = (p: (typeof seller.shopProducts)[number]["product"]) => ({
+      id: p.id,
+      name: p.name,
+      thumbnail: p.thumbnail,
+      basePrice: Number(p.basePrice),
+      comparePrice: p.comparePrice ? Number(p.comparePrice) : null,
+    });
+  const manualProductsData = manualProductIds.flatMap((id) => {
+    const p = manualProductMap.get(id);
+    return p ? [toManualProduct(p)] : [];
+  });
   // isManualLive ON + 라이브커머스 없음 → "현재 라이브 중 상품" 탭에 노출
   // isManualLive ON + 라이브커머스 진행 중 → 라이브커머스 우선, 수동 상품 숨김
   // isManualLive OFF → "지난 방송 상품" 탭에 노출
   // 2026-11-25: 진행 중인 방송이 있어도 셀러가 고른 라이브 노출 상품을 숨기지 않는다(방송 상품 아래 "함께 소개하는 상품")
   const manualLiveProducts = manualLiveOn ? manualProductsData : [];
-  const manualPastProducts = !manualLiveOn ? manualProductsData : [];
+  const manualPastProducts = [
+    ...seller.shopProducts
+      .filter(({ product: p }) => p.isLiveOnly && p.isActive && manualPastUntil[p.id] && !(manualLiveOn && manualProductIds.includes(p.id)))
+      .map(({ product: p }) => ({ ...toManualProduct(p), buyableUntil: new Date(manualPastUntil[p.id]).toISOString() })),
+    ...(!manualLiveOn ? manualProductsData : []),
+  ];
 
   // Feature flags — 셀러 샵 기능관리 스위치를 그대로 반영.
   const features = {
@@ -268,7 +279,8 @@ export default async function SellerShopPage({
 
   // Serialize data for client component
   const tabData = {
-    products: seller.shopProducts.map((sp) => ({
+    // 방송 전용 상품은 "상품" 탭에 진열하지 않는다(방송 상품 탭에만)
+    products: seller.shopProducts.filter((sp) => !sp.product.isLiveOnly).map((sp) => ({
       id: sp.product.id,
       name: sp.product.name,
       thumbnail: sp.product.thumbnail,
@@ -301,6 +313,8 @@ export default async function SellerShopPage({
           thumbnail: p.product.thumbnail,
           basePrice: Number(p.product.basePrice),
           comparePrice: p.product.comparePrice ? Number(p.product.comparePrice) : null,
+          // 방송실마다 셀러가 달라 방송 전용 상품은 그 방송의 셀러로 주문해야 한다
+          buySellerId: p.product.isLiveOnly ? currentLive.sellerId : null,
         },
       })),
     } : null,
@@ -335,6 +349,7 @@ export default async function SellerShopPage({
       isVodSaved: l.isVodSaved,
       startedAt: l.startedAt ? new Date(l.startedAt).toISOString() : null,
       endedAt: l.endedAt ? new Date(l.endedAt).toISOString() : null,
+      buyableUntil: l.buyableUntil,
       products: l.products.map((p) => ({
         id: p.id,
         livePrice: null, // 지난 방송의 특가는 보여 주지 않는다(정가만)
@@ -345,6 +360,7 @@ export default async function SellerShopPage({
           thumbnail: p.product.thumbnail,
           basePrice: Number(p.product.basePrice),
           comparePrice: p.product.comparePrice ? Number(p.product.comparePrice) : null,
+          buySellerId: p.product.isLiveOnly ? l.sellerId : null,
         },
       })),
     })),

@@ -21,7 +21,7 @@ export default async function SellersPage() {
     where: { isApproved: true, groupStore: { is: null }, user: { isActive: true }, userId: { notIn: hiddenUserIds }, id: { notIn: await channelSlotIds().catch(() => [] as string[]) } },
     include: {
       user: { select: { name: true, avatar: true } },
-      _count: { select: { shopProducts: true, fans: true } },
+      _count: { select: { shopProducts: { where: { product: { isLiveOnly: false } } }, fans: true } },
       // 현재 라이브 중인지 확인
       liveStreams: {
         where: { status: "LIVE" },
@@ -30,7 +30,7 @@ export default async function SellersPage() {
       },
       // 셀러가 판매하는 상품 이미지를 가져옴
       shopProducts: {
-        where: { isActive: true },
+        where: { isActive: true, product: { isLiveOnly: false } },
         take: 6,
         orderBy: { createdAt: "desc" },
         include: {

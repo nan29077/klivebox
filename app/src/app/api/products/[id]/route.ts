@@ -1,5 +1,6 @@
 import { readCampaign, CampaignInputError } from "@/lib/klivebox/campaign";
 import { followProductVisibility, syncHeadOfficeProduct } from "@/lib/mall/linkedProduct";
+import { editVoiceImages } from "@/lib/live/nameCardEdit";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -343,13 +344,15 @@ export async function PUT(
         const cur = await tx.product.findUnique({ where: { id: params.id }, select: { totalStock: true } });
         updateData.totalStock = nextProductStock(cur?.totalStock ?? 0, stockInput, stockBaseInput);
       }
+      let photos: string[] | null = Array.isArray(images) ? images.filter(Boolean) : null;
+      if (product.isVoiceRegistered) photos = await editVoiceImages(tx, product, updateData, photos);
       const u = await tx.product.update({ where: { id: params.id, ...(campaign ? { groupReserved: { lte: campaign.groupLimit ?? 0 } } : {}) }, data: updateData });
       // images 업데이트: 제공된 경우 재생성
-      if (images && Array.isArray(images)) {
+      if (photos) {
         await tx.productImage.deleteMany({ where: { productId: params.id } });
-        if (images.filter(Boolean).length > 0) {
+        if (photos.length > 0) {
           await tx.productImage.createMany({
-            data: images.filter(Boolean).map((url: string, i: number) => ({
+            data: photos.map((url: string, i: number) => ({
               productId: params.id,
               url,
               alt: `${cleanName} 이미지 ${i + 1}`,

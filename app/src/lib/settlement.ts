@@ -819,7 +819,7 @@ export async function partnerOrderShares(middleAdminId: string, fees: PlatformFe
     // 파트너가 전부 보내는 주문이면 구매자가 낸 배송비는 파트너 몫
     const shipper = partnerShipperOf({ paidAt: o.paidAt, createdAt: o.createdAt, sellerMiddleAdminId: o.seller?.middleAdminId ?? null }, shipStart);
     const shipping =
-      shipper === middleAdminId && orderFullyShippedByPartner(o.items, (id) => pm.get(id) as any, middleAdminId)
+      shipper === middleAdminId && orderFullyShippedByPartner(o.items, (id) => pm.get(id) as any, middleAdminId, book.channelPartnerOf(o.sellerId) === middleAdminId ? o.sellerId : null)
         ? Math.max(0, Math.round(Number((o as any).shippingFee ?? 0)))
         : 0;
     const ap = appearRows.get(o.id);

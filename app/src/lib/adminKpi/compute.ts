@@ -409,7 +409,8 @@ async function computeRepeat(ctx: Ctx): Promise<NonNullable<KpiResult["repeat"]>
 
 // ── 07 판매 상품 수(상품 단위) ──
 async function computeProducts(): Promise<NonNullable<KpiResult["products"]>> {
-  const onSale = { isActive: true, isApproved: true };
+  // 방송에서 만든 상품은 방송이 끝나면 내려가므로 판매 상품 수에 넣지 않는다
+  const onSale = { isActive: true, isApproved: true, isLiveOnly: false };
   const [catalog, catalogPartner, catalogSeller, direct, quick, mallOnly] = await Promise.all([
     db.product.count({ where: onSale }),
     db.product.count({ where: { ...onSale, middleAdminId: { not: null } } }),

@@ -6,6 +6,9 @@ import { writePreviewSellerDesign } from "@/lib/hq/seller-preview-design";
 import { isReadonlyPreview } from "@/lib/hq/readonly";
 import { getSellerShopMargin } from "@/lib/shopAppearanceSettings";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
+import { transactionWithRetry } from "@/lib/txRetry";
+import { endManualLiveTx, lockManualLive } from "@/lib/live/manualLive";
+import { mergeManualProducts } from "@/lib/live/manualProducts";
 
 export async function GET() {
   const session = await roomAuth();
@@ -149,9 +152,20 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: "변경할 내용이 없습니다." }, { status: 400 });
     }
 
-    const updated = await prisma.sellerProfile.update({
-      where: { id: seller.id },
-      data,
+    // AI 비서가 방송 중에 상품을 넣는 것과 겹쳐도 목록이 사라지지 않게 셀러 행을 잠그고 저장한다(2026-12-24)
+    const updated = await transactionWithRetry(prisma, async (tx) => {
+      const cur = await lockManualLive(tx, seller.id);
+      const next = { ...data };
+      if (typeof next.manualLiveProductIds === "string" || next.manualLiveProductIds === null) {
+        next.manualLiveProductIds = await mergeManualProducts(tx, cur?.ids ?? [], JSON.parse(next.manualLiveProductIds || "[]"));
+      }
+      if (next.isManualLive !== false) return tx.sellerProfile.update({ where: { id: seller.id }, data: next });
+      if (next.manualLiveProductIds !== undefined) {
+        await tx.sellerProfile.update({ where: { id: seller.id }, data: { manualLiveProductIds: next.manualLiveProductIds } });
+        delete next.manualLiveProductIds;
+      }
+      await endManualLiveTx(tx, seller.id);
+      return tx.sellerProfile.update({ where: { id: seller.id }, data: next });
     });
 
     return NextResponse.json({ success: true, seller: updated });

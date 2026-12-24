@@ -706,6 +706,10 @@ model Product {
   naverLowestPrice   Decimal? @db.Decimal(12, 2)
   // 2026-12-06 K 라이브 박스 핵심 지표(본사 마진율): 본사 원가(매입가, 1개당). 최고관리자만 입력·조회
   hqCostPrice    Decimal? @db.Decimal(12, 2)
+  // 2026-12-24 AI 비서·빠른 등록: 방송 전용 상품(방송 중 + 종료 후 24시간만 판매) / 말로 등록한 상품 / 상품명·가격 카드 디자인 번호
+  isLiveOnly         Boolean  @default(false)
+  isVoiceRegistered  Boolean  @default(false)
+  nameCardDesign     Int?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
