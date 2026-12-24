@@ -4,7 +4,7 @@ import Link from "next/link";
 import { liveRoomPath } from "@/lib/live/share";
 import { prisma } from "@/lib/prisma";
 import { viewerLivePrices } from "@/lib/live/priceServer";
-import { parseQuickProductOptions, type QuickProductOption } from "@/lib/quickProduct";
+import { parseQuickProductOptions } from "@/lib/quickProduct";
 import { formatPrice, formatDiscount, getProgressPercent, parseJsonArray } from "@/lib/utils";
 import SafeImage from "@/components/shared/SafeImage";
 import PickSellerButton from "@/components/shared/PickSellerButton";
@@ -43,28 +43,14 @@ import { ShopNotReady, ShopPreviewBanner } from "@/components/shared/ShopNotRead
 // 예전 기본 테마색(노랑 #f5a700, 임시 로즈 #d14963)은 본사 블루로 바꿔 보여 준다. 셀러가 직접 고른 다른 색은 그대로 쓴다.
 const shopTheme = (c?: string | null) => (!c || ["#f5a700", "#d14963"].includes(c.toLowerCase()) ? "#0050c8" : c);
 
-// 지금 살 수 있는 상품만 한꺼번에 확인한다. 옵션을 고르기 전에는 주문서로 바로 보내지 않는다.
+// 썸네일에는 판매 상태만 표시한다. 실제 옵션은 상품 상세를 열 때 조회한다.
 async function shopLivePurchase(sellerId: string, ids: string[]) {
-  const [states, options] = await Promise.all([
-    liveViewSaleStates(sellerId, ids, "LIVE"),
-    ids.length ? prisma.product.findMany({
-      where: { id: { in: ids } },
-      select: {
-        id: true, optionGroups: true,
-        variants: { where: { isActive: true }, take: 1, select: { id: true } },
-      },
-    }) : [],
-  ]);
-  const requiresSelection = new Set(options
-    .filter((p) => p.variants.length || parseJsonArray(p.optionGroups)?.length)
-    .map((p) => p.id));
+  const states = await liveViewSaleStates(sellerId, ids, "LIVE");
   return (id: string) => ({
     buySellerId: sellerId,
     saleState: states.get(id) ?? "ENDED",
-    hasVariants: requiresSelection.has(id),
   });
 }
-
 export const dynamic = "force-dynamic";
 
 export default async function SellerShopPage({
@@ -133,44 +119,29 @@ export default async function SellerShopPage({
     }) ?? null;
   }
   const directExposureOn = shopExposureData?.isEnabled ?? false;
-  let directProductsData: { id: string; name: string; price: number; shippingFee: number; images: string[]; stock: number; options: QuickProductOption[] }[] = [];
-  if (directExposureOn) {
-    const selectedDirectIds = parseJsonArray(shopExposureData?.productIds);
-    if (selectedDirectIds.length > 0) {
-      // 샵관리 > 일반상품에서 선택된 특정 상품들만 노출
-      const dps = await prisma.directProduct.findMany({
-        where: { sellerId: seller.id, id: { in: selectedDirectIds }, isActive: true },
-      });
-      const orderMap = new Map(selectedDirectIds.map((id, idx) => [id, idx]));
-      directProductsData = dps
-        .sort((a, b) => (orderMap.get(a.id) ?? 0) - (orderMap.get(b.id) ?? 0))
-        .map((p) => ({
-          id: p.id,
-          name: p.name,
-          price: Number(p.price),
-          shippingFee: Number(p.shippingFee),
-          images: parseJsonArray(p.images),
-          stock: p.stock,
-          options: parseQuickProductOptions(p.options),
-        }));
-    } else {
-      // 상품관리 > 일반상품 탭에서 스위치만 켠 경우: isActive=true인 상품 전체 노출
-      const dps = await prisma.directProduct.findMany({
-        where: { sellerId: seller.id, isActive: true },
-        orderBy: { createdAt: "desc" },
-      });
-      directProductsData = dps.map((p) => ({
-        id: p.id,
-        name: p.name,
-        price: Number(p.price),
-        shippingFee: Number(p.shippingFee),
-        images: parseJsonArray(p.images),
-        stock: p.stock,
-        options: parseQuickProductOptions(p.options),
-      }));
-    }
+  const selectedDirectIds = parseJsonArray(shopExposureData?.productIds);
+  const directRows = directExposureOn ? await prisma.directProduct.findMany({
+    where: {
+      sellerId: seller.id,
+      isActive: true,
+      ...(selectedDirectIds.length ? { id: { in: selectedDirectIds } } : {}),
+    },
+    orderBy: { createdAt: "desc" },
+  }) : [];
+  if (selectedDirectIds.length) {
+    const order = new Map(selectedDirectIds.map((id, index) => [id, index]));
+    directRows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
   }
-
+  const directProductsData = directRows.map((p) => ({
+    id: p.id,
+    name: p.name,
+    description: p.description,
+    price: Number(p.price),
+    shippingFee: Number(p.shippingFee),
+    images: parseJsonArray(p.images),
+    stock: p.stock,
+    options: parseQuickProductOptions(p.options),
+  }));
   const themeColor = shopTheme(seller.shopThemeColor);
   const sellerAvatar = resolveSellerAvatar(seller.userId, preferredProfileImage(seller.shopLogo, seller.user.avatar, seller.user.image));
   // 셀러의 "샵 기능관리 > 라이브 커머스" 스위치(featureLiveCommerce)가 켜진 경우에만 라이브 상품을 노출.

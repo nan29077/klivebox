@@ -54,6 +54,8 @@ async function prepare(tx) {
   } });
   const voice = await product(seller, "면 셔츠", 21000, 3000, spoken);
   const deal = await product(seller, "방송 가방", 32000, 2500, { freeShippingThreshold: 30000 });
+  const blue = await tx.productVariant.create({ data: { productId: deal.id, name: "블루", price: 32000, stock: 5 } });
+  await tx.productVariant.create({ data: { productId: deal.id, name: "화이트", price: 32000, stock: 0 } });
   const empty = await product(seller, "품절 양말", 5000, 0, { totalStock: 0 });
   const closed = await product(seller, "판매 중지 수건", 6000, 0, { isActive: false });
   const live = await tx.liveStream.create({ data: {
@@ -63,7 +65,7 @@ async function prepare(tx) {
       productId: id, sortOrder, isVisible: true, isActive: id === voice.id, livePrice: id === deal.id ? 26000 : null,
     })) },
   } });
-  return { buyer, manual, seller, live, products, free, voice, deal, empty, closed };
+  return { buyer, manual, seller, live, products, free, voice, deal, blue, empty, closed };
 }
 
 async function cleanup({ buyer, manual, seller, live, products }) {
@@ -79,7 +81,7 @@ async function cleanup({ buyer, manual, seller, live, products }) {
 }
 
 async function check(browser, data) {
-  const { buyer, manual, seller, live, free, voice, deal, empty, closed } = data;
+  const { buyer, manual, seller, live, free, voice, deal, blue, empty, closed } = data;
   const page = await browser.newPage();
   page.setDefaultTimeout(60000);
   const { encode } = await import("next-auth/jwt");
@@ -111,10 +113,10 @@ async function check(browser, data) {
     return req.abort();
   });
 
-  async function press(p, label) {
-    const button = await page.waitForFunction((selector, text) =>
-      [...document.querySelectorAll(selector + " button")].find((el) => el.innerText.trim() === text && !el.disabled),
-      {}, card(p), label);
+  async function press(p, label, selector = "[data-product-buy-bar] button") {
+    const button = await page.waitForFunction((query, text) =>
+      [...document.querySelectorAll(query)].find((el) => !el.disabled && el.innerText.includes(text)),
+      {}, selector, label);
     await button.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
     assert(await button.evaluate((el) => {
       const { x, y, width, height } = el.getBoundingClientRect();
@@ -123,13 +125,27 @@ async function check(browser, data) {
     await button.click();
   }
 
-  async function purchase(shop, p, width, price, shipping, dealId = null) {
+  async function openDetail(shop, p, width, dealId = null, reason = null) {
     await page.setViewport({ width, height: 820 });
-    const response = await page.goto(base + "/shop/" + shop.slug, { waitUntil: "domcontentloaded", timeout: 120000 });
+    // 초기 HTML을 로그인 상태에 맞춰 다시 그린 뒤 카드와 실제 클릭 위치를 확인한다.
+    const [response] = await Promise.all([
+      page.goto(base + "/shop/" + shop.slug, { waitUntil: "domcontentloaded", timeout: 120000 }),
+      page.waitForResponse((r) => r.url() === base + "/api/auth/session" && r.ok(), { timeout: 120000 }),
+    ]);
     assert.equal(response.status(), 200);
     await page.waitForSelector(card(p));
-    const href = new URL(await page.$eval(card(p) + " a", (a) => a.href));
+    const snapshot = await page.$eval(card(p), (el) => ({
+      text: el.innerText,
+      actions: [...el.querySelectorAll('a,button,select,input,[role="button"]')].map((control) => control.innerText.trim()),
+      href: el.querySelector("a")?.href,
+      labels: [...el.querySelectorAll("span")].map((span) => span.innerText.trim()),
+    }));
+    assert.deepEqual(snapshot.actions, ["자세히 보기"], p.name + " 카드에서 상세 링크만 허용");
+    assert.doesNotMatch(snapshot.text, /장바구니|구매하기|옵션/);
+    if (reason) assert(snapshot.labels.includes(reason), p.name + " " + reason + " 안내");
+    const href = new URL(snapshot.href);
     assert.equal(href.pathname, "/products/" + p.id);
+    assert.equal(href.searchParams.get("ref"), shop.slug);
     assert.equal(href.searchParams.get("sellerId"), shop.id);
     assert.equal(href.searchParams.get("live"), dealId);
     if (p.isVoiceRegistered) {
@@ -138,21 +154,28 @@ async function check(browser, data) {
         return img?.naturalWidth === 800 && new URL(img.src).pathname === path;
       }, {}, card(p), `/name-card/${p.id}/test.png`);
     }
-    if (p === voice) {
-      for (const [item, reason] of [[empty, "품절"], [closed, "판매 종료"]]) {
-        assert.deepEqual(await page.$$eval(card(item) + " button", (buttons) =>
-          buttons.map((el) => [el.disabled, el.innerText.trim()])), [[true, reason]], item.name);
-      }
-      console.log("통과 · 품절 및 판매 중지 상품 구매 차단");
+    await press(p, "자세히 보기", card(p) + " a");
+    await page.waitForSelector("[data-product-buy-bar]", { visible: true });
+    assert.equal(new URL(page.url()).pathname, href.pathname);
+  }
+
+  async function purchase(shop, p, width, price, shipping, dealId = null) {
+    await openDetail(shop, p, width, dealId);
+    const variantId = p === deal ? blue.id : null;
+    if (variantId) {
+      assert(await page.$$eval("button:disabled", (buttons) => buttons.some((el) => el.innerText.includes("화이트 (품절)"))));
+      await press(p, blue.name, "button");
+      await page.waitForFunction(() => document.querySelector("[data-product-buy-bar]")?.innerText.includes("선택된 옵션: 블루"));
+      console.log("통과 · 상세에서만 옵션 선택 및 품절 옵션 차단");
     }
     const [added] = await Promise.all([
       page.waitForResponse((r) => r.url() === base + "/api/cart" && r.request().method() === "POST"),
-      press(p, "장바구니 담기"),
+      press(p, "장바구니"),
     ]);
     assert(added.ok(), p.name + " 장바구니 담기 오류 " + added.status());
     const rows = await db.cartItem.findMany({ where: { userId: buyer.id, productId: p.id },
-      select: { sellerId: true, liveStreamId: true, quantity: true } });
-    assert.deepEqual(rows, [{ sellerId: shop.id, liveStreamId: dealId, quantity: 1 }]);
+      select: { sellerId: true, liveStreamId: true, variantId: true, quantity: true } });
+    assert.deepEqual(rows, [{ sellerId: shop.id, liveStreamId: dealId, variantId, quantity: 1 }]);
     await press(p, "구매하기");
     await page.waitForSelector('[data-testid="checkout-line"]');
     const checkout = new URL(page.url());
@@ -160,18 +183,26 @@ async function check(browser, data) {
     assert.equal(checkout.searchParams.get("productId"), p.id);
     assert.equal(checkout.searchParams.get("sellerId"), shop.id);
     assert.equal(checkout.searchParams.get("live"), dealId);
+    assert.equal(checkout.searchParams.get("variantId"), variantId);
     const line = await page.$eval('[data-testid="checkout-line"]', (el) => el.innerText);
     assert(line.includes(p.name) && line.includes(won(price)));
     assert.equal(line.includes("방송 특가"), Boolean(dealId));
     const summary = await page.evaluate(() => ["상품 금액", "배송비", "총 결제금액"].map((key) =>
       [...document.querySelectorAll("span")].find((el) => el.textContent === key)?.nextElementSibling?.innerText.trim()));
     assert.deepEqual(summary, [won(price), shipping ? won(shipping) : "무료", won(price + shipping)], p.name);
-    console.log("통과 ·", p.name, width + "px · 담기, 구매하기, 주문서", ...summary);
+    console.log("통과 ·", p.name, width + "px · 자세히 보기, 상세에서 담기, 구매하기, 주문서", ...summary);
   }
   await purchase(manual, free, 320, 18000, 0);
   await purchase(seller, voice, 390, 21000, 3000);
   // 정가는 무료 기준 이상이지만 실제 방송 특가는 미달이므로 배송비가 붙어야 한다.
   await purchase(seller, deal, 1280, 26000, 2500, live.id);
+  for (const [item, reason] of [[empty, "품절"], [closed, "판매 종료"]]) {
+    await openDetail(seller, item, 390, null, reason);
+    assert(await page.$eval("[data-product-buy-bar]", (bar, label) =>
+      !/장바구니|구매하기/.test(bar.innerText) && [...bar.querySelectorAll("button:disabled")].some((b) => b.innerText.trim() === label),
+    reason), item.name + " 구매 차단");
+    console.log("통과 ·", item.name, "상세 열기 및 구매 차단");
+  }
   assert.deepEqual(forbidden, [], "주문·결제 API 요청 감지");
 }
 

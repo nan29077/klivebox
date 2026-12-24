@@ -245,19 +245,25 @@ async function main() {
     ok("상품 가격 변경 후에도 배송 조건 유지", Number(product.shippingFee) === 3000 && Number(product.freeShippingThreshold) === 50000);
 
     const buyer = (await login(browser, "buyer")).page;
+    await buyer.evaluate((slug: string) => sessionStorage.setItem("shop-addr-popup-" + slug, "1"), seller.slug);
     await go(buyer, `/shop/${seller.slug}`);
     await text(buyer, "꽃무늬 원피스");
     const liveCard = `[data-testid="shop-live-product"][data-product-id="${product.id}"]`;
-    await buyer.waitForFunction((selector: string) =>
-      document.querySelectorAll(selector + " button:enabled").length === 2, {}, liveCard);
-    ok("말로 등록한 상품의 셀러샵 카드에서 장바구니와 구매하기 활성화",
-      await buyer.$eval(liveCard, (el: HTMLElement) =>
-        ["25,000원", "장바구니 담기", "구매하기"].every((word) => el.innerText.includes(word))));
+    await buyer.waitForSelector(liveCard + " a", { visible: true });
+    ok("말로 등록한 상품 카드에 가격과 자세히 보기 링크 하나만 표시",
+      await buyer.$eval(liveCard, (el: HTMLElement) => el.innerText.includes("25,000원") &&
+        el.querySelectorAll("a").length === 1 && el.querySelector("a")?.innerText.includes("자세히 보기") &&
+        !el.querySelector("button,select,input") && !/장바구니|구매하기|옵션/.test(el.innerText)));
+    // 고정된 하단 메뉴 위로 카드를 올려 실제로 링크를 누를 수 있는지 확인한다.
+    await buyer.$eval(liveCard, (el: HTMLElement) => el.scrollIntoView({ block: "center", behavior: "instant" }));
     await shot(buyer, "m5-셀러샵");
-    await go(buyer, `/products/${product.id}?seller=${seller.slug}`);
-    await text(buyer, "꽃무늬 원피스");
-    ok("상품 상세에서 살 수 있음", (await buyer.evaluate(() => document.body.innerText)).includes("25,000"));
+    ok("자세히 보기 버튼이 하단 메뉴에 가리지 않음", await buyer.$eval(liveCard + " a", (el: HTMLElement) => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }));
+    await buyer.click(liveCard + " a");
     const detail = '[data-testid="voice-product-detail"]';
+    await buyer.waitForSelector(detail, { visible: true });
     const body = () => buyer.$eval(detail, (node: HTMLElement) => node.innerText);
     const visibleBuy = async () => buyer.waitForFunction(root => {
       const button = document.querySelector(root + " button[data-strong]:not([disabled])");
@@ -268,6 +274,10 @@ async function main() {
     const info = await body();
     ok("상품명·재고·배송 조건·셀러·24시간 안내와 빈 설명 숨김", ["꽃무늬 원피스", "10개", "3,000원", "50,000원 이상 무료배송", seller.shopName, "24시간"].every(s => info.includes(s)) && !info.includes("상세정보가 없습니다."), info);
     await visibleBuy();
+    ok("자세히 보기로 연 상품 상세에서 장바구니와 구매하기 활성화",
+      new URL(buyer.url()).pathname === `/products/${product.id}` && info.includes("25,000원") &&
+      await buyer.$$eval(detail + " [data-product-buy-bar] button:enabled", (buttons: HTMLButtonElement[]) =>
+        ["장바구니", "구매하기"].every((word) => buttons.some((button) => button.innerText.trim() === word))));
     await seeCard(buyer, detail + " img");
     ok("구매자 상세와 AI 비서에서 동일한 새 카드 사용", true);
     ok("셀러샵 하단 메뉴가 구매 버튼을 가리지 않음", true);

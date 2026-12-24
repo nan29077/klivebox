@@ -3,18 +3,25 @@
 import { BrandSymbol } from "@/components/shared/BrandProvider";
 import { Icon } from '@/components/shared/Icon';
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLiveProductEvents } from "@/lib/live/useLiveProductEvents";
-import ShopLiveProductCard, { type ShopLiveProduct } from "@/components/shared/ShopLiveProductCard";
-import SafeImage from "@/components/shared/SafeImage";
-import HexNumBadge from "@/components/shared/HexNumBadge";
-import { DEFAULT_PRODUCT_IMAGE } from "@/lib/defaults";
-import ProductBottomSheet from "@/components/shared/ProductBottomSheet";
+import type { LiveSaleState } from "@/lib/productAccess";
+import ShopProductCard from "@/components/shared/ShopProductCard";
 import DirectProductOptionSheet from "@/components/shared/DirectProductOptionSheet";
 import ShopShortformTab from "@/components/shortform/ShopShortformTab";
 import type { ShortFormCard } from "@/lib/shortform/server";
 import type { QuickProductOption } from "@/lib/quickProduct";
+
+interface ShopLiveProduct {
+  id: string;
+  name: string;
+  thumbnail: string | null;
+  basePrice: number;
+  comparePrice?: number | null;
+  /** 채널 공식 샵과 실제 방송실의 판매자가 다를 수 있다. */
+  buySellerId?: string | null;
+  saleState?: LiveSaleState;
+}
 
 interface LiveProduct {
   id: string;
@@ -53,7 +60,7 @@ interface DirectProduct {
   shippingFee: number;
   images: string[];
   stock: number;
-  /** 옵션이 있으면 구매하기를 눌렀을 때 옵션 선택 시트를 먼저 연다 */
+  description: string | null;
   options?: QuickProductOption[];
 }
 
@@ -146,10 +153,38 @@ export default function SellerShopTabs({
     };
   }, [watching, refreshLive]);
   const [openLiveId, setOpenLiveId] = useState<string | null>(null);
-  // 바텀시트: 선택된 상품 ID
-  const [bottomSheetProductId, setBottomSheetProductId] = useState<string | null>(null);
-  // 옵션 선택 시트를 띄운 일반상품
-  const [optionProduct, setOptionProduct] = useState<DirectProduct | null>(null);
+  const [directId, setDirectId] = useState<string | null>(null);
+  const directDetail = directProducts.find((p) => p.id === directId);
+
+  function productLink(product: ShopLiveProduct, liveId?: string) {
+    const params = new URLSearchParams();
+    const seller = product.buySellerId || sellerId;
+    if (seller) params.set("sellerId", seller);
+    if (liveId) params.set("live", liveId);
+    params.set("ref", sellerSlug);
+    return "/products/" + product.id + "?" + params;
+  }
+
+  function liveCard(product: ShopLiveProduct, number: number, liveId?: string, livePrice?: number | null) {
+    const state = product.saleState;
+    const status = state === "SOLD_OUT" ? "품절" : state === "ENDED" ? "판매 종료"
+      : state === "WAIT" ? "방송 시작 후 구매 가능" : state === "ON" ? undefined : "판매 준비 중";
+    // 셀러샵에서는 방송 특가인 경우에만 방송 주문으로 연결한다.
+    return (
+      <ShopProductCard
+        key={product.id}
+        id={product.id}
+        name={product.name}
+        thumbnail={product.thumbnail}
+        number={number}
+        status={status}
+        liveId={liveId ?? "shop"}
+        price={livePrice || product.basePrice}
+        comparePrice={product.basePrice}
+        href={productLink(product, livePrice ? liveId : undefined)}
+      />
+    );
+  }
   // 숏폼 공유 링크(?short=코드)로 들어오면 숏폼 탭을 연다
   useEffect(() => {
     if (data.shortForms?.length && new URLSearchParams(window.location.search).get("short")) setActiveTab("shorts");
@@ -203,46 +238,19 @@ export default function SellerShopTabs({
       <div className="px-4 py-5">
         {/* ── 상품 탭 (샵에 바로 노출하기) ── */}
         {activeTab === "products" && (
-          <div className="animate-fade-in">
-            <div className="grid grid-cols-2 gap-3">
-              {products.map((p) => {
-                const dp = p.comparePrice && p.comparePrice > p.basePrice
-                  ? Math.round((1 - p.basePrice / p.comparePrice) * 100) : 0;
-                return (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => setBottomSheetProductId(p.id)}
-                    className="group rounded-xl overflow-hidden bg-white border border-gray-100 hover:shadow-md transition-all text-left"
-                  >
-                    <div className="aspect-square overflow-hidden bg-gray-100 relative">
-                      <SafeImage src={p.thumbnail} placeholder={DEFAULT_PRODUCT_IMAGE} alt={p.name} width={200} height={200} fallbackText={p.name} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
-                      {numbering && p.shopNumber != null && (
-                        <span className="absolute top-1.5 left-1.5 min-w-[22px] h-[22px] px-1 text-white text-[11px] font-bold rounded-full flex items-center justify-center shadow-sm" style={{ backgroundColor: themeColor }}>
-                          {p.shopNumber}
-                        </span>
-                      )}
-                    </div>
-                    <div className="p-2.5">
-                      <p className="text-[12px] font-medium text-gray-900 line-clamp-1">{p.name}</p>
-                      <div className="flex items-center gap-1.5 mt-1">
-                        {dp > 0 && <span className="text-[12px] font-bold text-red-500">{dp}%</span>}
-                        <span className="text-[13px] font-bold text-gray-900">{p.basePrice.toLocaleString()}원</span>
-                      </div>
-                      {dp > 0 && p.comparePrice && (
-                        <span className="text-[9px] text-gray-400 line-through">{p.comparePrice.toLocaleString()}원</span>
-                      )}
-                      <div
-                        className="mt-2 w-full py-1.5 rounded-lg text-[11px] font-semibold text-center transition-colors"
-                        style={{ backgroundColor: themeColor + "18", color: themeColor }}
-                      >
-                        구매하기
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+          <div className="grid grid-cols-2 gap-2.5 animate-fade-in">
+            {products.map((p) => (
+              <ShopProductCard
+                key={p.id}
+                id={p.id}
+                name={p.name}
+                thumbnail={p.thumbnail}
+                number={numbering ? p.shopNumber : null}
+                price={p.basePrice}
+                comparePrice={p.comparePrice}
+                href={productLink(p)}
+              />
+            ))}
           </div>
         )}
 
@@ -256,16 +264,8 @@ export default function SellerShopTabs({
                   <span className="h-2 w-2 rounded-full bg-red-500 motion-safe:animate-pulse" />
                   <h2 className="text-[15px] font-bold text-gray-900">{currentLives.length ? "함께 소개하는 상품" : "지금 라이브 중!"}</h2>
                 </div>
-                <div className="grid gap-2.5">
-                  {manualLiveProducts.map((product, idx) => (
-                    <ShopLiveProductCard
-                      key={product.id}
-                      product={product}
-                      number={idx + 1}
-                      sellerId={sellerId}
-                      sellerSlug={sellerSlug}
-                    />
-                  ))}
+                <div className="grid grid-cols-2 gap-2.5">
+                  {manualLiveProducts.map((product, idx) => liveCard(product, idx + 1))}
                 </div>
               </section>
             )}
@@ -282,18 +282,8 @@ export default function SellerShopTabs({
                 </div>
                 <p className="mb-3 break-words text-sm text-slate-600">{live.title}</p>
                 {live.products.length > 0 ? (
-                  <div className="grid gap-2.5">
-                    {live.products.map((lp, idx) => (
-                      <ShopLiveProductCard
-                        key={lp.id}
-                        product={lp.product}
-                        number={(lp.sortOrder ?? idx) + 1}
-                        sellerId={sellerId}
-                        sellerSlug={sellerSlug}
-                        liveId={live.id}
-                        livePrice={lp.livePrice}
-                      />
-                    ))}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    {live.products.map((lp, idx) => liveCard(lp.product, (lp.sortOrder ?? idx) + 1, live.id, lp.livePrice))}
                   </div>
                 ) : (
                   <p className="py-4 text-center text-xs text-gray-400">등록된 상품이 없습니다</p>
@@ -370,21 +360,15 @@ export default function SellerShopTabs({
             {manualPastProducts.length > 0 && (
               <div className="grid grid-cols-2 gap-2.5" data-testid="shop-manual-past">
                 {manualPastProducts.map((p) => (
-                  <Link
+                  <ShopProductCard
                     key={p.id}
-                    href={`/products/${p.id}?${sellerId ? `sellerId=${sellerId}&` : ""}ref=${sellerSlug}`}
-                    prefetch={true}
-                    className="flex items-center gap-2.5 p-2.5 rounded-xl bg-gray-50 border border-gray-100 hover:bg-gray-100 transition-colors"
-                  >
-                    <SafeImage src={p.thumbnail} placeholder={DEFAULT_PRODUCT_IMAGE} alt={p.name} width={56} height={56} fallbackText={p.name} className="w-14 h-14 rounded-lg object-cover flex-shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-[11px] font-medium text-gray-900 line-clamp-2">{p.name}</p>
-                      <span className="text-[11px] font-bold text-gray-900 mt-1 block">{p.basePrice.toLocaleString()}원</span>
-                      {p.buyableUntil && (
-                        <span className="mt-1 block text-[10px] font-semibold leading-snug text-brand-700">{formatUntil(p.buyableUntil)}까지 구매 가능</span>
-                      )}
-                    </div>
-                  </Link>
+                    id={p.id}
+                    name={p.name}
+                    thumbnail={p.thumbnail}
+                    price={p.basePrice}
+                    href={productLink(p)}
+                    note={p.buyableUntil ? formatUntil(p.buyableUntil) + "까지 구매 가능" : undefined}
+                  />
                 ))}
               </div>
             )}
@@ -452,40 +436,17 @@ export default function SellerShopTabs({
                     <div className="border-t border-gray-50 px-3 pb-3 pt-1 animate-fade-in">
                       {live.products.length > 0 ? (
                         <div className="grid grid-cols-2 gap-2.5 mt-2">
-                          {live.products.map((lp, idx) => {
-                            const dp = lp.livePrice && lp.product.basePrice
-                              ? Math.round(((lp.product.basePrice - lp.livePrice) / lp.product.basePrice) * 100) : 0;
-                            const displayNum = (lp.sortOrder !== undefined && lp.sortOrder !== null) ? lp.sortOrder + 1 : idx + 1;
-                            return (
-                              <Link
-                                key={lp.id}
-                                href={`/products/${lp.product.id}?${lp.product.buySellerId || sellerId ? `sellerId=${lp.product.buySellerId || sellerId}&` : ""}ref=${sellerSlug}`}
-                                prefetch={true}
-                                className="flex items-center gap-2.5 p-2.5 rounded-xl bg-red-50 border border-red-100 hover:bg-red-100 transition-colors"
-                              >
-                                <div className="relative flex-shrink-0">
-                                  <SafeImage src={lp.product.thumbnail} placeholder={DEFAULT_PRODUCT_IMAGE} alt={lp.product.name} width={56} height={56} fallbackText={lp.product.name} className="w-14 h-14 rounded-lg object-cover" />
-                                  <HexNumBadge size={20} fontSize={9} className="absolute -top-1 -left-1">
-                                    {displayNum}
-                                  </HexNumBadge>
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <p className="text-[11px] font-medium text-gray-900 line-clamp-2">{lp.product.name}</p>
-                                  <div className="flex items-center gap-1.5 mt-1">
-                                    {dp > 0 && <span className="text-[11px] font-bold text-red-500">{dp}%</span>}
-                                    <span className="text-[11px] font-bold text-gray-900">
-                                      {(lp.livePrice || lp.product.basePrice).toLocaleString()}원
-                                    </span>
-                                  </div>
-                                  {lp.livePrice && (
-                                    <span className="text-[9px] text-gray-400 line-through">
-                                      {lp.product.basePrice.toLocaleString()}원
-                                    </span>
-                                  )}
-                                </div>
-                              </Link>
-                            );
-                          })}
+                          {live.products.map((lp, idx) => (
+                            <ShopProductCard
+                              key={lp.id}
+                              id={lp.product.id}
+                              name={lp.product.name}
+                              thumbnail={lp.product.thumbnail}
+                              number={(lp.sortOrder ?? idx) + 1}
+                              price={lp.product.basePrice}
+                              href={productLink(lp.product)}
+                            />
+                          ))}
                         </div>
                       ) : (
                         <p className="text-[10px] text-gray-400 py-4 text-center">등록된 상품이 없습니다</p>
@@ -507,74 +468,35 @@ export default function SellerShopTabs({
                 <p className="text-xs">등록된 상품이 없습니다</p>
               </div>
             ) : (
-            <div className="grid grid-cols-2 gap-3">
-              {directProducts.map((p) => (
-                <div
-                  key={p.id}
-                  className="group rounded-xl overflow-hidden bg-white border border-gray-100 hover:shadow-md transition-all"
-                >
-                  <div className="aspect-square overflow-hidden bg-gray-100 relative">
-                    <SafeImage src={p.images[0] || null} placeholder={DEFAULT_PRODUCT_IMAGE} alt={p.name} width={200} height={200} fallbackText={p.name} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
-                  </div>
-                  <div className="p-2.5">
-                    <p className="text-[12px] font-medium text-gray-900 line-clamp-1">{p.name}</p>
-                    <div className="flex items-center gap-1.5 mt-1">
-                      <span className="text-[13px] font-bold text-gray-900">{p.price.toLocaleString()}원</span>
-                    </div>
-                    <p className="text-[10px] text-gray-400 mt-0.5">
-                      {p.shippingFee > 0 ? `배송비 ${p.shippingFee.toLocaleString()}원` : "무료배송"}
-                    </p>
-                    {/* 일반상품(DirectProduct) 구매 — type=direct 로 체크아웃 진입.
-                        비로그인 상태면 체크아웃 페이지가 로그인으로 리다이렉트한다. */}
-                    {p.stock <= 0 || !sellerId ? (
-                      <button
-                        type="button"
-                        disabled
-                        className="mt-2 w-full py-1.5 rounded-lg text-[11px] font-semibold text-center bg-gray-100 text-gray-400 cursor-not-allowed"
-                      >
-                        품절
-                      </button>
-                    ) : p.options && p.options.length > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => setOptionProduct(p)}
-                        className="mt-2 block w-full py-1.5 rounded-lg text-[11px] font-semibold text-center transition-colors"
-                        style={{ backgroundColor: themeColor + "18", color: themeColor }}
-                      >
-                        구매하기
-                      </button>
-                    ) : (
-                      <Link
-                        href={`/checkout?type=direct&productId=${p.id}&sellerId=${sellerId}&quantity=1`}
-                        className="mt-2 block w-full py-1.5 rounded-lg text-[11px] font-semibold text-center transition-colors"
-                        style={{ backgroundColor: themeColor + "18", color: themeColor }}
-                      >
-                        구매하기
-                      </Link>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                {directProducts.map((p) => (
+                  <ShopProductCard
+                    key={p.id}
+                    id={p.id}
+                    name={p.name}
+                    thumbnail={p.images[0] || null}
+                    price={p.price}
+                    note={p.shippingFee > 0 ? "배송비 " + p.shippingFee.toLocaleString("ko-KR") + "원" : "무료배송"}
+                    status={p.stock <= 0 ? "품절" : undefined}
+                    onOpen={() => setDirectId(p.id)}
+                  />
+                ))}
+              </div>
             )}
           </div>
         )}
 
       </div>
     </div>
-    <DirectProductOptionSheet
-      product={optionProduct ? { ...optionProduct, options: optionProduct.options ?? [] } : null}
-      checkoutHref={optionProduct ? `/checkout?type=direct&productId=${optionProduct.id}&sellerId=${sellerId}&quantity=1` : ""}
-      themeColor={themeColor}
-      onClose={() => setOptionProduct(null)}
-    />
-    <ProductBottomSheet
-      productId={bottomSheetProductId}
-      sellerId={sellerId || null}
-      sellerSlug={sellerSlug}
-      themeColor={themeColor}
-      onClose={() => setBottomSheetProductId(null)}
-    />
+    {directDetail && (
+      <DirectProductOptionSheet
+        key={directDetail.id}
+        product={{ ...directDetail, options: directDetail.options ?? [] }}
+        checkoutHref={sellerId ? `/checkout?type=direct&productId=${directDetail.id}&sellerId=${sellerId}&quantity=1` : ""}
+        themeColor={themeColor}
+        onClose={() => setDirectId(null)}
+      />
+    )}
   </>
 );
 }
