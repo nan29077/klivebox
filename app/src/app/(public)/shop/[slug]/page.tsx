@@ -1,15 +1,11 @@
 import { isShopOpen, shopPreviewer } from "@/lib/shopOpen";
 import { notFound, redirect } from "next/navigation";
-import Link from "next/link";
 import { liveRoomPath } from "@/lib/live/share";
 import { prisma } from "@/lib/prisma";
 import { viewerLivePrices } from "@/lib/live/priceServer";
-import { parseQuickProductOptions } from "@/lib/quickProduct";
-import { formatPrice, formatDiscount, getProgressPercent, parseJsonArray } from "@/lib/utils";
-import SafeImage from "@/components/shared/SafeImage";
-import PickSellerButton from "@/components/shared/PickSellerButton";
 import SellerShopFooter from "@/components/shared/SellerShopFooter";
 import SellerShopTabs from "@/components/shared/SellerShopTabs";
+import ShopShortformTab from "@/components/shortform/ShopShortformTab";
 import { loadShopShortForms } from "@/lib/shortform/shop";
 import SellerShopJoinCta from "@/components/shared/SellerShopJoinCta";
 import SellerShopHeader from "@/components/shared/SellerShopHeader";
@@ -18,12 +14,10 @@ import ShopContextSync from "@/components/shared/ShopContextSync";
 import ShopAddressPopup from "@/components/shared/ShopAddressPopup";
 import ShopLoginGate from "@/components/shared/ShopLoginGate";
 import ShopOrderFormButton from "@/components/shared/ShopOrderFormButton";
-import { Users, ShoppingBag, Star, MapPin, MessageCircle, Radio, Eye, Video, Sparkles } from "lucide-react";
 import { getFeatureFlags } from "@/lib/settings";
 import { getSellerFanCount } from "@/lib/sellerFans";
-import { DEFAULT_SHOP_BANNER, DEFAULT_PRODUCT_IMAGE, pickSellerAvatar, resolveSellerAvatar, preferredProfileImage } from "@/lib/defaults";
+import { resolveSellerAvatar, preferredProfileImage } from "@/lib/defaults";
 
-import { OnAirBadge } from "@/components/shared/LiveBadge";
 import ShopOrderOnlyHome from "@/components/shared/ShopOrderOnlyHome";
 import SellerShopProfileSection from "@/components/shared/SellerShopProfileSection";
 import {
@@ -37,7 +31,7 @@ import { getShopOrderFormExposure } from "@/lib/shopSalesModeServer";
 import { isInfluencerShop } from "@/lib/kliveboxGuard";
 import { auth } from "@/lib/auth";
 import { liveViewSaleStates, pastShopBroadcasts } from "@/lib/productAccess";
-import { readManualState } from "@/lib/live/manualLive";
+import { parseManualIds, readManualState } from "@/lib/live/manualLive";
 import { ShopNotReady, ShopPreviewBanner } from "@/components/shared/ShopNotReady";
 
 // 예전 기본 테마색(노랑 #f5a700, 임시 로즈 #d14963)은 본사 블루로 바꿔 보여 준다. 셀러가 직접 고른 다른 색은 그대로 쓴다.
@@ -51,6 +45,7 @@ async function shopLivePurchase(sellerId: string, ids: string[]) {
     saleState: states.get(id) ?? "ENDED",
   });
 }
+
 export const dynamic = "force-dynamic";
 
 export default async function SellerShopPage({
@@ -71,7 +66,6 @@ export default async function SellerShopPage({
     where: { slug: resolvedParams.slug },
     include: {
       user: { select: { isActive: true, name: true, avatar: true, image: true, phone: true } },
-      shopExposure: true,
       shopProducts: {
         where: {
           isActive: true,
@@ -83,15 +77,10 @@ export default async function SellerShopPage({
             ],
           },
         },
-        include: {
-          product: {
-            include: { category: true, images: { take: 1 } },
-          },
+        select: {
+          product: { select: { id: true, name: true, thumbnail: true, basePrice: true, isLiveOnly: true, isActive: true } },
         },
         orderBy: { displayOrder: "asc" },
-      },
-      _count: {
-        select: { fans: true, followers: true },
       },
     },
   });
@@ -109,39 +98,6 @@ export default async function SellerShopPage({
   }
   const previewBanner = previewBy ? <ShopPreviewBanner by={previewBy} suspended={!seller.user.isActive} /> : null;
 
-  // 일반상품 노출 (셀러가 스위치 ON한 경우)
-  // include: { shopExposure: true } 로 가져오되, Prisma 클라이언트 타입 불일치 대비 직접 조회 fallback
-  let shopExposureData = (seller as any).shopExposure as { isEnabled: boolean; productIds: string | null } | null;
-  if (!shopExposureData) {
-    shopExposureData = await (prisma as any).shopDirectProductExposure.findUnique({
-      where: { sellerProfileId: seller.id },
-      select: { isEnabled: true, productIds: true },
-    }) ?? null;
-  }
-  const directExposureOn = shopExposureData?.isEnabled ?? false;
-  const selectedDirectIds = parseJsonArray(shopExposureData?.productIds);
-  const directRows = directExposureOn ? await prisma.directProduct.findMany({
-    where: {
-      sellerId: seller.id,
-      isActive: true,
-      ...(selectedDirectIds.length ? { id: { in: selectedDirectIds } } : {}),
-    },
-    orderBy: { createdAt: "desc" },
-  }) : [];
-  if (selectedDirectIds.length) {
-    const order = new Map(selectedDirectIds.map((id, index) => [id, index]));
-    directRows.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
-  }
-  const directProductsData = directRows.map((p) => ({
-    id: p.id,
-    name: p.name,
-    description: p.description,
-    price: Number(p.price),
-    shippingFee: Number(p.shippingFee),
-    images: parseJsonArray(p.images),
-    stock: p.stock,
-    options: parseQuickProductOptions(p.options),
-  }));
   const themeColor = shopTheme(seller.shopThemeColor);
   const sellerAvatar = resolveSellerAvatar(seller.userId, preferredProfileImage(seller.shopLogo, seller.user.avatar, seller.user.image));
   // 셀러의 "샵 기능관리 > 라이브 커머스" 스위치(featureLiveCommerce)가 켜진 경우에만 라이브 상품을 노출.
@@ -150,12 +106,12 @@ export default async function SellerShopPage({
   // ★ 라이브 진행 여부 — 인앱 시청 페이지(/live)와 분리.
   //   프로필 LIVE 뱃지: 셀러가 직접 켠 "라이브 중 표시"(isManualLive) 또는 실제 진행중 라이브일 때 노출.
   //   링크 우선순위: 진행 중인 방송실 대문 > 수동 liveLink.
-  // 진행 중 방송은 예정·지난 방송 20개 제한과 분리한다. 공식 샵에는 동시 송출 중인 각 방송실을 표시한다.
+  // 진행 중 방송은 지난 방송 20개 제한과 분리한다. 공식 샵에는 동시 송출 중인 각 방송실을 표시한다.
   const roomIds = await channelLib.shopRoomSellerIds(seller.id);
   const broadcastItems = {
     products: {
       where: { isVisible: true },
-      include: { product: { select: { id: true, name: true, thumbnail: true, basePrice: true, comparePrice: true, isLiveOnly: true } } },
+      include: { product: { select: { id: true, name: true, thumbnail: true, basePrice: true, isLiveOnly: true } } },
       orderBy: { sortOrder: "asc" },
     },
   } as const;
@@ -166,8 +122,8 @@ export default async function SellerShopPage({
       include: broadcastItems,
     }),
     prisma.liveStream.findMany({
-      where: { sellerId: { in: roomIds }, status: { in: ["SCHEDULED", "ENDED"] } },
-      orderBy: [{ status: "asc" }, { createdAt: "desc" }],
+      where: { sellerId: { in: roomIds }, status: "ENDED" },
+      orderBy: { createdAt: "desc" },
       take: 20,
       include: broadcastItems,
     }),
@@ -189,6 +145,7 @@ export default async function SellerShopPage({
   const displayMode = shopDisplayMode(salesMode, orderFormVisible);
   const sp = (await Promise.resolve(searchParams)) ?? {};
   const spOne = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+  const shortCode = spOne(sp.short);
   const footerInfo = {
     slug: seller.slug,
     shopName: seller.shopName,
@@ -206,15 +163,13 @@ export default async function SellerShopPage({
   // "상품 진열해서 팔기" 셀러의 빈 주문서 주소로 들어왔을 때 한 줄 안내
   const showNoOrderFormNotice =
     !showsOrderForm(salesMode) && spOne(sp.notice) === SHOP_NOTICE_NO_ORDER_FORM;
-  // 인앱 라이브 탭/스트림 목록은 셀러 라이브 스위치에 따라.
-  const scheduledLives = sellerLiveOn ? broadcasts.filter((l) => l.status === "SCHEDULED") : [];
   // 지난 방송 상품: 라이브 커머스 스위치와 무관하게, 셀러가 일자별 노출 스위치(showPastInShop)를
   //   켠 종료 방송은 항상 셀러샵에 노출한다. (지난방송 = 별도 노출 스위치로 관리)
   // 방송 전용 상품(빠른 등록·말로 등록)은 그 스위치와 상관없이 종료 후 24시간 동안만 보여 준다(2026-12-24)
   const endedLives = pastShopBroadcasts(broadcasts);
 
   // 방송 특가(2026-12-02) — 방송 중인 방송만 특가를 보여 준다(결제에 실제로 적용되는 값).
-  // 예정 방송·지난 방송은 정가만 보여 준다(특가는 방송 중에만 적용).
+  // 지난 방송은 정가만 보여 준다(특가는 방송 중에만 적용).
   const currentLives = await Promise.all((sellerLiveOn ? onAir : []).map(async (live) => {
     const [prices, purchase] = await Promise.all([
       viewerLivePrices(live, live.products),
@@ -230,7 +185,6 @@ export default async function SellerShopPage({
         product: {
           id: p.product.id, name: p.product.name, thumbnail: p.product.thumbnail,
           basePrice: Number(p.product.basePrice),
-          comparePrice: p.product.comparePrice ? Number(p.product.comparePrice) : null,
           ...purchase(p.productId),
         },
       })),
@@ -238,9 +192,7 @@ export default async function SellerShopPage({
   }));
 
   // 수동 라이브 노출 상품 (isManualLive 스위치와 연동)
-  const manualProductIds: string[] = (() => {
-    try { return JSON.parse((seller as any).manualLiveProductIds || "[]"); } catch { return []; }
-  })();
+  const manualProductIds = parseManualIds(seller.manualLiveProductIds);
   const manualProductMap = new Map(
     seller.shopProducts
       .filter((sp) => manualProductIds.includes(sp.product.id))
@@ -249,12 +201,11 @@ export default async function SellerShopPage({
   // YouTube만 방송이 끝난 방송 전용 상품 — 마감 시각(ms). 끝난 지 24시간이 지나면 자동으로 사라진다
   const manualPastUntil = (await readManualState(seller.id).catch(() => null))?.past ?? {};
   const toManualProduct = (p: (typeof seller.shopProducts)[number]["product"]) => ({
-      id: p.id,
-      name: p.name,
-      thumbnail: p.thumbnail,
-      basePrice: Number(p.basePrice),
-      comparePrice: p.comparePrice ? Number(p.comparePrice) : null,
-    });
+    id: p.id,
+    name: p.name,
+    thumbnail: p.thumbnail,
+    basePrice: Number(p.basePrice),
+  });
   const manualProductsData = manualProductIds.flatMap((id) => {
     const p = manualProductMap.get(id);
     return p ? [toManualProduct(p)] : [];
@@ -269,52 +220,15 @@ export default async function SellerShopPage({
     ...(!manualLiveOn ? manualProductsData : []),
   ];
 
-  // Feature flags — 셀러 샵 기능관리 스위치를 그대로 반영.
-  const features = {
-    liveCommerce: sellerLiveOn,
-  };
-
-  const hasLive = sellerLiveOn && (currentLives.length > 0 || broadcasts.length > 0);
-
-  // Serialize data for client component
+  // 두 탭과 프로필 모두 실제로 진열한 상품만 센다. 같은 상품은 한 번만 센다.
+  const currentIds = new Set(manualLiveProducts.map((p) => p.id));
+  const pastIds = new Set(manualPastProducts.map((p) => p.id));
+  currentLives.forEach((l) => l.products.forEach((p) => currentIds.add(p.product.id)));
+  endedLives.forEach((l) => l.products.forEach((p) => pastIds.add(p.product.id)));
   const tabData = {
-    // 방송 전용 상품은 "상품" 탭에 진열하지 않는다(방송 상품 탭에만)
-    products: seller.shopProducts.filter((sp) => !sp.product.isLiveOnly).map((sp) => ({
-      id: sp.product.id,
-      name: sp.product.name,
-      thumbnail: sp.product.thumbnail,
-      basePrice: Number(sp.product.basePrice),
-      comparePrice: sp.product.comparePrice ? Number(sp.product.comparePrice) : null,
-      category: sp.product.category?.name || null,
-      images: sp.product.images,
-      shopNumber: (sp as any).shopNumber ?? null,
-    })),
-    // 샵에 바로 노출하기 (라이브 없이 상품 직접 노출)
-    directExpose: (seller as any).shopDirectExpose ?? false,
-    numbering: (seller as any).shopNumbering ?? false,
-    // 셀러 직접 등록 일반상품 (샵관리/상품관리 > 일반상품 스위치 ON)
-    directExposureOn,
-    directProducts: directProductsData,
+    currentCount: currentIds.size,
+    pastCount: pastIds.size,
     currentLives,
-    scheduledLives: scheduledLives.map((l) => ({
-      id: l.id,
-      title: l.title,
-      description: l.description,
-      thumbnailImage: l.thumbnailImage,
-      shareCode: l.shareCode,
-      scheduledAt: l.scheduledAt ? new Date(l.scheduledAt).toISOString() : null,
-      products: l.products.map((p) => ({
-        id: p.id,
-        livePrice: null, // 예정 방송은 정가로 판다(특가는 방송 중에만)
-        sortOrder: p.sortOrder,
-        product: {
-          id: p.product.id,
-          name: p.product.name,
-          thumbnail: p.product.thumbnail,
-          basePrice: Number(p.product.basePrice),
-        },
-      })),
-    })),
     endedLives: endedLives.map((l) => ({
       id: l.id,
       title: l.title,
@@ -337,45 +251,21 @@ export default async function SellerShopPage({
           name: p.product.name,
           thumbnail: p.product.thumbnail,
           basePrice: Number(p.product.basePrice),
-          comparePrice: p.product.comparePrice ? Number(p.product.comparePrice) : null,
           buySellerId: p.product.isLiveOnly ? l.sellerId : null,
         },
       })),
     })),
     themeColor,
-    features,
-    hasLive,
     isLive: currentLives.length > 0 || manualLiveOn,
-    sellerProfileImage: sellerAvatar,
     manualLiveProducts,
     manualPastProducts,
-    // 숏폼 탭: 셀러샵 관리 스위치 ON + 공개 숏폼이 있을 때만(숏폼 테이블이 없으면 빈 목록)
-    shortForms: await loadShopShortForms(seller.id),
   };
 
   // ───── 통계바 수치 ─────
   // 팬 수: totalFans 는 시드 더미값이 섞인 비정규화 컬럼이라 실집계로 대체.
   const fanCount = await getSellerFanCount(seller.id, FEATURE_REFERRAL);
 
-  // 상품 수: 방문자가 실제로 볼 수 있는 상품만 센다.
-  // 이전에는 shopProducts.length 를 그대로 썼는데, "샵에 바로 노출하기"가 꺼져 있으면
-  // 상품 탭 자체가 없어서 "상품 N"만 보이고 목록은 하나도 없는 상태가 됐다.
-  // 아래 조건은 SellerShopTabs 의 탭 노출 조건과 같은 기준이다.
-  const showLiveTab = hasLive || features.liveCommerce || manualLiveProducts.length > 0;
-  const showPastTab = tabData.endedLives.length > 0 || manualPastProducts.length > 0;
-  const visibleProductIds = new Set<string>();
-  if (tabData.directExpose) tabData.products.forEach((p) => visibleProductIds.add(p.id));
-  if (directExposureOn) directProductsData.forEach((p: { id: string }) => visibleProductIds.add(p.id));
-  if (showLiveTab) {
-    tabData.currentLives.forEach((l) => l.products.forEach((p) => visibleProductIds.add(p.product.id)));
-    tabData.scheduledLives.forEach((l) => l.products.forEach((p) => visibleProductIds.add(p.product.id)));
-    manualLiveProducts.forEach((p) => visibleProductIds.add(p.id));
-  }
-  if (showPastTab) {
-    tabData.endedLives.forEach((l) => l.products.forEach((p) => visibleProductIds.add(p.product.id)));
-    manualPastProducts.forEach((p) => visibleProductIds.add(p.id));
-  }
-  const visibleProductCount = visibleProductIds.size;
+  const visibleProductCount = new Set([...currentIds, ...pastIds]).size;
 
   // "주문서로 받기" — 상단 배너·셀러 정보 카드는 다른 방식과 똑같이 두고, 그 아래에 주문서를 바로 펼친다.
   //   상품 탭·장바구니는 없다. (팬·상품 수는 위에서 계산한 값을 그대로 쓴다)
@@ -472,7 +362,18 @@ export default async function SellerShopPage({
       </SellerShopProfileSection>
 
       {/* ───── 탭 콘텐츠 (클라이언트 컴포넌트) ───── */}
-      <SellerShopTabs data={tabData} sellerSlug={seller.slug} sellerName={seller.shopName} sellerId={seller.id} />
+      <SellerShopTabs data={tabData} sellerSlug={seller.slug} sellerId={seller.id} />
+      {/* 기존 숏폼 공유 주소는 별도 상품 탭을 만들지 않고 해당 영상만 연다. */}
+      {shortCode && (
+        <ShopShortformTab
+          key={shortCode}
+          shareCode={shortCode}
+          shorts={await loadShopShortForms(seller.id)}
+          sellerSlug={seller.slug}
+          sellerId={seller.id}
+          themeColor={themeColor}
+        />
+      )}
 
       {/* ───── 풋터: 판매자 정보 & 플랫폼 정보 ───── */}
       <SellerShopFooter sellerInfo={footerInfo} />

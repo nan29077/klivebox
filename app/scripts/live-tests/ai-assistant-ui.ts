@@ -246,7 +246,11 @@ async function main() {
 
     const buyer = (await login(browser, "buyer")).page;
     await buyer.evaluate((slug: string) => sessionStorage.setItem("shop-addr-popup-" + slug, "1"), seller.slug);
-    await go(buyer, `/shop/${seller.slug}`);
+    // 셀러샵의 로그인 확인으로 초기 HTML이 교체된 후 실제 상품 링크를 누른다.
+    await Promise.all([
+      buyer.waitForResponse((r: import("puppeteer").HTTPResponse) => r.url() === origin + "/api/auth/session" && r.ok()),
+      go(buyer, `/shop/${seller.slug}`),
+    ]);
     await text(buyer, "꽃무늬 원피스");
     const liveCard = `[data-testid="shop-live-product"][data-product-id="${product.id}"]`;
     await buyer.waitForSelector(liveCard + " a", { visible: true });
@@ -261,7 +265,7 @@ async function main() {
       const { x, y, width, height } = el.getBoundingClientRect();
       return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
     }));
-    await buyer.click(liveCard + " a");
+    await buyer.locator(liveCard + " a").click();
     const detail = '[data-testid="voice-product-detail"]';
     await buyer.waitForSelector(detail, { visible: true });
     const body = () => buyer.$eval(detail, (node: HTMLElement) => node.innerText);

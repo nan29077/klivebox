@@ -20,15 +20,16 @@ async function prepare(tx) {
   const account = (role, name, key) => tx.user.create({ data: { role, name, email: `${run}-${key}@example.invalid` } });
   const buyer = await account("BUYER", "구매 점검", "buyer");
   await tx.buyerProfile.create({ data: { userId: buyer.id } });
-  async function shop(key, shopName) {
+  async function shop(key, shopName, shopDirectExpose = false) {
     const { id: userId } = await account("SELLER", shopName, key);
     return tx.sellerProfile.create({ data: {
       userId, shopName, slug: `${run}-${key}`, isApproved: true, featureLiveCommerce: true,
-      shopSalesMode: "PRODUCTS", shopDirectExpose: false,
+      shopSalesMode: "PRODUCTS", shopDirectExpose,
     } });
   }
   const manual = await shop("manual", "유튜브 단독 점검");
-  const seller = await shop("live", "연결 방송 점검");
+  // 방송 전용이 아닌 상품도 있는 샵에서 기존 '상품' 탭 노출 설정을 켜 둔다.
+  const seller = await shop("live", "연결 방송 점검", true);
   // 첫 로그인 셀러 선택을 마친 구매자여야 담은 뒤에도 같은 화면에 머문다.
   await tx.sellerSubscription.create({ data: { userId: buyer.id, sellerId: seller.id } });
   const products = [];
@@ -125,6 +126,22 @@ async function check(browser, data) {
     await button.click();
   }
 
+  async function checkTabs(shop, p) {
+    const tabs = '[data-testid="shop-product-tabs"] button';
+    const labels = ["현재 라이브 중 상품", "지난 방송 상품"];
+    await page.waitForSelector(tabs, { visible: true });
+    assert.deepEqual(await page.$$eval(tabs, (buttons) => buttons.map((button) =>
+      button.innerText.replace(/\d+$/, "").trim())), labels, shop.shopName + " 방송 상품 두 탭만 표시");
+    await page.waitForSelector(card(p), { visible: true });
+    await press(p, labels[1], tabs);
+    await page.waitForFunction(() => document.body.innerText.includes("지난 방송 상품이 없습니다"));
+    await page.waitForSelector(card(p), { hidden: true });
+    await press(p, labels[0], tabs);
+    await page.waitForSelector(card(p), { visible: true });
+    assert(!await page.evaluate(() => document.body.innerText.includes("지난 방송 상품이 없습니다")));
+    console.log("통과 · 상품 직접 노출 설정", shop.shopDirectExpose ? "켬" : "끔", "· 두 탭 유지, 지난 방송 없음 안내, 현재 방송 복귀");
+  }
+
   async function openDetail(shop, p, width, dealId = null, reason = null) {
     await page.setViewport({ width, height: 820 });
     // 초기 HTML을 로그인 상태에 맞춰 다시 그린 뒤 카드와 실제 클릭 위치를 확인한다.
@@ -133,6 +150,7 @@ async function check(browser, data) {
       page.waitForResponse((r) => r.url() === base + "/api/auth/session" && r.ok(), { timeout: 120000 }),
     ]);
     assert.equal(response.status(), 200);
+    if (p === free || p === voice) await checkTabs(shop, p);
     await page.waitForSelector(card(p));
     const snapshot = await page.$eval(card(p), (el) => ({
       text: el.innerText,
