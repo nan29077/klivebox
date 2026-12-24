@@ -64,7 +64,7 @@ export default function PackageBuySection({
       }
 
       await appAlert(
-        `주문이 접수됐습니다!\n\n${packageName} ${quantity}개\n총 ${formatPrice(packagePrice * quantity)}원\n\n담당자 확인 후 안내드리겠습니다.`
+        `주문이 접수됐습니다!\n\n${packageName} ${quantity}개\n총 ${formatPrice(packagePrice * quantity)}\n\n담당자 확인 후 안내드리겠습니다.`
       );
       router.push("/packages");
     } catch {
@@ -153,7 +153,7 @@ export default function PackageBuySection({
 
               <div className="flex items-center justify-between text-sm font-bold text-gray-900">
                 <span>총 결제금액</span>
-                <span className="text-base text-brand-700">{formatPrice(packagePrice * quantity)}원</span>
+                <span className="text-base text-brand-700">{formatPrice(packagePrice * quantity)}</span>
               </div>
 
               <div className="flex gap-2 mt-2">
@@ -180,7 +180,7 @@ export default function PackageBuySection({
       <div className="fixed bottom-0 left-0 right-0 max-w-[var(--app-w)] mx-auto px-4 pb-6 pt-3 bg-white border-t border-gray-100 shadow-lg">
         <div className="flex items-center justify-between mb-2">
           <span className="text-sm text-gray-500">{packageName}</span>
-          <span className="text-sm font-bold text-gray-900">{formatPrice(packagePrice)}원</span>
+          <span className="text-sm font-bold text-gray-900">{formatPrice(packagePrice)}</span>
         </div>
         <button data-strong
           onClick={() => setShowForm(true)}

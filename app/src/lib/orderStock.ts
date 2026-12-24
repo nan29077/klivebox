@@ -11,6 +11,7 @@
  *   영향 행수가 1이 아니면 트랜잭션을 롤백시켜 주문 자체를 만들지 않는다.
  *   (DB 가 행 잠금으로 직렬화해주므로 애플리케이션 레벨 락이 필요 없다)
  */
+import { transactionWithRetry } from "@/lib/txRetry";
 import type { Prisma } from "@/generated/prisma";
 import { prisma } from "@/lib/prisma";
 import { partnerTablesReady } from "@/lib/partnerCommission";
@@ -36,7 +37,9 @@ type Tx = Prisma.TransactionClient;
  * 주문·결제·커미션까지 통째로 롤백시킨다.
  */
 export async function reserveStockInTx(tx: Tx, ops: StockOp[]): Promise<void> {
-  for (const op of ops) {
+  // 담은 순서가 달라도 모두 같은 순서로 재고를 잡아야, 서로 상대가 잡은 상품을 기다리며 꼬이지 않는다.
+  const key = (op: StockOp) => `${op.itemType}:${op.productId}:${op.variantId ?? ""}`;
+  for (const op of [...ops].sort((a, b) => key(a).localeCompare(key(b)))) {
     if (op.itemType === "DIRECT") {
       const updated = await tx.directProduct.updateMany({
         where: { id: op.productId, stock: { gte: op.quantity } },
@@ -135,7 +138,7 @@ export async function voidPendingOrder(
   if (order.paymentStatus === "COMPLETED") return "COMPLETED";
 
   const partnerReady = await partnerTablesReady();
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await transactionWithRetry(prisma, async (tx) => {
     const flipped = await tx.order.updateMany({
       where: { id: orderId, status: { not: "CANCELLED" }, paymentStatus: { not: "COMPLETED" } },
       data: {
@@ -197,7 +200,7 @@ export async function cancelPaidOrderAndRestock(
   orderId: string,
   data: Prisma.OrderUpdateManyMutationInput,
 ): Promise<{ restocked: boolean }> {
-  return prisma.$transaction((tx) => cancelPaidOrderAndRestockInTx(tx, orderId, data));
+  return transactionWithRetry(prisma, (tx) => cancelPaidOrderAndRestockInTx(tx, orderId, data));
 }
 
 export async function cancelPaidOrderAndRestockInTx(

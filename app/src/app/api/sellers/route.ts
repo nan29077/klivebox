@@ -8,8 +8,8 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const category = url.searchParams.get("category");
-  const page = parseInt(url.searchParams.get("page") || "1");
-  const limit = parseInt(url.searchParams.get("limit") || "20");
+  const page = Math.max(1, parseInt(url.searchParams.get("page") || "1") || 1);
+  const limit = Math.min(200, Math.max(1, parseInt(url.searchParams.get("limit") || "20") || 20));
 
   // 인플루언서(셀러 승인 전, 몰 전용)는 셀러 목록에 보이지 않는다 (2026-11-22)
   // 2026-12-08 파트너·에이전시 채널 방송실 제외
@@ -43,7 +43,6 @@ export async function GET(request: Request) {
       instagramUrl: s.instagramUrl,
       youtubeUrl: s.youtubeUrl,
       totalFans: s.totalFans,
-      totalSales: Number(s.totalSales),
       _count: s._count,
     })),
     total,

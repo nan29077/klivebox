@@ -14,6 +14,7 @@
 //    누른 뒤에는 주문 시점 값(소속 파트너·비율·추가 수수료)을 기록해 두고 그 값으로 계산한다.
 // 새 표가 없으면(SQL 실행 전) 기본값(파트너 몫 0%, 추가 수수료 3% 판매가 기준)으로 계산하고 저장만 막는다.
 // 서버 전용.
+import { createTableCheck } from "@/lib/tableReady";
 import { prisma } from "@/lib/prisma";
 import { PARTNER_ENABLED, PARTNER_PRODUCTS_PRIVATE, SELLER_FEE_ON_PAID_AMOUNT } from "@/lib/accountLabels";
 
@@ -207,30 +208,21 @@ export function sourcedPartnerOf(it: CalcItemInput, live: CalcProduct): string |
 }
 
 // ───── 표 준비 여부 · 고정 시점 · 공통값 ─────
-let readyCache: { at: number; ok: boolean } | null = null;
-export async function partnerSplitReady(): Promise<boolean> {
-  if (!PARTNER_SPLIT_ENABLED) return false;
-  const now = Date.now();
-  if (readyCache && now - readyCache.at < 60_000) return readyCache.ok;
+const splitTables = createTableCheck(async () => {
   const db = prisma as Db;
-  let ok = false;
-  if (db.kliveboxPartnerSplit && db.kliveboxPartnerSellerSplit && db.kliveboxOrderItemSplit) {
-    try {
-      await Promise.all([
-        db.kliveboxPartnerSplit.findFirst({ select: { middleAdminId: true } }),
-        db.kliveboxPartnerSellerSplit.findFirst({ select: { sellerId: true } }),
-        db.kliveboxOrderItemSplit.findFirst({ select: { orderItemId: true } }),
-      ]);
-      ok = true;
-    } catch {
-      ok = false;
-    }
-  }
-  readyCache = { at: now, ok };
-  return ok;
+  if (!db.kliveboxPartnerSplit || !db.kliveboxPartnerSellerSplit || !db.kliveboxOrderItemSplit) return false;
+  await Promise.all([
+    db.kliveboxPartnerSplit.findFirst({ select: { middleAdminId: true } }),
+    db.kliveboxPartnerSellerSplit.findFirst({ select: { sellerId: true } }),
+    db.kliveboxOrderItemSplit.findFirst({ select: { orderItemId: true } }),
+  ]);
+  return true;
+});
+export async function partnerSplitReady(): Promise<boolean> {
+  return PARTNER_SPLIT_ENABLED && splitTables();
 }
 export function resetPartnerSplitReadyCache() {
-  readyCache = null;
+  splitTables.reset();
 }
 
 async function settingValues(keys: string[], db: Db = prisma): Promise<Record<string, string>> {

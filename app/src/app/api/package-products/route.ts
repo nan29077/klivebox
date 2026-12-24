@@ -18,8 +18,8 @@ export async function GET(request: Request) {
   const userId = session.user.id as string;
   const { searchParams } = new URL(request.url);
   const status = searchParams.get("status");
-  const page = parseInt(searchParams.get("page") || "1");
-  const limit = parseInt(searchParams.get("limit") || "20");
+  const page = Math.max(1, parseInt(searchParams.get("page") || "1") || 1);
+  const limit = Math.min(200, Math.max(1, parseInt(searchParams.get("limit") || "20") || 20));
 
   const where: any = {};
 

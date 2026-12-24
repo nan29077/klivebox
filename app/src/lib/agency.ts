@@ -4,6 +4,7 @@
 //  - 지급은 시스템 밖(계산서·기부 등)에서 하고, 여기서는 금액 확인과 '입금 완료' 기록만 한다.
 //  - 새 표(mall_agencies·mall_seller_tags·mall_agency_payouts)가 없으면 모든 함수가 '기능 꺼짐'처럼 동작한다.
 // 서버 전용.
+import { createTableCheck } from "@/lib/tableReady";
 import { prisma } from "@/lib/prisma";
 import { AGENCY_MAIN_CHANNEL, OCCUPATIONS } from "@/lib/accountLabels";
 import { getSettingsMap, setSettings } from "@/lib/settings";
@@ -330,25 +331,14 @@ export async function hqAgencyBases(db: Db, orders: any[], base?: AgencyBase): P
   return out;
 }
 
-// 2026-12-04 파트너 소속 에이전시 표가 DB 에 있는지 — 1분 캐시. (2026-12-08 여러 파트너 연결 표 klivebox_agency_partners 로 바뀜)
+// 2026-12-04 파트너 소속 에이전시 표가 DB 에 있는지. (2026-12-08 여러 파트너 연결 표 klivebox_agency_partners 로 바뀜)
 //  주문 트랜잭션 안에서 '없는 표'를 매번 조회하다 실패하는 일이 없도록, 트랜잭션 밖 연결로 미리 확인해 둔다.
-let partnerAgencyTableCache: { at: number; ok: boolean } | null = null;
-export async function partnerAgencyTableReady(): Promise<boolean> {
-  const now = Date.now();
-  if (partnerAgencyTableCache && now - partnerAgencyTableCache.at < 60_000) return partnerAgencyTableCache.ok;
-  let ok = false;
+export const partnerAgencyTableReady = createTableCheck(async () => {
   const db = prisma as Db;
-  if (db.kliveboxAgencyPartner) {
-    try {
-      await db.kliveboxAgencyPartner.findFirst({ select: { id: true } });
-      ok = true;
-    } catch {
-      ok = false;
-    }
-  }
-  partnerAgencyTableCache = { at: now, ok };
-  return ok;
-}
+  if (!db.kliveboxAgencyPartner) return false;
+  await db.kliveboxAgencyPartner.findFirst({ select: { id: true } });
+  return true;
+});
 
 /** 주문 트랜잭션 안에서 소속과 요율을 고정한다. 이후 소속 변경은 새 주문에만 적용된다. */
 export async function orderAgencySnapshot(db: Db, sellerId: string, channel: "MALL" | "KLIVEBOX") {

@@ -33,7 +33,7 @@ export default function LiveRoomTitle({ roomId, title, onSaved }: {
   if (draft === null) return (
     <button type="button" onClick={() => setDraft(title)} aria-label="방송실 제목 변경"
       className="flex min-h-10 w-full items-center gap-2 rounded-lg text-left">
-      <span className={`min-w-0 flex-1 break-words ${title ? "text-sm font-bold text-slate-900" : "text-xs text-slate-500"}`}>{title || "기본 제목 사용 중"}</span>
+      <span className={`min-w-0 flex-1 break-words ${title ? "text-sm font-bold text-slate-900" : "text-xs text-slate-600"}`}>{title || "기본 제목 사용 중"}</span>
       <span className="flex min-h-8 shrink-0 items-center gap-1 rounded-lg border border-blue-100 bg-white px-2 text-xs font-bold text-[#0050c8] hover:border-blue-400"><Pencil size={13} aria-hidden />{title ? "제목 수정" : "제목 설정"}</span>
     </button>
   );

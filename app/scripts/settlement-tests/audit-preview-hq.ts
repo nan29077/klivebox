@@ -8,6 +8,7 @@ let SESSION: any = null;
   const noop = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? true : async () => undefined) });
   Module._load = function (r: string, ...rest: any[]) {
     if (r === "server-only") return {};
+    if (r === "next/headers") return { headers: () => new Headers(), cookies: () => ({ get: () => undefined }) };
     if (r === "@/lib/auth") return { auth: async () => SESSION };
     if (r === "@/lib/alimtalkTriggers" || r === "@/lib/notifications" || r === "@/lib/buyerOrderNotify") return noop;
     if (r === "@/lib/seedpay") { const real = orig.call(this, r, ...rest); return { ...real, requestCancel: async () => ({ resultCd: "0000", resultMsg: "ok" }) }; }

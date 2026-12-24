@@ -2,6 +2,7 @@
 // 계정 유형: DISTRIBUTOR(총판) · PARTNER(파트너=K 라이브 박스 중간관리자) · BUYER(바이어=K 라이브 박스 브랜드사) · INFLUENCER · SELLER
 // 새 표(account_applications, mall_account_profiles, mall_order_attributions, mall_partner_rewards,
 // mall_live_prices, test_accounts, mall_product_brands)가 아직 DB 에 없으면 모든 함수가 '기능 꺼짐'처럼 동작한다(기존 기능 영향 없음).
+import { createTableCheck } from "@/lib/tableReady";
 import { BRAND_ACCOUNTS_ENABLED, SELLER_NO_APPROVAL } from "@/lib/accountLabels";
 import { prisma } from "@/lib/prisma";
 
@@ -37,36 +38,26 @@ const TABLES = [
   "mall_product_brands",
 ];
 
-let readyCache: { at: number; ok: boolean } | null = null;
-/** 새 표가 모두 있는지(1분 캐시). 없으면 계정·귀속 기능을 쓰지 않는다. */
-export async function accountTablesReady(): Promise<boolean> {
-  const now = Date.now();
-  if (readyCache && now - readyCache.at < 60_000) return readyCache.ok;
-  let ok = false;
+/** 새 표가 모두 있는지. 없으면 계정·귀속 기능을 쓰지 않는다. */
+export const accountTablesReady = createTableCheck(async () => {
   try {
     const rows: Array<{ c: bigint | number }> = await prisma.$queryRawUnsafe(
       `SELECT COUNT(*) AS c FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name IN (${TABLES.map(() => "?").join(",")})`,
       ...TABLES,
     );
-    ok = Number(rows?.[0]?.c ?? 0) === TABLES.length;
+    return Number(rows?.[0]?.c ?? 0) === TABLES.length;
   } catch {
     // 원시 SQL 이 막힌 환경(K 브랜드몰 읽기 전용 미리보기)에서는 표마다 한 줄씩 읽어 본다
-    try {
-      const db = prisma as any;
-      await Promise.all(
-        ["accountApplication", "mallAccountProfile", "mallOrderAttribution", "mallPartnerReward", "mallLivePrice", "testAccount", "mallProductBrand"].map((m) => db[m].findFirst()),
-      );
-      ok = true;
-    } catch {
-      ok = false;
-    }
+    const db = prisma as any;
+    await Promise.all(
+      ["accountApplication", "mallAccountProfile", "mallOrderAttribution", "mallPartnerReward", "mallLivePrice", "testAccount", "mallProductBrand"].map((m) => db[m].findFirst()),
+    );
+    return true;
   }
-  readyCache = { at: now, ok };
-  return ok;
-}
+});
 /** 테스트에서 표를 만든 직후 바로 반영되게 */
 export function resetAccountTablesCache() {
-  readyCache = null;
+  accountTablesReady.reset();
 }
 
 export type MallAccount = {

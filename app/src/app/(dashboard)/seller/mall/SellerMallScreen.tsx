@@ -41,11 +41,12 @@ export default async function SellerMallScreen({ section = "summary" }: { sectio
   try {
     const uid = (session.user as any).id as string;
     const acc = await getMallAccount(prisma, uid);
-    if (acc) {
-      const par = acc.parentUserId ? await prisma.user.findUnique({ where: { id: acc.parentUserId }, select: { name: true, role: true } }) : null;
+    // 몰 계정이 아직 없는 라이브 셀러도 적립률·계좌는 볼 수 있어야 한다.
+    {
+      const par = acc?.parentUserId ? await prisma.user.findUnique({ where: { id: acc.parentUserId }, select: { name: true, role: true } }) : null;
       const pay = (await payoutMap(prisma, [uid])).get(uid) ?? null;
       info = {
-        kindLabel: !SELLER_NO_APPROVAL && acc.type === "INFLUENCER" && !acc.kliveboxEnabled ? "셀러(K 브랜드몰 전용 · K 라이브 박스 승인 전)" : "셀러",
+        kindLabel: !SELLER_NO_APPROVAL && acc?.type === "INFLUENCER" && !acc.kliveboxEnabled ? "셀러(K 브랜드몰 전용 · K 라이브 박스 승인 전)" : "셀러",
         parent: par && (par.role === "NODE" || par.role === "MIDDLE_ADMIN") ? { name: par.name ?? "", type: par.role === "NODE" ? "DISTRIBUTOR" : "PARTNER" } : null,
         commissionRate: rates?.commissionRate ?? null,
         discountRate: rates?.discountRate ?? null,
@@ -92,7 +93,7 @@ export default async function SellerMallScreen({ section = "summary" }: { sectio
                 <b className="block text-sm text-gray-900">내 구매·문의</b>
                 <span className="mt-0.5 block text-xs text-gray-600">{MALL_NAME}에서 셀러 구매가로 산 주문·배송·포인트와 고객센터 문의를 봐요.</span>
               </span>
-              <span className="text-sm font-semibold text-gray-500">보기 ›</span>
+              <span className="ml-3 shrink-0 whitespace-nowrap text-sm font-semibold text-gray-500">보기 ›</span>
             </a>
             {info ? <MallMyInfoCard info={info} /> : <p className="rounded-2xl border border-gray-100 bg-white p-5 text-sm text-gray-500">내 정보를 아직 불러올 수 없어요.</p>}
             {/* 2026-11-24 셀러 통합: 셀러 신청 단계 없음 */}

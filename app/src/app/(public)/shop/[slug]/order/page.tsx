@@ -1,3 +1,6 @@
+import { isShopOpen, shopPreviewer } from "@/lib/shopOpen";
+import { auth } from "@/lib/auth";
+import { ShopNotReady } from "@/components/shared/ShopNotReady";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import type { Metadata } from "next";
@@ -32,6 +35,8 @@ async function getSeller(slug: string) {
       shopName: true,
       shopLogo: true,
       isApproved: true,
+      userId: true,
+      user: { select: { isActive: true } },
     },
   });
 }
@@ -62,6 +67,11 @@ export default async function ShopOrderPage({
   if (!seller) notFound();
   // 인플루언서(셀러 승인 전, 몰 전용)는 공개 셀러샵이 없다 (2026-11-22)
   if (await isInfluencerShop(seller.id)) notFound();
+  // 승인 전·정지된 셀러는 주문을 받지 않는다 — 셀러샵 홈과 같은 안내를 보여 준다
+  if (!isShopOpen(seller)) {
+    const session = await auth().catch(() => null);
+    if (!shopPreviewer(session?.user, seller.userId)) return <ShopNotReady />;
+  }
 
   // 평생번호 구매링크(/o/{셀러}/3)로 들어온 경우 — 미리 담을 상품 번호가 mo= 로 붙는다
   const sp = (await Promise.resolve(searchParams)) ?? {};

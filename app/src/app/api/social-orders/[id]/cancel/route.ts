@@ -1,3 +1,4 @@
+import { transactionWithRetry } from "@/lib/txRetry";
 import { NextResponse } from "next/server";
 import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
@@ -172,9 +173,10 @@ export async function POST(
       // ★ 재고 복원은 멱등하지 않다(두 번 부르면 재고가 부풀어 오른다).
       //   그래서 "아직 취소되지 않은 건" 을 조건부로 먼저 전이시키고,
       //   실제로 전이에 성공한(count===1) 호출에서만 재고를 되돌린다.
-      const restoredProductIds = await prisma.$transaction(async (tx) => {
+      const restoredProductIds = await transactionWithRetry(prisma, async (tx) => {
         const flipped = await tx.socialOrder.updateMany({
-          where: { id, NOT: { cancelStatus: CANCEL_STATUS.COMPLETED } },
+          // 취소한 적 없는 주문서는 cancelStatus 가 비어 있다(NULL). NULL 을 함께 챙기지 않으면 한 건도 취소되지 않는다.
+          where: { id, OR: [{ cancelStatus: null }, { cancelStatus: { not: CANCEL_STATUS.COMPLETED } }] },
           data: {
             cancelStatus: CANCEL_STATUS.COMPLETED,
             cancelReason: reason,

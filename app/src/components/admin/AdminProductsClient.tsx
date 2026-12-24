@@ -481,7 +481,7 @@ export default function AdminProductsClient({ products, pendingShopProducts, sol
                             <p className="text-sm font-semibold text-gray-900 truncate">{pkg.name}</p>
                             <div className="flex items-center gap-2 mt-0.5 flex-wrap text-[10px] text-gray-500">
                               <span>등록자: {pkg.creator.name} ({ROLE_LABEL[pkg.creatorRole] || pkg.creatorRole})</span>
-                              <span>판매가: <strong className="text-gray-700">{formatPrice(pkg.packagePrice)}원</strong></span>
+                              <span>판매가: <strong className="text-gray-700">{formatPrice(pkg.packagePrice)}</strong></span>
                               <span>구성: {pkg.items.length}개</span>
                               <span>재고: {pkg.stock}개</span>
                             </div>
@@ -532,7 +532,7 @@ export default function AdminProductsClient({ products, pendingShopProducts, sol
                                       <p className="text-[10px] text-gray-400">{item.product.brand?.brandName || "브랜드 미지정"}</p>
                                     </div>
                                     <div className="text-right">
-                                      <p className="text-xs font-bold text-gray-700">{formatPrice(item.unitPrice)}원 × {item.quantity}</p>
+                                      <p className="text-xs font-bold text-gray-700">{formatPrice(item.unitPrice)} × {item.quantity}</p>
                                       {(item.product.supplyPrice != null || item.product.basePrice != null) && (
                                         <div className="text-[10px] text-gray-400 mt-0.5 space-x-2">
                                           {item.product.supplyPrice != null && <span>공급가 {formatPrice(item.product.supplyPrice)}</span>}
@@ -546,7 +546,7 @@ export default function AdminProductsClient({ products, pendingShopProducts, sol
                             </div>
                             <div className="mt-2 pt-2 border-t border-gray-200 flex justify-between text-xs">
                               <span className="text-gray-500">구성 단가 합계</span>
-                              <span className="font-bold text-gray-700">{formatPrice(totalUnitPrice)}원</span>
+                              <span className="font-bold text-gray-700">{formatPrice(totalUnitPrice)}</span>
                             </div>
                           </div>
                         )}

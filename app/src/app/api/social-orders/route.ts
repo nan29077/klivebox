@@ -1,3 +1,5 @@
+import { ORDER_BUSY_MESSAGE, isDbBusy, transactionWithRetry } from "@/lib/txRetry";
+import { SHOP_CLOSED_MESSAGE, isShopOpen } from "@/lib/shopOpen";
 import { orderCardRate } from "@/lib/cardFee";
 import { NextResponse } from "next/server";
 import { roomAuth as auth } from "@/lib/live/hostRoom";
@@ -40,6 +42,7 @@ import {
   toQuickStockOps,
 } from "@/lib/quickProductStock";
 import { notifyWaitingBuyers } from "@/lib/quickProductWaiting";
+import { CANCEL_STATUS } from "@/lib/socialOrderCancel";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 import { isInfluencerOnly } from "@/lib/kliveboxGuard";
 import { attachViewerKey, viewerKeyFromCookieHeader } from "@/lib/live/viewerLog";
@@ -83,11 +86,14 @@ export async function POST(request: Request) {
     const seller = await prisma.sellerProfile.findUnique({
       where: { id: String(sellerId) },
       // 조건부 무료배송 기준액도 함께 읽는다 — 배송비는 서버에서 계산한다.
-      select: { id: true, userId: true, productInputMode: true, freeShippingThreshold: true },
+      select: { id: true, userId: true, productInputMode: true, freeShippingThreshold: true, isApproved: true, user: { select: { isActive: true } } },
     });
     // 인플루언서(셀러 승인 전, 몰 전용)는 셀러샵 주문서를 받지 않는다 (2026-11-22)
     if (!seller || (await isInfluencerOnly(seller.userId))) {
       return NextResponse.json({ error: "셀러 정보를 찾을 수 없습니다." }, { status: 404 });
+    }
+    if (!isShopOpen(seller)) {
+      return NextResponse.json({ error: SHOP_CLOSED_MESSAGE, code: "SHOP_CLOSED" }, { status: 409 });
     }
 
     const orderType = normalizeOrderType(body?.orderType);
@@ -320,7 +326,7 @@ export async function POST(request: Request) {
       orderType === ORDER_TYPE.CARD && !isWaiting && quickShipping !== null && payTotal > 0;
     const payToken = enablePay ? generatePayToken() : null;
 
-    const created = await prisma.$transaction(async (tx) => {
+    const created = await transactionWithRetry(prisma, async (tx) => {
       // 재고 선점 - 조건부 update 로 경합을 막는다. 대기 주문서는 선점하지 않는다.
       // 마지막 1개를 두 구매자가 동시에 주문하면 나중 트랜잭션이 롤백되어
       // 주문서 자체가 만들어지지 않는다(409). 재고는 취소/삭제 시 복원된다.
@@ -424,6 +430,7 @@ export async function POST(request: Request) {
         { status: 409 },
       );
     }
+    if (isDbBusy(e)) return NextResponse.json({ error: ORDER_BUSY_MESSAGE, code: "BUSY" }, { status: 503 });
     console.error("[social-orders POST]", e?.message || e);
     return NextResponse.json({ error: "주문서 저장에 실패했습니다." }, { status: 500 });
   }
@@ -645,19 +652,26 @@ export async function DELETE(request: Request) {
     // 재고 복원은 "실제로 이 요청이 지운 건" 에서만 한 번 일어나야 한다.
     // 그래서 건별 조건부 deleteMany 로 지우고 count===1 인 것만 되돌린다
     // (같은 주문서에 삭제가 두 번 들어와도 재고가 부풀지 않는다).
-    const { count, restoredProductIds } = await prisma.$transaction(async (tx) => {
+    const { count, restoredProductIds } = await transactionWithRetry(prisma, async (tx) => {
       let deleted = 0;
       const restored: string[] = [];
       for (const t of targets) {
-        const res = await tx.socialOrder.deleteMany({
-          // 위에서 읽은 뒤 삭제 직전에 결제가 끝난 경우도 지우지 않는다.
-          where: {
-            id: t.id,
-            sellerId: seller.id,
-            pgTid: null,
-            OR: [{ paymentStatus: null }, { paymentStatus: { not: "PAID" } }],
-          },
+        // 위에서 읽은 뒤 삭제 직전에 결제가 끝난 경우도 지우지 않는다.
+        const deletable = {
+          id: t.id,
+          sellerId: seller.id,
+          pgTid: null,
+          OR: [{ paymentStatus: null }, { paymentStatus: { not: "PAID" } }],
+        };
+        // 이미 취소한 주문서는 취소할 때 재고를 되돌렸다 — 지우기만 하고 재고는 다시 늘리지 않는다.
+        const cancelled = await tx.socialOrder.deleteMany({
+          where: { ...deletable, cancelStatus: CANCEL_STATUS.COMPLETED },
         });
+        if (cancelled.count === 1) {
+          deleted += 1;
+          continue;
+        }
+        const res = await tx.socialOrder.deleteMany({ where: deletable });
         if (res.count !== 1) continue;
         deleted += 1;
         // 대기 주문서는 애초에 재고를 잡지 않았으므로 되돌릴 것이 없다.

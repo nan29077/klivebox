@@ -418,7 +418,7 @@ const [sellers, setSellers] = useState<SellerRate[]>([]);
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2">
                     <p className="text-sm font-bold text-gray-900">{seller.shopName}</p>
-                    <span className={`text-[9px] font-medium px-1.5 py-0.5 rounded-full ${seller.isApproved ? "bg-green-50 text-green-600" : "bg-brand-50 text-brand-600"}`}>
+                    <span className={`shrink-0 whitespace-nowrap text-[9px] font-medium px-1.5 py-0.5 rounded-full ${seller.isApproved ? "bg-green-50 text-green-600" : "bg-brand-50 text-brand-600"}`}>
                       {seller.isApproved ? "승인됨" : "대기중"}
                     </span>
                   </div>

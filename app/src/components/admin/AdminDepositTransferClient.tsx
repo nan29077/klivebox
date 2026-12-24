@@ -493,7 +493,7 @@ export default function AdminDepositTransferClient() {
           <h2 className="text-[15px] font-bold text-gray-900">이체 내역 <span className="text-gray-400 font-medium">({fmt(total)}건)</span></h2>
           <button
             onClick={() => loadHistory(page)}
-            className="flex items-center gap-1 px-2.5 py-1.5 text-[12px] text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50"
+            className="flex shrink-0 whitespace-nowrap items-center gap-1 px-2.5 py-1.5 text-[12px] text-gray-600 border border-gray-200 rounded-lg hover:bg-gray-50"
           >
             <Icon name="Reorder" size={13} /> 새로고침
           </button>

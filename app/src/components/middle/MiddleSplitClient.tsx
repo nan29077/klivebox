@@ -208,7 +208,7 @@ export default function MiddleSplitClient() {
         <p className="text-[11px] text-gray-500">
           {d.lockedAt ? "바꾼 비율은 저장한 뒤 들어오는 주문부터 적용돼요." : "오픈 전이라 지금까지의 주문도 저장한 비율로 다시 계산돼요."}
         </p>
-        <button type="button" className={SOFT} onClick={save} disabled={busy || !d.ready} data-testid="split-save">
+        <button type="button" className={`${SOFT} shrink-0 whitespace-nowrap`} onClick={save} disabled={busy || !d.ready} data-testid="split-save">
           {busy ? "저장 중…" : "저장"}
         </button>
       </div>

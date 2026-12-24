@@ -125,7 +125,7 @@ export default function PackageItemSelector({ selected, onChange }: Props) {
               선택된 구성 상품 ({selected.length}개)
             </p>
             <p className="text-xs text-gray-500">
-              단가 합계: <span className="font-bold text-brand-600">{formatPrice(selectedTotal)}원</span>
+              단가 합계: <span className="font-bold text-brand-600">{formatPrice(selectedTotal)}</span>
               <span className="text-gray-400 ml-1">(참고용)</span>
             </p>
           </div>
@@ -153,7 +153,7 @@ export default function PackageItemSelector({ selected, onChange }: Props) {
                   <p className="text-[10px] text-gray-400">{item.brandName}</p>
                 </div>
                 <p className="text-xs font-bold text-gray-700 whitespace-nowrap">
-                  {formatPrice(item.unitPrice)}원
+                  {formatPrice(item.unitPrice)}
                 </p>
                 <button
                   type="button"
@@ -296,7 +296,7 @@ export default function PackageItemSelector({ selected, onChange }: Props) {
                       </span>
                     )}
                     <span className="text-[10px] font-bold text-gray-700">
-                      {formatPrice(product.supplyPrice ?? product.basePrice)}원
+                      {formatPrice(product.supplyPrice ?? product.basePrice)}
                     </span>
                   </div>
                 </div>

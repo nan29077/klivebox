@@ -23,6 +23,7 @@ const noopProxy = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? true : a
   const cache = new Map<string, any>();
   Module._load = function (request: string, ...rest: unknown[]) {
     if (request === "server-only") return {};
+    if (request === "next/headers") return { headers: () => new Headers(), cookies: () => ({ get: () => undefined }) };
     if (request === "@/lib/auth") return { auth: async () => SESSION, signIn: async () => {}, signOut: async () => {}, handlers: {} };
     if (request === "@/lib/alimtalkTriggers" || request === "@/lib/notifications" || request === "@/lib/buyerOrderNotify") return noopProxy;
     if (request === "@/lib/seedpay") {

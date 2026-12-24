@@ -115,10 +115,10 @@ export default async function PackagesPage() {
                   <div className="flex items-center justify-between">
                     <div>
                       {discount > 0 && (
-                        <p className="text-xs text-gray-400 line-through">{formatPrice(totalUnitPrice)}원</p>
+                        <p className="text-xs text-gray-400 line-through">{formatPrice(totalUnitPrice)}</p>
                       )}
                       <p className="text-base font-bold text-gray-900">
-                        {formatPrice(Number(pkg.packagePrice))}원
+                        {formatPrice(Number(pkg.packagePrice))}
                       </p>
                     </div>
                     <div className="flex items-center gap-1 text-xs text-brand-600 font-medium">

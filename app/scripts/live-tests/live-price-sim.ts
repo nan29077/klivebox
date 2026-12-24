@@ -73,8 +73,8 @@ async function seed() {
   const mk = async (role: string, label: string) =>
     db.user.create({ data: { role, name: `${TAG}-${label}`, email: `${TAG}-${label}@sim.invalid` } });
   const [uA, uB, uBuyer, uBrand] = await Promise.all([mk("SELLER", "sellerA"), mk("SELLER", "sellerB"), mk("BUYER", "buyer"), mk("BRAND_ADMIN", "brand")]);
-  const sellerA = await db.sellerProfile.create({ data: { userId: uA.id, slug: `${TAG}-a`.toLowerCase(), shopName: `${TAG} A샵` } });
-  const sellerB = await db.sellerProfile.create({ data: { userId: uB.id, slug: `${TAG}-b`.toLowerCase(), shopName: `${TAG} B샵` } });
+  const sellerA = await db.sellerProfile.create({ data: { userId: uA.id, slug: `${TAG}-a`.toLowerCase(), shopName: `${TAG} A샵`, isApproved: true } });
+  const sellerB = await db.sellerProfile.create({ data: { userId: uB.id, slug: `${TAG}-b`.toLowerCase(), shopName: `${TAG} B샵`, isApproved: true } });
   await db.buyerProfile.create({ data: { userId: uBuyer.id } });
   const brand = await db.brandProfile.create({ data: { userId: uBrand.id, brandName: `${TAG} 브랜드` } });
   const prod = (label: string, extra: any) =>

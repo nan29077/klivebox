@@ -23,7 +23,7 @@ async function requireSuperAdmin() {
 
 // 월 범위(KST 기준 1일 00:00 ~ 다음달 1일 00:00)
 function monthRange(month: string): { start: Date; end: Date; label: string } {
-  const m = /^(\d{4})-(\d{2})$/.exec(month);
+  const m = /^(20\d{2})-(0[1-9]|1[0-2])$/.exec(month);
   const now = new Date(Date.now() + 9 * 3600 * 1000);
   const y = m ? parseInt(m[1], 10) : now.getUTCFullYear();
   const mo = m ? parseInt(m[2], 10) : now.getUTCMonth() + 1;

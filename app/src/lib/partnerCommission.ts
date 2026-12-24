@@ -9,6 +9,7 @@
 // 수익률: 총판별 값(PartnerRate) 우선, 없으면 기본값(Setting "partner.defaultCommissionRate", 미설정 0%).
 //        0% 이면 적립하지 않는다. 총판 시스템이 꺼져 있으면 적립하지 않는다.
 
+import { createTableCheck } from "@/lib/tableReady";
 import { prisma } from "@/lib/prisma";
 import { getNodeEnabled } from "@/lib/systemConfig";
 
@@ -17,21 +18,11 @@ export const DEFAULT_PARTNER_RATE = 0;
 export const MAX_PARTNER_RATE = 50;
 
 // 새 표(partner_commissions·partner_rates)가 DB 에 있는지 — 추가 SQL 실행 전 배포돼도 기존 기능이 멈추지 않게.
-let partnerTablesCache: { ok: boolean; at: number } | null = null;
-export async function partnerTablesReady(): Promise<boolean> {
-  const now = Date.now();
-  if (partnerTablesCache && (partnerTablesCache.ok || now - partnerTablesCache.at < 60_000)) {
-    return partnerTablesCache.ok;
-  }
-  try {
-    await prisma.$queryRawUnsafe("SELECT 1 FROM `partner_commissions` LIMIT 0");
-    await prisma.$queryRawUnsafe("SELECT 1 FROM `partner_rates` LIMIT 0");
-    partnerTablesCache = { ok: true, at: now };
-  } catch {
-    partnerTablesCache = { ok: false, at: now };
-  }
-  return partnerTablesCache.ok;
-}
+export const partnerTablesReady = createTableCheck(async () => {
+  await prisma.$queryRawUnsafe("SELECT 1 FROM `partner_commissions` LIMIT 0");
+  await prisma.$queryRawUnsafe("SELECT 1 FROM `partner_rates` LIMIT 0");
+  return true;
+});
 
 export function normalizePartnerRate(raw: unknown): number | null {
   const n = typeof raw === "string" ? Number(raw.trim()) : Number(raw);

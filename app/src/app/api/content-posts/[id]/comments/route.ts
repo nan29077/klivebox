@@ -53,10 +53,13 @@ export async function POST(
   if (!session) return NextResponse.json({ error: "로그인 필요" }, { status: 401 });
 
   const contentId = params.id;
-  const { text, parentId } = await req.json();
+  const { text, parentId } = await req.json().catch(() => ({}));
 
-  if (!text?.trim()) {
+  if (typeof text !== "string" || !text.trim()) {
     return NextResponse.json({ error: "댓글 내용을 입력해주세요" }, { status: 400 });
+  }
+  if (text.trim().length > 1000) {
+    return NextResponse.json({ error: "댓글은 1,000자까지 쓸 수 있어요" }, { status: 400 });
   }
 
   const post = await prisma.contentPost.findUnique({ where: { id: contentId } });

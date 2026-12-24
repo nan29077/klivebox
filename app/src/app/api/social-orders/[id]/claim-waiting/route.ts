@@ -1,3 +1,4 @@
+import { ORDER_BUSY_MESSAGE, isDbBusy, transactionWithRetry } from "@/lib/txRetry";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -58,7 +59,7 @@ export async function POST(
 
     const ops = toQuickStockOps(parseQuickProductItems(order.quickProductItems));
 
-    await prisma.$transaction(async (tx) => {
+    await transactionWithRetry(prisma, async (tx) => {
       const flipped = await tx.socialOrder.updateMany({
         where: { id, isWaiting: true },
         data: { isWaiting: false },
@@ -77,6 +78,7 @@ export async function POST(
         { status: 409 },
       );
     }
+    if (isDbBusy(e)) return NextResponse.json({ error: ORDER_BUSY_MESSAGE, code: "BUSY" }, { status: 503 });
     console.error("[social-orders claim-waiting]", e?.name, e?.code ?? "", e?.message || e);
     return NextResponse.json({ error: "주문 진행에 실패했습니다." }, { status: 500 });
   }

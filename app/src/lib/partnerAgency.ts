@@ -11,6 +11,8 @@
 //  - 주문 당시 에이전시·파트너·%를 klivebox_partner_agency_orders 에 남긴다 → 나중에 %·소속을 바꿔도 지난 주문은 그대로.
 //  - 새 표가 없으면(SQL 실행 전) 기능을 끄고(목록 빈 값·등록 막음) 다른 화면은 그대로 둔다. K 라이브 박스 코드는 이 파일을 쓰지 않는다.
 // 서버 전용.
+import { createTableCheck } from "@/lib/tableReady";
+import { isTxConflict } from "@/lib/txRetry";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 import { AgencyError, newAgencyCode, normalizeAgencyCode, toAgency, type Agency } from "@/lib/agency";
@@ -29,29 +31,21 @@ export const PARTNER_AGENCY_MAX_RATE = 30;
 export type LinkStatus = "PENDING" | "APPROVED" | "REJECTED" | "PAUSED";
 
 // ── 준비 여부 ─────────────────────────────
-let readyCache: { at: number; ok: boolean } | null = null;
-/** 에이전시-파트너 연결 표가 있는지 — 1분 캐시(트랜잭션 밖 연결로 확인) */
-export async function partnerAgencyReady(_db: Db = prisma): Promise<boolean> {
-  const now = Date.now();
-  if (readyCache && now - readyCache.at < 60_000) return readyCache.ok;
-  let ok = false;
+const agencyLinkTables = createTableCheck(async () => {
   const db = prisma as Db;
-  if (db.kliveboxAgencyPartner && db.kliveboxPartnerAgencyOrder && db.kliveboxAgencyAccount) {
-    try {
-      await Promise.all([
-        db.kliveboxAgencyPartner.findFirst({ select: { id: true } }),
-        db.kliveboxPartnerAgencyOrder.findFirst({ select: { id: true } }),
-      ]);
-      ok = true;
-    } catch {
-      ok = false;
-    }
-  }
-  readyCache = { at: now, ok };
-  return ok;
+  if (!db.kliveboxAgencyPartner || !db.kliveboxPartnerAgencyOrder || !db.kliveboxAgencyAccount) return false;
+  await Promise.all([
+    db.kliveboxAgencyPartner.findFirst({ select: { id: true } }),
+    db.kliveboxPartnerAgencyOrder.findFirst({ select: { id: true } }),
+  ]);
+  return true;
+});
+/** 에이전시-파트너 연결 표가 있는지(트랜잭션 밖 연결로 확인) */
+export async function partnerAgencyReady(_db: Db = prisma): Promise<boolean> {
+  return agencyLinkTables();
 }
 export function resetPartnerAgencyReadyCache() {
-  readyCache = null;
+  agencyLinkTables.reset();
 }
 
 export function parsePartnerAgencyRate(v: unknown): number | null {
@@ -190,6 +184,8 @@ export async function recordPartnerAgencyOrder(db: Db, channel: "KLIVEBOX" | "MA
     });
     return link;
   } catch (e) {
+    // 충돌로 되돌려진 트랜잭션이면 삼키지 않는다 — 앞서 잡은 재고까지 취소된 상태라 주문 전체를 다시 실행해야 한다.
+    if (isTxConflict(e)) throw e;
     console.error("[partnerAgency] 주문 기록 실패(주문은 그대로 진행):", (e as Error)?.message);
     return null;
   }

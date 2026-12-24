@@ -17,8 +17,8 @@ export async function GET(req: NextRequest) {
   });
   if (!seller) return NextResponse.json({ error: "라이브 셀러 없음" }, { status: 404 });
 
-  const page = parseInt(req.nextUrl.searchParams.get("page") || "1");
-  const limit = parseInt(req.nextUrl.searchParams.get("limit") || "10");
+  const page = Math.max(1, parseInt(req.nextUrl.searchParams.get("page") || "1") || 1);
+  const limit = Math.min(200, Math.max(1, parseInt(req.nextUrl.searchParams.get("limit") || "10") || 10));
   const skip = (page - 1) * limit;
 
   // 셀러 샵에 등록된 상품의 리뷰 조회

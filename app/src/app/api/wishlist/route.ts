@@ -59,32 +59,24 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "상품 ID가 필요합니다." }, { status: 400 });
   }
 
-  // Check if already wishlisted
-  const existing = await prisma.wishlist.findUnique({
-    where: {
-      userId_productId: {
-        userId: session.user!.id,
-        productId,
-      },
-    },
-  });
-
-  if (existing) {
-    // Remove
-    await prisma.wishlist.delete({
-      where: { id: existing.id },
-    });
-    return NextResponse.json({ liked: false, message: "찜 목록에서 제거되었습니다." });
-  } else {
-    // Add
-    await prisma.wishlist.create({
-      data: {
-        userId: session.user!.id,
-        productId,
-      },
-    });
-    return NextResponse.json({ liked: true, message: "찜 목록에 추가되었습니다." }, { status: 201 });
+  if (typeof productId !== "string") {
+    return NextResponse.json({ error: "상품을 확인해 주세요." }, { status: 400 });
   }
+
+  // 하트를 빠르게 두 번 눌러 요청이 겹쳐도 오류 없이 한 번만 저장·해제한다.
+  const where = { userId: session.user!.id, productId };
+  const removed = await prisma.wishlist.deleteMany({ where });
+  if (removed.count) {
+    return NextResponse.json({ liked: false, message: "찜 목록에서 제거되었습니다." });
+  }
+  try {
+    await prisma.wishlist.create({ data: where });
+  } catch (e) {
+    const code = (e as { code?: string })?.code;
+    if (code === "P2003") return NextResponse.json({ error: "상품을 찾을 수 없습니다." }, { status: 404 });
+    if (code !== "P2002") throw e;
+  }
+  return NextResponse.json({ liked: true, message: "찜 목록에 추가되었습니다." }, { status: 201 });
 }
 
 // 특정 상품 찜 여부 확인

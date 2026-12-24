@@ -206,7 +206,7 @@ export default function FooterContentManager() {
   return (
     <div>
       <SavedPopup show={showSavedPopup} onClose={() => setShowSavedPopup(false)} />
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex items-center justify-between gap-3 mb-4">
         <p className="text-xs text-gray-400">지원 페이지(이용약관, FAQ, 배송안내 등)의 내용을 관리합니다.</p>
         <div className="flex items-center gap-2">
           <button onClick={load} className="p-2 text-gray-400 hover:text-gray-700">
@@ -214,7 +214,7 @@ export default function FooterContentManager() {
           </button>
           <button
             onClick={() => { setAddError(""); setAdding({ slug: "", title: "", content: "" }); }}
-            className="flex items-center gap-1.5 text-xs font-bold bg-brand-500 text-white rounded-lg px-3 py-2 hover:bg-brand-600 transition-colors"
+            className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs font-bold bg-brand-500 text-white rounded-lg px-3 py-2 hover:bg-brand-600 transition-colors"
           >
             <Icon name="Plus" size={14} /> 콘텐츠 추가
           </button>

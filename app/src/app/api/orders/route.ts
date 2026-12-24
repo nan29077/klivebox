@@ -1,3 +1,5 @@
+import { ORDER_BUSY_MESSAGE, isDbBusy, transactionWithRetry } from "@/lib/txRetry";
+import { SHOP_CLOSED_MESSAGE, isShopOpen } from "@/lib/shopOpen";
 import { liveCouponExpired } from "@/lib/live/couponExpiry";
 import { orderCardRate } from "@/lib/cardFee";
 import { orderAgencySnapshot } from "@/lib/agency";
@@ -156,9 +158,13 @@ export async function POST(request: Request) {
   // 셀러 존재 확인 (할인/커미션 계산에도 재사용)
   const seller = await prisma.sellerProfile.findUnique({
     where: { id: sellerId },
+    include: { user: { select: { isActive: true } } },
   });
   if (!seller) {
     return NextResponse.json({ error: "라이브 셀러를 찾을 수 없습니다." }, { status: 404 });
+  }
+  if (!isShopOpen(seller)) {
+    return NextResponse.json({ error: SHOP_CLOSED_MESSAGE, code: "SHOP_CLOSED" }, { status: 409 });
   }
 
   // 주문번호 생성
@@ -708,7 +714,7 @@ export async function POST(request: Request) {
   // ─── 주문 생성 + 캠페인 카운터 + 커미션 + 장바구니 정리를 원자적으로 ───
   const appearance = await orderAppearanceSnapshots(sellerId, items);
   orderItems.forEach((line, i) => Object.assign(line, appearance[i]));
-  const runOrderTransaction = () => prisma.$transaction(async (tx) => {
+  const runOrderTransaction = () => transactionWithRetry(prisma, async (tx) => {
     // 재고 선점 — 조건부 update 로 경합을 막는다.
     // 재고 1개짜리 상품을 두 구매자가 동시에 주문하면 나중 트랜잭션의 count 가 0 이 되어 롤백되고,
     // 주문·결제가 아예 만들어지지 않는다.
@@ -876,6 +882,7 @@ export async function POST(request: Request) {
         { status: 409 },
       );
     }
+    if (isDbBusy(e)) return NextResponse.json({ error: ORDER_BUSY_MESSAGE, code: "BUSY" }, { status: 503 });
     throw e;
   }
 

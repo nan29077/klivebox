@@ -118,7 +118,9 @@ function testEnvironment() {
   const fakes = {
     "next/server": { NextResponse: { json: (value, init) => Response.json(value, init) } },
     "@/lib/prisma": { prisma: db },
+    "@/lib/txRetry": { transactionWithRetry: (client, run) => client.$transaction(run), isTxConflict: () => false, isDbBusy: () => false },
     "@/lib/auth": { auth: async () => session },
+    "@/lib/live/hostRoom": { roomAuth: async () => session, studioAuth: async () => session },
     "@/lib/settings": settings,
     "@/lib/guestOrder": { canAccessOrder: (record, id) => record.userId === id },
     "@/lib/influencerApiGuard": { influencerApiBlock: none },

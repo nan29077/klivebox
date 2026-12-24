@@ -60,6 +60,7 @@ export async function POST(
         orderType: true,
         amount: true,
         isWaiting: true,
+        cancelStatus: true,
       },
     });
 
@@ -74,6 +75,11 @@ export async function POST(
     // 재고 없이 판매가 확정되어 초과 판매가 된다.
     if (order.isWaiting) {
       return NextResponse.json({ error: "대기 주문서입니다. 구매자가 재고를 확보(주문 진행)한 뒤에 처리할 수 있습니다." }, { status: 400 });
+    }
+
+    // 취소된 주문서는 재고를 이미 되돌렸다. 다시 입금 확정하면 재고 없이 팔린 것으로 남는다.
+    if (order.cancelStatus === "COMPLETED") {
+      return NextResponse.json({ error: "취소된 주문서는 입금 확인을 할 수 없습니다." }, { status: 400 });
     }
 
     // 멱등성 가드 — 이미 확정된 주문서는 재고를 다시 차감하지 않는다.

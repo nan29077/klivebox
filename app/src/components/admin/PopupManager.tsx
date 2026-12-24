@@ -177,14 +177,14 @@ export default function PopupManager({ initialPopups }: PopupManagerProps) {
 
   return (
     <div className="max-w-4xl mx-auto">
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">팝업 관리</h1>
           <p className="text-sm text-gray-500 mt-1">메인 화면 진입 시 표시되는 팝업을 관리합니다.</p>
         </div>
         <button
           onClick={openCreate}
-          className="flex items-center gap-2 bg-brand-600 hover:bg-brand-700 text-white font-semibold px-4 py-2.5 rounded-xl text-sm transition-colors"
+          className="flex shrink-0 items-center gap-2 whitespace-nowrap bg-brand-600 hover:bg-brand-700 text-white font-semibold px-4 py-2.5 rounded-xl text-sm transition-colors"
         >
           <Plus size={16} /> 팝업 추가
         </button>

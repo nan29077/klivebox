@@ -1,3 +1,4 @@
+import { ORDER_BUSY_MESSAGE, isDbBusy, transactionWithRetry } from "@/lib/txRetry";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -22,6 +23,10 @@ export async function POST(request: Request) {
   // 2026-12-17 재점검: 수량은 1~999 정수만(음수·소수면 재고가 늘거나 발주 금액이 음수가 됐다)
   if (typeof packageId !== "string" || !Number.isInteger(quantity) || quantity < 1 || quantity > 999) {
     return NextResponse.json({ error: "수량은 1~999개로 선택해 주세요." }, { status: 400 });
+  }
+
+  if (![buyerName, buyerPhone, buyerAddress].every((v) => typeof v === "string" && v.trim())) {
+    return NextResponse.json({ error: "받는 분, 연락처, 주소를 입력해 주세요." }, { status: 400 });
   }
 
   const pkg = await prisma.packageProduct.findUnique({
@@ -57,8 +62,16 @@ export async function POST(request: Request) {
   // 주문 생성 및 발주서 자동 생성 (트랜잭션)
   let result;
   try {
-  result = await prisma.$transaction(async (tx) => {
-    // 1. 패키지 주문 아이템 생성
+  result = await transactionWithRetry(prisma, async (tx) => {
+    // 1. 재고 차감 — 주문을 먼저 만들면 동시 구매가 서로 같은 패키지를 붙잡고 꼬이므로 재고부터 잡는다.
+    // 동시에 마지막 재고를 사도 음수가 되지 않게 조건부로 줄인다
+    const taken = await tx.packageProduct.updateMany({
+      where: { id: packageId, stock: { gte: quantity } },
+      data: { stock: { decrement: quantity } },
+    });
+    if (taken.count !== 1) throw new PackageStockError();
+
+    // 2. 패키지 주문 아이템 생성
     const orderItem = await tx.packageOrderItem.create({
       data: {
         orderId: `PKG-${Date.now()}`, // 임시 orderId (실결제 연동 시 교체)
@@ -72,14 +85,6 @@ export async function POST(request: Request) {
         status: "PENDING",
       },
     });
-
-    // 2. 재고 차감
-    // 동시에 마지막 재고를 사도 음수가 되지 않게 조건부로 줄인다
-    const taken = await tx.packageProduct.updateMany({
-      where: { id: packageId, stock: { gte: quantity } },
-      data: { stock: { decrement: quantity } },
-    });
-    if (taken.count !== 1) throw new PackageStockError();
 
     // 3. 발주서 생성: 각 구성 브랜드에 하나씩
     const purchaseOrderData: {
@@ -125,6 +130,7 @@ export async function POST(request: Request) {
   });
   } catch (e) {
     if (e instanceof PackageStockError) return NextResponse.json({ error: "재고가 부족합니다." }, { status: 400 });
+    if (isDbBusy(e)) return NextResponse.json({ error: ORDER_BUSY_MESSAGE, code: "BUSY" }, { status: 503 });
     throw e;
   }
 

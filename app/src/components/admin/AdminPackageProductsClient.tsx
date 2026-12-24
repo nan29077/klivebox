@@ -157,7 +157,7 @@ export default function AdminPackageProductsClient({ packages }: { packages: Pac
                       </div>
                       <div className="flex items-center gap-3 text-xs text-gray-500 flex-wrap">
                         <span>등록자: {pkg.creator.name} ({ROLE_LABEL[pkg.creatorRole] || pkg.creatorRole})</span>
-                        <span>판매가: <strong className="text-gray-700">{formatPrice(pkg.packagePrice)}원</strong></span>
+                        <span>판매가: <strong className="text-gray-700">{formatPrice(pkg.packagePrice)}</strong></span>
                         <span>재고: {pkg.stock}개</span>
                         <span>구성: {pkg.items.length}개</span>
                         <span>주문수: {pkg._count.packageOrderItems}</span>
@@ -203,17 +203,17 @@ export default function AdminPackageProductsClient({ packages }: { packages: Pac
                               <p className="text-[10px] text-gray-400 mt-0.5">{item.product.brand?.brandName || "브랜드 미지정"}</p>
                             </div>
                             <div className="text-right flex-shrink-0">
-                              <p className="text-xs font-bold text-gray-800">{formatPrice(item.unitPrice)}원 × {item.quantity}</p>
-                              <p className="text-[10px] text-gray-500 mt-0.5">소계: {formatPrice(item.unitPrice * item.quantity)}원</p>
+                              <p className="text-xs font-bold text-gray-800">{formatPrice(item.unitPrice)} × {item.quantity}</p>
+                              <p className="text-[10px] text-gray-500 mt-0.5">소계: {formatPrice(item.unitPrice * item.quantity)}</p>
                             </div>
                           </div>
                           {(item.product.supplyPrice != null || item.product.basePrice != null) && (
                             <div className="mt-2 pt-2 border-t border-gray-200 flex items-center gap-3 text-[10px] text-gray-500">
                               {item.product.supplyPrice != null && (
-                                <span>공급가: <strong className="text-gray-700">{formatPrice(item.product.supplyPrice)}원</strong></span>
+                                <span>공급가: <strong className="text-gray-700">{formatPrice(item.product.supplyPrice)}</strong></span>
                               )}
                               {item.product.basePrice != null && (
-                                <span>판매가: <strong className="text-gray-700">{formatPrice(item.product.basePrice)}원</strong></span>
+                                <span>판매가: <strong className="text-gray-700">{formatPrice(item.product.basePrice)}</strong></span>
                               )}
                             </div>
                           )}
@@ -222,11 +222,11 @@ export default function AdminPackageProductsClient({ packages }: { packages: Pac
                     </div>
                     <div className="mt-3 pt-2 border-t border-gray-200 flex items-center justify-between text-xs">
                       <span className="text-gray-500">구성 단가 합계 (참고)</span>
-                      <span className="font-bold text-gray-700">{formatPrice(totalUnitPrice)}원</span>
+                      <span className="font-bold text-gray-700">{formatPrice(totalUnitPrice)}</span>
                     </div>
                     <div className="flex items-center justify-between text-xs mt-1">
                       <span className="text-gray-500">패키지 판매가</span>
-                      <span className="font-bold text-brand-600">{formatPrice(pkg.packagePrice)}원</span>
+                      <span className="font-bold text-brand-600">{formatPrice(pkg.packagePrice)}</span>
                     </div>
                   </div>
                 )}

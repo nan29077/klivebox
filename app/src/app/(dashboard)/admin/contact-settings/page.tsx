@@ -135,7 +135,7 @@ const [settings, setSettings] = useState<ContactSettings | null>(null);
     <div className="animate-fade-in max-w-3xl">
       <SavedPopup show={showSavedPopup} onClose={() => setShowSavedPopup(false)} />
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex items-center justify-between gap-3 mb-6">
         <div>
           <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2">
             <Icon name="CustomerService" size={20} className="text-brand-500" /> 고객센터 설정
@@ -147,7 +147,7 @@ const [settings, setSettings] = useState<ContactSettings | null>(null);
         <button
           onClick={handleSave}
           disabled={saving}
-          className="btn-primary text-sm flex items-center gap-1.5"
+          className="btn-primary shrink-0 whitespace-nowrap text-sm flex items-center gap-1.5"
         >
           {saving ? (
             <Loader2 size={14} className="animate-spin" />
@@ -272,7 +272,7 @@ const [settings, setSettings] = useState<ContactSettings | null>(null);
           </h2>
           <button
             onClick={() => setShowAddFaq(true)}
-            className="text-sm flex items-center gap-1 px-3 py-1.5 bg-brand-600 text-white rounded-lg hover:bg-brand-700 transition-colors"
+            className="shrink-0 whitespace-nowrap text-sm flex items-center gap-1 px-3 py-1.5 bg-brand-600 text-white rounded-lg hover:bg-brand-700 transition-colors"
           >
             <Icon name="Plus" size={14} /> FAQ 추가
           </button>

@@ -9,10 +9,11 @@
  *     cancelStatus: { not: "COMPLETED" }        ← 마찬가지
  *
  * 처럼 쓰면 "완료가 아닌 것" 을 고르려다 "값이 들어 있으면서 완료가 아닌 것" 만 고르게 된다.
- * 이 앱에서 실제로 세 번 터졌다.
+ * 이 앱에서 실제로 네 번 터졌다.
  *   1) 주문서 진행상태 '결제 대기' 필터
  *   2) 관리자 주문서관리 '부분취소완료' 필터 — 늘 0건이었다
  *   3) 품절 대기 재고복원 알림 — 대상이 늘 0건이라 알림이 안 나갔다
+ *   4) 계좌 입금 주문서 취소 — "취소됐다" 고 답하면서 실제로는 취소도 재고 복원도 안 됐다
  *
  * 비어 있을 수 있는 칸에 NOT 을 쓸 때는 반드시 NULL 을 함께 챙겨야 한다.
  *
@@ -45,6 +46,8 @@ const NULLABLE_COLUMNS = [
 const FILES = [
   "src/app/api/admin/social-orders/route.ts",
   "src/app/api/social-orders/route.ts",
+  "src/app/api/social-orders/[id]/cancel/route.ts",
+  "src/app/api/admin/social-orders/[id]/cancel-process/route.ts",
   "src/lib/quickProductWaiting.ts",
   "src/lib/revenue.ts",
   "src/lib/shippingBundle.ts",

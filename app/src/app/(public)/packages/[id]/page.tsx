@@ -85,12 +85,12 @@ export default async function PackageDetailPage({
         <div className="bg-brand-50 rounded-xl p-4 mb-5">
           <div className="flex items-end gap-2">
             <span className="text-2xl font-bold text-gray-900">
-              {formatPrice(Number(pkg.packagePrice))}원
+              {formatPrice(Number(pkg.packagePrice))}
             </span>
             {discount > 0 && (
               <>
                 <span className="text-sm text-gray-400 line-through mb-1">
-                  {formatPrice(totalUnitPrice)}원
+                  {formatPrice(totalUnitPrice)}
                 </span>
                 <span className="text-sm font-bold text-red-500 mb-1">-{discount}%</span>
               </>
@@ -135,7 +135,7 @@ export default async function PackageDetailPage({
                 </div>
                 <div className="text-right flex-shrink-0">
                   <p className="text-sm font-bold text-gray-700">
-                    {formatPrice(Number(item.unitPrice))}원
+                    {formatPrice(Number(item.unitPrice))}
                   </p>
                   <p className="text-[10px] text-gray-400">개별 단가</p>
                 </div>

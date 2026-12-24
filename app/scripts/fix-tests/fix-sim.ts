@@ -29,8 +29,8 @@ const ship = { shippingName: "시험", shippingPhone: "01000000000", shippingAdd
 async function main() {
   const mk = (role: string, label: string) => db.user.create({ data: { role, name: `${TAG}-${label}`, email: `${TAG}-${label}@sim.invalid` } });
   const [uAdmin, uA, uB, uBuyer, uBrand, uBrand2, uMid] = await Promise.all([mk("SUPER_ADMIN", "admin"), mk("SELLER", "a"), mk("SELLER", "b"), mk("BUYER", "buyer"), mk("BRAND_ADMIN", "brand"), mk("BRAND_ADMIN", "brand2"), mk("MIDDLE_ADMIN", "mid")]);
-  const sellerA = await db.sellerProfile.create({ data: { userId: uA.id, slug: `${TAG}-a`.toLowerCase(), shopName: `${TAG} A샵` } });
-  const sellerB = await db.sellerProfile.create({ data: { userId: uB.id, slug: `${TAG}-b`.toLowerCase(), shopName: `${TAG} B샵` } });
+  const sellerA = await db.sellerProfile.create({ data: { userId: uA.id, slug: `${TAG}-a`.toLowerCase(), shopName: `${TAG} A샵`, isApproved: true } });
+  const sellerB = await db.sellerProfile.create({ data: { userId: uB.id, slug: `${TAG}-b`.toLowerCase(), shopName: `${TAG} B샵`, isApproved: true } });
   await db.buyerProfile.create({ data: { userId: uBuyer.id } });
   const brand = await db.brandProfile.create({ data: { userId: uBrand.id, brandName: `${TAG} 브랜드`, isApproved: true } });
   const brand2 = await db.brandProfile.create({ data: { userId: uBrand2.id, brandName: `${TAG} 브랜드2`, isApproved: true } });

@@ -145,7 +145,7 @@ export default function PaginatedFansList({ items, crewLabel = "크루", mallNam
 
       <div className="divide-y divide-gray-50">
         {pageItems.map((fan) => (
-          <div key={fan.userId} className="flex items-center gap-3 px-4 py-3">
+          <div key={fan.userId} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:flex-nowrap">
             <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center overflow-hidden flex-shrink-0">
               <img src={fan.avatar || pickBuyerAvatar(fan.userId, fan.gender)} alt="" className="w-full h-full object-cover" />
             </div>
@@ -173,7 +173,7 @@ export default function PaginatedFansList({ items, crewLabel = "크루", mallNam
                 라이브 {won(fan.live)} · {mallName} {won(fan.mall)} · <b className="text-gray-800">합계 {won(fan.total)}</b>
               </p>
             </div>
-            <div className="text-right flex flex-col items-end gap-1 flex-shrink-0">
+            <div className="flex w-full items-center justify-between gap-1 pl-[52px] sm:w-auto sm:flex-shrink-0 sm:flex-col sm:items-end sm:pl-0 sm:text-right">
               <p className="text-[11px] text-gray-400">{fmtDate(fan.joinedAt)} 가입</p>
               <div className="flex items-center gap-1.5">
                 <FanPurchaseHistory userId={fan.userId} userName={fan.name} orderCount={fan.orderCount} variant="compact" />

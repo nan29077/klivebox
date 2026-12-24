@@ -1,3 +1,4 @@
+import { ORDER_BUSY_MESSAGE, isDbBusy, transactionWithRetry } from "@/lib/txRetry";
 import { channelPrices, channelUnitPrice } from "@/lib/klivebox/prices";
 // K 라이브 박스 폐쇄몰 — DB 처리(가입·주문·결제완료·구매확정·취소/반품·포인트·정산)
 // 모든 함수는 prisma 클라이언트를 인자로 받는다(테스트·시뮬레이션에서 별도 DB를 쓰기 위함).
@@ -528,7 +529,7 @@ async function createChainRewards(tx: Tx, order: any, attr: any, costOfRewards: 
 export async function placeOrder(db: Db, input: PlaceOrderInput) {
   if (!input.items?.length) throw new MallError("주문할 상품이 없습니다.");
   if (input.items.length > 50) throw new MallError("한 번에 50개 상품까지 주문할 수 있습니다.");
-  const order = await db.$transaction(async (tx) => {
+  const order = await transactionWithRetry(db, async (tx) => {
     await lockMallUser(tx, input.userId);
     const groupNumber = input.group ? groupOrderNumber(input.group.requestId) : null;
     if (groupNumber) {
@@ -723,7 +724,9 @@ export async function placeOrder(db: Db, input: PlaceOrderInput) {
       }
     }
     return created;
-  }, { isolationLevel: "ReadCommitted", maxWait: 15000, timeout: 20000 });
+  }).catch((e) => {
+    throw isDbBusy(e) ? new MallError(ORDER_BUSY_MESSAGE, 503) : e;
+  });
   if (n(order.finalAmount) === 0) return markOrderPaid(db, order.id, { payMethod: "POINT" });
   return order;
 }
@@ -735,7 +738,8 @@ export async function markOrderPaid(
   pay: { payMethod?: string; pgProvider?: string; pgTid?: string } = {},
 ) {
   let changed = false;
-  const result = await db.$transaction(async (tx) => {
+  const result = await transactionWithRetry(db, async (tx) => {
+    changed = false;
     const r = await tx.mallOrder.updateMany({
       where: { id: orderId, status: "PENDING", OR: [{ pgTid: null }, ...(pay.pgTid ? [{ pgTid: pay.pgTid }] : [])] },
       data: { status: "PAID", paidAt: new Date(), payMethod: pay.payMethod, pgProvider: pay.pgProvider, pgTid: pay.pgTid },
@@ -831,7 +835,7 @@ export async function advanceOrder(
 
 /** 구매 확정: 수익 확정. 크루 포인트는 이때 초대한 크루에게 적립된다. */
 export async function confirmOrder(db: Db, orderId: string, byUserId?: string) {
-  return db.$transaction(async (tx) => {
+  return transactionWithRetry(db, async (tx) => {
     const order = await tx.mallOrder.findUnique({ where: { id: orderId } });
     if (!order) throw new MallError("주문을 찾을 수 없습니다.", 404);
     if (byUserId && order.userId !== byUserId) throw new MallError("본인 주문만 확정할 수 있습니다.", 403);
@@ -862,7 +866,8 @@ export async function confirmOrder(db: Db, orderId: string, byUserId?: string) {
  */
 export async function cancelOrder(db: Db, orderId: string, opts: { reason?: string; byUserId?: string; pendingOnly?: boolean; failedApprovalTid?: string; refundPayment?: (order: MallOrder) => Promise<void> } = {}) {
   let notice: "CANCELLED" | "RETURNED" | null = null;
-  const result = await db.$transaction(async (tx) => {
+  const cancel = async (tx: Prisma.TransactionClient) => {
+    notice = null;
     await tx.$queryRaw`SELECT id FROM mall_orders WHERE id = ${orderId} FOR UPDATE`;
     const order = await tx.mallOrder.findUnique({ where: { id: orderId }, include: { items: true } });
     if (!order) throw new MallError("주문을 찾을 수 없습니다.", 404);
@@ -920,7 +925,11 @@ export async function cancelOrder(db: Db, orderId: string, opts: { reason?: stri
     const updated = await tx.mallOrder.findUniqueOrThrow({ where: { id: orderId } });
     if (opts.refundPayment && order.status !== "PENDING") await opts.refundPayment(order);
     return updated;
-  }, { timeout: opts.refundPayment ? 45_000 : 10_000 });
+  };
+  // 카드 취소가 들어 있으면 다시 실행하지 않는다(카드사에 취소가 두 번 갈 수 있다).
+  const result = opts.refundPayment
+    ? await db.$transaction(cancel, { timeout: 45_000 })
+    : await transactionWithRetry(db, cancel);
   if (notice) { const ev = notice; void import("./orderNotify").then((m) => m.queueMallOrderNotice(orderId, ev)).catch(() => {}); }
   return result;
 }

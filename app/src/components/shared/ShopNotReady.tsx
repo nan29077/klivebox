@@ -29,14 +29,14 @@ export function ShopNotReady() {
   );
 }
 
-export function ShopPreviewBanner({ by }: { by: "owner" | "admin" }) {
+export function ShopPreviewBanner({ by, suspended = false }: { by: "owner" | "admin"; suspended?: boolean }) {
   return (
     <div
       className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-center text-[12px] leading-snug text-amber-800"
       data-testid="shop-preview-banner"
       role="status"
     >
-      <b>승인 전 미리보기</b> · 손님에게는 아직 보이지 않아요
+      <b>{suspended ? "정지된 셀러샵 미리보기" : "승인 전 미리보기"}</b> · 손님에게는 {suspended ? "" : "아직 "}보이지 않아요
       {by === "admin" ? " (최고관리자 확인용)" : " (승인되면 공개돼요)"}
     </div>
   );

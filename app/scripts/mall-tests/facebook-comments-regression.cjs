@@ -59,6 +59,7 @@ async function main() {
     "@/lib/livePlatform": { FB_MESSAGE_PREFIX: "fb:" },
     "@/lib/facebook/connection": { pageAccessOf: async () => ({ token: "fixture", pageId: "page" }) },
     "@/lib/facebook/graph": graph,
+    "@/lib/live/chatPush": { pushLiveChat() {} },
   });
   const sync = () => { globalThis.__fbSyncGate.clear(); return chat.syncFacebookComments("video"); };
   assert.equal((await sync()).skipped, "poll_failed");

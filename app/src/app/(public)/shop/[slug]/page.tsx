@@ -1,3 +1,4 @@
+import { isShopOpen, shopPreviewer } from "@/lib/shopOpen";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { liveRoomPath } from "@/lib/live/share";
@@ -59,7 +60,7 @@ export default async function SellerShopPage({
   const seller = await prisma.sellerProfile.findUnique({
     where: { slug: resolvedParams.slug },
     include: {
-      user: { select: { name: true, avatar: true, image: true, phone: true } },
+      user: { select: { isActive: true, name: true, avatar: true, image: true, phone: true } },
       shopExposure: true,
       shopProducts: {
         where: {
@@ -121,14 +122,13 @@ export default async function SellerShopPage({
   if (await isInfluencerShop(seller.id)) return <ShopNotReady />;
   // 승인 전 셀러 샵 (2026-11-27): 손님에게는 '준비 중인 샵' 안내, 셀러 본인·최고관리자는 미리보기(맨 위 띠)
   let previewBy: "owner" | "admin" | null = null;
-  if (!seller.isApproved) {
+  // 본사가 정지한 셀러 샵도 같다 — 셀러가 로그인할 수 없어 주문을 처리할 사람이 없다.
+  if (!isShopOpen(seller)) {
     const session = await auth().catch(() => null);
-    const viewer = session?.user as { id?: string; role?: string } | undefined;
-    if (viewer?.id && viewer.id === seller.userId) previewBy = "owner";
-    else if (viewer?.role === "SUPER_ADMIN") previewBy = "admin";
-    else return <ShopNotReady />;
+    previewBy = shopPreviewer(session?.user, seller.userId);
+    if (!previewBy) return <ShopNotReady />;
   }
-  const previewBanner = previewBy ? <ShopPreviewBanner by={previewBy} /> : null;
+  const previewBanner = previewBy ? <ShopPreviewBanner by={previewBy} suspended={!seller.user.isActive} /> : null;
 
   // 일반상품 노출 (셀러가 스위치 ON한 경우)
   // include: { shopExposure: true } 로 가져오되, Prisma 클라이언트 타입 불일치 대비 직접 조회 fallback

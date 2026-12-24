@@ -132,7 +132,7 @@ function main() {
   const navSrc = fs.readFileSync(
     path.join(APP, "src/components/shared/SellerShopBottomNav.tsx"), "utf-8",
   );
-  ok("샵 홈 또는 주문서로 이동", navSrc.includes('label: orderOnly ? "주문서" : "홈"') && navSrc.includes('href: `/shop/${sellerSlug}`'));
+  ok("샵 홈 또는 주문서로 이동", navSrc.includes('label: orderFormHome ? "주문서" : "홈"') && navSrc.includes('href: `/shop/${sellerSlug}`'));
   for (const label of ["장바구니", "주문내역", "내정보"]) {
     ok(`${label} 메뉴가 있다`, navSrc.includes(`label: "${label}"`));
   }

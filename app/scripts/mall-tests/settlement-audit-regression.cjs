@@ -23,9 +23,11 @@ function load(relative, dependencies = {}) {
 async function run() {
   const labels = load("lib/accountLabels.ts");
   const db = {};
-  const split = load("lib/partnerSplit.ts", { "@/lib/prisma": { prisma: db }, "@/lib/accountLabels": labels });
+  // 표 확인은 실제와 같이 "읽어지면 있음"으로만 본다(기억하지 않음).
+  const tableReady = { createTableCheck: (probe) => Object.assign(() => probe().catch(() => false), { reset() {} }) };
+  const split = load("lib/partnerSplit.ts", { "@/lib/prisma": { prisma: db }, "@/lib/accountLabels": labels, "@/lib/tableReady": tableReady });
   const agency = load("lib/agency.ts", {
-    "@/lib/prisma": { prisma: db }, "@/lib/accountLabels": labels,
+    "@/lib/prisma": { prisma: db }, "@/lib/tableReady": tableReady, "@/lib/accountLabels": labels,
     "@/lib/settings": { getSettingsMap: async () => ({}) }, "@/lib/partnerSplit": split,
     "@/lib/cardFee": load("lib/cardFee.ts"), // 2026-11-30 K 브랜드몰 카드 결제 수수료
   });
@@ -179,7 +181,7 @@ async function run() {
       return [{ id: "o", items: [], guestToken: "fixture", agencyRateSnap: 2, agencyIdSnap: "A", agencyBaseSnap: "SALE" }];
     } } } },
     ...Object.fromEntries(["cardFee", "partnerAgency", "liveChannel", "live/viewerLog", "agency", "margin", "partnerCommission", "shipping", "settlement",
-      "shortform/order", "live/priceServer", "live/couponExpiry", "cartLive", "cartLimits", "orderStock", "guestOrder", "quickProduct", "productAccess", "partnerSplit", "orderCoupon"].map(name => ["@/lib/" + name, {}])),
+      "shortform/order", "live/priceServer", "live/couponExpiry", "cartLive", "cartLimits", "orderStock", "guestOrder", "quickProduct", "productAccess", "partnerSplit", "orderCoupon", "shopOpen", "txRetry"].map(name => ["@/lib/" + name, {}])),
   });
   const buyerList = await orderRoutes.GET();
   assert.deepEqual(requestedFilters[0], { userId: "buyer" });

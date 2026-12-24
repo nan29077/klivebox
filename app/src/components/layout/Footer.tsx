@@ -95,7 +95,7 @@ export default function Footer({
           {/* 브랜드 */}
           <div className="col-span-2">
             <Link href="/" className="inline-block mb-3">
-              <BrandLogo variant="footer-dark" className="h-9 w-auto object-contain" />
+              <BrandLogo variant="light" className="h-9 w-auto object-contain" />
             </Link>
             {activeSocials.length > 0 && (
               <div className="flex gap-2">

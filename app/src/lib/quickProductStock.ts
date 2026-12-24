@@ -80,7 +80,8 @@ export function toQuickStockOps(
 export async function reserveQuickStockInTx(tx: Tx, ops: QuickStockOp[]): Promise<void> {
   const shortages: QuickStockShortage[] = [];
 
-  for (const op of ops) {
+  // 고른 순서가 달라도 같은 순서로 재고를 잡아야 동시 주문이 서로 꼬이지 않는다.
+  for (const op of [...ops].sort((a, b) => a.id.localeCompare(b.id))) {
     const updated = await tx.sellerQuickProduct.updateMany({
       where: { id: op.id, useStock: true, stock: { gte: op.quantity } },
       data: { stock: { decrement: op.quantity } },
