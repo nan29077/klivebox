@@ -247,6 +247,12 @@ async function main() {
     const buyer = (await login(browser, "buyer")).page;
     await go(buyer, `/shop/${seller.slug}`);
     await text(buyer, "꽃무늬 원피스");
+    const liveCard = `[data-testid="shop-live-product"][data-product-id="${product.id}"]`;
+    await buyer.waitForFunction((selector: string) =>
+      document.querySelectorAll(selector + " button:enabled").length === 2, {}, liveCard);
+    ok("말로 등록한 상품의 셀러샵 카드에서 장바구니와 구매하기 활성화",
+      await buyer.$eval(liveCard, (el: HTMLElement) =>
+        ["25,000원", "장바구니 담기", "구매하기"].every((word) => el.innerText.includes(word))));
     await shot(buyer, "m5-셀러샵");
     await go(buyer, `/products/${product.id}?seller=${seller.slug}`);
     await text(buyer, "꽃무늬 원피스");
@@ -265,6 +271,7 @@ async function main() {
     await seeCard(buyer, detail + " img");
     ok("구매자 상세와 AI 비서에서 동일한 새 카드 사용", true);
     ok("셀러샵 하단 메뉴가 구매 버튼을 가리지 않음", true);
+    ok("셀러샵 상품 상세에서 몰 전체 라이브 미리보기 숨김", !(await buyer.$('[data-testid="main-live-fab"]')));
     await shot(buyer, "m6-상품상세", true);
     for (const query of ["embedded=true", "from=live"]) {
       await go(buyer, `/products/${product.id}?${query}`);

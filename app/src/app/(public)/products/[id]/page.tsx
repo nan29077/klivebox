@@ -16,7 +16,7 @@ import { LIVE_PRICE_GRACE_MINUTES } from "@/lib/live/price";
 import ProductImageGallery from "@/components/shared/ProductImageGallery";
 import ProductDetailTabs from "@/components/shared/ProductDetailTabs";
 import { auth } from "@/lib/auth";
-import { liveOnlyOpenIds } from "@/lib/productAccess";
+import { availableProductStock, orderProductProblem } from "@/lib/productAccess";
 import { getHqSettings } from "@/lib/hq/settings";
 import { catalogPrice, viewerOf } from "@/lib/hq/pricing";
 import CatalogActionBar from "@/components/hq/CatalogActionBar";
@@ -132,14 +132,19 @@ export default async function ProductDetailPage({
     || sellerIdFromUrl
     || product.sellerProducts[0]?.sellerId
     || null;
-  const saleClosed = product.isLiveOnly
-    && !(product.isActive && product.sellerId && (await liveOnlyOpenIds(product.sellerId, [product.id])).has(product.id));
+  // 방송 상품은 주문 시와 똑같이 판매 중지·판매 가능 시간 등을 확인한다.
+  const checkSale = product.isLiveOnly || fromLive || embedded || !!liveIdFromUrl;
+  const saleClosed = !product.isActive || (checkSale && (
+    defaultSellerId ? (await orderProductProblem(defaultSellerId, product)) !== null : product.isLiveOnly
+  ));
+  const stock = availableProductStock(product);
 
   // Serialize variant data
   const variants = product.variants.map(v => ({
     id: v.id,
     name: v.name,
     price: Number(v.price) || 0,
+    stock: v.stock,
   }));
 
   // 다차원 옵션 그룹 파싱
@@ -330,7 +335,8 @@ export default async function ProductDetailPage({
       quantity={qtyFromUrl}
       productName={product.name}
       saleClosed={saleClosed}
-      voiceStock={product.isVoiceRegistered ? product.totalStock : undefined}
+      stock={stock}
+      isVoice={product.isVoiceRegistered}
     >
       {detailBody}
     </ProductBuySection>
@@ -364,21 +370,23 @@ export default async function ProductDetailPage({
     );
 
     return (
-      <div className="bg-white pb-24 text-slate-900 [overflow-wrap:anywhere]" data-testid="voice-product-detail" data-voice-product={hideChrome ? "embedded" : "page"}>
+      <div className={`bg-white text-slate-900 [overflow-wrap:anywhere] ${catalogView ? "pb-24" : ""}`} data-testid="voice-product-detail" data-voice-product={hideChrome ? "embedded" : "page"}>
         {header}
         {photos.length > 0 && <ProductImageGallery images={photos} productName={product.name} />}
-        <div className="bg-white px-4 py-5 sm:px-6 sm:py-6">
-          <div className="flex items-center gap-4 sm:gap-6">
+        <div className="voice-summary bg-white px-4 py-5 sm:px-6 sm:py-6">
+          <div className="voice-heading flex items-center gap-4 sm:gap-6">
             {!photos.length && card && (
-              <SafeImage
-                src={card}
-                alt={`${product.name} 상품 카드`}
-                width={800}
-                height={800}
-                className="aspect-square h-auto w-[39%] max-w-[212px] shrink-0 rounded-2xl object-contain ring-1 ring-inset ring-black/5"
-              />
+              <div className="voice-art grid w-[39%] max-w-[212px] shrink-0 place-items-center">
+                <SafeImage
+                  src={card}
+                  alt={`${product.name} 상품 카드`}
+                  width={800}
+                  height={800}
+                  className="aspect-square h-auto w-full rounded-2xl object-contain ring-1 ring-inset ring-black/5"
+                />
+              </div>
             )}
-            <div className="min-w-0 flex-1">
+            <div className="voice-title min-w-0 grow">
               {product.isLiveOnly && (
                 <span className="mb-2 inline-flex items-center gap-1 rounded-md bg-brand-50 px-2 py-1 text-xs font-bold text-brand-700">
                   <Radio size={15} aria-hidden="true" /> 방송 상품
@@ -414,7 +422,7 @@ export default async function ProductDetailPage({
                 <Package size={17} aria-hidden="true" /> 남은 재고
               </dt>
               <dd className="font-bold tabular-nums">
-                {product.totalStock > 0 ? `${product.totalStock.toLocaleString("ko-KR")}개` : "품절"}
+                {stock > 0 ? `${stock.toLocaleString("ko-KR")}개` : "품절"}
               </dd>
             </div>
             <div className="flex items-start justify-between gap-4 py-3.5">
@@ -526,7 +534,7 @@ export default async function ProductDetailPage({
   );
 
   return (
-    <div className="animate-fade-in pb-32 bg-white">
+    <div className={`animate-fade-in bg-white ${catalogView ? "pb-32" : ""}`}>
       {header}
 
       {/* ── Product Images Gallery (Client Component) ── */}

@@ -1,0 +1,189 @@
+const { databaseUrl } = require("../klivebox-sim-guard.cjs");
+// 로컬 개발 서버에서 실행: node --env-file=.env scripts/live-tests/shop-live-purchase-ui.cjs
+// 크롬을 찾지 못하면 CHROME_PATH를 지정한다. 실제 주문이나 결제 요청은 보내지 않는다.
+const assert = require("node:assert/strict");
+const { randomUUID } = require("node:crypto");
+const puppeteer = require("puppeteer");
+const { PrismaClient } = require("../../src/generated/prisma");
+
+assert.equal(`${databaseUrl.protocol}//${databaseUrl.host}${databaseUrl.pathname}`,
+  "mysql://127.0.0.1:43861/klivebox_dev", "K 라이브 박스 전용 로컬 DB만 허용합니다.");
+assert(process.env.AUTH_SECRET, "개발 서버와 같은 AUTH_SECRET이 필요합니다.");
+const base = "http://127.0.0.1:3099";
+const db = new PrismaClient({ datasourceUrl: databaseUrl.href });
+const run = "shopui-" + randomUUID().replaceAll("-", "").slice(0, 16);
+const won = (price) => price.toLocaleString("ko-KR") + "원";
+const card = (p) => `[data-testid="shop-live-product"][data-product-id="${p.id}"]`;
+
+// 생성 도중 실패하면 함께 되돌리고, 완료한 경우에만 아래 정리 단계에 ID를 넘긴다.
+async function prepare(tx) {
+  const account = (role, name, key) => tx.user.create({ data: { role, name, email: `${run}-${key}@example.invalid` } });
+  const buyer = await account("BUYER", "구매 점검", "buyer");
+  await tx.buyerProfile.create({ data: { userId: buyer.id } });
+  async function shop(key, shopName) {
+    const { id: userId } = await account("SELLER", shopName, key);
+    return tx.sellerProfile.create({ data: {
+      userId, shopName, slug: `${run}-${key}`, isApproved: true, featureLiveCommerce: true,
+      shopSalesMode: "PRODUCTS", shopDirectExpose: false,
+    } });
+  }
+  const manual = await shop("manual", "유튜브 단독 점검");
+  const seller = await shop("live", "연결 방송 점검");
+  // 첫 로그인 셀러 선택을 마친 구매자여야 담은 뒤에도 같은 화면에 머문다.
+  await tx.sellerSubscription.create({ data: { userId: buyer.id, sellerId: seller.id } });
+  const products = [];
+  async function product(owner, name, basePrice, shippingFee, extra = {}) {
+    const row = await tx.product.create({ data: {
+      sellerId: owner.id, name, slug: run + "-" + products.length, basePrice, priceModel: "SUPPLY",
+      totalStock: 5, isActive: true, isApproved: true, shippingFee, freeShipping: !shippingFee, ...extra,
+    } });
+    products.push(row.id);
+    if (row.isVoiceRegistered) {
+      const url = `/name-card/${row.id}/test.png`;
+      await tx.product.update({ where: { id: row.id }, data: {
+        thumbnail: url, images: { create: { url, alt: name, sortOrder: 0 } },
+      } });
+    }
+    await tx.sellerShopProduct.create({ data: { sellerId: owner.id, productId: row.id, isActive: true, isApproved: true } });
+    return row;
+  }
+  const spoken = { isLiveOnly: true, isVoiceRegistered: true, nameCardDesign: 7 };
+  const free = await product(manual, "여름 모자", 18000, 0, spoken);
+  await tx.sellerProfile.update({ where: { id: manual.id }, data: {
+    isManualLive: true, manualLiveProductIds: JSON.stringify([free.id]),
+  } });
+  const voice = await product(seller, "면 셔츠", 21000, 3000, spoken);
+  const deal = await product(seller, "방송 가방", 32000, 2500, { freeShippingThreshold: 30000 });
+  const empty = await product(seller, "품절 양말", 5000, 0, { totalStock: 0 });
+  const closed = await product(seller, "판매 중지 수건", 6000, 0, { isActive: false });
+  const live = await tx.liveStream.create({ data: {
+    sellerId: seller.id, shareCode: run, title: "셀러샵 구매 점검", platform: "YOUTUBE",
+    status: "LIVE", startedAt: new Date(),
+    products: { create: [voice, deal, empty, closed].map(({ id }, sortOrder) => ({
+      productId: id, sortOrder, isVisible: true, isActive: id === voice.id, livePrice: id === deal.id ? 26000 : null,
+    })) },
+  } });
+  return { buyer, manual, seller, live, products, free, voice, deal, empty, closed };
+}
+
+async function cleanup({ buyer, manual, seller, live, products }) {
+  const users = [buyer.id, manual.userId, seller.userId];
+  await db.$transaction([
+    db.cartItem.deleteMany({ where: { userId: buyer.id, productId: { in: products } } }),
+    db.sellerSubscription.deleteMany({ where: { userId: buyer.id } }),
+    db.liveStream.deleteMany({ where: { id: live.id, sellerId: seller.id, shareCode: run } }),
+    db.product.deleteMany({ where: { id: { in: products }, sellerId: { in: [manual.id, seller.id] } } }),
+    db.user.deleteMany({ where: { id: { in: users }, email: { startsWith: run + "-" } } }),
+  ]);
+  assert.equal(await db.user.count({ where: { id: { in: users } } }), 0, "임시 계정 정리 확인");
+}
+
+async function check(browser, data) {
+  const { buyer, manual, seller, live, free, voice, deal, empty, closed } = data;
+  const page = await browser.newPage();
+  page.setDefaultTimeout(60000);
+  const { encode } = await import("next-auth/jwt");
+  const name = "klivebox.session";
+  const value = await encode({ secret: process.env.AUTH_SECRET, salt: name, token: {
+    sub: buyer.id, role: buyer.role, name: buyer.name, email: buyer.email, mfaVerified: true,
+  } });
+  await page.setCookie({ name, value, url: base, httpOnly: true });
+  await page.evaluateOnNewDocument((slugs) => {
+    for (const slug of slugs) sessionStorage.setItem("shop-addr-popup-" + slug, "1");
+  }, [manual.slug, seller.slug]);
+
+  // 외부 통신과 주문·결제를 막고, 쓰기는 점검 상품의 장바구니 담기만 허용한다.
+  const forbidden = [];
+  await page.setRequestInterception(true);
+  page.on("request", (req) => {
+    const url = new URL(req.url());
+    if (["data:", "blob:", "about:"].includes(url.protocol)) return req.continue();
+    if (url.origin !== base) return req.abort();
+    if (/^\/api\/(orders?|payments?)(\/|$)/.test(url.pathname)) {
+      forbidden.push(url.pathname);
+      return req.abort();
+    }
+    if (["GET", "HEAD"].includes(req.method())) return req.continue();
+    if (url.pathname === "/api/cart" && req.method() === "POST") {
+      const body = JSON.parse(req.postData() || "{}");
+      if ([free, voice, deal].some((p) => p.id === body.productId && p.sellerId === body.sellerId)) return req.continue();
+    }
+    return req.abort();
+  });
+
+  async function press(p, label) {
+    const button = await page.waitForFunction((selector, text) =>
+      [...document.querySelectorAll(selector + " button")].find((el) => el.innerText.trim() === text && !el.disabled),
+      {}, card(p), label);
+    await button.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    assert(await button.evaluate((el) => {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return el.scrollWidth <= el.clientWidth + 1 && el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }), p.name + " " + label + " 버튼 가림 또는 넘침");
+    await button.click();
+  }
+
+  async function purchase(shop, p, width, price, shipping, dealId = null) {
+    await page.setViewport({ width, height: 820 });
+    const response = await page.goto(base + "/shop/" + shop.slug, { waitUntil: "domcontentloaded", timeout: 120000 });
+    assert.equal(response.status(), 200);
+    await page.waitForSelector(card(p));
+    const href = new URL(await page.$eval(card(p) + " a", (a) => a.href));
+    assert.equal(href.pathname, "/products/" + p.id);
+    assert.equal(href.searchParams.get("sellerId"), shop.id);
+    assert.equal(href.searchParams.get("live"), dealId);
+    if (p.isVoiceRegistered) {
+      await page.waitForFunction((selector, path) => {
+        const img = document.querySelector(selector + " img");
+        return img?.naturalWidth === 800 && new URL(img.src).pathname === path;
+      }, {}, card(p), `/name-card/${p.id}/test.png`);
+    }
+    if (p === voice) {
+      for (const [item, reason] of [[empty, "품절"], [closed, "판매 종료"]]) {
+        assert.deepEqual(await page.$$eval(card(item) + " button", (buttons) =>
+          buttons.map((el) => [el.disabled, el.innerText.trim()])), [[true, reason]], item.name);
+      }
+      console.log("통과 · 품절 및 판매 중지 상품 구매 차단");
+    }
+    const [added] = await Promise.all([
+      page.waitForResponse((r) => r.url() === base + "/api/cart" && r.request().method() === "POST"),
+      press(p, "장바구니 담기"),
+    ]);
+    assert(added.ok(), p.name + " 장바구니 담기 오류 " + added.status());
+    const rows = await db.cartItem.findMany({ where: { userId: buyer.id, productId: p.id },
+      select: { sellerId: true, liveStreamId: true, quantity: true } });
+    assert.deepEqual(rows, [{ sellerId: shop.id, liveStreamId: dealId, quantity: 1 }]);
+    await press(p, "구매하기");
+    await page.waitForSelector('[data-testid="checkout-line"]');
+    const checkout = new URL(page.url());
+    assert.equal(checkout.pathname, "/checkout");
+    assert.equal(checkout.searchParams.get("productId"), p.id);
+    assert.equal(checkout.searchParams.get("sellerId"), shop.id);
+    assert.equal(checkout.searchParams.get("live"), dealId);
+    const line = await page.$eval('[data-testid="checkout-line"]', (el) => el.innerText);
+    assert(line.includes(p.name) && line.includes(won(price)));
+    assert.equal(line.includes("방송 특가"), Boolean(dealId));
+    const summary = await page.evaluate(() => ["상품 금액", "배송비", "총 결제금액"].map((key) =>
+      [...document.querySelectorAll("span")].find((el) => el.textContent === key)?.nextElementSibling?.innerText.trim()));
+    assert.deepEqual(summary, [won(price), shipping ? won(shipping) : "무료", won(price + shipping)], p.name);
+    console.log("통과 ·", p.name, width + "px · 담기, 구매하기, 주문서", ...summary);
+  }
+  await purchase(manual, free, 320, 18000, 0);
+  await purchase(seller, voice, 390, 21000, 3000);
+  // 정가는 무료 기준 이상이지만 실제 방송 특가는 미달이므로 배송비가 붙어야 한다.
+  await purchase(seller, deal, 1280, 26000, 2500, live.id);
+  assert.deepEqual(forbidden, [], "주문·결제 API 요청 감지");
+}
+
+async function main() {
+  const browser = await puppeteer.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined,
+    args: ["--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"] });
+  let data;
+  try {
+    data = await db.$transaction(prepare, { timeout: 20000 });
+    await check(browser, data);
+  } finally {
+    try { await browser.close(); } finally { if (data) await cleanup(data); }
+  }
+}
+main().catch((err) => { console.error(err); process.exitCode = 1; }).finally(() => db.$disconnect());

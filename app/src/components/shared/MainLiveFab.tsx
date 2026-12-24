@@ -2,7 +2,7 @@
 // 본 사이트 오른쪽 아래 라이브 버튼 (2026-11-23 — 폐쇄몰에서 본 사이트로 옮김)
 // 누르면 라이브·숏폼 미리보기 창이 화면 가운데 뜨고, 라이브는 셀러 라이브 화면(/live/코드)에서 크게 본다.
 import { useCallback, useEffect, useState, type CSSProperties } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { Radio } from "lucide-react";
 import MallLiveMiniPlayer from "@/components/mall/MallLiveMiniPlayer";
 import "./main-live-fab.css";
@@ -14,10 +14,19 @@ import "./main-live-fab.css";
 export default function MainLiveFab({ style, placement = "corner", className = "" }: { style?: CSSProperties; placement?: "corner" | "legacy" | "inline"; className?: string }) {
   const compact = placement === "legacy";
   const pathname = usePathname() ?? "";
+  const search = useSearchParams();
+  const productDetail = /^\/products\/[^/]+$/.test(pathname);
+  // 셀러샵에서 연 상세(legacy)와 셀러의 직접 링크에서는 다른 셀러의 방송 목록을 불러오지 않는다.
+  const sellerDetail = productDetail && (compact || !!search?.get("ref") || !!search?.get("sellerId") || !!search?.get("seller"));
+  const hidden = sellerDetail || /^\/live\/[^/]+/.test(pathname);
   const [open, setOpen] = useState(false);
   const [onAir, setOnAir] = useState(0);
   const close = useCallback(() => setOpen(false), []);
   useEffect(() => {
+    if (hidden) {
+      setOpen(false);
+      return;
+    }
     let alive = true;
     fetch("/api/mall/live", { cache: "no-store" })
       .then((r) => r.json())
@@ -26,10 +35,9 @@ export default function MainLiveFab({ style, placement = "corner", className = "
     return () => {
       alive = false;
     };
-  }, []);
-  // 라이브 시청 화면에서는 버튼을 숨긴다
-  if (/^\/live\/[^/]+/.test(pathname)) return null;
-  const detail = /^\/products\/[^/]+$/.test(pathname) || pathname === "/cart";
+  }, [hidden]);
+  if (hidden) return null;
+  const detail = productDetail || pathname === "/cart";
   if (placement === "inline")
     return (
       <span className="main-live-root main-live-inline-root">

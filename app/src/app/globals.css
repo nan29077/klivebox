@@ -88,8 +88,76 @@
   background-color: #f8faff;
 }
 
-/* 셀러샵을 먼저 방문해도 음성 상품 구매 바 위로 샵 하단 메뉴가 겹치지 않게 한다. */
-.public-app-surface:has([data-voice-product]) ~ nav.fixed.bottom-0,
+/* 마지막 정보 아래에는 실제 구매 바 높이만 남긴다. 일반 몰의 카탈로그 화면은 제외한다. */
+.public-app-surface:has([data-product-buy-bar]),
+.hq-legacy:has([data-product-buy-bar]) {
+  padding-bottom: var(--product-buy-height, calc(73px + env(safe-area-inset-bottom, 0px)));
+}
+.public-app-surface:has([data-product-buy-bar]) > main {
+  padding-bottom: 0;
+}
+:is(.public-app-surface, .hq-legacy):has([data-product-buy-bar]) #product-tabs > .product-tab-panel {
+  min-height: 0;
+}
+
+/* 사진 없는 방송 상품은 화면 높이에 맞춰 상품 카드를 키우고, 작은 방송 창에서는 가격 옆에 둔다. */
+.public-app-surface:has([data-voice-product] [data-product-buy-bar]),
+.public-app-surface:has([data-product-buy-bar]) :is(main:has([data-voice-product]), [data-voice-product], .voice-summary) {
+  display: flex;
+  flex-direction: column;
+  flex-grow: 1;
+  background: white;
+}
+.public-app-surface:has([data-product-buy-bar]) .voice-heading:has(.voice-art) {
+  flex-grow: 1;
+}
+@media (min-height: 680px) {
+  .public-app-surface:has([data-product-buy-bar]) .voice-heading:has(.voice-art) {
+    flex-direction: column;
+    gap: 1rem;
+    text-align: center;
+  }
+  .public-app-surface .voice-heading:has(.voice-art) .voice-title {
+    flex-grow: 0;
+  }
+  .public-app-surface .voice-heading:has(.voice-art) .voice-title > div > div {
+    justify-content: center;
+  }
+  .public-app-surface .voice-art {
+    position: relative;
+    flex-grow: 1;
+    width: 100%;
+    min-height: 160px;
+    max-width: none;
+  }
+  .public-app-surface .voice-art > img {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: auto;
+    height: 100%;
+    max-height: 360px;
+  }
+}
+
+/* 작은 화면에서는 빠른 메뉴가 배송 조건이나 배송·교환 탭 위에 놓이지 않게 한다. */
+@media (max-width: 640px) {
+  .public-app-surface:has(~ button[aria-label="문의하기"]) [data-voice-product="page"] .voice-summary > dl {
+    margin-right: 3.25rem;
+  }
+  .public-app-surface:has(~ button[aria-label="문의하기"]):has([data-product-buy-bar]) #product-tabs > .sticky {
+    padding-right: 3.5rem;
+  }
+}
+/* 태블릿·PC에서는 오른쪽 샵 메뉴 반대편에 공통 바로가기를 둔다. */
+@media (min-width: 641px) {
+  .public-app-surface:has([data-product-buy-bar]) ~ :is(button.fixed[aria-label="맨 위로"], button.fixed[aria-label="문의하기"]) {
+    right: calc(50% + var(--app-half) + 0.75rem) !important;
+  }
+}
+
+/* 셀러샵에서 연 상품 상세는 구매 바와 샵 하단 메뉴가 같은 자리를 쓴다. */
+.public-app-surface:has([data-product-buy-bar]) ~ nav.fixed.bottom-0,
 .public-app-surface:has([data-voice-product="embedded"]) > header,
 .public-app-surface:has([data-voice-product="embedded"]) ~ :is(
   nav.fixed, .main-live-root, button.fixed[aria-label="맨 위로"], button.fixed[aria-label="문의하기"]

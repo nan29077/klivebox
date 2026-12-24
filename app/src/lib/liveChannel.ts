@@ -148,6 +148,13 @@ export async function walletMembers(walletId: string): Promise<string[]> {
   }
 }
 
+/** 공식 샵(방송실 1)에 표시하는 방송과 장바구니는 같은 채널의 방송실만 공유한다. */
+export async function shopRoomSellerIds(sellerId: string): Promise<string[]> {
+  const slot = await slotOf(sellerId);
+  if (slot?.slotNo !== 1) return [sellerId];
+  return [...new Set([sellerId, ...await walletMembers(sellerId)])];
+}
+
 export async function hostName(hostType: HostType, hostId: string): Promise<string> {
   if (hostType === "PARTNER") {
     const p = await prisma.middleAdminProfile.findUnique({ where: { id: hostId }, select: { name: true, companyName: true } }).catch(() => null);

@@ -2,9 +2,11 @@
 
 import { BrandSymbol } from "@/components/shared/BrandProvider";
 import { Icon } from '@/components/shared/Icon';
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import {ChevronRight} from 'lucide-react';
+import { useRouter } from "next/navigation";
+import { useLiveProductEvents } from "@/lib/live/useLiveProductEvents";
+import ShopLiveProductCard, { type ShopLiveProduct } from "@/components/shared/ShopLiveProductCard";
 import SafeImage from "@/components/shared/SafeImage";
 import HexNumBadge from "@/components/shared/HexNumBadge";
 import { DEFAULT_PRODUCT_IMAGE } from "@/lib/defaults";
@@ -14,21 +16,11 @@ import ShopShortformTab from "@/components/shortform/ShopShortformTab";
 import type { ShortFormCard } from "@/lib/shortform/server";
 import type { QuickProductOption } from "@/lib/quickProduct";
 
-interface ProductInfo {
-  id: string;
-  name: string;
-  thumbnail: string | null;
-  basePrice: number;
-  comparePrice?: number | null;
-  /** 방송 전용 상품을 파는 셀러(채널 방송실은 샵과 다를 수 있다) */
-  buySellerId?: string | null;
-}
-
 interface LiveProduct {
   id: string;
   livePrice: number | null;
   sortOrder?: number;
-  product: ProductInfo;
+  product: ShopLiveProduct;
 }
 
 interface LiveInfo {
@@ -49,12 +41,7 @@ interface LiveInfo {
   products: LiveProduct[];
 }
 
-interface ManualProduct {
-  id: string;
-  name: string;
-  thumbnail: string | null;
-  basePrice: number;
-  comparePrice?: number | null;
+interface ManualProduct extends ShopLiveProduct {
   /** YouTube만 방송이 끝난 방송 전용 상품의 구매 마감 시각 */
   buyableUntil?: string | null;
 }
@@ -76,7 +63,7 @@ interface TabData {
   numbering?: boolean;
   directExposureOn?: boolean;
   directProducts?: DirectProduct[];
-  currentLive: LiveInfo | null;
+  currentLives: LiveInfo[];
   scheduledLives: LiveInfo[];
   endedLives: LiveInfo[];
   themeColor: string;
@@ -123,9 +110,9 @@ export default function SellerShopTabs({
 }: {
   data: TabData; sellerSlug: string; sellerName: string; sellerId?: string;
 }) {
-  const { products, directExpose, numbering, directExposureOn, directProducts = [], currentLive, scheduledLives, endedLives, themeColor, features, hasLive, isLive, sellerProfileImage, manualLiveProducts, manualPastProducts } = data;
+  const { products, directExpose, numbering, directExposureOn, directProducts = [], currentLives, scheduledLives, endedLives, themeColor, features, hasLive, isLive, sellerProfileImage, manualLiveProducts, manualPastProducts } = data;
 
-  const showLiveTab = hasLive || features.liveCommerce || manualLiveProducts.length > 0;
+  const showLiveTab = hasLive || features.liveCommerce || isLive;
   // 지난 방송 상품 탭은 showPastInShop=true인 종료 방송이 있을 때만 표시.
   // manualPastProducts(isManualLive OFF 시 자동 이동)는 탭 자체의 노출 여부를 결정하지 않음.
   // — 셀러가 PastBroadcastToggles에서 모두 OFF 하면 탭이 사라지는 것이 올바른 동작.
@@ -134,13 +121,30 @@ export default function SellerShopTabs({
 
   const tabs = [
     ...(directExpose && products.length > 0 ? [{ id: "products", label: "상품", count: products.length }] : []),
-    ...(showLiveTab ? [{ id: "live", label: "현재 라이브 중 상품", count: (currentLive ? 1 : 0) + scheduledLives.length, isLive: isLive || manualLiveProducts.length > 0 }] : []),
+    ...(showLiveTab ? [{ id: "live", label: "현재 라이브 중 상품", count: currentLives.length + scheduledLives.length, isLive: isLive || manualLiveProducts.length > 0 }] : []),
     ...(data.shortForms && data.shortForms.length > 0 ? [{ id: "shorts", label: "숏폼", count: data.shortForms.length }] : []),
     ...(showPastTab ? [{ id: "past", label: "지난 방송 상품", count: endedLives.length || manualPastProducts.length }] : []),
     ...(directExposureOn ? [{ id: "direct", label: "일반상품", count: directProducts.length }] : []),
   ];
 
   const [activeTab, setActiveTab] = useState(tabs[0]?.id || "live");
+  // 방송 도중 말로 등록한 새 상품과 품절을 열어 둔 샵에서도 반영한다.
+  // 수동 방송에는 상품 알림이 없고, 동시 방송에서는 브라우저 연결을 방송실 수만큼 열지 않는다.
+  const router = useRouter();
+  const watching = activeTab === "live" && isLive;
+  const refreshLive = useCallback(() => {
+    if (!document.hidden) router.refresh();
+  }, [router]);
+  useLiveProductEvents(watching && currentLives.length === 1 ? currentLives[0].shareCode : undefined, refreshLive);
+  useEffect(() => {
+    if (!watching) return;
+    const timer = window.setInterval(refreshLive, 30000);
+    document.addEventListener("visibilitychange", refreshLive);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshLive);
+    };
+  }, [watching, refreshLive]);
   const [openLiveId, setOpenLiveId] = useState<string | null>(null);
   // 바텀시트: 선택된 상품 ID
   const [bottomSheetProductId, setBottomSheetProductId] = useState<string | null>(null);
@@ -245,92 +249,57 @@ export default function SellerShopTabs({
         {/* ── 현재 라이브 중 상품 탭 ── */}
         {activeTab === "live" && (
           <div className="space-y-6 animate-fade-in">
-            {/* 수동 라이브 노출 상품 (isManualLive ON 상태, 라이브커머스 없을 때만) */}
+            {/* YouTube만 방송은 셀러샵에서 직접 고른 순서를 사용한다. */}
             {manualLiveProducts.length > 0 && (
-              <div>
-                <div className="flex items-center gap-2 mb-3">
-                  <span className="w-2 h-2 bg-red-500 rounded-full animate-pulse" />
-                  <h2 className="text-[15px] font-bold text-gray-900">{currentLive ? "함께 소개하는 상품" : "지금 라이브 중!"}</h2>
+              <section>
+                <div className="mb-3 flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-red-500 motion-safe:animate-pulse" />
+                  <h2 className="text-[15px] font-bold text-gray-900">{currentLives.length ? "함께 소개하는 상품" : "지금 라이브 중!"}</h2>
                 </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {manualLiveProducts.map((p, idx) => (
-                    <Link
-                      key={p.id}
-                      href={`/products/${p.id}?${sellerId ? `sellerId=${sellerId}&` : ""}ref=${sellerSlug}`}
-                      prefetch={true}
-                      className="flex items-center gap-2.5 p-2.5 rounded-xl bg-red-50 border border-red-100 hover:bg-red-100 transition-colors"
-                    >
-                      <div className="relative flex-shrink-0">
-                        <SafeImage src={p.thumbnail} placeholder={DEFAULT_PRODUCT_IMAGE} alt={p.name} width={56} height={56} fallbackText={p.name} className="w-14 h-14 rounded-lg object-cover" />
-                        <HexNumBadge size={20} fontSize={9} className="absolute -top-1 -left-1">
-                          {idx + 1}
-                        </HexNumBadge>
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-[11px] font-medium text-gray-900 line-clamp-2">{p.name}</p>
-                        <span className="text-[11px] font-bold text-gray-900 mt-1 block">
-                          {p.basePrice.toLocaleString()}원
-                        </span>
-                      </div>
-                    </Link>
+                <div className="grid gap-2.5">
+                  {manualLiveProducts.map((product, idx) => (
+                    <ShopLiveProductCard
+                      key={product.id}
+                      product={product}
+                      number={idx + 1}
+                      sellerId={sellerId}
+                      sellerSlug={sellerSlug}
+                    />
                   ))}
                 </div>
-              </div>
+              </section>
             )}
 
-            {/* 현재 라이브 중 - 상품 목록 (실제 라이브 커머스) */}
-            {currentLive && (
-              <div>
-                <div className="flex items-center gap-2 mb-3">
-                  <span className="w-2 h-2 bg-red-500 rounded-full animate-pulse" />
+            {/* 채널 공식 샵에서 동시에 진행하는 방송도 각 방송실의 상품 번호와 특가를 유지한다. */}
+            {currentLives.map((live) => (
+              <section key={live.id}>
+                <div className="mb-1 flex items-center gap-2">
+                  <span className="h-2 w-2 rounded-full bg-red-500 motion-safe:animate-pulse" />
                   <h2 className="text-[15px] font-bold text-gray-900">지금 라이브 중!</h2>
-                  <span className="text-[10px] text-gray-400">
-                    <Icon name="Eye" size={9} className="inline mr-0.5" />{currentLive.viewerCount || 0}명 시청
+                  <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                    <Icon name="Eye" size={12} />{live.viewerCount || 0}명 시청
                   </span>
                 </div>
-                <p className="text-xs text-gray-500 mb-3">{currentLive.title}</p>
-                {currentLive.products.length > 0 ? (
-                  <div className="grid grid-cols-2 gap-2.5">
-                    {currentLive.products.map((lp, idx) => {
-                      const dp = lp.livePrice && lp.product.basePrice
-                        ? Math.round(((lp.product.basePrice - lp.livePrice) / lp.product.basePrice) * 100) : 0;
-                      const displayNum = (lp.sortOrder !== undefined && lp.sortOrder !== null) ? lp.sortOrder + 1 : idx + 1;
-                      return (
-                        <Link
-                          key={lp.id}
-                          href={`/products/${lp.product.id}?${lp.product.buySellerId || sellerId ? `sellerId=${lp.product.buySellerId || sellerId}&` : ""}${lp.livePrice ? `live=${currentLive.id}&` : ""}ref=${sellerSlug}`}
-                          prefetch={true}
-                          className="flex items-center gap-2.5 p-2.5 rounded-xl bg-red-50 border border-red-100 hover:bg-red-100 transition-colors"
-                        >
-                          <div className="relative flex-shrink-0">
-                            <SafeImage src={lp.product.thumbnail} placeholder={DEFAULT_PRODUCT_IMAGE} alt={lp.product.name} width={56} height={56} fallbackText={lp.product.name} className="w-14 h-14 rounded-lg object-cover" />
-                            <HexNumBadge size={20} fontSize={9} className="absolute -top-1 -left-1">
-                              {displayNum}
-                            </HexNumBadge>
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p className="text-[11px] font-medium text-gray-900 line-clamp-2">{lp.product.name}</p>
-                            <div className="flex items-center gap-1.5 mt-1">
-                              {dp > 0 && <span className="text-[11px] font-bold text-red-500">{dp}%</span>}
-                              <span className="text-[11px] font-bold text-gray-900">
-                                {(lp.livePrice || lp.product.basePrice).toLocaleString()}원
-                              </span>
-                            </div>
-                            {lp.livePrice && (
-                              <span className="text-[9px] text-gray-400 line-through">
-                                {lp.product.basePrice.toLocaleString()}원
-                              </span>
-                            )}
-                          </div>
-                        </Link>
-                      );
-                    })}
+                <p className="mb-3 break-words text-sm text-slate-600">{live.title}</p>
+                {live.products.length > 0 ? (
+                  <div className="grid gap-2.5">
+                    {live.products.map((lp, idx) => (
+                      <ShopLiveProductCard
+                        key={lp.id}
+                        product={lp.product}
+                        number={(lp.sortOrder ?? idx) + 1}
+                        sellerId={sellerId}
+                        sellerSlug={sellerSlug}
+                        liveId={live.id}
+                        livePrice={lp.livePrice}
+                      />
+                    ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-gray-400 text-center py-4">등록된 상품이 없습니다</p>
+                  <p className="py-4 text-center text-xs text-gray-400">등록된 상품이 없습니다</p>
                 )}
-              </div>
-            )}
+              </section>
+            ))}
 
             {/* 예정 라이브 */}
             {scheduledLives.length > 0 && (
@@ -365,10 +334,10 @@ export default function SellerShopTabs({
             )}
 
             {/* 라이브 없음 */}
-            {!currentLive && scheduledLives.length === 0 && manualLiveProducts.length === 0 && (
+            {currentLives.length === 0 && scheduledLives.length === 0 && manualLiveProducts.length === 0 && (
               <div className="text-center py-12 text-gray-400 bg-gray-50 rounded-xl">
                 <Icon name="Live" size={36} strokeWidth={1.5} className="mx-auto mb-2 opacity-30" />
-                <p className="text-xs">현재 진행 중이거나 예정된 라이브가 없습니다</p>
+                <p className="text-xs">{isLive ? "방송에서 소개할 상품을 준비하고 있어요." : "현재 진행 중이거나 예정된 라이브가 없습니다"}</p>
                 {showPastTab && (
                   <button
                     type="button"

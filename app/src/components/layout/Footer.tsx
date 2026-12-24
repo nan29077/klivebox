@@ -34,26 +34,24 @@ export default function Footer({
   const footer = footerSettings ?? FOOTER_DEFAULTS;
 
   if (liveBuy) {
-    // 상품 상세는 아래에 구매 버튼 막대가 붙어 있어, 펼친 정보가 막대에 가리지 않게 그만큼 띄운다
-    const underBuyBar = /^\/products\/[^/]+$/.test(pathname);
     return (
-      <footer className="bg-gray-950 text-gray-400" data-testid="live-compact-footer">
+      <footer className="border-t border-slate-100 bg-slate-50 text-slate-600" data-testid="live-compact-footer">
         <div className="px-4 py-3">
           <button
             type="button"
             onClick={() => setBizOpen((v) => !v)}
             aria-expanded={bizOpen}
-            className="flex w-full items-center justify-between gap-2 text-left text-[11px] font-semibold text-gray-300"
+            className="flex w-full items-center justify-between gap-2 text-left text-xs font-semibold text-slate-600"
           >
             <span className="truncate">{footer.companyName ? `${footer.companyName} 사업자 정보` : "사업자 정보"}</span>
             <ChevronDown size={14} className={`flex-shrink-0 transition-transform ${bizOpen ? "rotate-180" : ""}`} />
           </button>
           {bizOpen && (
-            <div className="mt-2 space-y-2 text-[10px] leading-relaxed text-gray-500">
+            <div className="mt-2 space-y-2 text-[11px] leading-relaxed text-slate-600">
               <div className="space-y-0.5">
                 <BizInfoLines
-                  labelClass="text-gray-400"
-                  sepClass="text-gray-700"
+                  labelClass="text-slate-600"
+                  sepClass="text-slate-300"
                   lines={[
                     [["상호", footer.companyName], ["대표", footer.ceoName]],
                     [["사업자등록번호", footer.bizNum], ["통신판매신고번호", footer.mailOrderNum]],
@@ -63,14 +61,14 @@ export default function Footer({
                 />
               </div>
               <div className="flex gap-3">
-                <Link href="/support/terms" className="hover:text-gray-300">이용약관</Link>
-                <Link href="/support/privacy" className="hover:text-gray-300">개인정보처리방침</Link>
+                <Link href="/support/terms" className="hover:text-brand-700">이용약관</Link>
+                <Link href="/support/privacy" className="hover:text-brand-700">개인정보처리방침</Link>
               </div>
               <p>&copy; {footer.copyright}</p>
             </div>
           )}
         </div>
-        <div className={underBuyBar ? "h-[calc(10rem+env(safe-area-inset-bottom))]" : "h-[env(safe-area-inset-bottom)]"} />
+        {!/^\/products\/[^/]+$/.test(pathname) && <div className="h-[env(safe-area-inset-bottom)]" />}
       </footer>
     );
   }

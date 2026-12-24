@@ -1,7 +1,7 @@
 "use client";
 
 import { Icon } from '@/components/shared/Icon';
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { formatPrice } from "@/lib/utils";
@@ -16,6 +16,7 @@ interface Variant {
   id: string;
   name: string;
   price: number;
+  stock: number;
 }
 
 interface OptionGroup {
@@ -38,10 +39,10 @@ interface ProductBuySectionProps {
   livePrice?: number | null;
   /** 결제 화면에 넘길 수량(기본 1개) */
   quantity?: number;
-  /** 판매 시간이 끝난 방송 전용 상품이면 구매 버튼을 막는다 */
+  /** 판매가 중지됐거나 판매 시간이 지난 경우 */
   saleClosed?: boolean;
-  /** 말로 등록한 상품에만 전달하는 남은 수량 */
-  voiceStock?: number;
+  stock: number;
+  isVoice?: boolean;
 }
 
 export default function ProductBuySection({
@@ -58,9 +59,25 @@ export default function ProductBuySection({
   livePrice = null,
   quantity = 1,
   saleClosed = false,
-  voiceStock,
+  stock,
+  isVoice = false,
 }: ProductBuySectionProps) {
   const { status } = useSession();
+  const buyBar = useRef<HTMLDivElement>(null);
+  // 옵션 선택과 기기 안전 영역에 따라 달라지는 구매 바 높이만 페이지 끝에 한 번 확보한다.
+  useEffect(() => {
+    const bar = buyBar.current;
+    const surface = bar?.closest<HTMLElement>(".public-app-surface, .hq-legacy");
+    if (!bar || !surface) return;
+    const syncHeight = () => surface.style.setProperty("--product-buy-height", bar.offsetHeight + "px");
+    syncHeight();
+    const observer = new ResizeObserver(syncHeight);
+    observer.observe(bar);
+    return () => {
+      observer.disconnect();
+      surface.style.removeProperty("--product-buy-height");
+    };
+  }, []);
   const router = useRouter();
   const { appAlert } = useAppDialog();
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
@@ -83,12 +100,15 @@ export default function ProductBuySection({
     : null;
 
   const requireVariant = variants.length > 0;
-  const ready = isGroupMode ? !!selectedVariantByGroup : !requireVariant || !!selectedVariantId;
-  const finalVariantId = isGroupMode ? (selectedVariantByGroup?.id ?? null) : selectedVariantId;
+  const ready = !requireVariant || !!effectiveVariant;
+  const finalVariantId = effectiveVariant?.id ?? null;
 
   const sellerId = defaultSellerId || null;
-  const isVoice = voiceStock !== undefined;
-  const soldOut = isVoice && voiceStock <= 0;
+  const available = effectiveVariant?.stock ?? stock;
+  const blockedLabel = saleClosed ? "판매 종료"
+    : available <= 0 ? "품절"
+    : quantity > available ? `재고 부족 (남은 수량 ${available}개)`
+    : !sellerId ? "판매 준비 중" : null;
   // 방송에서 들어온 상세도 장바구니에 담을 수 있다(2026-12-09) — 담은 방송을 기억해 장바구니로 살 때도 방송 특가가 이어진다
   const showCart = (!liveStreamId && !fromLive) || LIVE_CART_ENABLED;
 
@@ -99,7 +119,7 @@ export default function ProductBuySection({
   // 체크아웃·주문 API 가 세션 없이 게스트 주문으로 처리한다.
   const goGuestCheckout = () => {
     setGuestModalOpen(false);
-    if (!sellerId) return;
+    if (!sellerId || !ready || blockedLabel) return;
     const params = new URLSearchParams({ productId, sellerId, quantity: String(Math.max(1, Math.floor(quantity) || 1)) });
     if (finalVariantId) params.set("variantId", finalVariantId);
     if (fromLive) params.set("from", "live");
@@ -112,6 +132,22 @@ export default function ProductBuySection({
       const next = [...prev];
       next[gi] = next[gi] === opt ? null : opt;
       return next;
+    });
+  };
+
+  // 이미 선택한 값과 함께 살 수 있는 조합이 하나라도 있어야 한다.
+  const canSelectGroup = (gi: number, opt: string) => {
+    const next = [...groupSelections];
+    next[gi] = opt;
+    if (next.every((s) => s !== null)) {
+      const name = next.join("/");
+      return variants.some((v) => v.name === name && v.stock > 0);
+    }
+    return variants.some((v) => {
+      if (v.stock <= 0) return false;
+      const parts = v.name.split("/");
+      // 옵션값 자체에 /가 있으면 조합을 모두 선택할 때 이름 전체로 확인한다.
+      return parts.length !== next.length || next.every((s, i) => s === null || s === parts[i]);
     });
   };
 
@@ -131,7 +167,7 @@ export default function ProductBuySection({
           className={`${rowClass ? "w-12 h-12" : "w-full h-10"} flex items-center justify-center border border-gray-200 rounded-lg text-gray-500 hover:text-black transition-colors`}
           size={20}
         />
-        {sellerId && !saleClosed && !soldOut ? (
+        {sellerId && !blockedLabel ? (
           notReady ? (
             <>
               {showCart && (
@@ -203,7 +239,7 @@ export default function ProductBuySection({
               : `${rowClass ? "flex-1 h-12" : "w-full h-10"} bg-gray-200 text-gray-500 font-semibold text-sm rounded-lg flex items-center justify-center gap-1.5 cursor-not-allowed`}
           >
             <Icon name="Cart" size={16} strokeWidth={1.5} />
-            {saleClosed ? "판매 종료" : soldOut ? "품절" : "판매 준비 중"}
+            {blockedLabel}
           </button>
         )}
       </>
@@ -225,25 +261,27 @@ export default function ProductBuySection({
                     <div className="flex flex-wrap gap-2">
                       {group.options.map((opt) => {
                         const selected = groupSelections[gi] === opt;
+                        const unavailable = !canSelectGroup(gi, opt);
                         return (
                           <button
                             key={opt}
                             type="button"
+                            disabled={saleClosed || (unavailable && !selected)}
                             onClick={() => selectGroup(gi, opt)}
-                            className={`px-4 py-2.5 text-sm border rounded-lg transition-all ${
+                            className={`px-4 py-2.5 text-sm border rounded-lg transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                               selected
                                 ? "border-black bg-black text-white tone-on"
                                 : "border-gray-200 text-gray-900 hover:border-black active:bg-gray-50"
                             }`}
                           >
-                            {opt}
+                            {opt}{unavailable && " (품절)"}
                           </button>
                         );
                       })}
                     </div>
                   </div>
                 ))}
-                {allGroupsSelected && !selectedVariantByGroup && (
+                {allGroupsSelected && (!selectedVariantByGroup || selectedVariantByGroup.stock <= 0) && (
                   <p className="text-xs text-red-500">선택한 조합은 품절이거나 존재하지 않습니다.</p>
                 )}
               </div>
@@ -255,14 +293,15 @@ export default function ProductBuySection({
                     <button
                       key={v.id}
                       type="button"
+                      disabled={saleClosed || v.stock <= 0}
                       onClick={() => setSelectedVariantId(selected ? null : v.id)}
-                      className={`px-4 py-2.5 text-sm border rounded-lg transition-all ${
+                      className={`px-4 py-2.5 text-sm border rounded-lg transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                         selected
                           ? "border-black bg-black text-white tone-on"
                           : "border-gray-200 text-gray-900 hover:border-black active:bg-gray-50"
                       }`}
                     >
-                      {v.name}
+                      {v.name}{v.stock <= 0 && " (품절)"}
                       {v.price !== basePrice && (
                         <span className={`text-xs ml-1 ${selected ? "text-gray-300" : "text-gray-400"}`}>
                           ({formatPrice(v.price)})
@@ -280,8 +319,8 @@ export default function ProductBuySection({
 
       {children}
 
-      <div className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[var(--app-w)] bg-white border-t border-gray-200 z-[65] safe-area-bottom">
-        {requireVariant && !ready && (
+      <div ref={buyBar} data-product-buy-bar className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[var(--app-w)] bg-white border-t border-gray-200 z-[65] safe-area-bottom">
+        {requireVariant && !ready && !blockedLabel && (
           <p className="px-4 pt-2 text-[11px] text-gray-500">옵션을 선택해 주세요.</p>
         )}
         {effectiveVariant && (
@@ -290,7 +329,7 @@ export default function ProductBuySection({
               선택된 옵션: {effectiveVariant.name}
             </p>
             <p className="text-xs text-brand-700 mt-0.5">수량: {Math.max(1, Math.floor(quantity) || 1)}개</p>
-                  </div>
+          </div>
         )}
         <div className="flex items-center gap-2 p-3">
           {renderButtons("row")}
@@ -299,7 +338,7 @@ export default function ProductBuySection({
 
       {/* 비회원 구매 모달 */}
       <GuestPurchaseModal
-        open={guestModalOpen}
+        open={guestModalOpen && ready && !blockedLabel}
         onClose={() => setGuestModalOpen(false)}
         onGuestPurchase={goGuestCheckout}
         returnUrl={typeof window !== "undefined" ? window.location.href : `/products/${productId}`}

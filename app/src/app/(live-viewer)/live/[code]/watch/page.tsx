@@ -26,7 +26,7 @@ import {
   ChevronUp, ExternalLink, Store, Pin,
   Play, Pause, Minimize2, Maximize2,
 } from "lucide-react";
-import PCDirectorSuiteComponent from "@/components/live/PCDirectorSuiteComponent";
+import PCDirectorSuiteComponent, { LiveProductActions, liveSaleLabel } from "@/components/live/PCDirectorSuiteComponent";
 import { LIVE_CART_ENABLED } from "@/lib/live/price";
 import { useLiveProductEvents } from "@/lib/live/useLiveProductEvents";
 import MobileImmersiveComponent from "@/components/live/MobileImmersiveComponent";
@@ -34,6 +34,7 @@ import { GAME_CHANGED_EVENT } from "@/lib/live/gameEvent";
 import IvsPlayer, { type IvsPlayerHandle } from "@/components/live/IvsPlayer";
 import { detailUrl, EntryPlayer, EntryYouTube, useLiveEntry, youtubeEmbedUrl as getYoutubeEmbedUrl } from "@/components/live/LiveEntry";
 import { useLiveCart } from "@/lib/live/useLiveCart";
+import { CART_CHECKOUT_LIMIT } from "@/lib/cartLimits";
 import { liveCartQuestion } from "@/lib/live/cartQuestion";
 import { useAppDialog } from "@/components/shared/AppDialog";
 import FacebookPlayer from "@/components/live/FacebookPlayer";
@@ -96,6 +97,43 @@ interface LiveData extends EffectSource {
   chatState?: PublicChatState | null;
   /** 최근 20초의 방송 효과(2026-12-16) */
   chatEffects?: LiveChatEffectEvent[];
+}
+
+// 같은 셀러의 샵에서 담은 줄도 현재 방송에 노출된 상품이면 주문할 수 있다.
+// 가격은 각 장바구니 줄에 적용된 특가·옵션가를 그대로 쓴다(결제 화면과 동일).
+function broadcastCart(live: LiveData, items: ReturnType<typeof useLiveCart>["cartItems"]) {
+  const products = new Map(live.products.map(lp => [lp.product.id, lp]));
+  // 같은 옵션을 샵과 방송에서 따로 담은 경우도 재고는 함께 센다.
+  const variantCount = new Map<string, number>();
+  for (const item of items) {
+    if (item.variant && item.sellerId === live.seller.id && products.has(item.productId)) {
+      const id = item.variant.id;
+      variantCount.set(id, (variantCount.get(id) ?? 0) + item.quantity);
+    }
+  }
+  const rows = items.map(item => {
+    const lp = products.get(item.productId);
+    const variant = item.variant;
+    const quantity = variant ? variantCount.get(variant.id) ?? item.quantity : item.quantity;
+    const excluded = item.sellerId !== live.seller.id ? "다른 셀러 상품"
+      : !lp ? "이 방송에 없는 상품"
+      : liveSaleLabel(lp.saleState) ?? (
+        lp.product.hasVariants && !variant ? "옵션 선택 필요"
+        : variant && (!lp.product.hasVariants || variant.stock <= 0) ? "옵션 품절"
+        : variant && quantity > variant.stock ? `선택한 옵션 재고 ${variant.stock}개 · 수량 조정 필요`
+        : null
+      );
+    const amount = (item.livePrice ?? variant?.price ?? item.product.basePrice) * item.quantity;
+    const atLimit = !!excluded || item.quantity >= 999 || !!(variant && quantity >= variant.stock);
+    return { item, amount, excluded, atLimit };
+  });
+  const order = rows.filter(row => !row.excluded);
+  return {
+    rows,
+    ids: order.map(row => row.item.id),
+    quantity: order.reduce((total, row) => total + row.item.quantity, 0),
+    subtotal: order.reduce((total, row) => total + row.amount, 0),
+  };
 }
 
 /** 입장 이후 채팅만 보여 줄 때 들어오기 직전 여유 */
@@ -720,7 +758,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
       if (!await appConfirm(liveCartQuestion(product.name, quantity))) return;
       const latest = liveRef.current;
       const item = latest?.products.find(lp => lp.product.id === productId);
-      if (!latest || latest.id !== live.id || !item || item.saleState === "SOLD_OUT" || item.saleState === "ENDED" || item.saleState === "WAIT") {
+      if (!latest || latest.id !== live.id || !item || liveSaleLabel(item.saleState)) {
         showToast("현재 담을 수 없는 상품이에요.");
         return;
       }
@@ -736,7 +774,11 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
     finally { setCartLoading(null); }
   };
 
-  const openCart = () => setShowCart(true);
+  const openCart = () => {
+    setShowCart(true);
+    // 종료된 방송은 주기 조회가 없어 장바구니를 열 때 판매 가능 여부를 다시 읽는다.
+    if (live?.status === "ENDED") refreshProducts();
+  };
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       if (e.origin !== window.location.origin || !purchaseFrame.current || e.source !== purchaseFrame.current.contentWindow ||
@@ -1092,6 +1134,8 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   );
   const selectedLp = selectedProductId ? live.products.find(p => p.product.id === selectedProductId) : null;
   const pcSelectedLp = pcSelectedProductId ? live.products.find(p => p.product.id === pcSelectedProductId) : null;
+  const pcUnavailable = liveSaleLabel(pcSelectedLp?.saleState);
+  const cart = showCart ? broadcastCart(live, cartItems) : null;
   const pcSubtotal = pcSelectedLp ? Number(pcSelectedLp.livePrice ?? pcSelectedLp.product.basePrice) * pcPurchaseQty : 0;
   const myNickname = session?.user?.name || (session?.user?.email ? session.user.email.split("@")[0] : "익명");
 
@@ -1757,50 +1801,42 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
               {live.products.map(lp => {
                 const dp = lp.livePrice ? Math.round(((lp.product.basePrice - Number(lp.livePrice)) / lp.product.basePrice) * 100) : 0;
                 const price = Number(lp.livePrice) || lp.product.basePrice;
+                const unavailable = liveSaleLabel(lp.saleState);
+                const buy = () => {
+                  if (unavailable) return;
+                  setShowMobilePurchase(false);
+                  openBuySheet(lp.product.id);
+                };
                 return (
-                  <div key={lp.id} role="button" tabIndex={0} onClick={() => { setShowMobilePurchase(false); openBuySheet(lp.product.id); }}
-                    onKeyDown={e => { if (e.key === "Enter") { setShowMobilePurchase(false); openBuySheet(lp.product.id); } }}
-                    className="w-full text-left flex items-center gap-3 px-4 py-3.5 border-b border-gray-50 hover:bg-gray-50 cursor-pointer">
-                    <div className="relative flex-shrink-0">
-                      {lp.product.thumbnail
-                        ? <img src={nameCardDisplaySrc(lp.product.thumbnail)} alt="" className="w-16 h-16 rounded-lg object-cover border border-gray-100" />
-                        : <div className="w-16 h-16 rounded-lg bg-gray-100 flex items-center justify-center"><Package size={20} className="text-gray-300" /></div>
-                      }
-                      <span className="absolute -top-1 -left-1 text-white text-[9px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center leading-none shadow-sm" style={{ backgroundColor: PRIMARY }}>#{lp.sortOrder + 1}</span>
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-[13px] text-gray-600 line-clamp-2 leading-[1.4]">{lp.product.name}</p>
-                      <div className="flex items-baseline gap-1.5 mt-1.5">
-                        {dp > 0 && <span className="text-[14px] font-bold" style={{ color: "#ff3b5c" }}>{dp}%</span>}
-                        <span className="text-[14px] font-bold text-gray-900">{price.toLocaleString()}원</span>
+                  <div key={lp.id} className="flex items-center gap-3 border-b border-gray-100 px-4 py-3">
+                    <div role="button" tabIndex={unavailable ? -1 : 0} aria-disabled={!!unavailable} onClick={buy}
+                      onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); buy(); } }}
+                      className={`flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left ${unavailable ? "cursor-default" : "cursor-pointer hover:bg-gray-50"}`}>
+                      <div className="relative flex-shrink-0">
+                        {lp.product.thumbnail
+                          ? <img src={nameCardDisplaySrc(lp.product.thumbnail)} alt="" className="w-16 h-16 rounded-lg object-cover border border-gray-100" />
+                          : <div className="w-16 h-16 rounded-lg bg-gray-100 flex items-center justify-center"><Package size={20} className="text-gray-300" /></div>
+                        }
+                        <span className="absolute -top-1 -left-1 text-white text-[9px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center leading-none shadow-sm" style={{ backgroundColor: PRIMARY }}>#{lp.sortOrder + 1}</span>
                       </div>
-                      {lp.livePrice && lp.product.basePrice !== Number(lp.livePrice) && (
-                        <span className="text-[11px] text-gray-300 line-through">{lp.product.basePrice.toLocaleString()}원</span>
-                      )}
-                      {lp.saleState && lp.saleState !== "ON" && (
-                <span className="block text-[10px] font-bold mt-0.5 text-gray-500">{lp.saleState === "SOLD_OUT" ? "품절" : lp.saleState === "WAIT" ? "방송 시작 후 구매" : "판매 종료"}</span>
-              )}
-              {lp.upcomingLivePrice != null && (
-                        <span className="block text-[10px] font-bold mt-0.5" style={{ color: "#ff3b5c" }}>방송 중 특가 {lp.upcomingLivePrice.toLocaleString()}원 예정</span>
-                      )}
-                      <span className="text-[10px] text-gray-400 mt-0.5 block">{shippingLabel(lp.product, price)}</span>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-[13px] text-gray-600 line-clamp-2 leading-[1.4]">{lp.product.name}</p>
+                        <div className="flex flex-wrap items-baseline gap-x-1.5 mt-1.5">
+                          {dp > 0 && <span className="text-[14px] font-bold" style={{ color: "#ff3b5c" }}>{dp}%</span>}
+                          <span className="text-[14px] font-bold text-gray-900">{price.toLocaleString()}원</span>
+                        </div>
+                        {lp.livePrice && lp.product.basePrice !== Number(lp.livePrice) && (
+                          <span className="text-[11px] text-gray-500 line-through">{lp.product.basePrice.toLocaleString()}원</span>
+                        )}
+                        {unavailable && <span className="mt-1 block text-xs font-bold text-rose-700">{unavailable}</span>}
+                        {lp.upcomingLivePrice != null && (
+                          <span className="block text-[10px] font-bold mt-0.5" style={{ color: "#ff3b5c" }}>방송 중 특가 {lp.upcomingLivePrice.toLocaleString()}원 예정</span>
+                        )}
+                        <span className="mt-0.5 block text-[11px] text-gray-600">{shippingLabel(lp.product, price)}</span>
+                      </div>
                     </div>
-                    {/* 상품마다 담기·구매 버튼(2026-12-20) — 상품을 누르면 상세 구매 창이 열린다 */}
-                    <div className="flex flex-col gap-1.5 flex-shrink-0" onClick={e => e.stopPropagation()}>
-                      {LIVE_CART_ENABLED && (
-                        <button type="button" data-testid="live-list-cart" onClick={() => handleAddToCart(lp.product.id)}
-                          disabled={cartLoading === lp.product.id}
-                          className="h-8 px-3 rounded-lg inline-flex items-center justify-center gap-1 text-[12px] font-bold whitespace-nowrap disabled:opacity-60"
-                          style={{ backgroundColor: HONEY_BG, color: PRIMARY }}>
-                          {cartLoading === lp.product.id ? <Loader2 size={13} className="animate-spin" /> : <ShoppingCart size={13} />}담기
-                        </button>
-                      )}
-                      <button type="button" onClick={() => { setShowMobilePurchase(false); openBuySheet(lp.product.id); }}
-                        className="h-8 px-3 rounded-lg text-white text-[12px] font-bold whitespace-nowrap"
-                        style={{ backgroundColor: PRIMARY }}>
-                        구매하기
-                      </button>
-                    </div>
+                    <LiveProductActions list productId={lp.product.id} saleState={lp.saleState} cartLoading={cartLoading}
+                      onAddToCart={LIVE_CART_ENABLED ? handleAddToCart : undefined} onBuyClick={buy} />
                   </div>
                 );
               })}
@@ -1871,7 +1907,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
       )}
 
       {/* 장바구니 — 휴대폰은 아래에서 올라오는 시트(2026-12-20, 방송이 위에 계속 보인다), PC는 오른쪽 패널 */}
-      {showCart && (
+      {cart && (
         <div className="fixed inset-0 z-[80] flex items-end lg:items-stretch lg:justify-end">
           <div className="absolute inset-0 bg-black/40" onClick={() => setShowCart(false)} />
           <div data-testid="live-cart-sheet" role="dialog" aria-label="장바구니"
@@ -1887,7 +1923,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
                   <span className="text-[12px] font-bold px-2 py-0.5 rounded-full text-white" style={{ backgroundColor: PRIMARY }}>{cartCount}</span>
                 )}
               </div>
-              <button onClick={() => setShowCart(false)} className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center">
+              <button aria-label="장바구니 닫기" onClick={() => setShowCart(false)} className="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center">
                 <X size={16} className="text-gray-500" />
               </button>
             </div>
@@ -1902,9 +1938,9 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
                   <p className="text-[14px]">장바구니가 비어있습니다</p>
                 </div>
               ) : (
-                <div className="divide-y divide-gray-50">
-                  {cartItems.map(item => (
-                    <div key={item.id} className="flex items-start gap-3 px-4 py-3.5">
+                <div className="divide-y divide-gray-100">
+                  {cart.rows.map(({ item, amount, excluded, atLimit }) => (
+                    <div key={item.id} className={`flex items-start gap-3 px-4 py-3.5 ${excluded ? "bg-slate-50" : ""}`}>
                       <div className="flex-shrink-0 w-[60px] h-[60px] rounded-lg overflow-hidden bg-gray-100 border border-gray-100">
                         {item.product.thumbnail
                           ? <img src={nameCardDisplaySrc(item.product.thumbnail)} alt="" className="w-full h-full object-cover" />
@@ -1913,28 +1949,32 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-[13px] text-gray-700 line-clamp-2 leading-snug font-medium">{item.product.name}</p>
-                        {item.variant && <p className="text-[11px] text-gray-400 mt-0.5">{item.variant.name}</p>}
-                        <p className="text-[14px] font-bold text-gray-900 mt-1">
-                          {((item.livePrice ?? item.variant?.price ?? item.product.basePrice) * item.quantity).toLocaleString()}원
+                        {item.variant && <p className="mt-0.5 text-xs text-gray-600">{item.variant.name}</p>}
+                        <p className={`mt-1 text-sm font-bold ${excluded ? "text-slate-500" : "text-gray-900"}`}>
+                          {amount.toLocaleString("ko-KR")}원
                         </p>
+                        {excluded && <p className="mt-1 text-xs font-semibold text-slate-600">{excluded} · 이번 주문 제외</p>}
                         <div className="flex items-center gap-1.5 mt-1.5">
                           <button onClick={() => handleCartQtyChange(item.id, item.quantity - 1)}
-                            disabled={item.quantity <= 1 || cartItemLoading === item.id}
-                            className="w-6 h-6 rounded-full border border-gray-200 flex items-center justify-center text-gray-500 hover:bg-gray-100 disabled:opacity-40">
+                            aria-label={`${item.product.name} 수량 줄이기`}
+                            disabled={item.quantity <= 1 || !!cartItemLoading}
+                            className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center text-gray-600 hover:bg-gray-100 disabled:opacity-40">
                             <Minus size={11} />
                           </button>
                           <span className="text-[13px] font-bold text-gray-800 min-w-[20px] text-center">
                             {cartItemLoading === item.id ? <Loader2 size={11} className="animate-spin mx-auto" /> : item.quantity}
                           </span>
                           <button onClick={() => handleCartQtyChange(item.id, item.quantity + 1)}
-                            disabled={cartItemLoading === item.id}
-                            className="w-6 h-6 rounded-full border border-gray-200 flex items-center justify-center text-gray-500 hover:bg-gray-100 disabled:opacity-40">
+                            aria-label={`${item.product.name} 수량 늘리기`}
+                            disabled={atLimit || !!cartItemLoading}
+                            className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center text-gray-600 hover:bg-gray-100 disabled:opacity-40">
                             <Plus size={11} />
                           </button>
                           <button onClick={() => handleCartDelete(item.id)}
-                            disabled={cartItemLoading === item.id}
-                            className="ml-1 w-6 h-6 rounded-full flex items-center justify-center text-gray-300 hover:text-red-400 hover:bg-red-50 disabled:opacity-40">
-                            <X size={12} />
+                            aria-label={`${item.product.name} 장바구니에서 삭제`}
+                            disabled={!!cartItemLoading}
+                            className="ml-auto w-8 h-8 rounded-full flex items-center justify-center text-gray-500 hover:text-red-600 hover:bg-red-50 disabled:opacity-40">
+                            <X size={16} />
                           </button>
                         </div>
                       </div>
@@ -1945,25 +1985,29 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
             </div>
             {!cartFetching && cartItems.length > 0 && (
               <div className="border-t border-gray-100 px-4 py-4 flex-shrink-0">
-                <div className="flex items-center justify-between mb-3">
-                  <span className="text-[13px] text-gray-500">총 금액</span>
-                  <span className="text-[16px] font-bold text-gray-900">
-                    {cartItems.reduce((sum, item) => sum + (item.livePrice ?? item.variant?.price ?? item.product.basePrice) * item.quantity, 0).toLocaleString()}원
-                  </span>
-                </div>
-                {(() => {
-                  // 이 방송 셀러의 상품은 방송을 보면서 바로 주문한다(결제 화면은 셀러 한 곳씩만 받는다)
-                  const mine = cartItems.filter(item => item.sellerId === live.seller.id);
-                  return mine.length > 0 ? (
-                    <button type="button" data-testid="live-cart-checkout"
-                      onClick={() => { setShowCart(false); setCartCheckoutUrl(`/checkout?cart=${encodeURIComponent(mine.map(item => item.id).join(","))}&embedded=true`); }}
-                      className="w-full h-12 rounded-xl flex items-center justify-center text-white font-bold text-[14px] transition-opacity hover:opacity-90 gap-2"
-                      style={{ backgroundColor: PRIMARY }}>
-                      <ShoppingCart size={16} /> 이 방송 상품 {mine.reduce((n, item) => n + item.quantity, 0)}개 주문하기
-                    </button>
-                  ) : null;
-                })()}
-                <p className="mt-2 text-center text-[11px] text-gray-400">방송은 그대로 계속 볼 수 있어요</p>
+                {cart.quantity > 0 ? (
+                  <>
+                    <div className="mb-3 flex flex-wrap items-center justify-between gap-1" aria-live="polite">
+                      <span className="text-[13px] font-medium text-gray-700">주문 상품금액 <span className="text-xs text-gray-500">(배송비 별도)</span></span>
+                      <strong data-testid="live-cart-subtotal" className="text-lg text-gray-900">{cart.subtotal.toLocaleString("ko-KR")}원</strong>
+                    </div>
+                    {cart.ids.length > CART_CHECKOUT_LIMIT ? (
+                      <p role="alert" className="text-sm text-rose-700">전체 장바구니에서 상품을 {CART_CHECKOUT_LIMIT}줄 이하로 나누어 주문해 주세요.</p>
+                    ) : (
+                      <button type="button" data-testid="live-cart-checkout" disabled={!!cartItemLoading}
+                        onClick={() => { setShowCart(false); setCartCheckoutUrl(`/checkout?cart=${encodeURIComponent(cart.ids.join(","))}&embedded=true`); }}
+                        className="w-full h-12 rounded-xl flex items-center justify-center text-white font-bold text-[14px] transition-opacity hover:opacity-90 gap-2 disabled:opacity-50"
+                        style={{ backgroundColor: PRIMARY }}>
+                        <ShoppingCart size={16} /> 이 방송 상품 {cart.quantity}개 주문하기
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <p role="status" className="text-center text-sm font-semibold text-slate-700">이 방송에서 주문할 수 있는 상품이 없어요.</p>
+                )}
+                <p className="mt-2 text-center text-xs text-gray-600">
+                  {cart.ids.length < cart.rows.length ? "이번 주문에서 제외한 상품은 장바구니에 남아요." : "방송은 그대로 계속 볼 수 있어요"}
+                </p>
               </div>
             )}
           </div>
@@ -2136,11 +2180,12 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
                       </span>
                     </div>
                     {/* 버튼 — 같은 높이(48px), 줄바꿈 없음 */}
+                    {pcUnavailable && <p role="status" className="text-sm font-bold text-rose-200">{pcUnavailable}</p>}
                     <div className="flex gap-2.5">
                       {LIVE_CART_ENABLED && (
                       <button
                         onClick={() => { handleAddToCart(pcSelectedLp.product.id, pcPurchaseQty); }}
-                        disabled={cartLoading === pcSelectedLp.product.id}
+                        disabled={!!cartLoading || !!pcUnavailable}
                         className="flex-1 h-12 px-4 rounded-xl border border-brand-400 text-brand-400 font-bold text-[14px] whitespace-nowrap hover:bg-brand-400/10 transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
                       >
                         {cartLoading === pcSelectedLp.product.id ? <Loader2 size={15} className="animate-spin" /> : <ShoppingCart size={16} />}
@@ -2149,7 +2194,8 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
                       )}
                       <button
                         onClick={() => handlePcBuyNow(pcSelectedLp.product.id)}
-                        className="flex-1 h-12 px-4 rounded-xl text-white font-bold text-[14px] whitespace-nowrap hover:opacity-90 transition-opacity flex items-center justify-center"
+                        disabled={!!pcUnavailable}
+                        className="flex-1 h-12 px-4 rounded-xl text-white font-bold text-[14px] whitespace-nowrap hover:opacity-90 transition-opacity flex items-center justify-center disabled:opacity-50"
                         style={{ backgroundColor: PRIMARY }}
                       >
                         바로 구매

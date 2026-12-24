@@ -210,6 +210,11 @@ export async function liveProductProblemMessage(sellerId: string, productIds: un
 /** WAIT = 방송 전용 상품인데 아직 방송 전 — 방송이 시작되면 살 수 있다 */
 export type LiveSaleState = "ON" | "SOLD_OUT" | "ENDED" | "WAIT";
 
+/** 시청 화면과 상품 상세는 판매 중인 옵션의 재고를 같은 기준으로 표시한다. */
+export function availableProductStock(product: { totalStock: number; variants: { stock: number }[] }): number {
+  return product.variants.length ? product.variants.reduce((sum, v) => sum + v.stock, 0) : product.totalStock;
+}
+
 /**
  * 시청 화면 표시용 판매 상태(2026-12-03)
  *  - ENDED   : 판매 중지된 상품, 이 셀러의 판매 승인이 반려·중지된 상품
@@ -236,8 +241,7 @@ export async function liveSaleStates(sellerId: string, productIds: string[]): Pr
     }
     for (const p of products) {
       if (out.get(p.id) !== "ON") continue;
-      const stock = p.variants.length ? p.variants.reduce((s, v) => s + v.stock, 0) : p.totalStock;
-      if (stock <= 0) out.set(p.id, "SOLD_OUT");
+      if (availableProductStock(p) <= 0) out.set(p.id, "SOLD_OUT");
     }
   } catch (e) {
     console.error("[productAccess] 판매 상태 확인 실패", (e as Error)?.message || e);
@@ -247,7 +251,7 @@ export async function liveSaleStates(sellerId: string, productIds: string[]): Pr
 
 /**
  * 시청 화면용 판매 상태 — 방송 상태까지 반영한다.
- *  - 끝난 방송: 일반 상품은 예전처럼 표시하지 않고(ON), 방송 전용 상품만 판매 종료로 표시한다.
+ *  - 방송 종료 뒤에도 재고와 판매 중지 상태를 확인한다.
  *  - 방송 전용 상품: 지금 살 수 없으면 예정 방송은 WAIT, 그 밖에는 ENDED.
  * 확인에 실패하면 예전 값 그대로 둔다(실제 주문은 서버가 다시 막는다).
  */
@@ -257,15 +261,16 @@ export async function liveViewSaleStates(
   liveStatus: string,
 ): Promise<Map<string, LiveSaleState>> {
   const ids = Array.from(new Set(productIds.filter(Boolean)));
-  const out: Map<string, LiveSaleState> =
-    liveStatus === "ENDED" ? new Map(ids.map((id) => [id, "ON" as LiveSaleState])) : await liveSaleStates(sellerId, ids);
+  const out = await liveSaleStates(sellerId, ids);
   if (!ids.length) return out;
   try {
     const only = await prisma.product.findMany({ where: { id: { in: ids }, isLiveOnly: true }, select: { id: true } });
     if (only.length === 0) return out;
     const open = await liveOnlyOpenIds(sellerId, only.map((p) => p.id));
     for (const p of only) {
-      if (!open.has(p.id)) out.set(p.id, liveStatus === "SCHEDULED" ? "WAIT" : "ENDED");
+      if (!open.has(p.id) && out.get(p.id) !== "ENDED") {
+        out.set(p.id, liveStatus === "SCHEDULED" ? "WAIT" : "ENDED");
+      }
     }
   } catch (e) {
     console.error("[productAccess] 방송 전용 상품 상태 확인 실패", (e as Error)?.message || e);

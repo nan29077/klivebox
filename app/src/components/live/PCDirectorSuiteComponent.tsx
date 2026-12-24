@@ -4,6 +4,7 @@ import WatchGame from "@/components/games/WatchGame";
 
 import { liveScheduleText } from "@/lib/live/scheduleText";
 import { shippingLabel } from "@/lib/shipping";
+import type { LiveSaleState } from "@/lib/productAccess";
 import LiveSellerAvatar from "@/components/live/LiveSellerAvatar";
 
 import NoImagePlaceholder from "@/components/shared/NoImagePlaceholder";
@@ -91,6 +92,50 @@ export interface PCDirectorSuiteProps {
 
 // "chat" 탭 제거
 type RailTab = "products" | "coupon" | "intro" | "benefits";
+
+/** 시청 화면의 소개 바, 상품 목록과 장바구니에 같은 판매 상태를 표시한다. */
+export function liveSaleLabel(state?: LiveSaleState) {
+  if (state === "SOLD_OUT") return "품절";
+  if (state === "WAIT") return "방송 시작 후 구매";
+  if (state === "ENDED") return "판매 종료";
+  return null;
+}
+
+export function LiveProductActions({
+  productId, saleState, onAddToCart, onBuyClick, cartLoading, list = false, dark = false,
+}: Pick<PCDirectorSuiteProps, "onAddToCart" | "onBuyClick" | "cartLoading"> & {
+  productId: string; saleState?: LiveSaleState; list?: boolean; dark?: boolean;
+}) {
+  const blocked = !!liveSaleLabel(saleState);
+  const size = list ? "h-10 px-3 text-xs" : "h-11 px-2.5 text-xs lg:px-4 lg:text-sm";
+  const button = `inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-lg font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${size}`;
+  return (
+    <div className={`flex shrink-0 gap-1.5 ${list ? "flex-col" : "items-center"}`} onClick={e => e.stopPropagation()}>
+      {onAddToCart && (
+        <button
+          type="button"
+          title="장바구니 담기"
+          data-testid={list ? "live-list-cart" : undefined}
+          disabled={blocked || !!cartLoading}
+          onClick={() => onAddToCart(productId)}
+          className={`${button} ${dark ? "border border-brand-400/60 text-brand-200 enabled:hover:bg-brand-500/20" : "bg-brand-50 text-brand-700 enabled:hover:bg-brand-100"}`}
+        >
+          {cartLoading === productId ? <Loader2 size={15} className="animate-spin" /> : <ShoppingCart size={15} />}
+          담기
+        </button>
+      )}
+      <button
+        type="button"
+        data-testid={list ? "live-list-buy" : undefined}
+        disabled={blocked || !onBuyClick}
+        onClick={() => onBuyClick?.(productId)}
+        className={`${button} bg-brand-600 text-white enabled:hover:bg-brand-700`}
+      >
+        구매하기
+      </button>
+    </div>
+  );
+}
 
 export default function PCDirectorSuiteComponent({
   channel,
@@ -188,66 +233,70 @@ export default function PCDirectorSuiteComponent({
     <div>
       <div className="px-4 py-2.5 flex items-center justify-between border-b border-white/10">
         <span className="text-[11px] font-bold text-white/60 tracking-wider uppercase">상품 목록</span>
-        <span className="text-[11px] font-bold" style={{ color: AMBER }}>{products.length}개</span>
+        <span className="text-[11px] font-bold text-brand-200">{products.length}개</span>
       </div>
       {products.map((lp: any) => {
         const dp = lp.livePrice
           ? Math.round(((lp.product.basePrice - Number(lp.livePrice)) / lp.product.basePrice) * 100)
           : 0;
         const price = Number(lp.livePrice) || lp.product.basePrice;
+        const unavailable = liveSaleLabel(lp.saleState);
         return (
           <div
             key={lp.id}
-            onClick={() => onBuyClick?.(lp.product.id)}
-            className={`w-full text-left flex gap-3 px-4 py-3.5 border-b border-white/[0.06] transition-all hover:bg-white/[0.04] cursor-pointer ${lp.isActive ? "border-l-[3px]" : "border-l-[3px] border-l-transparent"}`}
-            style={lp.isActive ? { borderLeftColor: AMBER } : {}}
+            className={`flex items-center gap-3 border-b border-white/[0.06] border-l-[3px] px-3 py-3 ${lp.isActive ? "border-l-brand-400 bg-brand-500/10" : "border-l-transparent"}`}
           >
-            <div className="relative flex-shrink-0">
-              {/* 썸네일 배경은 밝게 유지 — no-image.png 등 투명 PNG 는 어두운 회색 선화라
-                  어두운 배경 위에 올리면 거의 보이지 않는다 (불투명 사진은 영향 없음) */}
-              <div className="w-[68px] h-[68px] rounded-xl bg-gray-100 border border-white/10 overflow-hidden relative">
-                {lp.product.thumbnail
-                  ? <img
-                      src={nameCardDisplaySrc(lp.product.thumbnail)}
-                      alt=""
-                      className="absolute inset-0 w-full h-full object-cover"
-                      loading="eager"
-                      onError={e => { e.currentTarget.src = '/no-image.png'; }}
-                    />
-                  : <NoImagePlaceholder className="absolute inset-0 w-full h-full" />
+            <div
+              role="button" tabIndex={unavailable ? -1 : 0} aria-disabled={!!unavailable}
+              onClick={() => { if (!unavailable) onBuyClick?.(lp.product.id); }}
+              onKeyDown={e => {
+                if (!unavailable && (e.key === "Enter" || e.key === " ")) {
+                  e.preventDefault();
+                  onBuyClick?.(lp.product.id);
                 }
+              }}
+              className={`flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left focus-visible:outline-brand-300 ${unavailable ? "cursor-default" : "cursor-pointer hover:bg-white/[0.04]"}`}
+            >
+              <div className="relative flex-shrink-0">
+                {/* 썸네일 배경은 밝게 유지 — no-image.png 등 투명 PNG 는 어두운 회색 선화라
+                    어두운 배경 위에 올리면 거의 보이지 않는다 (불투명 사진은 영향 없음) */}
+                <div className="w-[68px] h-[68px] rounded-xl bg-gray-100 border border-white/10 overflow-hidden relative">
+                  {lp.product.thumbnail
+                    ? <img
+                        src={nameCardDisplaySrc(lp.product.thumbnail)}
+                        alt=""
+                        className="absolute inset-0 w-full h-full object-cover"
+                        loading="eager"
+                        onError={e => { e.currentTarget.src = '/no-image.png'; }}
+                      />
+                    : <NoImagePlaceholder className="absolute inset-0 w-full h-full" />
+                  }
+                </div>
+                {lp.isActive && isLive && (
+                  <span className="absolute -top-1.5 -left-1.5 text-white text-[8px] font-bold px-1.5 py-0.5 rounded-md leading-none" style={{ backgroundColor: "#ff3b5c" }}>LIVE</span>
+                )}
+                <span className="absolute -top-1.5 -right-1.5 text-white text-[9px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center leading-none" style={{ backgroundColor: AMBER }}>#{lp.sortOrder + 1}</span>
               </div>
-              {lp.isActive && isLive && (
-                <span className="absolute -top-1.5 -left-1.5 text-white text-[8px] font-bold px-1.5 py-0.5 rounded-md leading-none" style={{ backgroundColor: "#ff3b5c" }}>LIVE</span>
-              )}
-              <span className="absolute -top-1.5 -right-1.5 text-white text-[9px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center leading-none" style={{ backgroundColor: AMBER }}>#{lp.sortOrder + 1}</span>
-            </div>
-            <div className="flex-1 min-w-0 flex flex-col justify-center">
-              <p className="text-[13px] text-white font-semibold line-clamp-2 leading-[1.45]">{lp.product.name}</p>
-              <div className="flex items-baseline gap-1.5 mt-1.5">
-                {dp > 0 && <span className="text-[14px] font-bold" style={{ color: "#ff3b5c" }}>{dp}%</span>}
-                <span className="text-[14px] font-bold text-white">{price.toLocaleString()}원</span>
+              <div className="flex-1 min-w-0 flex flex-col justify-center">
+                <p className="text-[13px] text-white font-semibold line-clamp-2 leading-[1.45]">{lp.product.name}</p>
+                <div className="flex flex-wrap items-baseline gap-x-1.5 mt-1.5">
+                  {dp > 0 && <span className="text-[14px] font-bold" style={{ color: "#ff3b5c" }}>{dp}%</span>}
+                  <span className="text-[14px] font-bold text-white">{price.toLocaleString()}원</span>
+                </div>
+                {lp.livePrice && lp.product.basePrice !== Number(lp.livePrice) && (
+                  <span className="text-[11px] text-white/60 line-through mt-0.5">{lp.product.basePrice.toLocaleString()}원</span>
+                )}
+                <div className="mt-1.5">
+                  {unavailable ? (
+                    <span className="text-xs font-bold text-rose-200">{unavailable}</span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 rounded bg-emerald-900/30 px-1.5 py-0.5 text-[11px] font-medium text-emerald-300"><Truck size={12} className="shrink-0" />{shippingLabel(lp.product, price)}</span>
+                  )}
+                </div>
               </div>
-              {lp.livePrice && lp.product.basePrice !== Number(lp.livePrice) && (
-                <span className="text-[11px] text-white/60 line-through mt-0.5">{lp.product.basePrice.toLocaleString()}원</span>
-              )}
-              <div className="flex items-center gap-2 mt-1.5">
-                <span className="text-[10px] text-emerald-400 bg-emerald-900/30 px-1.5 py-0.5 rounded font-medium flex items-center gap-0.5"><Truck size={9} /> {shippingLabel(lp.product, Number(lp.livePrice ?? lp.product.basePrice))}</span>
-              </div>
             </div>
-            {/* 담기 동작이 연결된 화면에서만 장바구니 버튼을 보여 준다 */}
-            {onAddToCart && (
-            <div className="self-center flex-shrink-0">
-              <button
-                onClick={e => { e.stopPropagation(); onAddToCart?.(lp.product.id); }}
-                className="h-9 px-3 rounded-full flex items-center justify-center gap-1 text-white text-[11px] font-bold shadow-md hover:opacity-80 transition-opacity whitespace-nowrap"
-                style={{ backgroundColor: AMBER }}
-                title="장바구니 담기"
-              >
-                <ShoppingCart size={14} />담기
-              </button>
-            </div>
-            )}
+            <LiveProductActions list dark productId={lp.product.id} saleState={lp.saleState}
+              onAddToCart={onAddToCart} onBuyClick={onBuyClick} cartLoading={cartLoading} />
           </div>
         );
       })}
@@ -535,6 +584,7 @@ export default function PCDirectorSuiteComponent({
         {/* 방송화면 하단 상품바 (isActive 상품이 있을 때만 표시) */}
         {exposedProduct && (() => {
           const lp = exposedProduct;
+          const unavailable = liveSaleLabel(lp.saleState);
           const lpPrice = Number(lp.livePrice) || lp.product.basePrice;
           const lpDiscount = lp.livePrice && lp.product.basePrice
             ? Math.round(((lp.product.basePrice - Number(lp.livePrice)) / lp.product.basePrice) * 100)
@@ -561,22 +611,10 @@ export default function PCDirectorSuiteComponent({
                   {lpDiscount > 0 && <span className="text-[11px] font-bold" style={{ color: "#ff3b5c" }}>{lpDiscount}%</span>}
                   <span className="text-[13px] font-bold text-white">{lpPrice.toLocaleString()}원</span>
                 </div>
+                {unavailable && <span role="status" className="text-xs font-bold text-rose-200">{unavailable}</span>}
               </div>
-              {onAddToCart && (
-              <button
-                onClick={() => onAddToCart?.(lp.product.id)}
-                className="inline-flex items-center gap-1 rounded-full border border-brand-400/60 px-3 py-1.5 text-[13px] font-bold text-brand-400 flex-shrink-0 whitespace-nowrap hover:bg-brand-400/10 transition-colors"
-                title="장바구니 담기"
-              >
-                <ShoppingCart size={15} />담기
-              </button>
-              )}
-              <button
-                onClick={() => onBuyClick?.(lp.product.id)}
-                className="bg-brand-600 text-white font-bold px-4 py-1.5 rounded-full text-sm whitespace-nowrap flex-shrink-0 hover:bg-brand-700 transition-colors"
-              >
-                구매하기
-              </button>
+              <LiveProductActions dark productId={lp.product.id} saleState={lp.saleState}
+                onAddToCart={onAddToCart} onBuyClick={onBuyClick} cartLoading={cartLoading} />
             </div>
           );
         })()}

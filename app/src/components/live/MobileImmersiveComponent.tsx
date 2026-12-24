@@ -8,7 +8,7 @@ import { useState, useRef, useEffect, useCallback, RefObject } from "react";
 import Link from "next/link";
 import {
   Share2, ShoppingCart, Send, Radio,
-  Eye, Loader2,
+  Eye,
   Package,
   Gift, Info,
   ShoppingBag,
@@ -16,7 +16,7 @@ import {
   ExternalLink, Clock, Gamepad2, Minimize2,
   EyeOff, Bell,
 } from "lucide-react";
-import { PCDirectorSuiteProps } from "./PCDirectorSuiteComponent";
+import { LiveProductActions, liveSaleLabel, type PCDirectorSuiteProps } from "./PCDirectorSuiteComponent";
 import { LiveHeart, PlaybackControls, WaitingForVideo } from "./WatchControls";
 import NoSignalScreen from "./NoSignalScreen";
 import { useChatAutoScroll } from "@/lib/useChatAutoScroll";
@@ -39,7 +39,6 @@ type MobileImmersiveProps = PCDirectorSuiteProps & {
 };
 
 const AMBER = "#0050C8";
-const AMBER_BG = "rgba(0,80,200,0.12)";
 
 const fmt = (n: number) =>
   n >= 10000 ? `${(n / 10000).toFixed(1)}만` : n >= 1000 ? `${(n / 1000).toFixed(1)}천` : n.toLocaleString();
@@ -128,6 +127,7 @@ export default function MobileImmersiveComponent({
   const scheduleText = isScheduled ? liveScheduleText(liveStream?.scheduledAt) : null;
 
   const exposedProduct = products.find((p: any) => p.isActive) ?? null;
+  const unavailable = liveSaleLabel(exposedProduct?.saleState);
   const discountPct = exposedProduct?.livePrice && exposedProduct?.product?.basePrice
     ? Math.round(((exposedProduct.product.basePrice - Number(exposedProduct.livePrice)) / exposedProduct.product.basePrice) * 100)
     : 0;
@@ -383,29 +383,10 @@ export default function MobileImmersiveComponent({
                 {discountPct > 0 && <span className="text-[13px] font-bold" style={{ color: "#ff3b5c" }}>{discountPct}%</span>}
                 <span className="whitespace-nowrap text-[13px] font-bold text-gray-900">{displayPrice.toLocaleString()}원</span>
               </div>
+              {unavailable && <span role="status" className="block text-[11px] font-bold text-rose-700">{unavailable}</span>}
             </div>
-            <div className="flex items-center gap-1.5 flex-shrink-0" onClick={e => e.stopPropagation()}>
-              {/* 담기 동작이 연결된 화면에서만 장바구니 버튼을 보여 준다(방송 화면은 장바구니 결제 연결 전까지 숨김) */}
-              {onAddToCart && (
-              <button
-                title="장바구니 담기"
-                onClick={() => onAddToCart?.(exposedProduct.product.id)}
-                disabled={cartLoading === exposedProduct.product.id}
-                className="h-9 px-2.5 rounded-lg flex items-center justify-center gap-1 text-[12px] font-bold whitespace-nowrap disabled:opacity-60"
-                style={{ backgroundColor: AMBER_BG, color: AMBER }}
-              >
-                {cartLoading === exposedProduct.product.id ? <Loader2 size={16} className="animate-spin" /> : <ShoppingCart size={16} />}
-                담기
-              </button>
-              )}
-              <button
-                onClick={() => onBuyClick?.(exposedProduct.product.id)}
-                className="px-2.5 py-2 text-white text-[12px] font-bold rounded-lg"
-                style={{ backgroundColor: AMBER }}
-              >
-                구매하기
-              </button>
-            </div>
+            <LiveProductActions productId={exposedProduct.product.id} saleState={exposedProduct.saleState}
+              onAddToCart={onAddToCart} onBuyClick={onBuyClick} cartLoading={cartLoading} />
           </div>
         )}
 

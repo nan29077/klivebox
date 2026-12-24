@@ -6,6 +6,7 @@ import { closedLiveOnlyIds } from "@/lib/productAccess";
 import { prisma } from "@/lib/prisma";
 import CartClient from "@/components/shared/CartClient";
 import { cartLineLivePrice } from "@/lib/cartLive";
+import { shopRoomSellerIds } from "@/lib/liveChannel";
 import SellerShopBottomNav from "@/components/shared/SellerShopBottomNav";
 import SellerShopHeader from "@/components/shared/SellerShopHeader";
 import { Icon } from "@/components/shared/Icon";
@@ -50,9 +51,17 @@ export default async function ShopCartPage({
   const orderOnly = salesMode === SHOP_SALES_MODE.ORDER_FORM;
   const showOrderFormLink = orderOnly && orderFormVisible;
 
-  // ★ 이 셀러샵 상품만 — sellerId 로 묶어서 조회한다
+  // 채널 공식 샵 한 곳에서 여러 방송실이 판매한다. 결제는 실제 판매자별로 구분한다.
+  const roomIds = await shopRoomSellerIds(seller.id);
+  const roomNames = new Map([[seller.id, seller.shopName]]);
+  if (roomIds.length > 1) {
+    const rooms = await prisma.sellerProfile.findMany({
+      where: { id: { in: roomIds } }, select: { id: true, shopName: true },
+    });
+    rooms.forEach((room) => roomNames.set(room.id, room.shopName));
+  }
   const cartItems = await prisma.cartItem.findMany({
-    where: { userId: session.user.id as string, sellerId: seller.id },
+    where: { userId: session.user.id as string, sellerId: { in: roomIds } },
     include: {
       variant: {
         include: {
@@ -88,6 +97,7 @@ export default async function ShopCartPage({
       id: item.id,
       productId: item.productId,
       sellerId: item.sellerId,
+      sellerName: roomNames.get(item.sellerId),
       name: product?.name || "상품",
       thumbnail: product?.thumbnail || null,
       variantId: item.variantId,

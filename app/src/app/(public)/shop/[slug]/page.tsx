@@ -36,12 +36,34 @@ import {
 import { getShopOrderFormExposure } from "@/lib/shopSalesModeServer";
 import { isInfluencerShop } from "@/lib/kliveboxGuard";
 import { auth } from "@/lib/auth";
-import { pastShopBroadcasts } from "@/lib/productAccess";
+import { liveViewSaleStates, pastShopBroadcasts } from "@/lib/productAccess";
 import { readManualState } from "@/lib/live/manualLive";
 import { ShopNotReady, ShopPreviewBanner } from "@/components/shared/ShopNotReady";
 
 // 예전 기본 테마색(노랑 #f5a700, 임시 로즈 #d14963)은 본사 블루로 바꿔 보여 준다. 셀러가 직접 고른 다른 색은 그대로 쓴다.
 const shopTheme = (c?: string | null) => (!c || ["#f5a700", "#d14963"].includes(c.toLowerCase()) ? "#0050c8" : c);
+
+// 지금 살 수 있는 상품만 한꺼번에 확인한다. 옵션을 고르기 전에는 주문서로 바로 보내지 않는다.
+async function shopLivePurchase(sellerId: string, ids: string[]) {
+  const [states, options] = await Promise.all([
+    liveViewSaleStates(sellerId, ids, "LIVE"),
+    ids.length ? prisma.product.findMany({
+      where: { id: { in: ids } },
+      select: {
+        id: true, optionGroups: true,
+        variants: { where: { isActive: true }, take: 1, select: { id: true } },
+      },
+    }) : [],
+  ]);
+  const requiresSelection = new Set(options
+    .filter((p) => p.variants.length || parseJsonArray(p.optionGroups)?.length)
+    .map((p) => p.id));
+  return (id: string) => ({
+    buySellerId: sellerId,
+    saleState: states.get(id) ?? "ENDED",
+    hasVariants: requiresSelection.has(id),
+  });
+}
 
 export const dynamic = "force-dynamic";
 
@@ -82,19 +104,6 @@ export default async function SellerShopPage({
         },
         orderBy: { displayOrder: "asc" },
       },
-      // 현재 진행 중 + 예정된 라이브
-      liveStreams: {
-        where: { status: { in: ["LIVE", "SCHEDULED", "ENDED"] } },
-        orderBy: [{ status: "asc" }, { createdAt: "desc" }],
-        take: 20,
-        include: {
-          products: {
-            where: { isVisible: true }, // 셀러가 노출을 끈 상품은 보이지 않는다(2026-12-03)
-            include: { product: { select: { id: true, name: true, thumbnail: true, basePrice: true, comparePrice: true, isLiveOnly: true } } },
-            orderBy: { sortOrder: "asc" },
-          },
-        },
-      },
       _count: {
         select: { fans: true, followers: true },
       },
@@ -102,24 +111,6 @@ export default async function SellerShopPage({
   });
 
   if (!seller) notFound();
-  // 채널 공식 샵(방송실 1)은 모든 방송실의 방송을 함께 보여 준다
-  if ((await channelLib.slotOf(seller.id).catch(() => null))?.slotNo === 1) {
-    const members = await channelLib.walletMembers(seller.id).catch(() => [seller.id]);
-    if (members.length > 1) {
-      (seller as any).liveStreams = await prisma.liveStream.findMany({
-        where: { sellerId: { in: members }, status: { in: ["LIVE", "SCHEDULED", "ENDED"] } },
-        orderBy: [{ status: "asc" }, { createdAt: "desc" }],
-        take: 20,
-        include: {
-          products: {
-            where: { isVisible: true },
-            include: { product: { select: { id: true, name: true, thumbnail: true, basePrice: true, comparePrice: true, isLiveOnly: true } } },
-            orderBy: { sortOrder: "asc" },
-          },
-        },
-      });
-    }
-  }
   // 인플루언서(셀러 승인 전, 몰 전용)는 공개 셀러샵이 없다 (2026-11-22) — 2026-11-27 영어 404 대신 '준비 중인 샵' 안내
   if (await isInfluencerShop(seller.id)) return <ShopNotReady />;
   // 승인 전 셀러 샵 (2026-11-27): 손님에게는 '준비 중인 샵' 안내, 셀러 본인·최고관리자는 미리보기(맨 위 띠)
@@ -188,7 +179,29 @@ export default async function SellerShopPage({
   // ★ 라이브 진행 여부 — 인앱 시청 페이지(/live)와 분리.
   //   프로필 LIVE 뱃지: 셀러가 직접 켠 "라이브 중 표시"(isManualLive) 또는 실제 진행중 라이브일 때 노출.
   //   링크 우선순위: 진행 중인 방송실 대문 > 수동 liveLink.
-  const currentLiveRaw = seller.liveStreams.find((l) => l.status === "LIVE") || null;
+  // 진행 중 방송은 예정·지난 방송 20개 제한과 분리한다. 공식 샵에는 동시 송출 중인 각 방송실을 표시한다.
+  const roomIds = await channelLib.shopRoomSellerIds(seller.id);
+  const broadcastItems = {
+    products: {
+      where: { isVisible: true },
+      include: { product: { select: { id: true, name: true, thumbnail: true, basePrice: true, comparePrice: true, isLiveOnly: true } } },
+      orderBy: { sortOrder: "asc" },
+    },
+  } as const;
+  const [onAir, broadcasts] = await Promise.all([
+    prisma.liveStream.findMany({
+      where: { sellerId: { in: roomIds }, status: "LIVE" },
+      orderBy: { createdAt: "desc" },
+      include: broadcastItems,
+    }),
+    prisma.liveStream.findMany({
+      where: { sellerId: { in: roomIds }, status: { in: ["SCHEDULED", "ENDED"] } },
+      orderBy: [{ status: "asc" }, { createdAt: "desc" }],
+      take: 20,
+      include: broadcastItems,
+    }),
+  ]);
+  const currentLiveRaw = onAir[0];
   const manualLiveOn = (seller as any).isManualLive ?? false;
   const manualLiveLink = (seller as any).liveLink || null;
   // 진행중 라이브는 항상 K 라이브 박스 시청페이지로 연결 (외부 URL 직접연결 금지).
@@ -223,18 +236,35 @@ export default async function SellerShopPage({
   const showNoOrderFormNotice =
     !showsOrderForm(salesMode) && spOne(sp.notice) === SHOP_NOTICE_NO_ORDER_FORM;
   // 인앱 라이브 탭/스트림 목록은 셀러 라이브 스위치에 따라.
-  const currentLive = sellerLiveOn ? currentLiveRaw ?? undefined : undefined;
-  const scheduledLives = sellerLiveOn ? seller.liveStreams.filter((l) => l.status === "SCHEDULED") : [];
+  const scheduledLives = sellerLiveOn ? broadcasts.filter((l) => l.status === "SCHEDULED") : [];
   // 지난 방송 상품: 라이브 커머스 스위치와 무관하게, 셀러가 일자별 노출 스위치(showPastInShop)를
   //   켠 종료 방송은 항상 셀러샵에 노출한다. (지난방송 = 별도 노출 스위치로 관리)
   // 방송 전용 상품(빠른 등록·말로 등록)은 그 스위치와 상관없이 종료 후 24시간 동안만 보여 준다(2026-12-24)
-  const endedLives = pastShopBroadcasts(seller.liveStreams);
+  const endedLives = pastShopBroadcasts(broadcasts);
 
   // 방송 특가(2026-12-02) — 방송 중인 방송만 특가를 보여 준다(결제에 실제로 적용되는 값).
   // 예정 방송·지난 방송은 정가만 보여 준다(특가는 방송 중에만 적용).
-  const currentLivePrices = currentLive
-    ? await viewerLivePrices({ sellerId: seller.id, status: "LIVE" }, currentLive.products.map((p) => ({ productId: p.productId, livePrice: p.livePrice })))
-    : null;
+  const currentLives = await Promise.all((sellerLiveOn ? onAir : []).map(async (live) => {
+    const [prices, purchase] = await Promise.all([
+      viewerLivePrices(live, live.products),
+      shopLivePurchase(live.sellerId, live.products.map((p) => p.productId)),
+    ]);
+    return {
+      id: live.id, title: live.title, description: live.description,
+      thumbnailImage: live.thumbnailImage, shareCode: live.shareCode, viewerCount: live.viewerCount,
+      products: live.products.map((p) => ({
+        id: p.id,
+        livePrice: prices.get(p.productId)?.livePrice ?? null,
+        sortOrder: p.sortOrder,
+        product: {
+          id: p.product.id, name: p.product.name, thumbnail: p.product.thumbnail,
+          basePrice: Number(p.product.basePrice),
+          comparePrice: p.product.comparePrice ? Number(p.product.comparePrice) : null,
+          ...purchase(p.productId),
+        },
+      })),
+    };
+  }));
 
   // 수동 라이브 노출 상품 (isManualLive 스위치와 연동)
   const manualProductIds: string[] = (() => {
@@ -258,11 +288,9 @@ export default async function SellerShopPage({
     const p = manualProductMap.get(id);
     return p ? [toManualProduct(p)] : [];
   });
-  // isManualLive ON + 라이브커머스 없음 → "현재 라이브 중 상품" 탭에 노출
-  // isManualLive ON + 라이브커머스 진행 중 → 라이브커머스 우선, 수동 상품 숨김
-  // isManualLive OFF → "지난 방송 상품" 탭에 노출
-  // 2026-11-25: 진행 중인 방송이 있어도 셀러가 고른 라이브 노출 상품을 숨기지 않는다(방송 상품 아래 "함께 소개하는 상품")
-  const manualLiveProducts = manualLiveOn ? manualProductsData : [];
+  // 수동 라이브는 셀러가 직접 고른 상품도 '함께 소개하는 상품'으로 표시한다.
+  const manualPurchase = await shopLivePurchase(seller.id, manualLiveOn ? manualProductsData.map((p) => p.id) : []);
+  const manualLiveProducts = manualLiveOn ? manualProductsData.map((p) => ({ ...p, ...manualPurchase(p.id) })) : [];
   const manualPastProducts = [
     ...seller.shopProducts
       .filter(({ product: p }) => p.isLiveOnly && p.isActive && manualPastUntil[p.id] && !(manualLiveOn && manualProductIds.includes(p.id)))
@@ -275,7 +303,7 @@ export default async function SellerShopPage({
     liveCommerce: sellerLiveOn,
   };
 
-  const hasLive = sellerLiveOn && seller.liveStreams.length > 0;
+  const hasLive = sellerLiveOn && (currentLives.length > 0 || broadcasts.length > 0);
 
   // Serialize data for client component
   const tabData = {
@@ -296,28 +324,7 @@ export default async function SellerShopPage({
     // 셀러 직접 등록 일반상품 (샵관리/상품관리 > 일반상품 스위치 ON)
     directExposureOn,
     directProducts: directProductsData,
-    currentLive: currentLive ? {
-      id: currentLive.id,
-      title: currentLive.title,
-      description: currentLive.description,
-      thumbnailImage: currentLive.thumbnailImage,
-      shareCode: currentLive.shareCode,
-      viewerCount: currentLive.viewerCount,
-      products: currentLive.products.map((p) => ({
-        id: p.id,
-        livePrice: currentLivePrices?.get(p.productId)?.livePrice ?? null,
-        sortOrder: p.sortOrder,
-        product: {
-          id: p.product.id,
-          name: p.product.name,
-          thumbnail: p.product.thumbnail,
-          basePrice: Number(p.product.basePrice),
-          comparePrice: p.product.comparePrice ? Number(p.product.comparePrice) : null,
-          // 방송실마다 셀러가 달라 방송 전용 상품은 그 방송의 셀러로 주문해야 한다
-          buySellerId: p.product.isLiveOnly ? currentLive.sellerId : null,
-        },
-      })),
-    } : null,
+    currentLives,
     scheduledLives: scheduledLives.map((l) => ({
       id: l.id,
       title: l.title,
@@ -367,7 +374,7 @@ export default async function SellerShopPage({
     themeColor,
     features,
     hasLive,
-    isLive: !!currentLive,
+    isLive: currentLives.length > 0 || manualLiveOn,
     sellerProfileImage: sellerAvatar,
     manualLiveProducts,
     manualPastProducts,
@@ -389,7 +396,7 @@ export default async function SellerShopPage({
   if (tabData.directExpose) tabData.products.forEach((p) => visibleProductIds.add(p.id));
   if (directExposureOn) directProductsData.forEach((p: { id: string }) => visibleProductIds.add(p.id));
   if (showLiveTab) {
-    tabData.currentLive?.products.forEach((p) => visibleProductIds.add(p.product.id));
+    tabData.currentLives.forEach((l) => l.products.forEach((p) => visibleProductIds.add(p.product.id)));
     tabData.scheduledLives.forEach((l) => l.products.forEach((p) => visibleProductIds.add(p.product.id)));
     manualLiveProducts.forEach((p) => visibleProductIds.add(p.id));
   }
