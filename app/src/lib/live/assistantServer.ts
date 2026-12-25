@@ -67,7 +67,7 @@ export function hearAllowed(sellerId: string, now = Date.now()): boolean {
 // ───── 비서가 다루는 방송 ─────
 // 방송 기록이 있는 방송(liveId)과 YouTube만 방송(SHOP_TARGET, 셀러샵 "라이브 중 표시")을 같은 모양으로 읽는다.
 const productSelect = {
-  id: true, name: true, basePrice: true, totalStock: true, thumbnail: true, isActive: true,
+  id: true, slug: true, name: true, basePrice: true, totalStock: true, thumbnail: true, isActive: true,
   shippingFee: true, freeShipping: true, freeShippingThreshold: true,
   isLiveOnly: true, isVoiceRegistered: true, sellerId: true, createdAt: true,
 } as const;

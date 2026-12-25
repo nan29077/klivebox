@@ -12,8 +12,12 @@ export const hasMoney = (s: string) =>
   );
 
 // 연속 등록 완료음과 다음 상품명이 한 구간으로 전사된 경우 상품명만 보존한다.
-export function withoutRegistrationCue(text: string) {
-  return text.replace(/^\s*(?:(?:모의\s*|상품\s*)?등록(?:이)?\s*완료(?:되었습니다|됐습니다)?[\s,!.。·]*)+/u, "").trim();
+export function withoutRegistrationCue(text: string, previous = "") {
+  const rest = text.replace(/^\s*(?:(?:모의\s*|상품\s*)?등록(?:이)?\s*완료(?:되었습니다|됐습니다)?[\s,!.。·]*)+/u, "").trim();
+  // 등록 안내에 포함된 직전 상품명만 걷어 낸다. 같은 이름을 새로 말하는 경우는 유지한다.
+  const ending = rest.match(/^(.{1,190}?)입니다[\s,!.。·]*/u);
+  if (previous && ending && compact(ending[1]) === compact(previous)) return rest.slice(ending[0].length);
+  return rest;
 }
 
 export function isNoise(text: string) {

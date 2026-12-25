@@ -259,6 +259,9 @@ function registrationConversation() {
   const {withoutRegistrationCue}=require("../../src/lib/live/voiceOptions.ts");
   check(withoutRegistrationCue("등록 완료. 꽃무늬 원피스"),"꽃무늬 원피스","완료음에 겹친 다음 상품명 보존");
   check(withoutRegistrationCue("등록완료"),"","완료음 단독 차단");
+  check(withoutRegistrationCue("상품 등록이 완료되었습니다. 수분 크림입니다. 여름 모자", "수분 크림"),"여름 모자","상품명 포함 완료 안내와 다음 답변 분리");
+  check(withoutRegistrationCue("수분크림입니다.", "수분 크림"),"","상품명 포함 완료 안내 꼬리 차단");
+  check(withoutRegistrationCue("수분 크림", "수분 크림"),"수분 크림","같은 이름의 다음 상품 유지");
   check(withoutRegistrationCue("등록 완료, 등록 완료. 스카프"),"스카프","반복된 완료음 제거");
   const hint="헤이브로, 상품 등록, 재고, 배송비, 무료배송, 확인, 품절";
   for(const s of [hint,"루비야","상품명을 말해 주세요.","시청자 여러분","구독과 좋아요","네","응","확인","품절","등록해 줘","등록 완료","상품 등록이 완료되었습니다."]){

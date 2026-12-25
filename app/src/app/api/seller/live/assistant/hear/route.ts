@@ -45,8 +45,9 @@ export async function POST(req: NextRequest) {
     if (form?.get("testWake") === "1") {
       return NextResponse.json({ text, woke: findWake(text, wakeWord).found && !isNoise(text) });
     }
-    if (field === "name" && text) {
-      text = withoutRegistrationCue(text);
+    const previous = form?.get("completionName");
+    if ((field === "name" || previous) && text) {
+      text = withoutRegistrationCue(text, typeof previous === "string" ? previous.slice(0, 190) : "");
       if (!text || /^(?:등록|완료)[.!,\s]*$/.test(text)) return NextResponse.json({ heard: false, cue: true });
     }
     if (!text || isNoise(text)) return NextResponse.json({ heard: false, ...(awake && {text}) });

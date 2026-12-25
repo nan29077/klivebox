@@ -83,7 +83,11 @@ export async function GET(req: NextRequest) {
     ]);
     const products = live ? view(live.rows, seller.id) : [];
     // 저장 직후에만 방금 등록한 방송 상품의 조합을 추가로 대조한다.
-    const verify = req.nextUrl.searchParams.get("verify");
+    // 저장 응답이 끊겨도 같은 셀러와 방송에 속한 고유 등록 번호로만 결과를 복원한다.
+    const registration = req.nextUrl.searchParams.get("registration");
+    const verify = registration
+      ? live?.rows.find(r => r.product.slug === "assistant-" + seller.id + "-" + registration)?.productId
+      : req.nextUrl.searchParams.get("verify");
     const target = verify && products.find(p=>p.productId===verify && p.voice && p.editable);
     if (target) {
       const detail = await prisma.product.findUnique({
@@ -96,6 +100,7 @@ export async function GET(req: NextRequest) {
       });
     }
     return NextResponse.json({
+      verifiedProductId: target ? target.productId : null,
       sellerId: seller.id,
       wakeWord,
       ...shipping,

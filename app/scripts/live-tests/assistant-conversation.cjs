@@ -137,6 +137,11 @@ async function run() {
       }, 60);
       speechSynthesis.speak = (u) => {
         window.spoken.push(u.text);
+        if (window.blockReceipt && u.text.startsWith("상품 등록이 완료되었습니다.")) {
+          window.blockReceipt = false;
+          u.onerror();
+          return;
+        }
         if (window.dropEnd) {
           window.dropEnd = false;
           return;
@@ -196,8 +201,15 @@ async function run() {
             }
             throw Error("차단한 명령");
           }
+          const lookup = new URL(url, location.href).searchParams.get("registration");
+          const index = window.writes.findIndex(p => p.requestId === lookup);
+          if (lookup && window.loseLookup) {
+            window.loseLookup = false;
+            throw new Error("목록 응답 유실");
+          }
           return Response.json({
             live,
+            verifiedProductId: index >= 0 ? "p" + index : null,
             aiReady: true,
             sellerId: "test",
             savedStock: window.stockDefault,
@@ -218,6 +230,10 @@ async function run() {
         if (url.endsWith("/quick-product")) {
           if (window.rejectProduct) return Response.json({ error: "상품 저장 실패" }, { status: 400 });
           window.writes.push(JSON.parse(opts.body));
+          if (window.loseSave) {
+            window.loseSave = false;
+            throw new Error("저장 응답 유실");
+          }
           return Response.json({
             product: { id: "p" + (window.writes.length - 1) },
           });
@@ -523,7 +539,7 @@ async function run() {
     if (preview) await page.screenshot({ path: "tmp/assistant-options.png" });
     await click("상품 정보 읽어주기");
     await page.waitForFunction(() => window.spoken.at(-1)?.includes("60개"));
-    await click("확인하고 등록");
+    await click("상품 등록하기");
     await page.waitForFunction(() => window.writes.length === 1);
     const saved = await page.evaluate(() => window.writes[0]);
     assert.equal(saved.stock, 60);
@@ -531,6 +547,8 @@ async function run() {
     assert.equal(saved.variants[0].name, "빨강/S");
     assert.equal(saved.variants[0].price, 24500);
     assert.equal(saved.freeShippingThreshold, 50000);
+    assert.equal(saved.shippingFee, 3000);
+    assert.ok(saved.variants.every(v => v.stock === 10));
     await page.waitForFunction(() => document.querySelector("dialog input[name=name]")?.value === "");
     const receipt = await page.$eval("dialog[open] " + success, (el) => el.innerText);
     for (const detail of [
@@ -538,13 +556,12 @@ async function run() {
       "수동 상품",
       "23,000원",
       "24,500원",
-      "6종",
+      "1번",
       "60개",
-      "3,000원",
-      "50,000원 이상 무료배송",
     ]) {
       assert.ok(receipt.includes(detail), detail);
     }
+    await click("확인");
     await click("이전 옵션 복사");
     assert.equal(await value("options"), "색상: 빨강, 파랑\n사이즈: S, M, L");
     await click("없음");
@@ -620,6 +637,7 @@ async function run() {
         !document.querySelector("dialog[open]") &&
         document.body.innerText.includes("목록에서 상품을 확인하지 못했어요"),
     );
+    await page.click('[aria-label="등록 오류 닫기"]');
 
     await page.evaluate(() => {
       window.omitProducts = false;
@@ -668,7 +686,7 @@ async function run() {
     };
     await complete();
     assert.equal(await page.$("dialog[open]"), null);
-    assert.ok(await page.$eval(success, (el) => el.innerText.includes("단일 상품")));
+    assert.ok(await page.$eval(success, (el) => el.innerText.includes("꽃무늬 원피스")));
     const shownAt = Date.now();
     const checkPopup = async (name) => {
       if (!preview) return;
@@ -676,9 +694,57 @@ async function run() {
       await page.screenshot({ path: "tmp/assistant-" + name + ".png" });
     };
     await checkPopup("success");
-    await page.waitForSelector(success, { hidden: true });
-    assert.ok(Date.now() - shownAt >= 1800 && Date.now() - shownAt < 2700);
-    assert.match(await page.evaluate(() => window.spoken.at(-1)), /등록했어요/);
+    await page.waitForSelector(success, { hidden: true, timeout: 6500 });
+    const normalDuration = Date.now() - shownAt;
+    assert.ok(normalDuration >= 4750 && normalDuration < 5800);
+    assert.match(await page.evaluate(() => window.spoken.at(-1)), /상품 등록이 완료되었습니다. 꽃무늬 원피스입니다/);
+    await page.evaluate(() => [...document.querySelectorAll("button")].find(b=>b.innerText.includes("최근 등록 보기")).click());
+    await page.waitForSelector(success);
+    await click("다음 상품 등록");
+    await step("상품명");
+    await click("취소");
+    const startCount = await page.evaluate(() => window.writes.length);
+    for (let i = 1; i < 20; i++) {
+      if (i === 1) await page.evaluate(() => { window.dropEnd = true; });
+      await say("루비야 여름 모자" + i + " 옵션 없이 2만 3천 원");
+      if (i === 1) {
+        await page.waitForFunction(() => window.spoken.at(-1)?.includes("여름 모자1") && document.querySelector("dialog").innerText.includes("음성 안내 중"));
+        await page.evaluate(() => {
+          const button = [...document.querySelectorAll("dialog button")].find(b => b.innerText === "상품 등록하기");
+          for (let n = 0; n < 10; n++) button.click();
+        });
+      } else {
+        await step("확인");
+        if (i === 2) await click("일시정지");
+        if (i === 3) {
+          await say("판매가 9만원", 400);
+          await page.waitForFunction(() => document.querySelector("dialog").innerText.includes("답변을 확인하고 있어요"));
+        }
+        if (i === 4) await page.evaluate(() => { window.loseSave = window.loseLookup = true; });
+        if (i === 5) await page.evaluate(() => { window.blockReceipt = true; });
+        if (i === 6) {
+          await say("시청자 여러분 안녕하세요");
+          await step("확인");
+          assert.ok(!await page.$eval("dialog", el=>el.innerText.includes("시청자 여러분")));
+        }
+        await click("상품 등록하기");
+      }
+      await page.waitForSelector(success, {visible: true});
+      assert.ok(await page.$eval(success, (el,i) => el.innerText.includes("여름 모자" + i), i));
+      if (i === 5) {
+        await page.waitForFunction(() => document.body.innerText.includes("완료 안내 다시 듣기"));
+        const before = await page.evaluate(() => window.spoken.length);
+        await click("완료 안내 다시 듣기");
+        assert.equal(await page.evaluate(() => window.spoken.length), before+1);
+      }
+      await click("확인");
+      await page.waitForSelector(success, { hidden: true });
+    }
+    const normal = await page.evaluate(n => window.writes.slice(n), startCount);
+    assert.equal(normal.length,19);
+    assert.equal(new Set(normal.map(p=>p.requestId)).size,19);
+    assert.ok(normal.every((p,i)=>p.name === "여름 모자"+(i+1) && p.basePrice===23000 && p.shippingFee===3000 && p.freeShippingThreshold===50000));
+    console.log("일반 20회, 안내 중 10회 연타, 일시정지·분석 중 등록, 응답 유실 복구, 다시 듣기 통과", normalDuration, "ms");
     await page.evaluate(() => {
       [...document.querySelectorAll("label")]
         .find((el) => el.innerText.includes("연속 등록"))
@@ -691,12 +757,13 @@ async function run() {
       window.dropEnd = true;
     });
     await say("등록해 줘");
-    await page.waitForFunction(() => window.spoken.at(-1) === "등록 완료.");
+    await page.waitForFunction(() => window.spoken.at(-1) === "상품 등록이 완료되었습니다. 원피스입니다.");
+    const continuousAt = Date.now();
     await step("상품명");
     assert.ok(
       await page.$eval(
         "dialog[open] " + success,
-        (el) => el.innerText.includes("3종") && el.innerText.includes("30개"),
+        (el) => el.innerText.includes("원피스") && el.innerText.includes("30개"),
       ),
     );
     await checkPopup("next");
@@ -709,7 +776,18 @@ async function run() {
     assert.equal(await value("name"), "여름 모자");
     await page.waitForSelector(success, { hidden: true });
     assert.equal(await value("name"), "여름 모자");
-    console.log("일반·연속 등록 팝업, 2초 자동 닫힘, 안내 중 다음 상품 발화, 저장 오류·검증 실패·모의 등록 구분 통과");
+    const continuousDuration = Date.now() - continuousAt;
+    assert.ok(continuousDuration >= 2700 && continuousDuration < 3800);
+    console.log("연속 등록 완료 안내 중 다음 상품 발화, 저장 오류·검증 실패·모의 등록 구분 통과",continuousDuration,"ms");
+    await say("옵션 없이 2만 3천 원");
+    await step("확인");
+    await page.evaluate(() => { window.denied = true; window.track.onended(); });
+    await page.waitForFunction(() => document.querySelector("dialog").innerText.includes("마이크 다시 연결"));
+    await click("상품 등록하기");
+    await page.waitForSelector(success);
+    assert.ok(await page.$eval(success, el=>el.innerText.includes("여름 모자")));
+    console.log("마이크 연결 실패 중 등록 통과");
+    await click("확인");
     await click("취소");
     await page.evaluate(() => window.buyer());
     await page.waitForFunction(() => document.body.innerText.includes("옵션 선택"));

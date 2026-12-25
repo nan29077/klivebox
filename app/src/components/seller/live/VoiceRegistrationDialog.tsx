@@ -38,6 +38,7 @@ const examples = {
 
 type Props = {
   notice?: React.ReactNode;
+  recent?: React.ReactNode;
   p: Pending;
   voice: boolean;
   paused: boolean;
@@ -69,18 +70,14 @@ export default function VoiceRegistrationDialog(props: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [options, editOptions] = useState<string | null>(null);
   const [warning, warn] = useState("");
-  const [failures, setFailures] = useState<string[]>([]);
   const [editing, edit] = useState<Step | null>(null);
   const left = missing(p);
   const step = left[0] as Step | undefined;
   const active = editing ?? step;
   const valid = registrationError(p);
   const message = warning || props.error || (!step && valid);
-  useEffect(() => {
-    if (!message || message.includes("저장했어요")) return;
-    setFailures((list) => [...list.slice(-9), (step ? labels[step] : "확인") + " · " + message]);
-  }, [message, step]);
-  const ready = !step && !valid && options === null;
+  const ready = !(p.editing ? registrationError({ ...p, editing: undefined }) : valid) && options === null;
+  useEffect(() => { warn(""); }, [p]);
   useEffect(() => {
     if (dialog.current && !dialog.current.open) dialog.current.showModal();
   }, []);
@@ -133,12 +130,13 @@ export default function VoiceRegistrationDialog(props: Props) {
       ref={dialog}
       onCancel={(e) => {
         e.preventDefault();
-        props.cancel();
+        if (!props.notice) props.cancel();
       }}
       aria-labelledby="voice-question"
       className="fixed inset-0 z-[70] !m-auto max-h-[95dvh] scroll-pb-44 w-[calc(100%-1rem)] max-w-[560px] overflow-y-auto overscroll-contain rounded-3xl bg-white p-0 text-gray-900 shadow-2xl backdrop:bg-brand-950/60"
     >
       <div className="rounded-t-3xl bg-brand-700 px-4 py-3 text-white">
+        {props.recent}
         <div className="flex items-center justify-between text-sm font-bold">
           <span>{mock ? "모의 등록 · 미저장" : "방송 상품 등록"}</span>
           {voice && !paused && (
@@ -172,7 +170,7 @@ export default function VoiceRegistrationDialog(props: Props) {
           })}
         </ol>
         <h2 id="voice-question" tabIndex={-1} className="outline-none mt-3 break-keep text-xl font-extrabold">
-          {paused
+          {busy ? "상품을 저장하고 있어요" : paused
             ? "입력값을 보관하고 있어요"
             : voice
               ? askText(p)
@@ -180,11 +178,11 @@ export default function VoiceRegistrationDialog(props: Props) {
                 ? labels[step] + " 입력"
                 : "상품 정보를 확인해 주세요"}
         </h2>
-        {voice && step && (
+        {voice && !busy && !paused && step && (
           <p className="mt-1 text-sm text-brand-100">
             예){" "}
             {step === "stock" && p.variants.length > 1
-              ? "각각 10개 또는 전체 60개"
+              ? "각각 10개 또는 전체 " + p.variants.length * 10 + "개"
               : step === "shippingFee" && p.freeShippingThreshold
                 ? "3천 원"
                 : examples[step]}
@@ -201,7 +199,9 @@ export default function VoiceRegistrationDialog(props: Props) {
             마이크 다시 연결
           </button>
         )}
-        {voice && ready && <p className="text-brand-800">“등록해 줘” 또는 “이대로 등록”이라고 말해 주세요.</p>}
+        {ready && !busy && <p className="text-brand-800">
+          {voice && !paused && !props.reconnect && !step ? "“등록해 줘” 또는 “이대로 등록”이라고 말하거나 아래 버튼을 눌러 주세요." : "상품 정보를 확인하고 아래 등록 버튼을 눌러 주세요."}
+        </p>}
         {props.heard && <p className="break-words text-gray-600">들은 말 · {props.heard}</p>}
         {message &&
           (message.includes("저장했어요") ? (
@@ -211,18 +211,6 @@ export default function VoiceRegistrationDialog(props: Props) {
               {step ? labels[step] : "확인"} 단계 · {message}
             </p>
           ))}
-        {!!failures.length && (
-          <details className="text-xs text-gray-600">
-            <summary className="cursor-pointer">단계별 오류 기록 ({failures.length})</summary>
-            <ol>
-              {failures.map((cause, i) => (
-                <li key={i}>
-                  {i + 1}. {cause}
-                </li>
-              ))}
-            </ol>
-          </details>
-        )}
       </div>
       <fieldset disabled={busy || paused} className="min-w-0 space-y-2 p-3" onChangeCapture={() => warn("")}>
         {voice && step === "shippingFee" && (
@@ -503,9 +491,9 @@ export default function VoiceRegistrationDialog(props: Props) {
         </div>
       </fieldset>
       <fieldset disabled={busy} className="sticky bottom-0 grid grid-cols-2 gap-1.5 border-t bg-white p-3">
-        {ready && !paused && (
+        {ready && (
           <button className={primary + " col-span-2"} onClick={props.confirm}>
-            {mock ? "모의 등록 완료" : "확인하고 등록"}
+            {busy ? "저장 중…" : mock ? "모의 등록 완료" : "상품 등록하기"}
           </button>
         )}
         {!paused && (
