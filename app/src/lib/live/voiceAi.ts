@@ -12,7 +12,7 @@ const STT_MODELS = [process.env.VOICE_STT_MODEL || "gpt-4o-mini-transcribe", "wh
 export type HearResult = { ok: true; text: string } | { ok: false; error: string };
 
 /** WAV 소리 → 글. hint 는 자주 나올 말(부르는 말 등)을 알려 줘 알아듣기를 돕는다 */
-export async function transcribeVoice(apiKey: string, wav: Uint8Array, hint: string): Promise<HearResult> {
+export async function transcribeVoice(apiKey: string, wav: Uint8Array, hint: string, signal?: AbortSignal): Promise<HearResult> {
   let lastError = "음성 인식에 실패했어요.";
   for (const model of Array.from(new Set(STT_MODELS))) {
     const form = new FormData();
@@ -25,7 +25,7 @@ export async function transcribeVoice(apiKey: string, wav: Uint8Array, hint: str
         method: "POST",
         headers: { Authorization: `Bearer ${apiKey}` },
         body: form,
-        signal: AbortSignal.timeout(STT_TIMEOUT_MS),
+        signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(STT_TIMEOUT_MS)]) : AbortSignal.timeout(STT_TIMEOUT_MS),
         cache: "no-store",
       });
       if (res.ok) {
@@ -63,7 +63,7 @@ intent 종류
 숫자는 "2만 9천 원"=29000, "열 개"=10 처럼 아라비아 숫자로 바꾼다.`;
 
 /** 글 → 명령. AI 가 실패하면 규칙으로 뽑은 결과를 돌려준다 */
-export async function understandVoice(text: string, ai: { apiKey: string | null; model: string }): Promise<{ command: VoiceCommand; by: "rule" | "ai" }> {
+export async function understandVoice(text: string, ai: { apiKey: string | null; model: string }, signal?: AbortSignal): Promise<{ command: VoiceCommand; by: "rule" | "ai" }> {
   const byRule = ruleParse(text);
   // 규칙으로 분명하게 뽑힌 간단한 명령은 AI 를 부르지 않는다(빠르고 비용이 들지 않는다)
   const complete = byRule.kind !== "unknown" && !(byRule.kind === "register" && (!byRule.name || !byRule.price || byRule.stock === null));
@@ -82,7 +82,7 @@ export async function understandVoice(text: string, ai: { apiKey: string | null;
         response_format: { type: "json_object" },
         messages: [{ role: "system", content: SYSTEM_PROMPT }, { role: "user", content: text.slice(0, 400) }],
       }),
-      signal: AbortSignal.timeout(AI_TIMEOUT_MS),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(AI_TIMEOUT_MS)]) : AbortSignal.timeout(AI_TIMEOUT_MS),
       cache: "no-store",
     });
     if (!res.ok) return { command: byRule, by: "rule" };

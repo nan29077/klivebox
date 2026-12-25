@@ -120,13 +120,17 @@ function shippingCommands() {
   ]) {
     check(voice.ruleParse(text), { kind: "set_shipping", no: 3, shippingFee, freeShippingThreshold }, text);
   }
+  check(voice.ruleParse("3번 5만 원 이상 무료배송"), {kind:"set_threshold", no:3, freeShippingThreshold:50000}, "등록 후 무료배송 기준만 정정");
   for (const text of [
-    "3번 5만 원 이상 무료배송", "3번 배송비 100만 원", "3번 배송비 -100원", "3번 배송비 1.5원",
+    "3번 배송비 100만 원", "3번 배송비 -100원", "3번 배송비 1.5원",
     "3번 배송비 0원, 5만 원 이상 무료배송", "3번 배송비 3천 원, 1억 원 이상 무료배송",
     input + ", 배송비 100만 원", input + ", 배송비 3천 원, 0원 이상 무료배송", input + ", -5만 원 이상 무료배송",
     input + ", -15,500원 이상 무료배송", input + ", 배송비 3,00원", input + ", 조건부 무료배송",
   ]) {
     check(voice.ruleParse(text), { kind: "unknown" }, `잘못된 배송 조건은 기본값으로 대신하지 않음 — ${text}`);
+  }
+  for (const [wake, words] of [["루비", ["루비", "루비야", "헤이 루비", "Hey 루비"]], ["친구", ["친구", "친구야"]], ["헤이친구", ["헤이친구", "헤이 친구", "Hey 친구"]]]) {
+    for (const w of words) check(voice.findWake(w, wake), {found:true,rest:""}, "설정한 이름으로 부르기 " + w);
   }
   const missing = voice.ruleParse(input);
   check(missing, { kind: "register", ...item, shippingFee: null }, "배송비 미입력을 무료로 처리하지 않음");
@@ -145,16 +149,17 @@ function shippingCommands() {
   check(voice.missingFields(voice.ruleParse("꽃무늬 원피스 2만 9천 원")), ["stock", "shippingFee"], "한 번에 일부만 말하면 빠진 것만 묻기");
 
   const answer = text => voice.resolveAnswer("shippingFee", text, voice.ruleParse(text));
-  for (const text of ["배송비 3천 원", "삼천 원", "3,000", "삼천", "삼천이요", "3000이에요"]) {
+  for (const text of ["3000원", "3,000원", "3천 원", "삼천 원이요", "배송비 삼천 원", "삼천 원 삼천 원", "배송비 3천 원", "삼천 원", "3,000", "삼천", "삼천이요", "3000이에요"]) {
     check(answer(text), { kind: "fill", shippingFee: 3000 }, `배송비 답변 — ${text}`);
   }
   for (const text of ["무료배송", "무료", "무료예요", "0원"]) {
     check(answer(text), { kind: "fill", shippingFee: 0 }, `무료배송 답변 — ${text}`);
   }
+  check(voice.mergeFill(askFee, answer("삼천 원 사천 원")), askFee, "충돌하는 배송비는 기존 기준을 보존하고 다시 묻는다");
   check(voice.mergeFill(missing, answer("삼천 원")), paid, "배송비 질문에 금액만 답해도 상품 가격과 재고 보존");
   check(voice.mergeFill(askFee, answer("삼천 원")), conditional, "기준만 말한 뒤 배송비 답변 시 기준 보존");
   check(voice.mergeFill(free, voice.ruleParse("배송비 3천 원, 5만 원 이상 무료배송")), conditional, "등록 전 조건부 무료배송으로 정정");
-  check(voice.mergeFill(conditional, voice.ruleParse("배송비 3천 원")), paid, "등록 전 배송비만 다시 말하면 조건 해제");
+  check(voice.mergeFill(conditional, voice.ruleParse("배송비 3천 원")), conditional, "등록 전 배송비만 다시 말하면 조건 보존");
   check(voice.mergeFill(conditional, voice.ruleParse("무료배송")), free, "등록 전 무료배송으로 정정하면 조건 해제");
   check(voice.mergeFill(paid, voice.ruleParse("5만 원 이상 무료배송")), conditional, "유료 배송에 조건만 추가");
   check(voice.missingFields(voice.mergeFill(free, voice.ruleParse("5만 원 이상 무료배송"))), ["shippingFee"], "무료 배송에 조건만 추가하면 배송비 되묻기");
@@ -218,6 +223,7 @@ function stepByStep() {
 
 function shippingApprovals() {
   const { issueVoiceApproval, voiceApprovalId } = load("voiceApproval", {
+    "./voiceOptions": load("voiceOptions", { "../productInput": load("../productInput") }),
     "node:crypto": require("node:crypto"),
     "@/lib/productInput": load("../productInput"),
     "@/lib/live/liveShipping": load("liveShipping", { "@/lib/productInput": load("../productInput"), "@/lib/quickProductShipping": shipping }),
@@ -312,6 +318,16 @@ async function microphone() {
   speak(0, 12);
   check(clips.length, 3, "질문 뒤 약 170ms의 ‘네’도 확인 답변으로 전송");
   check(startedAt >= askedAt, true, "발화 시작 시각이 질문 이후인지 확인 가능");
+  const before = clips.length;
+  // 3개 음이 섞인 합성 음악과 연속 배경 잡음 위에서 긴 구간을 자른다.
+  for (let i = 0; i < 180; i++) {
+    const frame = Float32Array.from({length:4096},(_,j)=>{
+      const t = (4096*i+j)/rate;
+      return 0.12 * (Math.sin(1382*t) + Math.sin(1742*t) + Math.sin(2073*t)) + 0.06 * Math.sin(j*j);
+    });
+    node.onaudioprocess({inputBuffer:{getChannelData:()=>frame}});
+  }
+  check(clips.length>before && clips.slice(before).every(wav=>wav.size<4200*32+44),true,"연속 음악과 소음에도 답변 녹음 4.2초 이내");
   cleanup();
 }
 

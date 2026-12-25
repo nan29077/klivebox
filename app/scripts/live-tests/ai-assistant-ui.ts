@@ -106,7 +106,7 @@ const go = (page: any, path: string) => page.goto(origin + path, { waitUntil: "d
 const text = (page: any, t: string) => page.waitForFunction((s: string) => document.body.innerText.includes(s), {}, t);
 /** 비서가 질문을 끝내고 대답을 기다릴 때까지 */
 async function asked(page: any, question: string) {
-  await page.waitForFunction((q: string) => (window as any).__voices.at(-1)?.startsWith(q), {}, question);
+  await page.waitForFunction((q: string) => (window as any).__voices.at(-1)?.includes(q), {}, question);
   await pause(350);
   await page.waitForFunction(() => /답변을 기다리고 있어요|듣고 있어요/.test((document.querySelector("dialog[open]") as any)?.innerText ?? ""));
 }
@@ -188,7 +188,7 @@ async function main() {
     await pause(400);
     await say(page, "이 상품 정말 예쁘죠 여러분");
     ok("부르지 않은 말에는 반응하지 않음", !(await page.$("dialog[open]")));
-    const dialogText = () => page.$eval("dialog[open]", (d: any) => d.innerText);
+    const dialogText = () => page.$eval("dialog[open]", (d: any) => d.querySelector("input[name=name]").value + " " + d.innerText);
     const step = () => page.$eval('[data-testid="voice-steps"] [aria-current="step"]', (el: any) => el.innerText.trim());
     await say(page, "박스야");
     await asked(page, "상품명을 말해 주세요.");
@@ -198,8 +198,10 @@ async function main() {
     await asked(page, "상품명을 말해 주세요.");
     ok("다시 부르면 같은 질문을 한 번 더 읽음", (await page.evaluate(() => (window as any).__voices.filter((v: string) => v.startsWith("상품명")).length)) === 2);
     await say(page, "꽃무늬 원피스");
+    await asked(page, "옵션을 말해 주세요.");
+    await say(page, "없음");
     await asked(page, "가격을 말해 주세요.");
-    ok("상품명 다음에 가격을 물음", (await step()) === "가격" && (await dialogText()).includes("꽃무늬 원피스"));
+    ok("옵션 다음에 가격을 물음", (await step()) === "가격" && (await dialogText()).includes("꽃무늬 원피스"));
     await say(page, "2만 9천 원");
     await asked(page, "재고 수량을 말해 주세요.");
     ok("가격 다음에 재고를 물음", (await step()) === "재고" && (await dialogText()).includes("29,000원"));
@@ -215,20 +217,20 @@ async function main() {
     ok("다 답하면 내용을 보여 주고 확인", (await step()) === "확인" && (await page.evaluate(() => (window as any).__voices.at(-1))).includes("응 등록해 줘, 라고 말해 주세요"));
     const shippingText = () => page.$eval('[data-testid="voice-shipping"]', (el: any) => el.innerText);
     ok("“기본 배송비”라고 답하면 저장한 배송비와 기준액을 확인창에 표시", /3,500원[\s\S]*60,000원 이상 무료배송/.test(await shippingText()));
-    await page.click('dialog[open] button[aria-label="배송비 변경"]');
+    await page.focus('dialog[open] input[name="shippingFee"]');
     await click(page, "무료배송");
-    await click(page, "적용하고 다시 확인");
+    await click(page, "음성으로 전환");
     await asked(page, "등록할까요?");
     ok("확인창에서 무료배송으로 바꿔도 등록되지 않음", (await shippingText()).includes("무료배송") && !(await shippingText()).includes("60,000원"));
     await say(page, "4만 원 이상 무료배송");
-    await asked(page, "배송비를 말해 주세요.");
-    await page.click('dialog[open] button[aria-label="배송비 변경"]');
+    await asked(page, "기준 금액 미만의 배송비는 얼마인가요?");
+    await page.focus('dialog[open] input[name="shippingFee"]');
     await page.waitForSelector('dialog[open] input[name="freeShippingThreshold"]');
     ok("기준액만 말한 뒤 배송비를 화면에 입력해도 조건부 무료배송 유지",
       await page.$eval('dialog[open] input[name="freeShippingThreshold"]', (el: HTMLInputElement) => el.value === "40000") &&
       await page.$eval('dialog[open] input[name="shippingFee"]', (el: HTMLInputElement) => el.value === ""));
-    await setAmount(page, "shippingFee", "2500");
-    await click(page, "적용하고 다시 확인");
+    await page.type('dialog[open] input[name="shippingFee"]', "2500");
+    await click(page, "음성으로 전환");
     await asked(page, "등록할까요?");
     ok("입력한 금액과 앞서 말한 기준액을 함께 다시 확인", /2,500원[\s\S]*40,000원 이상 무료배송/.test(await shippingText()));
     await say(page, "배송비 3천 원, 5만 원 이상 무료배송");
@@ -249,6 +251,8 @@ async function main() {
     await say(page, "오늘만 3만 원에 드려요");
     ok("등록이 끝나면 다시 부를 때까지 방송 말에 반응하지 않음", !(await page.$("dialog[open]")));
     await say(page, "박스야 도자기 머그컵 만 오천 원");
+    await asked(page, "옵션을 말해 주세요.");
+    await say(page, "패스");
     await asked(page, "재고 수량을 말해 주세요.");
     ok("한 번에 말한 내용은 건너뛰고 빠진 것만 물음", (await dialogText()).includes("15,000원"));
     await say(page, "스무 개");
@@ -275,18 +279,19 @@ async function main() {
     await noise(page);
     ok("버튼을 누르기 전에는 듣지 않음", !(await page.$("dialog[open]")));
     await click(page, "말하기");
-    await asked(page, "상품명을 말해 주세요.");
+    await page.waitForSelector('dialog[open] input[name="name"]');
     ok("[말하기]를 누르면 부른 것처럼 상품명부터 물음", (await step()) === "상품명");
     await say(page, "마스크 50개입");
+    await asked(page, "옵션을 말해 주세요.");
+    await say(page, "단일 상품");
     await asked(page, "가격을 말해 주세요.");
     await say(page, "만 이천 원");
     await asked(page, "재고 수량을 말해 주세요.");
     await say(page, "백오십 개");
     await asked(page, "배송비를 말해 주세요.");
     await shot(page, "s3-버튼방식");
-    await page.waitForFunction(() => document.querySelector("dialog[open]")?.innerText.includes("대답하기를 눌러 주세요"));
-    ok("대답이 없으면 듣기를 멈추고 [대답하기] 안내", true);
-    await click(page, "대답하기");
+    await pause(8000);
+    ok("버튼 방식도 대답을 계속 기다림", (await dialogText()).includes("답변을 기다리고 있어요"));
     await pause(200);
     await say(page, "무료배송");
     await asked(page, "등록할까요?");
@@ -296,7 +301,7 @@ async function main() {
     const second = await prisma.product.findFirstOrThrow({ where: { sellerId: seller.id, name: "마스크 50개입", createdAt: { gte: began } } });
     ok("버튼 방식으로 확인한 내용을 그대로 저장", Number(second.basePrice) === 12000 && second.totalStock === 150 && second.freeShipping);
     await click(page, "말하기");
-    await asked(page, "상품명을 말해 주세요.");
+    await page.waitForSelector('dialog[open] input[name="name"]');
     await say(page, "방금 거 취소");
     await text(page, "방금 등록한 상품을 내렸어요");
     await prisma.product.delete({ where: { id: second.id } });

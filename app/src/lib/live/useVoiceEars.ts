@@ -14,9 +14,9 @@ export type EarState = "off" | "idle" | "waiting" | "hearing";
 const TARGET_RATE = 16_000;
 const FRAME = 4096;
 const PRE_ROLL_MS = 500;
-const END_SILENCE_MS = { wake: 900, button: 1300 } as const;
-const MAX_MS = { wake: 12_000, button: 15_000 } as const;
-const MIN_SPEECH_MS = 350;
+const END_SILENCE_MS = { wake: 240, button: 850 } as const;
+const MAX_MS = { wake: 3800, button: 7_000 } as const;
+const MIN_SPEECH_MS = 150;
 const ARM_WAIT_MS = 7_000;
 
 function toWav(chunks: Float32Array[], rate: number): Blob {
@@ -56,6 +56,8 @@ export function useVoiceEars(opts: {
   const [level, setLevel] = useState(0);
   const onSegmentRef = useRef(opts.onSegment);
   const replyRef = useRef(opts.waitingForAnswer);
+  const clearRef = useRef(() => {});
+  const reset = useCallback(() => clearRef.current(), []);
   const armRef = useRef(0);
   useEffect(() => { onSegmentRef.current = opts.onSegment; }, [opts.onSegment]);
   useEffect(() => { replyRef.current = opts.waitingForAnswer; }, [opts.waitingForAnswer]);
@@ -85,13 +87,23 @@ export function useVoiceEars(opts: {
     let lastLevelAt = 0;
     let startedAt = 0;
 
+    // 같은 마이크를 계속 열어 두고 이전 질문의 오디오만 즉시 폐기한다.
+    clearRef.current = () => {
+      capturing = false; chunks = []; pre.length = 0; armRef.current = 0;
+      loud = spoke = silent = took = startedAt = 0;
+      noise = 0.008;
+      setLevel(0);
+      if (node) setState("idle");
+      void ctx?.resume?.().catch(() => {});
+    };
+
     const finish = (rate: number) => {
       const out = chunks;
       capturing = false; chunks = []; pre.length = 0; loud = 0; armRef.current = 0;
       setState("idle");
       setLevel(0);
-      // 확인 단계의 짧은 "네", "응"도 받되 평상시 소음 기준은 유지한다.
-      if (out.length && spoke >= (replyRef.current ? 150 : MIN_SPEECH_MS)) {
+      // 짧은 호출명과 확인 단계의 "네", "응"도 받는다.
+      if (out.length && spoke >= MIN_SPEECH_MS) {
         onSegmentRef.current(toWav(out, rate), startedAt);
       }
     };
@@ -117,15 +129,15 @@ export function useVoiceEars(opts: {
         node = ctx.createScriptProcessor(FRAME, 1, 1);
         node.onaudioprocess = (e) => {
           // 비서가 질문하는 동안에는 재생음과 직전 발화를 다음 녹음에 섞지 않는다.
-          if (prompting?.current) {
+          if (prompting?.current || document.hidden) {
             if (capturing || armRef.current) { setState("idle"); setLevel(0); }
             capturing = false; chunks = []; pre.length = 0; loud = 0; armRef.current = 0;
             return;
           }
           // 버튼을 누르기 전 방송 소리와 지난 녹음은 다음 요청에 포함하지 않는다.
-          if (closed || (mode === "button" && !armRef.current)) return;
+          if (closed || (mode === "button" && !replyRef.current && !armRef.current)) return;
           const now = Date.now();
-          if (!capturing && mode === "button" && now - armRef.current > ARM_WAIT_MS) {
+          if (!capturing && !replyRef.current && mode === "button" && now - armRef.current > ARM_WAIT_MS) {
             finish(rate);
             return;
           }
@@ -133,7 +145,9 @@ export function useVoiceEars(opts: {
           let sum = 0;
           for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
           const rms = Math.sqrt(sum / data.length);
-          const threshold = Math.max(0.012, noise * 3);
+          const threshold = Math.max(0.012, noise * 2.4);
+          // 일정한 배경음은 발화 중에도 추적하되 짧은 첫 음절에 둔감해지지 않게 한다.
+          if (capturing && took > (replyRef.current ? 900 : 450)) noise = noise * 0.91 + Math.min(rms, 0.08) * 0.09;
           const speech = rms > threshold;
           if (now - lastLevelAt > 150) { lastLevelAt = now; setLevel(Math.min(1, rms * 12)); }
 
@@ -153,11 +167,19 @@ export function useVoiceEars(opts: {
           chunks.push(data);
           took += frameMs;
           if (speech) { spoke += frameMs; silent = 0; } else silent += frameMs;
-          if (silent >= END_SILENCE_MS[mode] || took >= MAX_MS[mode]) finish(rate);
+          if (silent >= (replyRef.current ? 520 : END_SILENCE_MS[mode]) || took >= (replyRef.current ? 4000 : MAX_MS[mode])) finish(rate);
         };
         source.connect(node);
         node.connect(ctx.destination);
         if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+        stream.getAudioTracks?.().forEach(track => {
+          track.onended = () => {
+            if (closed) return;
+            release();
+            setState("off");
+            setError("마이크 연결이 끊겼어요. 직접 입력하거나 마이크를 다시 연결해 주세요.");
+          };
+        });
         setError(null);
         setState("idle");
       } catch (e) {
@@ -174,11 +196,12 @@ export function useVoiceEars(opts: {
     document.addEventListener("visibilitychange", wake);
     return () => {
       closed = true;
+      clearRef.current = () => {};
       document.removeEventListener("visibilitychange", wake);
       release();
       setState("off");
     };
   }, [opts.enabled, opts.mode, opts.prompting]);
 
-  return { state, error, level, arm };
+  return { state, error, level, arm, reset };
 }

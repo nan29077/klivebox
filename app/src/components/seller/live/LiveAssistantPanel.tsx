@@ -49,7 +49,7 @@ function RegistrationExample({ wakeWord }: { wakeWord: string }) {
           음성 등록 예시
         </figcaption>
         <p className="self-end rounded-2xl rounded-br-sm bg-brand-700 px-3 py-1.5 text-[13px] font-bold text-white sm:text-sm"><span className="sr-only">셀러 </span>{wakeWord}</p>
-        {[["상품명을 말해 주세요.", "꽃무늬 원피스"], ["가격을 말해 주세요.", "2만 9천 원"], ["재고 수량을 말해 주세요.", "10개"], ["배송비를 말해 주세요.", "3천 원"]].map(([ask, reply]) => (
+        {[["상품명을 말해 주세요.", "꽃무늬 원피스"], ["옵션을 말해 주세요.", "없음"], ["가격을 말해 주세요.", "2만 9천 원"], ["재고 수량을 말해 주세요.", "10개"], ["배송비를 말해 주세요.", "3천 원"]].map(([ask, reply]) => (
           <div key={ask} className="flex items-center justify-between gap-2 text-[13px] font-semibold sm:text-sm">
             <p className="rounded-2xl rounded-bl-sm border border-brand-100 bg-white px-3 py-1.5"><span className="sr-only">AI 비서 </span>{ask}</p>
             <p className="rounded-2xl rounded-br-sm bg-brand-700 px-3 py-1.5 text-white"><span className="sr-only">셀러 </span>{reply}</p>
@@ -101,7 +101,9 @@ export default function LiveAssistantPanel() {
   const close = () => { setOpen(false); setReload((n) => n + 1); };
   const manage = () => { close(); document.getElementById("live-only-products")?.scrollIntoView({ behavior: "smooth" }); };
   // 채널 방송실은 주소에 방 정보가 있어야 하므로 이 화면 위에 바로 연다
-  const start = () => { if (hostRoom) setOpen(true); else router.push("/seller/live/assistant"); };
+  const start = () => {
+    try { sessionStorage.setItem("klb.assistant.open", String(Date.now())); } catch {}
+    if (hostRoom) setOpen(true); else router.push("/seller/live/assistant"); };
   return (
     <div className="space-y-4 break-keep pb-4 text-gray-900 [overflow-wrap:anywhere] sm:space-y-5">
       <section className="grid overflow-hidden rounded-2xl border border-brand-100 bg-white md:grid-cols-2">
@@ -113,7 +115,7 @@ export default function LiveAssistantPanel() {
             방송 중에도 <span className="text-brand-600">말로 상품 등록</span>
           </p>
           <p className="mt-2 max-w-[24rem] text-[13px] leading-relaxed text-gray-600 sm:text-sm">
-            “{wakeWord}”라고 부르면 상품명, 가격, 재고 수량, 배송비를 하나씩 물어봐요. 다 답하면 내용을 보여 드리고
+            “{wakeWord}”라고 부르면 상품명, 옵션, 가격, 재고 수량, 배송비를 하나씩 물어봐요. 다 답하면 내용을 보여 드리고
             <strong className="font-bold text-gray-900"> 확인하신 뒤에만 </strong>
             방송 화면과 셀러샵에 상품이 올라가요.
           </p>
@@ -126,7 +128,7 @@ export default function LiveAssistantPanel() {
           </button>
           <p className="mt-3 flex items-start gap-1.5 text-xs leading-relaxed text-gray-600">
             <Smartphone size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
-            촬영용 기기와 별도로 휴대폰·태블릿·PC에서 열어 주세요.
+            화면을 열면 부르는 말 모드에서 마이크 듣기를 시작해요. 촬영용 기기와 다른 기기를 사용하세요.
           </p>
           <nav aria-label="AI 비서 바로가기" className="mt-2 flex flex-wrap gap-x-4 text-[13px] font-bold text-brand-700">
             <a href="#assistant-settings" className="flex min-h-10 items-center gap-1 hover:underline"><Settings2 size={15} aria-hidden="true" /> 부르는 말 설정</a>

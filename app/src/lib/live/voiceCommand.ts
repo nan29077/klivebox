@@ -4,8 +4,6 @@
 import { FREE_SHIPPING_THRESHOLD_MAX, SHIPPING_FEE_MAX } from "../quickProductShipping";
 
 export const DEFAULT_WAKE_WORD = "박스야";
-/** 부른 뒤 이 시간 동안은 다시 부르지 않아도 명령으로 받는다 */
-export const WAKE_AWAKE_MS = 20_000;
 export const VOICE_PRICE_MIN = 100;
 export const VOICE_PRICE_MAX = 10_000_000;
 
@@ -27,6 +25,7 @@ export type VoiceCommand =
   | { kind: "confirm" }
   | { kind: "retry" }
   | { kind: "cancel_last" }
+  | { kind: "set_threshold"; no: number; freeShippingThreshold: number }
   | { kind: "set_shipping"; no: number; shippingFee: number; freeShippingThreshold: number | null }
   | { kind: "set_price"; no: number; price: number }
   | { kind: "set_stock"; no: number; stock: number }
@@ -80,7 +79,8 @@ function soften(s: string): string {
  */
 export function findWake(text: string, wakeWord: string): { found: boolean; rest: string } {
   const none = { found: false, rest: "" };
-  const wake = squash(cleanWakeWord(wakeWord));
+  const wake = squash(cleanWakeWord(wakeWord)).replace(/^hey(?=.)/, "헤이");
+  if (wake !== "hey") text = text.replace(/(^|[.!?。？！])\s*(?:hey|헤이)[\s,]*/gi, wake.startsWith("헤이") ? "$1헤이" : "$1");
   const calls = wake.length >= 3 && /[야아]$/.test(wake);
   const stem = soften(calls ? wake.slice(0, -1) : wake);
   const allow = stem.length >= 3 ? 1 : 0;
@@ -320,7 +320,8 @@ export function ruleParse(input: string): VoiceCommand {
     const rs = squash(rest);
     if (mentionsShipping(rest)) {
       const shipping = readShipping(rest);
-      if (!shipping || shipping.rest || shipping.shippingFee === null) return { kind: "unknown" };
+      if (!shipping || shipping.rest) return { kind: "unknown" };
+      if (shipping.shippingFee === null) return shipping.freeShippingThreshold ? { kind: "set_threshold", no, freeShippingThreshold: shipping.freeShippingThreshold } : { kind: "unknown" };
       const { shippingFee, freeShippingThreshold } = shipping;
       return { kind: "set_shipping", no, shippingFee, freeShippingThreshold };
     }
@@ -418,6 +419,14 @@ export function fillAnswer(field: VoiceField | undefined, answer: string): Voice
   if (field === "shippingFee") {
     if (/^\s*\.\d/.test(answer)) return { kind: "unknown" };
     const free = text.replace(/공짜/, "무료");
+    // 받아쓰기가 한 구간에 같은 금액을 여러 번 돌려준 경우에만 하나로 합친다.
+    const amounts = free.split(/원(?:이요|요|입니다)?[\s,.]*/);
+    if (amounts.length >= 3 && amounts.pop() === "") {
+      const values = amounts.map(a => a.replace(/^(?:배송비|택배비)(?:는|가)?\s*/, ""))
+        .map(a => new RegExp("^" + MONEY + "$").test(a.trim()) ? parseKoreanNumber(a) : null);
+      const fee = values[0];
+      return validShippingFee(fee) && values.every(v => v === fee) ? { kind: "fill", shippingFee: fee } : { kind: "unknown" };
+    }
     // “3천 원, 5만 원 이상 무료배송”의 앞 금액도 판매가가 아니라 배송비다.
     const [labeled, asked] = [free, "배송비 " + free].map((t) => {
       const c = ruleParse(t);
@@ -454,6 +463,12 @@ export function resolveAnswer(
 ): VoiceCommand {
   if (command.kind === "confirm" || command.kind === "retry") return command;
   const said = tidy(text.replace(/^[\s,]*아니(?:야|요)?[\s,]+/, ""));
+  const threshold = /^무료\s*배송\s*기준(?:액|\s*금액)?(?:은|을|이)?\s*(.+?)\s*원(?:으로|이요|요)?(?:\s*(?:바꿔|해)\s*줘)?$/.exec(said);
+  if (threshold && !isVoiceQuestionOrNegation(text)) {
+    const value = parseKoreanNumber(threshold[1]);
+    return validThreshold(value) ? { kind: "fill", freeShippingThreshold: value } : { kind: "unknown" };
+  }
+  if (/^무료\s*배송\s*기준(?:액)?\s*(?:없음|없애|삭제|해제)/.test(said) && !isVoiceQuestionOrNegation(text)) return { kind: "fill", freeShippingThreshold: null };
   if (NAME_LABEL.test(said) && !findPrice(said) && !/재고|수량/.test(said)) return fillAnswer("name", text.replace(/^[\s,]*아니(?:야|요)?[\s,]+/, ""));
   if (field === "name") {
     const onlyCount = command.kind === "fill" && command.name === undefined && command.price === undefined && command.shippingFee === undefined
@@ -467,6 +482,7 @@ export function resolveAnswer(
     }
     const answer = fillAnswer(field, text);
     if (answer.kind === "fill") return answer;
+    if ((text.match(/원/g)?.length ?? 0) > 1 && !/이상|가격|판매가/.test(text)) return { kind: "unknown" };
     if (!mentionsShipping(text) && !/가격|값|재고|수량|상품명|등록|개/.test(text) && /원|무료|마이너스|\d|[천만억백십]/.test(text)) {
       return { kind: "unknown" };
     }
@@ -500,10 +516,10 @@ export function mergeFill(pending: VoiceDraft, next: VoiceCommand): VoiceDraft {
   if (next.kind !== "fill" && next.kind !== "register") return pending;
   let { shippingFee, freeShippingThreshold } = pending;
   if (next.shippingFee != null) {
-    // 기준만 말해서 기본 배송비를 되묻는 중에 답하면 앞서 말한 기준을 보존한다.
-    const answeringFee = shippingFee === null && next.shippingFee > 0;
     shippingFee = next.shippingFee;
-    freeShippingThreshold = next.freeShippingThreshold ?? (answeringFee ? freeShippingThreshold : null);
+    freeShippingThreshold = shippingFee === 0 ? null : next.freeShippingThreshold ?? freeShippingThreshold;
+  } else if (next.kind === "fill" && next.freeShippingThreshold === null) {
+    freeShippingThreshold = null;
   } else if (next.freeShippingThreshold != null) {
     freeShippingThreshold = next.freeShippingThreshold;
     if (shippingFee === 0) shippingFee = null;

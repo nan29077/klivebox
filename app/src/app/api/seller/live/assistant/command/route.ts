@@ -10,6 +10,7 @@ import { isNameCardPath, nameCardPath } from "@/lib/live/nameCardShared";
 import { endManualLiveTx, lockManualLive } from "@/lib/live/manualLive";
 import { saveSellerShippingDefaults, sellerShippingDefaults } from "@/lib/live/liveOnlyProduct";
 import { liveShippingData, parseLiveShipping, productShipping } from "@/lib/live/liveShipping";
+import { issueVoiceApproval } from "@/lib/live/voiceApproval";
 import { SHOP_TARGET } from "@/lib/live/assistantShared";
 import { startShopLive } from "@/lib/live/shopLive";
 import { cleanPhotoUrl, loadTarget, requireAssistantSeller, saveSellerWakeWord, sellerWakeWord, type AssistantRow } from "@/lib/live/assistantServer";
@@ -80,6 +81,7 @@ export async function GET(req: NextRequest) {
       sellerShippingDefaults(seller.id),
     ]);
     return NextResponse.json({
+      sellerId: seller.id,
       wakeWord,
       shippingDefaults,
       aiReady: Boolean(cfg?.apiKey),
@@ -102,6 +104,10 @@ export async function POST(req: NextRequest) {
     const action = String(body.action || "");
     const fail = (message: string, status = 400) => NextResponse.json({ error: message }, { status });
 
+    if (action === "confirm_draft") {
+      const approval = issueVoiceApproval(seller.id, JSON.stringify(body.draft));
+      return approval ? NextResponse.json({ approval }) : fail("상품 정보와 옵션별 재고를 다시 확인해 주세요.");
+    }
     if (action === "set_wake") {
       const word = typeof body.wakeWord === "string" ? body.wakeWord.replace(/\s+/g, "") : "";
       if (!/^[0-9A-Za-z가-힣]{2,10}$/.test(word)) return fail("부르는 말은 한글·영문·숫자 2~10자로 정해 주세요.");
@@ -151,6 +157,10 @@ export async function POST(req: NextRequest) {
       if (!product.isLiveOnly || product.sellerId !== seller.id) {
         return fail("미리 등록해 둔 상품은 여기서 바꿀 수 없어요. 상품 관리에서 고쳐 주세요.", 403);
       }
+      if (["set_price", "set_stock", "add_stock", "sold_out"].includes(action) &&
+          await tx.productVariant.count({ where: { productId: product.id, isActive: true } })) {
+        return fail("옵션 상품은 상품 관리에서 옵션별 가격과 재고를 변경해 주세요.");
+      }
       if (cancel) {
         if (product.createdAt < current.since) {
           return fail("이번 방송 전에 등록한 상품이에요. 방송 상품 목록에서 직접 내려 주세요.", 409);
@@ -176,8 +186,13 @@ export async function POST(req: NextRequest) {
           await tx.liveStreamProduct.update({ where: { id: row.linkId }, data: { livePrice: null } });
         }
         await updateCardProduct(tx, product, { basePrice: price });
-      } else if (action === "set_shipping") {
-        await tx.product.update({ where: { id: product.id }, data: liveShippingData(parseLiveShipping(body)) });
+      } else if (action === "set_shipping" || action === "set_threshold") {
+        const currentShipping = productShipping(product);
+        const shipping = action === "set_threshold"
+          ? { shippingFee: currentShipping.shippingFee, freeShippingThreshold: body.freeShippingThreshold }
+          : { shippingFee: body.shippingFee, freeShippingThreshold: body.shippingFee === 0 ? null :
+              body.freeShippingThreshold === undefined ? currentShipping.freeShippingThreshold : body.freeShippingThreshold };
+        await tx.product.update({ where: { id: product.id }, data: liveShippingData(parseLiveShipping(shipping)) });
       } else if (action === "set_stock" || action === "sold_out") {
         const stock = action === "sold_out" ? 0 : parseStock(body.stock, "재고");
         await tx.product.update({ where: { id: product.id }, data: { totalStock: stock } });

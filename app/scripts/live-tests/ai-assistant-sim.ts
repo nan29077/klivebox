@@ -370,7 +370,71 @@ async function main() {
       else await prisma.setting.deleteMany({ where: { key } });
     }
   }
+  await optionOrders();
   console.log(`\n통과 ${pass} · 실패 ${fail}`);
+}
+
+async function optionOrders() {
+  ROOM = "";
+  const { blank, applyAnswer, changeVariant } = require("@/lib/live/voiceRegistration");
+  const cart = require("@/app/api/cart/route");
+  const orders = require("@/app/api/orders/route");
+  const { voidPendingOrder } = require("@/lib/orderStock");
+  const seller = await mkSeller("옵션 주문 격리 검증");
+  SESSION = session(seller.user);
+  const sellerId = seller.profile.id;
+  const { id: liveId } = await mkLive(sellerId);
+  let p = blank();
+  for (const answer of ["꽃무늬 원피스", "색상 빨강 파랑 사이즈 S M L", "23000원", "각각 10개", "5만 원 이상 무료배송", "삼천 원 삼천 원"]) {
+    const response = await hear(answer, { asking: require("@/lib/live/voiceRegistration").missing(p)[0] });
+    p = applyAnswer(p, response.data.text, response.data.command);
+  }
+  check("단계별 응답에 재호출 없이 6개 조합과 총재고 60개 보존", p.variants.length === 6 && p.stock === 60 && p.price === 23000 && p.shippingFee === 3000 && p.freeShippingThreshold === 50000, p);
+  p = changeVariant(changeVariant(changeVariant(p, 0, {price:49999}), 1, {price:50000}), 2, {stock:0});
+  const draft = { ...p, liveId, requestId: randomUUID() };
+  const approval = (await hear("등록해 줘", {awake:true, draft})).data.approval;
+  const body = { ...draft, basePrice: draft.price, approval };
+  check("승인 뒤 옵션 가격을 바꾸면 거부", (await quick({...body, variants:changeVariant(p,0,{price:1}).variants})).status === 409);
+  const saved = await quick(body);
+  check("음성 확인 후 옵션 상품 저장", saved.status === 200, saved);
+  const second = (await command({ action:"confirm_draft", draft })).data.approval;
+  check("같은 초안의 손입력 재승인도 중복 생성 방지", !!second && (await quick({...body,approval:second})).data.code === "VOICE_ALREADY_REGISTERED");
+  const productId = saved.data.product.id;
+  const read = () => prisma.product.findUniqueOrThrow({where:{id:productId},include:{variants:{orderBy:{sortOrder:"asc"}}}});
+  const product = await read();
+  check("판매 옵션 조합과 품절 · 총수량", product.totalStock === 50 && product.variants.length === 6 && product.variants[0].name === "빨강/S" && product.variants[2].stock === 0);
+  const shippingUpdate = (action: string, data: any) => command({liveId, productId, no:1, action, ...data});
+  await shippingUpdate("set_threshold", {freeShippingThreshold:70000});
+  await shippingUpdate("set_shipping", {shippingFee:3500});
+  const revised = await read();
+  check("등록 후 기준과 배송비를 독립적으로 변경", Number(revised.shippingFee)===3500 && Number(revised.freeShippingThreshold)===70000);
+  await shippingUpdate("set_shipping", {shippingFee:3000, freeShippingThreshold:50000});
+  const manualDraft = {...draft,requestId:randomUUID(),name:"직접 등록"};
+  const manualToken = (await command({action:"confirm_draft",draft:manualDraft})).data.approval;
+  check("음성 없이 화면 확인만으로 옵션 상품 등록", (await quick({...manualDraft,basePrice:manualDraft.price,approval:manualToken})).status===200);
+  const buyer = await mkUser("BUYER","옵션 구매");
+  await prisma.buyerProfile.create({data:{userId:buyer.id}});
+  SESSION = session(buyer);
+  const add = (variantId?:string) => cart.POST(jreq("/api/cart","POST",{sellerId, productId, variantId, liveStreamId:liveId, quantity:1}));
+  check("옵션 미선택 · 품절 담기 차단", (await add()).status === 400 && (await add(product.variants[2].id)).status === 409);
+  for (const [i, price, shippingFee] of [[0,49999,3000],[1,50000,0]]) {
+    const variantId = product.variants[i].id;
+    const added = await out(await add(variantId));
+    const line = (await out(await cart.GET(new Request("http://localhost/api/cart")))).data.items.find((l:any)=>l.variantId===variantId);
+    check("장바구니 옵션가 " + price, added.status === 201 && line?.variant.price === price, added);
+    const request = {sellerId, items:[{productId,variantId,quantity:1,cartItemId:line.id,liveStreamId:liveId, price:1}],
+      shippingName:"검사",shippingPhone:"01000000000",shippingAddress:"서울 시험로 1", expectedTotal: price+shippingFee};
+    const result = await out(await orders.POST(jreq("/api/orders","POST",request)));
+    const order = result.data.order;
+    check(price + "원 주문 배송비 " + shippingFee + "원과 결제금액", result.status === 201 && order.shippingFee === shippingFee && order.finalAmount === price+shippingFee && order.items[0].price === price, result);
+    if (!order) continue;
+    const after = await read();
+    check("선택 옵션과 총재고 차감", after.totalStock === 49 && after.variants[i].stock === 9);
+    const first = await voidPendingOrder(order.id);
+    const again = await voidPendingOrder(order.id);
+    const restored = await read();
+    check("미결제 취소 두 번에도 재고 1회 복구", first==="VOIDED" && again==="ALREADY" && restored.totalStock===50 && restored.variants[i].stock===10);
+  }
 }
 
 main().catch((e) => { console.error(e); fail++; }).finally(async () => { await prisma.$disconnect(); process.exit(fail ? 1 : 0); });

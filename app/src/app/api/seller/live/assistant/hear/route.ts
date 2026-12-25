@@ -30,19 +30,23 @@ export async function POST(req: NextRequest) {
     if (audio.size > MAX_BYTES) return NextResponse.json({ error: "말이 너무 길어요. 조금 짧게 나눠 말해 주세요." }, { status: 400 });
     if (audio.size < MIN_BYTES) return NextResponse.json({ heard: false });
     const mode = form?.get("mode") === "wake" ? "wake" : "button";
-    const awake = form?.get("awake") === "1";
+    const asking = form?.get("asking");
+    const field = VOICE_FIELDS.find(f => f === asking);
+    const awake = form?.get("awake") === "1" || !!field || asking === "options";
 
-    const cfg = await getOpenAiConfig();
+    const [cfg, wakeWord] = await Promise.all([getOpenAiConfig(), sellerWakeWord(seller.id)]);
     if (!cfg.apiKey) {
       return NextResponse.json({ error: "음성 인식에 쓸 AI 키가 아직 등록되지 않았어요. K 라이브 박스 고객센터로 문의해 주세요." }, { status: 503 });
     }
-    const wakeWord = await sellerWakeWord(seller.id);
-    const heard = await transcribeVoice(cfg.apiKey, new Uint8Array(await audio.arrayBuffer()), HINT(wakeWord));
+    const heard = await transcribeVoice(cfg.apiKey, new Uint8Array(await audio.arrayBuffer()), HINT(wakeWord), req.signal);
     if (!heard.ok) {
       console.error("[assistant/hear] 음성 인식 실패", heard.error);
       return NextResponse.json({ error: "지금은 말을 알아듣지 못했어요. 잠시 뒤 다시 말해 주세요." }, { status: 502 });
     }
     let text = heard.text;
+    if (form?.get("testWake") === "1") {
+      return NextResponse.json({ text, woke: findWake(text, wakeWord).found && text !== HINT(wakeWord) });
+    }
     if (!text || text.replace(/[\s.]/g, "") === HINT(wakeWord).replace(/[\s.]/g, "")) return NextResponse.json({ heard: false });
 
     let woke = false;
@@ -50,14 +54,14 @@ export async function POST(req: NextRequest) {
     const wake = findWake(text, wakeWord);
     if (wake.found) { woke = true; text = wake.rest; }
     else if (mode === "wake" && !awake) return NextResponse.json({ heard: false });
-    if (!text) return NextResponse.json({ heard: true, woke, text: "", command: { kind: "unknown" } });
+    if (!text || (woke && /^(?:상품\s*)?등록(?:하기|할게|해\s*줘)?[.!]*$/.test(text))) return NextResponse.json({ heard: true, woke, text: "", command: { kind: "unknown" } });
 
     // 상품명·가격·재고·배송비를 하나씩 묻는 중이면 그 질문의 대답으로 먼저 읽는다(빠르고 AI 비용이 들지 않는다).
-    const field = VOICE_FIELDS.find((f) => f === form?.get("asking"));
+    if (asking === "options") return NextResponse.json({ heard: true, woke, text, command: ruleParse(text), by: "rule" });
     const answer = field ? resolveAnswer(field, text, ruleParse(text)) : null;
     const { command, by } = answer && (answer.kind !== "unknown" || field === "shippingFee")
       ? { command: answer, by: "rule" as const }
-      : await understandVoice(text, { apiKey: cfg.apiKey, model: cfg.model });
+      : await understandVoice(text, { apiKey: cfg.apiKey, model: cfg.model }, req.signal);
     // 화면에 표시한 상품과 확인 답변이 모두 있어야 등록할 수 있다.
     const approval = command.kind === "confirm" && isVoiceConfirmation(text)
       ? issueVoiceApproval(seller.id, form?.get("draft")) : null;

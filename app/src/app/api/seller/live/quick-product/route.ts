@@ -12,6 +12,7 @@ import { SHOP_TARGET } from "@/lib/live/assistantShared";
 import { nameCardPath } from "@/lib/live/nameCardShared";
 import { pickNameCardDesign } from "@/lib/live/nameCardDesigns";
 import { liveShippingData, parseLiveShipping } from "@/lib/live/liveShipping";
+import { validateVoiceOptions } from "@/lib/live/voiceOptions";
 import { voiceApprovalId } from "@/lib/live/voiceApproval";
 
 export const dynamic = "force-dynamic";
@@ -56,7 +57,8 @@ export async function POST(req: NextRequest) {
     const shipping = parseLiveShipping(body);
 
     const liveId = typeof body.liveId === "string" ? body.liveId : "";
-    const approvalId = voiceApprovalId(seller.id, { liveId, name, price: basePrice, stock, ...shipping }, body.approval);
+    const options = validateVoiceOptions(body, stock);
+    const approvalId = voiceApprovalId(seller.id, { liveId, name, price: basePrice, stock, ...shipping, ...options }, body.approval);
     if (!approvalId) {
       return NextResponse.json({ error: "상품명·가격·재고·배송비를 확인하고 “응, 등록해 줘”라고 다시 말해 주세요." }, { status: 409 });
     }
@@ -64,7 +66,7 @@ export async function POST(req: NextRequest) {
     const thumbnail = cleanPhotoUrl(body.thumbnail);
     const design = pickNameCardDesign();
     // 같은 확인으로 두 번 요청해도 products.slug 의 고유 제약으로 한 번만 등록된다.
-    const slug = name.toLowerCase().replace(/[^a-z0-9가-힣]/g, "-").replace(/-+/g, "-").slice(0, 190 - approvalId.length) + "-" + approvalId;
+    const slug = "assistant-" + seller.id + "-" + approvalId;
 
     const result = await transactionWithRetry(prisma, async (tx) => {
       // 같은 방송의 동시 등록·종료와 겹쳐도 상품 번호와 소개 상품이 어긋나지 않게 방송(셀러) 줄을 먼저 잠근다.
@@ -83,6 +85,10 @@ export async function POST(req: NextRequest) {
           isActive: true, isApproved: true, // 셀러 직접 등록 상품은 승인 대기 없이 바로 판매(상품 등록과 같음)
           isLiveOnly: true, isVoiceRegistered: true, nameCardDesign: design,
           ...liveShippingData(shipping),
+          ...(options.variants.length > 0 && {
+            optionGroups: JSON.stringify(options.optionGroups),
+            variants: { create: options.variants.map((v, sortOrder) => ({ ...v, sortOrder })) },
+          }),
         },
         select: { id: true },
       });
