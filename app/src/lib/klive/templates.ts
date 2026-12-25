@@ -1,6 +1,10 @@
-import { CHAT_EFFECTS } from "@/lib/live/chatEffects";
+import { sceneArt } from "./art";
+import {
+  CHAT_EFFECTS,
+  effectStickerSrc as chatArt,
+} from "@/lib/live/chatEffects";
 import { roomEffects } from "@/lib/live/roomEffects";
-import { layerSchema, stickers, type Layer } from "./model";
+import { effectName, layerSchema, stickers, type Layer } from "./model";
 
 export const groups = [
   "텍스트",
@@ -17,27 +21,27 @@ type Group = (typeof groups)[number];
 type Design = { name: string; group: Group; layers: Layer[] };
 const words = (s: string) => s.split("|");
 const ink = [
-  "#173461",
-  "#7b2952",
-  "#163932",
-  "#1e2737",
-  "#712111",
-  "#351257",
-  "#004280",
-  "#393d72",
-  "#62371a",
-  "#122546",
+  "#1558ea",
+  "#152654",
+  "#0069b8",
+  "#d92f58",
+  "#1238bd",
+  "#22577c",
+  "#1058c6",
+  "#563baf",
+  "#0c1c40",
+  "#a52e63",
 ];
 const gold = [
-  "#ffc428",
-  "#ff84b7",
-  "#72eacb",
-  "#e6e2d6",
-  "#ff7c58",
-  "#bd98ff",
-  "#7ecaff",
-  "#aaafff",
-  "#f2d696",
+  "#ffdc68",
+  "#77e2ff",
+  "#ffd4e1",
+  "#fff1a3",
+  "#8bf6f4",
+  "#95f1e2",
+  "#a5deff",
+  "#ffc1e0",
+  "#ffd396",
   "#ffebb8",
 ];
 const text = words(
@@ -58,7 +62,6 @@ const priceLabels = words(
 const frames = words(
   "폴라로이드|원형 초상|여권 사진|더블 라인|네온 액자|우표|메모 카드|패션 화보|파노라마|둥근 창|가로 필름|모서리 강조|썸네일|세로 룩북|테이프|정사각 앨범|와이드 뷰|슬림 카드|미니 배지|전면 테두리",
 );
-const chatArt = (id: string) => "/hq/chat-effects/" + id + ".webp";
 const presets: Design[] = [];
 function add(group: Group, name: string, ...ls: Partial<Layer>[]) {
   const i = presets.filter((d) => d.group === group).length;
@@ -66,6 +69,7 @@ function add(group: Group, name: string, ...ls: Partial<Layer>[]) {
     layerSchema.parse({
       bg: ink[i % 10],
       color2: gold[i % 10],
+      bg2: i % 2 ? "#1558ea" : "#1238bd",
       ...v,
       id: "p" + i + "_" + j,
     }),
@@ -165,10 +169,13 @@ for (const a of [
     w: 27,
     h: 15.19,
     ratio: true,
+    x: 18,
+    y: 50,
+    contain: true,
     motion: 9,
   });
 for (const [i, e] of CHAT_EFFECTS.entries())
-  add("방송 효과", e.label, {
+  add("방송 효과", effectName(e.label, "스티커"), {
     kind: "effect",
     text: e.text,
     art: e.id,
@@ -178,38 +185,17 @@ for (const [i, e] of CHAT_EFFECTS.entries())
     h: 28.13,
     shadow: 9,
     outline: 3,
-    y: 38,
+    y: 61,
     motion: [12, 9, 15, 8, 14][i % 5],
     duration: 5,
     exit: "페이드",
   });
-export const particleArt = [
-  "❄",
-  "🌸",
-  "🍁",
-  "💧",
-  "🍃",
-  "🎄",
-  "🎆",
-  "🧧",
-  "🌕",
-  "🎉",
-  "⏰",
-  "🔥",
-  "🎫",
-  "🚚",
-  "🌼",
-  "🎈",
-  "💗",
-  "🫧",
-  "✨",
-  "✦",
-];
+
 roomEffects.forEach((e, i) =>
-  add("방송 효과", e.name, {
+  add("방송 효과", effectName(e.name, "입자"), {
     kind: "effect",
     art: e.id,
-    text: particleArt[i],
+    text: "",
     w: 100,
     h: 100,
     y: 50,
@@ -220,20 +206,68 @@ roomEffects.forEach((e, i) =>
     distance: (i % 4) * 9 + 8,
   }),
 );
+const captions = words(
+  "반가워요! 라이브를 시작합니다|지금 소개하는 상품을 만나보세요|새로 나온 상품을 공개합니다|방송 특가를 확인해 보세요|배송 혜택을 확인해 주세요|쿠폰을 받아 주문에 적용해 보세요|주문해 주셔서 감사합니다|완판! 함께해 주셔서 감사해요|남은 수량을 확인해 주세요|잠시 후 돌아올게요|마지막 주문을 확인해 주세요|다음 방송에서 만나요|오늘의 스타일을 소개합니다|제형과 사용법을 보여드릴게요|오늘의 메뉴를 소개합니다|궁금한 점을 채팅에 남겨주세요|첫 주문을 환영합니다|구성품을 함께 살펴볼까요?|출고 일정을 안내해 드립니다|다음 라이브도 함께해요",
+);
 scenes.forEach((name, i) => {
   const initial = presets.filter((d) => d.group === "텍스트")[i].layers[0];
   const support = presets.filter((d) => d.group === "띠배너")[i].layers[0];
   const ls: Partial<Layer>[] = [
-    { ...initial, text: name, y: 19 },
+    {
+      ...initial,
+      text: name,
+      x: 58,
+      y: 8,
+      w: 67,
+      h: 7,
+      style: [3, 2, 11, 4][i % 4],
+      size: 42,
+      font: 0,
+      italic: false,
+      motion: 12,
+      outline: 0,
+      shadow: 0,
+      spacing: 0,
+      gradient: false,
+    },
+    {
+      kind: "image",
+      src: sceneArt[i],
+      x: 15,
+      y: 8,
+      w: 15,
+      h: 8.44,
+      ratio: true,
+      contain: true,
+      style: 0,
+      motion: 9,
+      distance: 4,
+    },
     {
       ...support,
-      text: notices[i],
+      text: captions[i],
+      motion: 0,
+      bg: "#152654",
+      bg2: "#1558ea",
       label: i === 9 ? "잠시 후" : "K-LIVE",
-      y: 64,
+      y: 71,
+      w: 92,
+      h: 6,
+      style: 2,
+      font: 0,
     },
   ];
   if ([1, 2, 3, 4, 5, 8, 12, 13, 14].includes(i))
-    ls.push({ kind: "product", text: "소개 상품", y: 55, h: 7, size: 30 });
+    ls.push({
+      kind: "product",
+      text: "소개 상품",
+      y: 62,
+      h: 6,
+      w: 76,
+      style: 3,
+      bg: "#1558ea",
+      size: 32,
+    });
   if ([0, 2, 6, 7, 11, 16].includes(i))
     ls.unshift({
       ...presets.filter(
@@ -242,7 +276,7 @@ scenes.forEach((name, i) => {
       duration: 8,
     });
   if ([9, 10, 19].includes(i))
-    ls.push({ kind: "timer", y: 43, text: "300", w: 34 });
+    ls.push({ kind: "timer", y: 58, text: "300", w: 34 });
   add("연출", name, ...ls);
 });
 for (const [kind, name] of Object.entries({

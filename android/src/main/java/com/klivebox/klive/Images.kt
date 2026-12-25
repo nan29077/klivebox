@@ -21,13 +21,16 @@ class Images(private val context:Context){
         val bitmap=load(url)?:return
         sticker=url to bitmap
     }
-    @Synchronized fun prepare(scene:JSONObject):Map<String,Bitmap>?{
+    @Synchronized fun prepare(scene:JSONObject,catalog:JSONObject):Map<String,Bitmap>?{
         val urls=linkedSetOf<String>()
+        catalog.faceParts(scene.optInt("face")).forEach{urls.add(it.getString("src"))}
+        val alerts=scene.getJSONArray("rules").objects().map{alertImage(it.optString("art"))}.toSet()
         for(item in scene.getJSONArray("layers").objects()){
             val slides=item.getJSONArray("slides")
             if(item.optBoolean("hidden"))continue
             val clips=item.optJSONArray("clips")?.objects().orEmpty().associate{it.getString("src") to it.getString("sheet")}
             fun add(src:String){urls.add(clips[src]?:src)}
+            urls.add(catalog.particle(item))
             add(item.optString("src"))
             for(i in 0 until slides.length())add(slides.getString(i))
         }
@@ -39,10 +42,19 @@ class Images(private val context:Context){
             if(memory>24*1024*1024)return null
             ready[src]=bitmap
         }
+        // 구버전의 알 수 없는 규칙은 문구만 표시한다.
+        for(src in alerts.filter{it.isNotEmpty()}){
+            if(src in ready)continue
+            val bitmap=get(src)?:runCatching{load(src)}.getOrNull()?:continue
+            memory+=bitmap.allocationByteCount
+            if(memory>24*1024*1024)return null
+            ready[src]=bitmap
+        }
         return ready
     }
-    private fun load(src:String):Bitmap?{
-        val bytes=if(src.matches(Regex("/hq/(chat-effects|purchase-overlay)/[a-zA-Z0-9_-]+[.]webp"))){
+    fun thumbnail(src:String)=runCatching{load(src,144)}.getOrNull()
+    private fun load(src:String,limit:Int=1200):Bitmap?{
+        val bytes=if(packagedArt(src)){
             context.assets.open(src.removePrefix("/hq/")).use{it.readBytes()}
         }else{
             val path=when{
@@ -60,7 +72,7 @@ class Images(private val context:Context){
         BitmapFactory.decodeByteArray(bytes,0,bytes.size,settings)
         if(settings.outWidth.toLong()*settings.outHeight !in 1..12000000L)return null
         settings.inJustDecodeBounds=false
-        while(max(settings.outWidth,settings.outHeight)/settings.inSampleSize.coerceAtLeast(1)>1200)
+        while(max(settings.outWidth,settings.outHeight)/settings.inSampleSize.coerceAtLeast(1)>limit)
             settings.inSampleSize=settings.inSampleSize.coerceAtLeast(1)*2
         return BitmapFactory.decodeByteArray(bytes,0,bytes.size,settings)
     }

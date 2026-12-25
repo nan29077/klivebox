@@ -1,3 +1,4 @@
+import { sceneArt } from "./art";
 import { pointStatus } from "@/lib/live/pointDebt";
 import { prisma } from "@/lib/prisma";
 import { z } from "zod";
@@ -61,6 +62,7 @@ export async function saveProject(actor: Actor, b: Record<string, unknown>) {
     ]),
   ].filter(
     (u) =>
+      !sceneArt.includes(u) &&
       !stickers.some((s) => s.src === u) &&
       !/^\/hq\/chat-effects\/[\w-]+\.webp$/.test(u),
   );

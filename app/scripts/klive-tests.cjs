@@ -7,6 +7,8 @@ const { randomUUID } = require("node:crypto");
 const { groups, templates } = require("../src/lib/klive/templates");
 const {
   sceneSchema,
+  librarySchema,
+  emptyLibrary,
   blankScene,
   faceArt,
   faceNames,
@@ -53,6 +55,14 @@ async function main() {
   );
   console.log("디자인", stats);
   assert.deepEqual(stats.slice(0, 8), [30, 25, 20, 20, 20, 30, 70, 20]);
+  const keys = templates.map(d => d.group + "-" + d.name);
+  assert.equal(new Set(keys).size, keys.length);
+  const old = librarySchema.parse({
+    ...emptyLibrary(), favorites: ["방송 효과-마감 임박", "방송 효과-크리스마스"],
+  });
+  assert.equal(old.favorites.length, 4);
+  assert.ok(old.favorites.every(key => keys.includes(key)));
+  assert.deepEqual(librarySchema.parse(old), old);
   assert.equal(faceNames.length, 51);
   assert.equal(faceArt.length, 50);
   for (const design of templates)
@@ -216,6 +226,11 @@ async function main() {
       ).status,
       400,
     );
+    const example = await api(web, {
+      ...draft, revision: 1,
+      data: { ...blankScene(), layers: [{ ...sample, src: "/klive-host.webp" }] },
+    });
+    assert.equal(example.status, 400);
     const layer = {
       ...templates[0].layers[0],
       depth: 7,
@@ -225,6 +240,13 @@ async function main() {
     };
     const refined = { ...blankScene(), layers: [layer], beautyStrength: 47 };
     refined.beauty.iris = 25;
+    refined.face = 1;
+    for (const name of ["뷰티 시연", "눈 내리기", "토끼 쇼핑백"]) {
+      const { layers } = templates.find(d => d.name === name);
+      for (const item of layers)
+        refined.layers.push({ ...item, id: "art" + refined.layers.length });
+    }
+    assert.doesNotMatch(JSON.stringify(refined), /klive-host/);
     const unowned = {
       src: "/hq/chat-effects/clap.webp",
       sheet: "/uploads/unauthorized.webp",

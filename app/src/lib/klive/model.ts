@@ -165,9 +165,7 @@ export const faceNames = [
   "웃으면 하트",
   "윙크 별",
 ];
-export const faceArt = Array.from(
-  "🐰🐱🐶🐻🐼🦊🐹🐨🐷🐯🦌🐥🐧🐸🐑🦭🎀🌸👑💎💐🐇🐈🧸🫧😇🌱💞🎨🧶🧢🎅🥳👓🐽〰⭐💗☁🌈🦋🍒🍓🍋🌻💎❄🌙💖✨",
-);
+export { faceArt } from "./art";
 export const motions = [
   "고정",
   "왼쪽 흐름",
@@ -405,11 +403,31 @@ export const blankScene = (): Scene => ({
   endAt: 0,
   saleAt: 0,
 });
+// 기존에 같은 이름으로 함께 선택되던 두 효과는 최초 로드 시 각각 유지한다.
+const sharedNames = ["크리스마스", "마감 임박"];
+export function effectName(name: string, kind: "스티커" | "입자") {
+  return sharedNames.includes(name) ? name + " " + kind : name;
+}
+function expandFavorites(keys: string[]) {
+  const result = new Set(
+    keys.flatMap((key) => {
+      const name = sharedNames.find((n) => key === "방송 효과-" + n);
+      return name
+        ? [
+            "방송 효과-" + effectName(name, "스티커"),
+            "방송 효과-" + effectName(name, "입자"),
+          ]
+        : [key];
+    }),
+  );
+  return result.size <= 330 ? [...result] : keys;
+}
+
 export const librarySchema = z.object({
   saved: z
     .array(z.object({ name: z.string().min(1).max(48), scene: sceneSchema }))
     .max(30),
-  favorites: z.array(z.string().max(100)).max(330),
+  favorites: z.array(z.string().max(100)).max(330).transform(expandFavorites),
   clips: clips(80),
   images: z.array(z.string().max(600)).max(80),
 });

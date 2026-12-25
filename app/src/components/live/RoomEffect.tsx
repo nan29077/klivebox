@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, type CSSProperties } from "react";
 import { Sparkles } from "lucide-react";
+import { particleArt } from "@/lib/klive/art";
 import { roomEffects, type RoomEffect } from "@/lib/live/roomEffects";
 import { useSeason } from "@/components/shared/ThemeEffect";
 import { seasons } from "@/lib/season";
@@ -34,6 +35,14 @@ export function Motif({ art }: { art: string }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 64 64" width="100%" height="100%">
       <use href={href} />
+    </svg>
+  );
+}
+
+export function RoomSticker({ id }: { id: string }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 64 64" width="100%" height="100%">
+      <image href={particleArt[id].src} width="64" height="64" />
     </svg>
   );
 }
@@ -80,7 +89,7 @@ export function EffectScene({
       )}
       {def.id === "moon" && (
         <div className="room-moon">
-          <Motif art="moon" />
+          <RoomSticker id="moon" />
         </div>
       )}
       {Array.from({ length: count }, (_, i) => {
@@ -105,7 +114,7 @@ export function EffectScene({
               } as CSSProperties
             }
           >
-            <Motif art={def.art[i % def.art.length]} />
+            <RoomSticker id={def.id} />
           </div>
         );
       })}

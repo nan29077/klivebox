@@ -20,7 +20,9 @@ import {
   Star,
   ArrowDown,
   ArrowUp,
-  Layers,
+  Maximize2,
+  Minimize2,
+  Pause,
   RotateCcw,
 } from "lucide-react";
 import {
@@ -34,7 +36,10 @@ import {
 } from "@/lib/klive/model";
 import { groups, templates } from "@/lib/klive/templates";
 import { requestStudio } from "./Connect";
-import { Artwork, Face, useTimer } from "./Stage";
+import { Host, Swatch } from "./Host";
+import { PausedAt } from "./preview";
+import { particleSource } from "@/lib/klive/art";
+import { Artwork, useTimer } from "./Stage";
 import { prepareMedia } from "./media";
 import { selectSource } from "@/lib/klive/playback";
 import { Inspector } from "./Inspector";
@@ -47,8 +52,12 @@ export default function StudioEditor({ shows }: { shows: StudioShow[] }) {
   return (
     <div className={c.editor}>
       <div className={c.bar}>
-        <Layers size={17} />
-        <strong>K-LIVE 편집기</strong>
+        <img
+          className={c.logo}
+          src="/klivebox/logo-light.svg"
+          alt="K-livebox"
+        />
+        <strong>방송 꾸미기</strong>
         <select
           value={id}
           aria-label="편집할 방송"
@@ -73,10 +82,10 @@ function Workspace({ id }: { id: string }) {
   const [scene, set] = useState(blankScene),
     [lib, setLib] = useState<Library>(emptyLibrary);
   const [selected, select] = useState<string[]>([]),
-    [cat, category] = useState<string>(groups[0]);
-  const [safe, toggle] = useState(true),
+    [cat, category] = useState<string>("연출");
+  const [safe, toggle] = useState(false),
     [instant, auto] = useState(false),
-    [seed, replay] = useState(Date.now),
+    [seed, setSeed] = useState(Date.now),
     [notice, say] = useState("");
   const [ready, load] = useState(false),
     [dirty, edit] = useState(false),
@@ -87,7 +96,19 @@ function Workspace({ id }: { id: string }) {
     [name, title] = useState("");
   const [panel, showPanel] = useState("추가");
   const [multi, toggleMulti] = useState(false);
-  const time = useTimer(seed);
+  const [paused, pause] = useState(0);
+  const [large, enlarge] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const time = useTimer(seed, paused);
+  const replay = (start: number) => {
+    pause(0);
+    setSeed(start);
+  };
+  function playPause() {
+    if (paused) replay(seed + Date.now() - paused);
+    else pause(Date.now());
+  }
+  const watching = preview || large;
   const past = useRef<Scene[]>([]),
     future = useRef<Scene[]>([]),
     copy = useRef<Layer[]>([]);
@@ -242,6 +263,7 @@ function Workspace({ id }: { id: string }) {
     }));
     change({ layers: [...old, ...items] });
     select(items.slice(0, 1).map((l) => l.id));
+    view(false);
     showPanel("편집");
     replay(Date.now());
   }
@@ -289,7 +311,7 @@ function Workspace({ id }: { id: string }) {
   >(undefined);
   const [snap, guides] = useState({ x: false, y: false });
   function start(e: PointerEvent<HTMLDivElement>, l: Layer) {
-    if (preview) return;
+    if (watching) return;
     if (
       e.shiftKey ||
       (multi && window.matchMedia("(max-width: 660px)").matches)
@@ -395,6 +417,70 @@ function Workspace({ id }: { id: string }) {
     change({
       layers: scene.layers.filter((l) => l.locked || !selected.includes(l.id)),
     });
+  const monitor = (
+    <PausedAt.Provider value={paused}>
+      <div
+        className={c.monitor}
+        onPointerMove={track}
+        onLostPointerCapture={() => {
+          drag.current = undefined;
+          guides({ x: false, y: false });
+        }}
+      >
+        <Host look={scene} />
+        {scene.layers.map((l) =>
+          l.hidden ? null : (
+            <div
+              key={l.id}
+              onPointerDown={(e) => start(e, l)}
+              className={c.handle}
+              aria-selected={!watching && selected.includes(l.id)}
+              style={{
+                width: l.w + "%",
+                height: l.h + "%",
+                left: l.x + "%",
+                top: l.y + "%",
+                transform: "translate(-50%,-50%) rotate(" + l.angle + "deg)",
+                pointerEvents:
+                  l.locked ||
+                  watching ||
+                  (l.kind === "effect" && !l.src && !selected.includes(l.id))
+                    ? "none"
+                    : "auto",
+              }}
+            >
+              <Artwork l={l} elapsed={time} preview={preview} epoch={seed} />
+              {!watching && selected.includes(l.id) && (
+                <span data-resize className={c.resize} />
+              )}
+            </div>
+          ),
+        )}
+        {safe && !watching && <div className={c.safe}>안전 영역</div>}
+        {snap.x && (
+          <div className="absolute inset-y-0 left-1/2 w-px bg-cyan-300 pointer-events-none" />
+        )}
+        {snap.y && (
+          <div className="absolute inset-x-0 top-1/2 h-px bg-cyan-300 pointer-events-none" />
+        )}
+      </div>
+    </PausedAt.Provider>
+  );
+  const playback = (
+    <>
+      <button onClick={playPause}>
+        {paused ? <Play size={14} /> : <Pause size={14} />}
+        {paused ? "재생" : "정지"}
+      </button>
+      <button
+        title="처음부터 재생"
+        aria-label="처음부터 재생"
+        onClick={() => replay(Date.now())}
+      >
+        <RotateCcw size={14} />
+      </button>
+    </>
+  );
   return (
     <section
       data-panel={panel}
@@ -450,6 +536,7 @@ function Workspace({ id }: { id: string }) {
         <button
           className={c.danger}
           onClick={() => {
+            replay(Date.now());
             replace(blankScene());
             select([]);
           }}
@@ -477,13 +564,26 @@ function Workspace({ id }: { id: string }) {
         <div className={c.side}>
           <h3>요소 추가</h3>
           <div className={c.row}>
-            {[...groups, "즐겨찾기", "보관함"].map((a) => (
+            {[
+              "연출",
+              ...groups.filter((g) => g !== "연출"),
+              "즐겨찾기",
+              "보관함",
+            ].map((a) => (
               <button
                 key={a}
                 aria-pressed={cat === a}
                 onClick={() => category(a)}
               >
-                {a}
+                {a === "연출"
+                  ? "장면"
+                  : a === "방송 효과"
+                    ? "화면 효과"
+                    : a === "텍스트"
+                      ? "자막"
+                      : a === "프레임"
+                        ? "이미지 프레임"
+                        : a}
               </button>
             ))}
           </div>
@@ -513,9 +613,11 @@ function Workspace({ id }: { id: string }) {
                   <button
                     onClick={() => {
                       replace(s.scene);
+                      select([]);
                       replay(Date.now());
                     }}
                   >
+                    <Swatch layers={s.scene.layers} scene={s.scene} />
                     {s.name}
                   </button>
                   <button
@@ -533,6 +635,9 @@ function Workspace({ id }: { id: string }) {
             </>
           ) : (
             <div className={c.pick}>
+              {cat === "즐겨찾기" && !lib.favorites.length && (
+                <p>별을 누르면 여기에 표시됩니다.</p>
+              )}
               {templates.map((d, i) => {
                 const key = d.group + "-" + d.name,
                   fav = lib.favorites.includes(key);
@@ -544,13 +649,24 @@ function Workspace({ id }: { id: string }) {
                       onClick={() => insert(d.layers, d.group === "연출")}
                     >
                       <div>
-                        <Artwork
-                          l={
-                            d.layers.find((l) => l.kind !== "effect") ??
-                            d.layers[0]
-                          }
-                          small
-                        />
+                        {d.layers.some((l) => l.src || particleSource(l)) ? (
+                          <Swatch layers={d.layers} />
+                        ) : d.layers[0].kind === "image" ? (
+                          <div
+                            className={c.frame}
+                            style={{
+                              borderColor: d.layers[0].line,
+                              borderRadius: d.layers[0].radius / 7,
+                              aspectRatio:
+                                (d.layers[0].w * 9) / (d.layers[0].h * 16),
+                              rotate: d.layers[0].angle + "deg",
+                            }}
+                          >
+                            <Host look={{}} />
+                          </div>
+                        ) : (
+                          <Artwork l={d.layers[0]} small />
+                        )}
                       </div>
                       {d.name}
                     </button>
@@ -577,8 +693,8 @@ function Workspace({ id }: { id: string }) {
         </div>
         <div className={c.stage}>
           <div className={c.tools}>
-            <button onClick={() => toggle(!safe)}>
-              안전 영역 {safe ? "켜짐" : "꺼짐"}
+            <button aria-pressed={safe} onClick={() => toggle(!safe)}>
+              안전 영역
             </button>
             <button
               onClick={() => {
@@ -588,58 +704,34 @@ function Workspace({ id }: { id: string }) {
             >
               {preview ? "편집으로" : "미리보기"}
             </button>
-            <button onClick={() => replay(Date.now())}>재생</button>
+            {playback}
+            <button
+              onClick={() => {
+                enlarge(true);
+                dialog.current?.showModal();
+              }}
+            >
+              <Maximize2 size={13} />
+              크게
+            </button>
           </div>
-          <div
-            className={c.monitor}
-            onPointerMove={track}
-            onLostPointerCapture={() => {
-              drag.current = undefined;
-              guides({ x: false, y: false });
-            }}
+          {!large && monitor}
+          <dialog
+            ref={dialog}
+            className={c.large}
+            aria-label="방송 크게 보기"
+            onClose={() => enlarge(false)}
           >
-            {!preview && (
-              <div className={c.placeholder}>9 : 16 · 세로 방송</div>
-            )}
-            <Face index={scene.face} />
-            {scene.layers.map((l) =>
-              l.hidden ? null : (
-                <div
-                  key={l.id}
-                  onPointerDown={(e) => start(e, l)}
-                  className={c.handle}
-                  aria-selected={!preview && selected.includes(l.id)}
-                  style={{
-                    width: l.w + "%",
-                    height: l.h + "%",
-                    left: l.x + "%",
-                    top: l.y + "%",
-                    transform:
-                      "translate(-50%,-50%) rotate(" + l.angle + "deg)",
-                    pointerEvents: l.locked || preview ? "none" : "auto",
-                  }}
-                >
-                  <Artwork
-                    key={seed}
-                    l={l}
-                    elapsed={time}
-                    preview={preview}
-                    epoch={seed}
-                  />
-                  {!preview && selected.includes(l.id) && (
-                    <span data-resize className={c.resize} />
-                  )}
-                </div>
-              ),
-            )}
-            {safe && !preview && <div className={c.safe}>안전 영역</div>}
-            {snap.x && (
-              <div className="absolute inset-y-0 left-1/2 w-px bg-cyan-300 pointer-events-none" />
-            )}
-            {snap.y && (
-              <div className="absolute inset-x-0 top-1/2 h-px bg-cyan-300 pointer-events-none" />
-            )}
-          </div>
+            {large && monitor}
+            <div className={c.tools}>
+              {playback}
+              <button onClick={() => dialog.current?.close()}>
+                <Minimize2 size={14} />
+                작게
+              </button>
+            </div>
+          </dialog>
+          <small>예시 사진 · 송출되지 않습니다</small>
           <div className={c.tools}>
             <button disabled={!current} onClick={clip}>
               <Copy size={14} />
@@ -733,7 +825,18 @@ function Workspace({ id }: { id: string }) {
             >
               {l.locked && <Lock size={12} />}
               {l.hidden && <EyeOff size={12} />}
-              {l.text.slice(0, 12) || l.label || "이미지·도형"}
+              {(l.src || particleSource(l)) && (
+                <img
+                  className={c.mini}
+                  alt=""
+                  src={l.src || particleSource(l)}
+                />
+              )}
+              {particleSource(l)
+                ? templates.find(
+                    (t) => particleSource(t.layers[0]) === particleSource(l),
+                  )?.name
+                : l.text.slice(0, 12) || l.label || "이미지·도형"}
             </button>
           ))}
         </div>

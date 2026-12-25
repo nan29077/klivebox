@@ -20,7 +20,7 @@ class StudioController(private val app:Application):AndroidViewModel(app){
     companion object {var current:StudioController?=null}
     private val api=StudioApi(app)
     private val service=Intent(app,StudioService::class.java)
-    private val images=Images(app)
+    internal val images=Images(app)
     val catalog=JSONObject(app.assets.open("studio.json").bufferedReader().use{it.readText()})
     var account by mutableStateOf<JSONObject?>(null)
     var section by mutableIntStateOf(0)
@@ -260,7 +260,7 @@ class StudioController(private val app:Application):AndroidViewModel(app){
         if(loaded==version)return
         prepare?.cancel()
         prepare=viewModelScope.launch{
-            val readyImages=withContext(Dispatchers.IO){runCatching{images.prepare(data)}.getOrNull()}
+            val readyImages=withContext(Dispatchers.IO){runCatching{images.prepare(data,catalog)}.getOrNull()}
             if(draw!==renderer)return@launch
             if(readyImages==null){notice="이미지를 불러오지 못했습니다. 이미지 수와 용량을 줄여 주세요.";return@launch}
             draw.design(data,version,delta,readyImages);loaded=version

@@ -1,5 +1,6 @@
 "use client";
-import { onFrame, reduceMotion } from "./preview";
+import { useContext } from "react";
+import { PausedAt, onFrame, reduceMotion } from "./preview";
 import { useEffect, useRef } from "react";
 import type { Layer } from "@/lib/klive/model";
 import { cycle } from "@/lib/klive/playback";
@@ -13,11 +14,11 @@ function layout(
   h: number,
 ) {
   const family = [
-    "sans-serif",
+    'Pretendard, "Noto Sans KR", sans-serif',
     "serif",
     "monospace",
-    "sans-serif",
-    "sans-serif",
+    'Pretendard, "Noto Sans KR", sans-serif',
+    'Pretendard, "Noto Sans KR", sans-serif',
   ][l.font];
   const font = (size: number) =>
     (l.italic ? "italic " : "") +
@@ -265,6 +266,7 @@ export function Title({
   text: string;
   epoch: number;
 }) {
+  const paused = useContext(PausedAt);
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -275,14 +277,12 @@ export function Title({
     const animated =
       epoch && !reduceMotion() && [1, 2, 10, 11, 17, 18, 19].includes(l.motion);
     function paint() {
-      const t = Math.max(0, (Date.now() - epoch) / 1000 - l.delay);
+      const t = Math.max(0, ((paused || Date.now()) - epoch) / 1000 - l.delay);
       draw(p!, l, a, el!.width, el!.height, animated ? cycle(l, t) : 0.65);
     }
     paint();
-    if (animated) {
-      return onFrame(paint);
-    }
-  }, [l, text, epoch]);
+    if (animated && !paused) return onFrame(paint);
+  }, [l, text, paused, epoch]);
   return (
     <canvas
       ref={ref}

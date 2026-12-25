@@ -27,6 +27,44 @@ class TimelineTest{
             }
         }
     }
+    @Test fun sharedArtwork(){
+        val assets=File("../app/public")
+        fun exists(src:String){
+            assertTrue(src,packagedArt(src))
+            assertTrue(src,File(assets,src.removePrefix("/")).isFile)
+        }
+        for(i in 1..50){
+            val parts=catalog.faceParts(i)
+            assertTrue(parts.isNotEmpty())
+            parts.forEach{exists(it.getString("src"))}
+        }
+        val designs=catalog.getJSONArray("templates").objects()
+        val scenes=designs.filter{it.getString("group")=="연출"}
+        assertEquals(20,scenes.map{catalog.thumbnail(it)}.distinct().size)
+        designs.forEach{design->
+            val src=catalog.thumbnail(design)
+            if(src.isNotEmpty())exists(src)
+            for(layer in design.getJSONArray("layers").objects()){
+                if(layer.optString("kind")!="effect"||layer.optString("src").isNotEmpty())continue
+                val sprite=catalog.particle(layer)
+                exists(sprite)
+                val old=catalog.getJSONObject("particleArt").getJSONObject(layer.getString("art")).getString("legacy")
+                assertEquals(sprite,catalog.particle(layer.copyJson().put("text",old)))
+                assertEquals("",catalog.particle(layer.copyJson().put("text","내 문구")))
+            }
+        }
+        assertFalse(catalog.toString().contains("klive-host"))
+    }
+    @Test fun ruleArtwork(){
+        val t=Triggers()
+        scene.put("purchase","web").getJSONArray("rules").put(JSONObject()
+            .put("trigger","첫 결제").put("text","고맙습니다").put("art","clap"))
+        t.update(scene,order(0),0)
+        val alert=t.update(scene,order(1),1).single()
+        assertEquals("고맙습니다",alert.message)
+        assertEquals("/hq/chat-effects/clap.webp",alert.image)
+        assertFalse(alert.purchase)
+    }
     @Test fun animatedFrames(){
         val l=JSONObject().put("src","a").put("slides",JSONArray())
         assertEquals(Picture("a"),pictureAt(l,6f))

@@ -1,6 +1,8 @@
 "use client";
-import { useEffect, useState, type CSSProperties } from "react";
-import { type Layer, faceArt } from "@/lib/klive/model";
+import { useEffect, useState, useContext, useRef, type CSSProperties } from "react";
+import { PausedAt, onFrame, reduceMotion } from "./preview";
+import { particleSource } from "@/lib/klive/art";
+import { type Layer } from "@/lib/klive/model";
 import { Title } from "./Title";
 import { Motion, Picture } from "./Playback";
 import css from "./Editor.module.css";
@@ -47,18 +49,23 @@ export function Artwork({
   preview?: boolean;
   epoch?: number;
 }) {
+  const paused = useContext(PausedAt);
   const t = Math.max(0, elapsed - l.delay);
   const delayTime = elapsed < l.delay;
   const timer = Math.max(
     0,
     Math.floor(
-      l.until ? (l.until - Date.now()) / 1000 : (Number(l.text) || 300) - t,
+      l.until
+        ? (l.until - (paused || Date.now())) / 1000
+        : (Number(l.text) || 300) - t,
     ),
   );
   const phrases = l.text.split("|");
   const text =
     l.kind === "clock"
-      ? new Date().toLocaleTimeString("ko-KR", { hour12: false })
+      ? new Date(paused || Date.now()).toLocaleTimeString("ko-KR", {
+          hour12: false,
+        })
       : l.kind === "timer"
         ? Math.floor(timer / 60) + ":" + String(timer % 60).padStart(2, "0")
         : l.kind === "list"
@@ -181,25 +188,7 @@ export function Artwork({
   if (l.kind === "effect" && !src)
     return (
       <div style={{ ...style, overflow: "hidden" }}>
-        {Array.from({ length: small ? 5 : l.count }, (_, i) => (
-          <span
-            key={i}
-            style={{
-              position: "absolute",
-              left: ((i * 37 + 13) % 98) + "%",
-              fontSize: small ? 14 : u(l.size * (0.6 + (i % 4) * 0.15)),
-              animation:
-                css.fall +
-                " " +
-                (5 + (i % 4)) / l.speed +
-                "s linear -" +
-                (i * 1.71 + 2) +
-                "s infinite",
-            }}
-          >
-            {text}
-          </span>
-        ))}
+        <Particles l={l} text={text} epoch={epoch} />
       </div>
     );
   if (!small)
@@ -285,15 +274,62 @@ export function Artwork({
     </div>
   );
 }
-export function Face({ index }: { index: number }) {
-  return index ? <span className={css.face}>{faceArt[index - 1]}</span> : null;
-}
-export function useTimer(seed: number) {
-  const [n, set] = useState(0);
+function Particles({
+  l,
+  text,
+  epoch,
+}: {
+  l: Layer;
+  text: string;
+  epoch: number;
+}) {
+  const paused = useContext(PausedAt);
+  const ref = useRef<HTMLDivElement>(null);
+  const src = particleSource(l);
   useEffect(() => {
-    set(0);
-    const id = setInterval(() => set((Date.now() - seed) / 1000), 500);
+    const nodes = Array.from(ref.current!.children) as HTMLElement[];
+    const still = reduceMotion();
+    function paint() {
+      const time = still
+        ? 2
+        : Math.max(0, ((paused || Date.now()) - epoch) / 1000 - l.delay) *
+          l.speed;
+      nodes.forEach((node, i) => {
+        const x = (i * 37 + 13) % 98,
+          y = (time / (5 + (i % 4)) + i * 0.171) % 1;
+        node.style.left = x + "%";
+        node.style.top = y * 100 + "%";
+        node.style.transform =
+          "translate(calc(-50% + " +
+          Math.sin(i + time) * l.distance * 0.16 +
+          "cqw), " +
+          (y - 1) * 100 +
+          "%)";
+      });
+    }
+    paint();
+    if (!paused && !still) return onFrame(paint);
+  }, [l, epoch, paused]);
+  return (
+    <div ref={ref} className={css.particles}>
+      {Array.from({ length: Math.min(70, l.count) }, (_, i) => (
+        <span
+          key={i}
+          style={{ fontSize: (l.size * (0.6 + (i % 4) * 0.15)) / 7.2 + "cqw" }}
+        >
+          {src ? <img alt="" src={src} /> : text}
+        </span>
+      ))}
+    </div>
+  );
+}
+export function useTimer(seed: number, paused: number) {
+  const [now, set] = useState(Date.now);
+  useEffect(() => {
+    if (paused) return;
+    set(Date.now());
+    const id = setInterval(() => set(Date.now()), 250);
     return () => clearInterval(id);
-  }, [seed]);
-  return n;
+  }, [seed, paused]);
+  return Math.max(0, ((paused || now) - seed) / 1000);
 }

@@ -58,7 +58,9 @@ tasks.register('prepareStudio', Copy) {
     dependsOn 'faceModel', 'catalog'
     from(layout.buildDirectory.dir("catalog"))
     from(layout.buildDirectory.dir('models'))
-    from('../app/public/hq') { include 'chat-effects/*.webp', 'purchase-overlay/*.webp' }
+    // 편집 UI 전용. 송출 이미지 로더가 접근하는 hq 경로와 분리한다.
+    from('../app/public/klive-host.webp') { into 'preview' }
+    from('../app/public/hq') { include 'chat-effects/*.webp', 'purchase-overlay/*.webp', 'studio/*.webp' }
     into(layout.buildDirectory.dir("studio-assets"))
 }
 tasks.register('catalog',Exec) {

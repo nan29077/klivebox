@@ -30,7 +30,11 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.lazy.LazyRow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -469,10 +473,24 @@ class MainActivity:ComponentActivity(){
     }
 }
 
-@Composable private fun Control(text:String,on:Boolean=false,action:()->Unit){
+private val LocalThumbLoader = staticCompositionLocalOf<Images> { error("미리보기 이미지 로더가 필요합니다.") }
+
+@Composable private fun ArtThumb(src:String){
+    val loader=LocalThumbLoader.current
+    val image by produceState<android.graphics.Bitmap?>(null,src){
+        value=null
+        value=withContext(Dispatchers.IO){loader.thumbnail(src)}
+    }
+    Box(Modifier.size(42.dp),contentAlignment=Alignment.Center){
+        image?.let{ Image(it.asImageBitmap(),null,Modifier.fillMaxSize()) }
+    }
+}
+
+@Composable private fun Control(text:String,on:Boolean=false,art:String="",action:()->Unit){
     Surface(onClick=action,shape=RoundedCornerShape(12.dp),color=if(on)blue else soft,
         contentColor=if(on)Color.White else navy,modifier=Modifier.heightIn(min=44.dp)){
-        Box(contentAlignment=Alignment.Center,modifier=Modifier.padding(horizontal=14.dp,vertical=8.dp)){
+        Column(horizontalAlignment=Alignment.CenterHorizontally,modifier=Modifier.padding(horizontal=12.dp,vertical=6.dp)){
+            if(art.isNotEmpty())ArtThumb(art)
             Text(text,fontSize=13.sp,fontWeight=FontWeight.Bold)
         }
     }
@@ -517,8 +535,21 @@ class MainActivity:ComponentActivity(){
         }
         Box(Modifier.weight(1f).fillMaxWidth(),contentAlignment=Alignment.Center){
             val view=m.preview
-            if(view!=null)key(view){AndroidView(factory={view},modifier=Modifier.fillMaxHeight().aspectRatio(9f/16f))}
-            else OutlinedButton(onClick=permission){Text("카메라 열기",color=Color.White)}
+            if(view!=null)key(view){AndroidView(factory={view},modifier=Modifier.aspectRatio(9f/16f))}
+            else {
+                if(!m.started){
+                    val context=LocalContext.current
+                    val photo by produceState<android.graphics.Bitmap?>(null){
+                        value=withContext(Dispatchers.IO){
+                            context.assets.open("preview/klive-host.webp").use{android.graphics.BitmapFactory.decodeStream(it)}
+                        }
+                    }
+                    photo?.let{Image(it.asImageBitmap(),"쇼호스트 예시",Modifier.aspectRatio(9f/16f))}
+                }
+                Button(onClick=permission,modifier=Modifier.align(Alignment.BottomCenter).padding(14.dp)){
+                    Text(if(m.started)"카메라 열기" else "예시 사진 · 카메라 열기")
+                }
+            }
             val timer="%02d:%02d".format(m.seconds/60,m.seconds%60)
             Text((if(m.paused)"일시 정지" else m.status.ifEmpty{"미리보기"})+
                 (if(m.started)"   $timer   ·   신호 ${m.health}%" else "")+(if(m.slow)"   ·   발열 조절" else "")+
@@ -536,13 +567,13 @@ class MainActivity:ComponentActivity(){
         }
         if(tab.isNotEmpty())Surface(shape=RoundedCornerShape(topStart=22.dp,topEnd=22.dp)){
             Column(Modifier.heightIn(max=320.dp).verticalScroll(rememberScrollState()).padding(vertical=6.dp)){
-                Strip{listOf("카메라","뷰티","얼굴","색감","텍스트","띠배너","가격표","공지","방송 효과","스티커","연출","보관함","즐겨찾기","적용 중").forEach{s->Control(s,s==tab){tab=s}}}
+                Strip{listOf("카메라","뷰티","얼굴","색감","텍스트","띠배너","가격표","공지","방송 효과","스티커","연출","판매 알림","보관함","즐겨찾기","적용 중").forEach{s->Control(s,s==tab){tab=s}}}
                 val data=m.scene
                 if(tab=="카메라"){
                     TextButton(onClick={m.zoom=1f;m.ev=0f;m.settings()},modifier=Modifier.align(Alignment.End)){Text("확대·노출 초기화")}
                     Tuning("확대",m.zoom,1f..4f,{m.zoom=it;m.settings()})
                     Tuning("노출",m.ev,-1f..1f,{m.ev=it;m.settings()})
-                }else if(data!=null)key(tab){Effects(m,tab,data)}
+                }else if(data!=null)key(tab){CompositionLocalProvider(LocalThumbLoader provides m.images){Effects(m,tab,data)}}
                 else TextButton(onClick={m.refresh()}){Text("설정 다시 받기")}
             }
         }
@@ -562,10 +593,10 @@ class MainActivity:ComponentActivity(){
         "뷰티","얼굴","색감"->{
             val field=when(tab){"뷰티"->"beauty";"얼굴"->"face";else->"filter"}
             val names=catalog.getJSONArray(when(tab){"뷰티"->"beautyNames";"얼굴"->"faceNames";else->"colors"})
-            Strip{
-                for(i in 0 until names.length()){
-                    val label=if(tab=="얼굴"&&i>0)catalog.getJSONArray("faceArt").getString(i-1)+" " else ""
-                    Control(label+names.getString(i),if(tab=="뷰티")catalog.getJSONArray("presets").getJSONObject(i).similarValues(data.getJSONObject(field)) else data.optInt(field)==i){
+            LazyRow(contentPadding=PaddingValues(horizontal=10.dp),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                items(names.length()){i->
+                    val art=if(tab=="얼굴")catalog.faceParts(i).firstOrNull()?.getString("src").orEmpty() else ""
+                    Control(names.getString(i),if(tab=="뷰티")catalog.getJSONArray("presets").getJSONObject(i).similarValues(data.getJSONObject(field)) else data.optInt(field)==i,art){
                         m.edit{
                             it.put(field,if(tab=="뷰티")catalog.getJSONArray("presets").getJSONObject(i) else i)
                             if(tab=="뷰티")it.put("beautyStrength",100)
@@ -608,31 +639,47 @@ class MainActivity:ComponentActivity(){
                 }
             }
         }
+        "판매 알림"->{
+            Strip{
+                listOf("web" to "웹 설정 유지","app" to "앱 영상에 합성","external" to "외부 소스만").forEach{(mode,label)->
+                    Control(label,data.optString("purchase")==mode){m.edit{it.put("purchase",mode)}}
+                }
+            }
+            Text("영상에 합성한 구매 정보는 녹화본에도 남습니다.",modifier=Modifier.padding(12.dp))
+            Strip{
+                data.getJSONArray("rules").objects().forEach{rule->
+                    ArtThumb(alertImage(rule.optString("art")))
+                    Text(rule.getString("trigger")+" · "+rule.getString("text"))
+                }
+            }
+        }
         "보관함"->Strip{
             val saved=library.getJSONArray("saved").objects()
             if(saved.isEmpty())Text("PC 편집기에서 디자인을 저장해 주세요.")
-            saved.forEach{d->Control(d.getString("name")){m.edit{out->val s=d.getJSONObject("scene");s.keys().forEach{out.put(it,s.get(it))}}}}
+            saved.forEach{d->Control(d.getString("name"),art=catalog.thumbnail(d.getJSONObject("scene"))){m.edit{out->val s=d.getJSONObject("scene");s.keys().forEach{out.put(it,s.get(it))}}}}
         }
         "적용 중"->{
             Strip{
                 Control("효과 초기화"){m.edit{out->val s=catalog.getJSONObject("blank");s.keys().forEach{out.put(it,s.get(it))}}}
                 data.getJSONArray("layers").objects().forEachIndexed{i,l->
-                    Control(l.optString("text").ifEmpty{l.optString("kind")}.take(12),!l.optBoolean("hidden")){
+                    Control(l.optString("text").ifEmpty{l.optString("kind")}.take(12),!l.optBoolean("hidden"),l.optString("src").ifEmpty{catalog.particle(l)}){
                         m.edit{it.getJSONArray("layers").getJSONObject(i).put("hidden",!l.getBoolean("hidden"))}
                     }
                 }
             }
         }
-        else->Strip{
+        else->LazyRow(contentPadding=PaddingValues(horizontal=10.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),verticalAlignment=Alignment.CenterVertically){
             val group=catalog.getJSONArray("templates").objects().filter{d->
                 if(tab=="즐겨찾기")d.getString("group")+"-"+d.getString("name") in fav else d.getString("group")==tab
             }
-            if(group.isEmpty())Text("디자인 옆의 별을 눌러 추가해 주세요.")
-            group.forEach{d->
+            if(group.isEmpty())item{Text("디자인 옆의 별을 눌러 추가해 주세요.")}
+            items(group){d->
                 val name=d.getString("name")
                 val key=d.getString("group")+"-"+name
-                Control(name){m.choose(d,d.getString("group")=="연출")}
-                Control(if(key in fav)"★" else "☆"){m.favorite(key)}
+                Row(verticalAlignment=Alignment.CenterVertically){
+                    Control(name,art=catalog.thumbnail(d)){m.choose(d,d.getString("group")=="연출")}
+                    Control(if(key in fav)"★" else "☆"){m.favorite(key)}
+                }
             }
         }
     }

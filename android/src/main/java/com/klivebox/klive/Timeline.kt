@@ -26,7 +26,7 @@ fun phase(layer:JSONObject,ms:Long):Phase?{
     val offset=(if(enter=="왼쪽")intro-1 else 0f)+(if(exit=="오른쪽")1-end else 0f)
     return Phase(t,cycle,alpha,scale,offset)
 }
-data class Alert(val message:String,val image:String="")
+data class Alert(val message:String,val image:String="",val purchase:Boolean=false)
 class Triggers{
     private var prior:JSONObject?=null
     private val seen=linkedSetOf<String>()
@@ -41,8 +41,8 @@ class Triggers{
         if(old==null)return result
         if(scene.optString("purchase")=="app"){
             val art=sale.optString("sticker")
-            if(orders.size>4)result.add(Alert("새 주문 ${orders.size}건 · 감사합니다!",art))
-            else orders.forEach{result.add(Alert(it.getString("name")+"님, 주문 감사합니다!",art))}
+            if(orders.size>4)result.add(Alert("새 주문 ${orders.size}건 · 감사합니다!",art,true))
+            else orders.forEach{result.add(Alert(it.getString("name")+"님, 주문 감사합니다!",art,true))}
         }
         val product=sale.optJSONObject("product")
         val previous=old.optJSONObject("product")
@@ -72,7 +72,7 @@ class Triggers{
                 "소개 상품 변경"->changed
                 else->false
             }
-            if(matched)result.add(Alert(rule.optString("art")+" "+rule.getString("text")))
+            if(matched)result.add(Alert(rule.getString("text"),alertImage(rule.optString("art"))))
         }
         if(scheduled("saleAt",0))fired.add(scene.optLong("saleAt"))
         if(scheduled("endAt",60000))fired.add(scene.optLong("endAt")-60000)

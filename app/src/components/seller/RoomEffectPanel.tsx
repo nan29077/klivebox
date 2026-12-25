@@ -1,7 +1,7 @@
 "use client";
 import { roomFetch } from "@/lib/live/roomClient";
 import { useEffect, useRef, useState } from "react";
-import { EffectScene, Motif } from "@/components/live/RoomEffect";
+import { EffectScene, RoomSticker } from "@/components/live/RoomEffect";
 import { categories, durations, durationLabel, roomEffects, strengths, type RoomEffect } from "@/lib/live/roomEffects";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
@@ -135,8 +135,8 @@ function Controls({ live }: { live?: Show }) {
         <div className="grid gap-5 lg:grid-cols-[minmax(240px,0.85fr)_1.35fr]">
           <div className="space-y-3">
             <div
-              className="relative isolate overflow-hidden rounded-2xl h-52 lg:h-96 bg-slate-800 bg-cover bg-[center_12%]"
-              style={{ backgroundImage: "url(/hq/login/seller-live.webp)" }}
+              className="relative isolate overflow-hidden rounded-2xl mx-auto aspect-[9/16] w-full max-w-[15rem] bg-slate-800 bg-cover bg-center"
+              style={{ backgroundImage: "url(/klive-host.webp)" }}
             >
               {lobby && (
                 <div className="absolute inset-x-0 bottom-0 bg-white p-4 text-sm font-bold">
@@ -191,20 +191,7 @@ function Controls({ live }: { live?: Show }) {
                     onClick={() => pick(d.id)}
                   >
                     <span className="block w-10 h-10">
-                      <Motif
-                        art={
-                          (
-                            {
-                              moon: "moon",
-                              christmas: "tree",
-                              snow: "flake",
-                              cherry: "sakura",
-                              goal: "party",
-                              sparkle: "twinkle",
-                            } as Record<string, string>
-                          )[d.id] || d.art[0]
-                        }
-                      />
+                      <RoomSticker id={d.id} />
                     </span>
                     {d.name}
                   </button>

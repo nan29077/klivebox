@@ -8,7 +8,6 @@ import {
   beautyPreset,
   colors,
   faceNames,
-  faceArt,
   fonts,
   layerSchema,
   motions,
@@ -17,7 +16,9 @@ import {
   type Layer,
   type Library,
 } from "@/lib/klive/model";
-import { CHAT_EFFECTS } from "@/lib/live/chatEffects";
+import { Profile } from "./Host";
+import { particleSource } from "@/lib/klive/art";
+import { CHAT_EFFECTS, effectStickerSrc } from "@/lib/live/chatEffects";
 import { LetterStyles } from "./LetterStyles";
 import { selectSource } from "@/lib/klive/playback";
 import c from "./Editor.module.css";
@@ -139,7 +140,13 @@ export function Inspector({
       <div className={c.inspectorTabs}>
         {["요소", "뷰티", "얼굴·색감", "구매·자동"].map((t) => (
           <button key={t} aria-pressed={tab === t} onClick={() => set(t)}>
-            {t}
+            {t === "얼굴·색감"
+              ? "얼굴 장식"
+              : t === "구매·자동"
+                ? "판매 알림"
+                : t === "요소"
+                  ? "자막·이미지"
+                  : t}
           </button>
         ))}
       </div>
@@ -151,10 +158,16 @@ export function Inspector({
             <h3>선택 요소 {l.locked ? " · 잠금" : ""}</h3>
             {l.kind !== "image" && l.kind !== "shape" && (
               <>
+                {particleSource(l) && (
+                  <div className={c.alertArt}>
+                    <img src={particleSource(l)} alt="" />
+                    직접 입력하면 그림 대신 문구가 표시됩니다.
+                  </div>
+                )}
                 <textarea
                   aria-label="문구"
                   maxLength={500}
-                  value={l.text}
+                  value={particleSource(l) ? "" : l.text}
                   onChange={(e) => patch({ text: e.target.value })}
                 />
                 <p>
@@ -385,14 +398,18 @@ export function Inspector({
       {tab === "뷰티" && (
         <>
           <h3>원터치 피부 보정</h3>
-          <div className={c.row}>
+          <div className={c.profiles}>
             {beautyNames.map((name, i) => (
               <button
                 key={name}
+                aria-pressed={beautyKeys.every(
+                  (k) => beautyPreset(i)[k] === s.beauty[k],
+                )}
                 onClick={() =>
                   change({ beauty: beautyPreset(i), beautyStrength: 100 })
                 }
               >
+                <Profile look={{ beauty: beautyPreset(i) }} />
                 {name}
               </button>
             ))}
@@ -472,14 +489,18 @@ export function Inspector({
               </option>
             ))}
           </select>
-          <div className={c.pick}>
+          <p>
+            표정 효과는 예시로 표시되고 방송에서는 웃음과 윙크에 반응합니다.
+          </p>
+          <div className={c.profiles}>
             {faceNames.map((a, i) => (
               <button
                 aria-pressed={s.face === i}
                 key={i}
                 onClick={() => change({ face: i })}
               >
-                {faceArt[i - 1]} {a}
+                <Profile look={{ face: i }} />
+                {a}
               </button>
             ))}
           </div>
@@ -555,13 +576,20 @@ export function Inspector({
             주문은 건, 매출은 원, 재고는 개, 마감은 남은 초 기준입니다. 매출과
             목표는 결제 확인 건만 사용합니다.
           </p>
-          <select value={art} onChange={(e) => effect(e.target.value)}>
-            {CHAT_EFFECTS.map((e) => (
-              <option value={e.id} key={e.id}>
-                {e.label}
-              </option>
-            ))}
-          </select>
+          <div className={c.alertArt}>
+            <img alt="" src={effectStickerSrc(art)} />
+            <select
+              aria-label="알림 스티커"
+              value={art}
+              onChange={(e) => effect(e.target.value)}
+            >
+              {CHAT_EFFECTS.map((e) => (
+                <option value={e.id} key={e.id}>
+                  {e.label}
+                </option>
+              ))}
+            </select>
+          </div>
           <input
             aria-label="자동 문구"
             value={msg}
@@ -580,6 +608,9 @@ export function Inspector({
           </button>
           {s.rules.map((r, i) => (
             <div className={c.rule} key={i}>
+              {CHAT_EFFECTS.some((e) => e.id === r.art) && (
+                <img className={c.mini} alt="" src={effectStickerSrc(r.art)} />
+              )}{" "}
               {r.trigger} · {r.value} · {r.text}{" "}
               <button
                 onClick={() =>

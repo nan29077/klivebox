@@ -1,10 +1,12 @@
 "use client";
-import { onFrame, reduceMotion } from "./preview";
+import { useContext } from "react";
+import { PausedAt, onFrame, reduceMotion } from "./preview";
 import { useEffect, useRef, type ReactNode, type CSSProperties } from "react";
 import type { Layer } from "@/lib/klive/model";
 import { sourceAt, frameAt, cycle } from "@/lib/klive/playback";
 
 export function Picture({ l, epoch }: { l: Layer; epoch: number }) {
+  const paused = useContext(PausedAt);
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -26,7 +28,7 @@ export function Picture({ l, epoch }: { l: Layer; epoch: number }) {
       if (!active || !el || !ctx) return;
       const { src, clip, ms } = sourceAt(
         l,
-        Math.max(0, (Date.now() - epoch) / 1000 - l.delay),
+        Math.max(0, ((paused || Date.now()) - epoch) / 1000 - l.delay),
       );
       const img = load(clip?.sheet ?? src);
       const frame = clip ? frameAt(clip, l, ms) : 0;
@@ -66,6 +68,7 @@ export function Picture({ l, epoch }: { l: Layer; epoch: number }) {
     }
     paint();
     const stop =
+      !paused &&
       !reduceMotion() &&
       ((l.clips.length && l.playback !== "정지") || l.slides.length)
         ? onFrame(paint)
@@ -75,7 +78,7 @@ export function Picture({ l, epoch }: { l: Layer; epoch: number }) {
       stop?.();
       images.forEach((img) => (img.onload = null));
     };
-  }, [l, epoch]);
+  }, [l, paused, epoch]);
   const height = l.kind === "effect" ? 0.76 : 1;
   return (
     <canvas
@@ -114,6 +117,7 @@ export function Motion({
   preview: boolean;
   children: ReactNode;
 }) {
+  const paused = useContext(PausedAt);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -124,7 +128,7 @@ export function Motion({
       return;
     }
     function paint() {
-      const t = Math.max(0, (Date.now() - epoch) / 1000 - l.delay);
+      const t = Math.max(0, ((paused || Date.now()) - epoch) / 1000 - l.delay);
       const v = cycle(l, t),
         wave = Math.sin(v * Math.PI * 2);
       const intro = preview ? Math.min(1, t * 2) : 1,
@@ -200,11 +204,12 @@ export function Motion({
     }
     paint();
     if (
-      [3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 21, 22].includes(l.motion) ||
-      (preview && (l.enter !== "없음" || l.exit !== "없음"))
+      !paused &&
+      ([3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 21, 22].includes(l.motion) ||
+        (preview && (l.enter !== "없음" || l.exit !== "없음")))
     )
       return onFrame(paint);
-  }, [l, epoch, preview]);
+  }, [l, paused, epoch, preview]);
   return (
     <div ref={ref} style={style}>
       {children}

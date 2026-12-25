@@ -2,7 +2,7 @@ const DIRECTORY = "/hq/purchase-overlay";
 const KEY_PREFIX = "purchaseOverlay.sticker.klivebox.";
 
 function sticker(id: string, label: string) {
-  return { id, label, src: `${DIRECTORY}/${id}.webp?v=2` };
+  return { id, label, src: `${DIRECTORY}/${id}.webp?v=3` };
 }
 
 const SHOPPING_BAG = sticker("happy-shopping-bag", "윙크 쇼핑백");

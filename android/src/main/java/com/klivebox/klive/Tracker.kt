@@ -16,7 +16,8 @@ import kotlin.math.*
 data class Face(val x:Float,val y:Float,val w:Float,val h:Float,val angle:Float,
     val left:Float,val right:Float,val eyes:Float,val lips:Float,val smile:Boolean,val blink:Boolean,val time:Long,
     val mouthX:Float,val mouthW:Float,val mouthH:Float,val gap:Float,val noseX:Float,val noseY:Float,
-    val leftOpen:Float,val rightOpen:Float)
+    val leftOpen:Float,val rightOpen:Float, val foreheadX:Float,val foreheadY:Float,
+    val cheekLX:Float,val cheekLY:Float,val cheekRX:Float,val cheekRY:Float)
 
 // 외부 추적기를 연결할 때도 얼굴 좌표는 세로 출력 기준으로 정규화한다.
 interface FaceTracker:AutoCloseable{
@@ -44,7 +45,7 @@ class LocalTracker(context:Context):FaceTracker{
         fun v(i:Int)=(y(i)-cy)*1280*cs-(x(i)-cx)*720*sn
         val w=u(454)-u(234);val h=v(152)-v(10)
         if(w<24||h<30||!w.isFinite()||!h.isFinite())return null
-        val eyeY=(v(33)+v(263))*.5f/h
+        val eyeY=(v(145)+v(159)+v(374)+v(386))*.25f/h
         val mouthH=max(.018f,(v(17)-v(0))*.5f/h)
         return Face(cx,cy,w/720,h/1280,angle,
             (u(33)+u(133))*.5f/w,(u(362)+u(263))*.5f/w,eyeY,(v(0)+v(17))*.5f/h,
@@ -52,7 +53,8 @@ class LocalTracker(context:Context):FaceTracker{
             max(scores["eyeBlinkLeft"]?:0f,scores["eyeBlinkRight"]?:0f)>.48f,now,
             (u(61)+u(291))*.5f/w,((u(291)-u(61))*.5f/w).coerceIn(.06f,.32f),
             mouthH,((v(14)-v(13))*.5f/h).coerceIn(0f,mouthH),u(1)/w,v(1)/h,
-            ((v(145)-v(159))/h*20).coerceIn(0f,1f),((v(374)-v(386))/h*20).coerceIn(0f,1f))
+            ((v(145)-v(159))/h*20).coerceIn(0f,1f),((v(374)-v(386))/h*20).coerceIn(0f,1f),
+            u(10)/w,v(10)/h,u(50)/w,v(50)/h,u(280)/w,v(280)/h)
     }
     override fun close(){landmarker.close();bitmap.recycle()}
 }

@@ -1,4 +1,6 @@
 // 편집 화면의 프레임은 한 번에 갱신한다. 백그라운드 탭에서는 브라우저가 일시 정지한다.
+import { createContext } from "react";
+export const PausedAt = createContext(0);
 const callbacks = new Set<() => void>();
 let handle = 0;
 let last = 0;

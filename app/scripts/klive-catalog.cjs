@@ -8,6 +8,7 @@ const {
   faceArt,
   blankScene,
 } = require("../src/lib/klive/model");
+const { particleArt } = require("../src/lib/klive/art");
 const { templates } = require("../src/lib/klive/templates");
 const { writeFileSync } = require("node:fs");
 writeFileSync(
@@ -20,6 +21,7 @@ writeFileSync(
     colors,
     faceNames,
     faceArt,
+    particleArt,
     templates,
     blank: blankScene(),
   }),
