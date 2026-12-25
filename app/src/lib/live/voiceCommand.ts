@@ -16,7 +16,10 @@ export type VoiceDraft = {
   shippingFee: number | null;
   freeShippingThreshold: number | null;
 };
-type VoiceField = Exclude<keyof VoiceDraft, "freeShippingThreshold">;
+export type VoiceField = Exclude<keyof VoiceDraft, "freeShippingThreshold">;
+/** 말로 등록할 때 묻는 순서(2026-12-25). 부르면 이 순서로 하나씩 묻고, 다 채워지면 “등록할까요?”를 묻는다. */
+export const VOICE_FIELDS: readonly VoiceField[] = ["name", "price", "stock", "shippingFee"];
+export const emptyDraft = (): VoiceDraft => ({ name: null, price: null, stock: null, shippingFee: null, freeShippingThreshold: null });
 
 export type VoiceCommand =
   | ({ kind: "register" } & VoiceDraft)
@@ -226,23 +229,34 @@ function readShipping(text: string): (Shipping & { rest: string }) | null {
   return { shippingFee, freeShippingThreshold, rest };
 }
 
-/** 명시한 배송비가 우선이다. 조건만 말하면 기본 배송비를 쓰되, 0원이면 기본 배송비를 되묻는다. */
-export function applyShippingDefaults(
-  draft: VoiceDraft,
-  defaults: { shippingFee: number; freeShippingThreshold: number | null },
-): VoiceDraft {
-  if (draft.shippingFee !== null) return draft;
-  if (draft.freeShippingThreshold !== null) {
-    return { ...draft, shippingFee: defaults.shippingFee === 0 ? null : defaults.shippingFee };
-  }
-  return { ...draft, shippingFee: defaults.shippingFee, freeShippingThreshold: defaults.freeShippingThreshold };
-}
-
 function cleanName(raw: string): string {
   return tidy(raw
     .replace(/^\s*(?:상품\s*)?(?:등록|추가)(?:\s*해\s*(?:줘요?|주세요)|\s*할게요?)?/, "")
     .replace(/^\s*[,.]?\s*(?:상품명은|상품명|이름은|상품은)\s*/, "")
-    .replace(/\s*(?:가격|값)(?:은|는|이|을)?\s*$/, "")).slice(0, 80);
+    .replace(/\s*(?:판매\s*가격|판매가|가격|값|금액)(?:은|는|이|을)?\s*$/, "")).slice(0, 80);
+}
+
+const hasFinal = (ch: string | undefined) => {
+  const code = (ch ?? "").charCodeAt(0) - 0xac00;
+  return code >= 0 && code <= 11171 && code % 28 > 0;
+};
+/** ‘이’까지가 이름인 말. “목걸이요”를 ‘목걸’로 자르지 않는다. */
+const ENDS_WITH_I = /(?:걸|받|꽂|놀|잡|맞|집|구|덮|깎|양|랑|숭|볶|절|막|손)이$/;
+
+/** “상품명은 …”, “이름은 …”. 조사 없는 “이름 스티커”는 상품명으로 남긴다. */
+const NAME_LABEL = /^(?:상품\s*(?:명|이름)\s*(?:은|는|을)?[\s,:]+|이름은[\s,:]+)/;
+
+/** 상품명을 물은 뒤의 대답에서 “음,”, “~이에요” 같은 말투만 덜어 낸다. */
+function spokenName(raw: string): string {
+  const name = cleanName(tidy(raw).replace(/^(?:(?:음+|어+|저기)(?=[\s,.…])|자(?=,))[\s,.…]*/, "").replace(NAME_LABEL, ""))
+    .replace(/\s*(?:으로|로)\s*(?:해|할게|바꿔|변경|수정).*$/, "")
+    .replace(/(?:입니다|예요)$/, "");
+  const polite = /^(.+?)(?:에요|요)$/.exec(name);
+  if (!polite) return tidy(name);
+  const body = polite[1];
+  if (body.endsWith("이") && hasFinal(body.at(-2)) && !ENDS_WITH_I.test(body)) return tidy(body.slice(0, -1));
+  // ‘담요’처럼 받침 바로 뒤의 ‘요’는 말투가 아니라 이름이다.
+  return body.length < 2 || hasFinal(body.at(-1)) ? tidy(name) : tidy(body);
 }
 
 const questionMark = /[?？⁇⁈⁉]/;
@@ -259,6 +273,16 @@ function isRetry(s: string): boolean {
   return /^(?:아니(?:야|요|오|에요)?|아뇨|틀렸어요?|다시할게요?)$/.test(s) ||
     /^(?:아니(?:야|요|오)?|아뇨|응|네|예)?(?:다시(?:해(?:줘요?|주세요)?)?|(?:등록)?취소(?:해(?:줘요?|주세요)?)?|(?:등록)?하지(?:마(?:요|세요)?|말아(?:줘요?|주세요)?)|등록안할래요?)$/.test(s);
 }
+
+/** “다시”는 처음부터 다시 묻고, “아니”·“취소”는 등록을 그만둔다. */
+export const wantsRestart = (raw: string) => {
+  const s = squash(raw);
+  return isRetry(s) && /다시/.test(s);
+};
+
+/** 배송비를 물었을 때 “기본 배송비로 해 줘”처럼 저장해 둔 값을 쓰겠다는 대답 */
+export const wantsDefaultShipping = (raw: string) => !questionMark.test(raw) &&
+  /^(?:배송비는?)?(?:그냥)?기본(?:값|배송비?|택배비?|설정|금액)?(?:그대로|대로|으로|로)?(?:(?:해|적용해)(?:줘요?|주세요)|할게요?|이요|요|이에요|예요)?$/.test(squash(raw));
 
 /** 상품에 대한 질문이나 취소·품절을 하지 말라는 말로 상품이 바뀌지 않게 한다. */
 export function isVoiceQuestionOrNegation(input: string): boolean {
@@ -385,35 +409,80 @@ export function missingFields(c: VoiceDraft): VoiceField[] {
   return out;
 }
 
-/** “재고는 몇 개인가요?”에 “열”처럼 단위 없이 답해도 현재 질문 하나에만 반영한다. */
+const COUNT_UNIT = "개|장|벌|병|박스|상자|세트|켤레|봉지|봉|팩|권|통|캔|포|마리|자루|대";
+
+/** “재고 수량을 말해 주세요.”에 “열”처럼 단위 없이 답해도 현재 질문 하나에만 반영한다. */
 export function fillAnswer(field: VoiceField | undefined, answer: string): VoiceCommand {
   if (questionMark.test(answer) || isVoiceQuestionOrNegation(answer)) return { kind: "unknown" };
   const text = tidy(answer);
   if (field === "shippingFee") {
     if (/^\s*\.\d/.test(answer)) return { kind: "unknown" };
-    const command = ruleParse(mentionsShipping(text) ? text : "배송비 " + text);
-    if (command.kind === "fill" && command.price === undefined && command.stock === undefined) return command;
+    const free = text.replace(/공짜/, "무료");
+    // “3천 원, 5만 원 이상 무료배송”의 앞 금액도 판매가가 아니라 배송비다.
+    const [labeled, asked] = [free, "배송비 " + free].map((t) => {
+      const c = ruleParse(t);
+      return c.kind === "fill" && c.price === undefined && c.stock === undefined ? c : null;
+    });
+    const command = labeled?.shippingFee !== undefined ? labeled : asked ?? labeled;
+    if (command) return command;
   } else if (field === "price") {
-    const price = parseKoreanNumber(text);
+    const price = parseKoreanNumber(text.replace(/^(?:판매\s*가격|판매가|가격|값|금액)(?:은|는|이(?=\s))?\s*/, "").replace(/\s*(?:이요|이에요|예요|요|입니다)$/, ""));
     if (price && price > 0) return { kind: "fill", price };
   } else if (field === "stock") {
-    const stock = parseCount(text);
+    // 숫자 전체를 먼저 읽어 “천이백오십 개”, “1,000개”의 뒷부분만 재고로 넣지 않는다.
+    const count = text.replace(/^(?:재고\s*수량|재고|수량)(?:은|는|이(?=\s))?\s*/, "")
+      .replace(new RegExp(`\\s*(?:${COUNT_UNIT})?\\s*(?:이요|이에요|예요|요|입니다|있어요?|있습니다)?$`), "");
+    const stock = parseCount(count);
     if (stock && stock > 0 && stock <= 99_999) return { kind: "fill", stock };
   } else if (field === "name" && text && !mentionsShipping(text)) {
-    const name = cleanName(text);
-    if (name && name.length >= 2) return { kind: "fill", name };
+    const name = spokenName(answer);
+    // “귤”, “떡”처럼 한 글자인 상품도 있다. 망설이는 소리만 이름으로 받지 않는다.
+    if (/[가-힣a-z0-9]/i.test(name) && !/^(?:[음어아오에그저자]|\d)$/.test(name)) return { kind: "fill", name };
   }
   return { kind: "unknown" };
 }
 
-/** “3천 원”은 평소에는 가격, 배송비를 물은 직후에는 배송비다. 틀린 금액을 다른 항목으로 돌리지 않는다. */
-export function resolveAnswer(field: VoiceField | undefined, text: string, command: VoiceCommand): VoiceCommand {
+/**
+ * 지금 묻고 있는 항목에 맞춰 대답을 읽는다.
+ *  - “3천 원”은 평소에는 가격, 배송비를 물은 직후에는 배송비다. 틀린 금액을 다른 항목으로 돌리지 않는다.
+ *  - 상품명을 물었으면 “마스크 50개입”의 50을 재고로 읽지 않는다.
+ *  - 상품명을 정한 뒤에는 “판매가는 2만 원”의 앞말로 이름을 바꾸지 않는다. “이름은 …”이라고 하면 바꾼다.
+ */
+export function resolveAnswer(
+  field: VoiceField | undefined, text: string, command: VoiceCommand,
+  defaults?: { shippingFee: number; freeShippingThreshold: number | null } | null,
+): VoiceCommand {
+  if (command.kind === "confirm" || command.kind === "retry") return command;
+  const said = tidy(text.replace(/^[\s,]*아니(?:야|요)?[\s,]+/, ""));
+  if (NAME_LABEL.test(said) && !findPrice(said) && !/재고|수량/.test(said)) return fillAnswer("name", text.replace(/^[\s,]*아니(?:야|요)?[\s,]+/, ""));
+  if (field === "name") {
+    const onlyCount = command.kind === "fill" && command.name === undefined && command.price === undefined && command.shippingFee === undefined
+      && command.freeShippingThreshold === undefined && !/재고|수량/.test(text);
+    return command.kind === "unknown" || onlyCount ? fillAnswer("name", text) : command;
+  }
   if (field === "shippingFee") {
+    if (defaults && wantsDefaultShipping(text)) {
+      const { shippingFee, freeShippingThreshold } = defaults;
+      return { kind: "fill", shippingFee, freeShippingThreshold };
+    }
     const answer = fillAnswer(field, text);
     if (answer.kind === "fill") return answer;
     if (!mentionsShipping(text) && !/가격|값|재고|수량|상품명|등록|개/.test(text) && /원|무료|마이너스|\d|[천만억백십]/.test(text)) {
       return { kind: "unknown" };
     }
+  }
+  if (field === "stock") {
+    const answer = fillAnswer(field, text);
+    if (answer.kind === "fill") return answer;
+  }
+  if (field && command.kind === "register" && !(command.price && command.stock)) {
+    const { price, stock, shippingFee, freeShippingThreshold } = command;
+    if (price === null && stock === null && shippingFee === null && freeShippingThreshold === null) return { kind: "unknown" };
+    return {
+      kind: "fill",
+      ...(price !== null && { price }), ...(stock !== null && { stock }),
+      ...(shippingFee !== null && { shippingFee }), ...(freeShippingThreshold !== null && { freeShippingThreshold }),
+    };
   }
   return command.kind === "unknown" ? fillAnswer(field, text) : command;
 }

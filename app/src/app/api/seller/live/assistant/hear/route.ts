@@ -2,13 +2,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { getOpenAiConfig } from "@/lib/openaiSettings";
 import { hearAllowed, requireAssistantSeller, sellerWakeWord } from "@/lib/live/assistantServer";
 import { transcribeVoice, understandVoice } from "@/lib/live/voiceAi";
-import { findWake, isVoiceConfirmation } from "@/lib/live/voiceCommand";
+import { VOICE_FIELDS, findWake, isVoiceConfirmation, resolveAnswer, ruleParse } from "@/lib/live/voiceCommand";
 import { issueVoiceApproval } from "@/lib/live/voiceApproval";
 
 export const dynamic = "force-dynamic";
 
 /**
- * AI 비서 듣기(2026-12-24) — POST multipart { audio(WAV), mode: "wake"|"button", awake: "1"|"0", draft? }
+ * AI 비서 듣기(2026-12-24) — POST multipart { audio(WAV), mode: "wake"|"button", awake: "1"|"0", asking?(지금 묻는 항목), draft? }
  *  1) 소리를 글로 바꾼다(녹음은 저장하지 않는다)
  *  2) 부르는 말 모드: 글에 부르는 말이 없고, 방금 부른 상태(awake)도 아니면 버린다
  *  3) 글을 명령으로 바꿔 돌려준다. 상품을 만들거나 고치는 일은 화면이 확인을 받은 뒤 따로 요청한다.
@@ -52,7 +52,12 @@ export async function POST(req: NextRequest) {
     else if (mode === "wake" && !awake) return NextResponse.json({ heard: false });
     if (!text) return NextResponse.json({ heard: true, woke, text: "", command: { kind: "unknown" } });
 
-    const { command, by } = await understandVoice(text, { apiKey: cfg.apiKey, model: cfg.model });
+    // 상품명·가격·재고·배송비를 하나씩 묻는 중이면 그 질문의 대답으로 먼저 읽는다(빠르고 AI 비용이 들지 않는다).
+    const field = VOICE_FIELDS.find((f) => f === form?.get("asking"));
+    const answer = field ? resolveAnswer(field, text, ruleParse(text)) : null;
+    const { command, by } = answer && (answer.kind !== "unknown" || field === "shippingFee")
+      ? { command: answer, by: "rule" as const }
+      : await understandVoice(text, { apiKey: cfg.apiKey, model: cfg.model });
     // 화면에 표시한 상품과 확인 답변이 모두 있어야 등록할 수 있다.
     const approval = command.kind === "confirm" && isVoiceConfirmation(text)
       ? issueVoiceApproval(seller.id, form?.get("draft")) : null;

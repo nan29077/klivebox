@@ -48,12 +48,13 @@ function RegistrationExample({ wakeWord }: { wakeWord: string }) {
           </span>
           음성 등록 예시
         </figcaption>
-        <div className="max-w-full self-end rounded-2xl rounded-br-sm bg-brand-700 px-4 py-2 text-[13px] font-medium leading-relaxed text-white sm:py-2.5 sm:text-sm">
-          <span className="sr-only">셀러 </span>
-          <strong className="text-white">{wakeWord}, 상품 등록.</strong>
-          <br />꽃무늬 원피스, 2만 9천 원, 재고 10개.
-          <br />배송비 3천 원.
-        </div>
+        <p className="self-end rounded-2xl rounded-br-sm bg-brand-700 px-3 py-1.5 text-[13px] font-bold text-white sm:text-sm"><span className="sr-only">셀러 </span>{wakeWord}</p>
+        {[["상품명을 말해 주세요.", "꽃무늬 원피스"], ["가격을 말해 주세요.", "2만 9천 원"], ["재고 수량을 말해 주세요.", "10개"], ["배송비를 말해 주세요.", "3천 원"]].map(([ask, reply]) => (
+          <div key={ask} className="flex items-center justify-between gap-2 text-[13px] font-semibold sm:text-sm">
+            <p className="rounded-2xl rounded-bl-sm border border-brand-100 bg-white px-3 py-1.5"><span className="sr-only">AI 비서 </span>{ask}</p>
+            <p className="rounded-2xl rounded-br-sm bg-brand-700 px-3 py-1.5 text-white"><span className="sr-only">셀러 </span>{reply}</p>
+          </div>
+        ))}
         <div className="max-w-full self-start rounded-2xl rounded-bl-sm border border-brand-100 bg-white px-4 py-3 shadow-md shadow-brand-900/5">
           <div className="flex items-center gap-2 text-sm font-bold">
             <span className="flex items-center gap-1 text-brand-700"><AudioLines size={16} aria-hidden="true" />AI 비서</span>
@@ -112,7 +113,7 @@ export default function LiveAssistantPanel() {
             방송 중에도 <span className="text-brand-600">말로 상품 등록</span>
           </p>
           <p className="mt-2 max-w-[24rem] text-[13px] leading-relaxed text-gray-600 sm:text-sm">
-            상품명, 가격, 재고 수량을 말해 주세요. 배송비를 말하지 않으면 기본 배송비를 적용해요. AI 비서가 배송 조건까지 보여드리고
+            “{wakeWord}”라고 부르면 상품명, 가격, 재고 수량, 배송비를 하나씩 물어봐요. 다 답하면 내용을 보여 드리고
             <strong className="font-bold text-gray-900"> 확인하신 뒤에만 </strong>
             방송 화면과 셀러샵에 상품이 올라가요.
           </p>

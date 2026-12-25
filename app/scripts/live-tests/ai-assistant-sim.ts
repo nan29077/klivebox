@@ -51,7 +51,7 @@ const { partnerOrderShares, getPlatformFees, getSellerSettlementSummary } = requ
 const { recordOrderSplits, PARTNER_SPLIT_LOCK_KEY } = require("@/lib/partnerSplit");
 const { isNameCardPath } = require("@/lib/live/nameCardShared");
 const { NAME_CARD_DESIGNS } = require("@/lib/live/nameCardDesigns");
-const { applyShippingDefaults } = require("@/lib/live/voiceCommand");
+const { mergeFill, missingFields, resolveAnswer } = require("@/lib/live/voiceCommand");
 
 let pass = 0;
 let fail = 0;
@@ -79,12 +79,13 @@ const command = async (body: any) => out(await commandRoute.POST(jreq("/api/sell
 const items = async (liveId: string) => out(await commandRoute.GET(new NextRequest("http://localhost/api/seller/live/assistant/command?liveId=" + liveId)));
 const quick = async (body: any) => out(await quickRoute.POST(jreq("/api/seller/live/quick-product", "POST", body)));
 const manage = async (productId: string, action: string) => out(await quickRoute.PATCH(jreq("/api/seller/live/quick-product", "PATCH", { productId, action })));
-async function hear(text: string, opts: { mode?: string; awake?: boolean; draft?: any } = {}) {
+async function hear(text: string, opts: { mode?: string; awake?: boolean; asking?: string; draft?: any } = {}) {
   SAID = text;
   const form = new FormData();
   form.append("audio", new Blob([new Uint8Array(20_000)], { type: "audio/wav" }), "voice.wav");
   form.append("mode", opts.mode ?? "wake");
   form.append("awake", opts.awake ? "1" : "0");
+  if (opts.asking) form.append("asking", opts.asking);
   if (opts.draft) form.append("draft", JSON.stringify(opts.draft));
   return out(await hearRoute.POST(new NextRequest("http://localhost/api/seller/live/assistant/hear", { method: "POST", body: form })));
 }
@@ -120,11 +121,22 @@ async function main() {
   const draft = { ...incomplete, shippingFee: 3000 };
   const missing = await hear("박스야 꽃무늬 원피스 2만 9천 원 재고 열 개");
   const suggested = (await items(L.id)).data.shippingDefaults;
-  const initial = applyShippingDefaults(missing.data.command, suggested);
-  check("설정 저장 전 최근 일반 상품의 배송 조건을 확인창에 적용", initial.shippingFee === 5500 && initial.freeShippingThreshold === 25000);
+  check("배송비를 말하지 않으면 묻기", missingFields(missing.data.command).join() === "shippingFee");
+  const asBasic = (d: any) => mergeFill(missing.data.command, resolveAnswer("shippingFee", "기본 배송비", { kind: "unknown" }, d));
+  const initial = asBasic(suggested);
+  check("설정 저장 전에는 최근 일반 상품의 배송 조건을 기본 배송비로 사용", initial.shippingFee === 5500 && initial.freeShippingThreshold === 25000);
   const defaults = await command({ action: "set_shipping_defaults", shippingFee: 3500, freeShippingThreshold: 60000 });
-  const fromDefaults = applyShippingDefaults(missing.data.command, (await items(L.id)).data.shippingDefaults);
-  check("말하지 않은 배송비에는 셀러가 저장한 기본값 우선", defaults.status === 200 && fromDefaults.shippingFee === 3500 && fromDefaults.freeShippingThreshold === 60000);
+  const fromDefaults = asBasic((await items(L.id)).data.shippingDefaults);
+  check("기본 배송비라고 답하면 셀러가 저장한 기본값 우선", defaults.status === 200 && fromDefaults.shippingFee === 3500 && fromDefaults.freeShippingThreshold === 60000);
+  for (const mode of ["wake", "button"]) {
+    const called = await hear("박스야", { mode });
+    check(`부르기만 하면 물을 준비 (${mode})`, called.data.heard && called.data.woke && called.data.text === "");
+    const steps = [["name", "마스크 50개입", { name: "마스크 50개입" }], ["price", "만 이천", { price: 12000 }], ["stock", "백오십", { stock: 150 }], ["shippingFee", "삼천", { shippingFee: 3000 }]] as const;
+    for (const [asking, words, want] of steps) {
+      const got = (await hear(words, { mode, awake: true, asking })).data;
+      check(`${asking}을 물었을 때 "${words}" (${mode})`, got.by === "rule" && got.command.kind === "fill" && Object.entries(want).every(([k, v]) => got.command[k] === v) && !got.approval, got);
+    }
+  }
   const free = await hear("무료배송", { awake: true, draft: incomplete });
   check("무료배송이라고 답하면 배송비만 0원으로 채우고 따로 승인을 기다림",
     free.data.command.kind === "fill" && free.data.command.shippingFee === 0 && free.data.command.price == null && !free.data.approval);

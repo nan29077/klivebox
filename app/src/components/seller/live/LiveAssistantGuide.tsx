@@ -62,7 +62,7 @@ const STEP_ART = {
 
 /** 말로 할 수 있는 것과 예시 — voiceCommand.ts 의 ruleParse 가 알아듣는 말만 적는다 */
 const EXAMPLES: [string, string][] = [
-  ["상품 등록", "꽃무늬 원피스, 2만 9천 원, 재고 10개"],
+  ["한 번에 등록", "꽃무늬 원피스, 2만 9천 원, 재고 10개, 배송비 3천 원"],
   ["가격 변경", "3번 가격 3만 원으로"],
   ["재고 맞추기", "3번 재고 20개로"],
   ["재고 추가", "3번 재고 5개 추가"],
@@ -96,12 +96,22 @@ export default function LiveAssistantGuide({ wakeWord }: { wakeWord: string }) {
     ["devices", "기기를 준비해 주세요", "촬영하는 기기와 다른 휴대폰·태블릿·PC를 쓰세요. 이 기기의 방송 소리는 끄고 충전기를 연결해 두세요."],
     ["select", "말로 등록 화면을 여세요", "위의 [말로 등록 화면 열기]를 누르고 상품을 등록할 방송을 골라 주세요."],
     ["mic", "[듣기 시작]을 누르세요", "마이크를 쓸지 물어보면 [허용]을 눌러 주세요."],
-    ["speak", `“${wakeWord}”라고 부르고 말하세요`, `예: “${wakeWord}, 꽃무늬 원피스, 2만 9천 원, 재고 10개.” 빠뜨린 내용은 AI 비서가 다시 물어봐요.`],
-    ["confirm", "내용을 보고 대답하세요", "“등록할까요?”라고 물으면 “응, 등록해 줘”라고 답해 주세요. 틀렸으면 “다시”라고 하면 돼요. 대답하지 않으면 등록되지 않아요."],
+    ["speak", `“${wakeWord}”라고 부르고 묻는 말에 답하세요`, "상품명, 가격, 재고 수량, 배송비를 차례로 물어봐요. 하나씩 말하면 돼요. [버튼으로]를 골랐다면 부르는 대신 [말하기]를 누르세요."],
+    ["confirm", "내용을 보고 대답하세요", "“등록할까요?”라고 물으면 “응, 등록해 줘”라고 답해 주세요. “다시”라고 하면 처음부터 다시 묻고, “취소”라고 하면 그만둬요. 대답하지 않으면 등록되지 않아요."],
     ["finish", "방송이 끝나면 [방송 종료]를 누르세요", "종료한 뒤 24시간 동안 더 팔리고 자동으로 내려가요. 계속 팔 상품은 아래 방송 상품 관리에서 [정식 상품으로]를 눌러 주세요."],
+  ];
+  const talk: [string, string][] = [
+    [`“${wakeWord}”를 기다려요`, `${wakeWord}`],
+    ["상품명을 말해 주세요.", "꽃무늬 원피스"],
+    ["가격을 말해 주세요.", "2만 9천 원"],
+    ["재고 수량을 말해 주세요.", "10개"],
+    ["배송비를 말해 주세요.", "3천 원"],
+    ["등록할까요?", "응, 등록해 줘"],
   ];
   const questions: [string, string][] = [
     ["불러도 반응이 없어요", `문장 맨 앞에서 “${wakeWord}”를 끝까지 또박또박 불러 주세요. 주변이 시끄러우면 화면에서 [버튼으로]를 고르고 [말하기]를 누른 뒤 말해 주세요.`],
+    ["잘못 말했어요", "“이름은 로즈 원피스”, “가격 3만 원”, “재고 20개”, “배송비 3천 원”처럼 고칠 내용만 말하면 그 부분만 바뀌어요. “다시”라고 하면 상품명부터 새로 물어봐요."],
+    ["대답이 늦어 듣기가 멈췄어요", `질문하고 20초가 지나면 방송 소리를 잘못 듣지 않도록 멈춰요. “${wakeWord}”라고 다시 부르면 같은 질문부터 이어서 물어봐요. [버튼으로]에서는 [대답하기]를 누르세요.`],
     ["마이크가 켜지지 않아요", "브라우저의 사이트 설정에서 마이크를 허용한 뒤 화면을 새로 열어 주세요. 통화 중이거나 다른 앱이 마이크를 쓰고 있으면 먼저 꺼 주세요."],
     ["상품 번호는 어디에서 보나요?", "말로 등록 화면의 ‘이 방송의 상품’ 목록에 번호가 보여요. “3번 품절”처럼 그 번호로 말하면 돼요."],
     ["미리 등록해 둔 상품도 말로 바꿀 수 있나요?", "가격·재고·이름은 방송에서 만든 상품만 말로 바꿀 수 있어요. 미리 등록해 둔 상품은 상품 관리에서 바꿔 주세요."],
@@ -156,9 +166,22 @@ export default function LiveAssistantGuide({ wakeWord }: { wakeWord: string }) {
           ))}
         </ol>
 
+        <section data-testid="assistant-guide-talk" className="mt-5 rounded-2xl border border-brand-100 bg-white p-4 sm:p-5">
+          <h3 className="flex items-center gap-2 text-base font-extrabold text-gray-900"><MessageCircleMore size={19} className="text-brand-600" aria-hidden="true" /> 이렇게 묻고 답해요</h3>
+          <ol className="mt-3 space-y-2">
+            {talk.map(([ask, reply]) => (
+              <li key={ask} className="grid gap-1.5 sm:grid-cols-2 sm:items-center sm:gap-3">
+                <p className="w-fit rounded-2xl rounded-bl-sm bg-brand-50 px-3 py-2 font-semibold text-brand-900"><span className="sr-only">AI 비서 </span>{ask}</p>
+                <p className="w-fit justify-self-end rounded-2xl rounded-br-sm bg-brand-700 px-3 py-2 font-semibold text-white sm:justify-self-start"><span className="sr-only">셀러 </span>{reply}</p>
+              </li>
+            ))}
+          </ol>
+          <p className="mt-3">한 번에 여러 가지를 말해도 돼요. 이미 말한 내용은 건너뛰고 빠진 것만 물어봐요.</p>
+        </section>
+
         <section className="mt-5 rounded-2xl border border-brand-100 bg-brand-50/50 p-4 sm:p-5">
           <h3 className="flex items-center gap-2 text-base font-extrabold text-gray-900"><Truck size={19} className="text-brand-600" aria-hidden="true" /> 배송비 설정과 변경</h3>
-          <p className="mt-2">상품명, 가격, 재고 수량을 말하고 배송 조건을 덧붙이세요. 배송비를 생략하면 아래 <a href="#assistant-shipping" className="font-bold text-brand-700 underline underline-offset-2">기본 배송비</a>를 적용해요. 기본값을 저장하기 전에는 최근 일반 상품의 배송 조건을 쓰고, 일반 상품이 없으면 무료배송이에요.</p>
+          <p className="mt-2">“배송비를 말해 주세요.”라고 물으면 아래처럼 답하세요. “기본 배송비”라고 답하면 저장해 둔 <a href="#assistant-shipping" className="font-bold text-brand-700 underline underline-offset-2">기본 배송비</a>를 적용해요. 기본값을 저장하기 전에는 최근 일반 상품의 배송 조건을 쓰고, 일반 상품이 없으면 무료배송이에요.</p>
           <div className="mt-3 grid gap-2 lg:grid-cols-3">
             {[
               ["무료배송", "무료배송"],
@@ -171,7 +194,7 @@ export default function LiveAssistantGuide({ wakeWord }: { wakeWord: string }) {
               </div>
             ))}
           </div>
-          <p className="mt-3"><b className="text-gray-900">등록 전</b>에는 배송비와 무료 기준을 확인하세요. 말로 다시 알려 주거나 [변경]을 눌러 고친 뒤 “등록할까요?”라는 질문에 답하면 돼요. [버튼으로] 모드에서는 [대답하기]를 먼저 누르세요.</p>
+          <p className="mt-3"><b className="text-gray-900">등록 전</b>에는 배송비와 무료 기준을 확인하세요. 말로 다시 알려 주거나 [변경]을 눌러 고친 뒤 “등록할까요?”라는 질문에 답하면 돼요.</p>
           <p className="mt-1"><b className="text-gray-900">빠른 상품 등록</b>에서도 같은 기본값이 보여요. 원하는 배송 방식을 고르고 금액을 입력한 뒤 마지막 확인 화면에서 등록하세요.</p>
           <p className="mt-1"><b className="text-gray-900">등록 후</b>에는 “{wakeWord}, 3번 배송비 3천 원, 5만 원 이상 무료배송”처럼 말하거나 [방송 상품 관리]에서 [배송비 변경]을 누르세요.</p>
         </section>

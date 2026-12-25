@@ -13,7 +13,7 @@ import WakeWordField from "@/components/seller/live/WakeWordField";
 import ShippingDefaults, { LiveShippingEditor } from "./LiveShippingEditor";
 import { describeShipping, type LiveShipping } from "./LiveShippingField";
 import { useVoiceEars, type EarMode } from "@/lib/live/useVoiceEars";
-import { DEFAULT_WAKE_WORD, WAKE_AWAKE_MS, applyShippingDefaults, resolveAnswer, isVoiceConfirmation, mergeFill, missingFields, priceWarning, type VoiceCommand, type VoiceDraft as Pending } from "@/lib/live/voiceCommand";
+import { DEFAULT_WAKE_WORD, VOICE_FIELDS, WAKE_AWAKE_MS, emptyDraft, resolveAnswer, isVoiceConfirmation, mergeFill, missingFields, priceWarning, wantsRestart, type VoiceCommand, type VoiceDraft as Pending, type VoiceField } from "@/lib/live/voiceCommand";
 
 /**
  * AI 비서 — 말로 등록 화면 (2026-12-24)
@@ -21,6 +21,7 @@ import { DEFAULT_WAKE_WORD, WAKE_AWAKE_MS, applyShippingDefaults, resolveAnswer,
  * 라이브 셀러는 /seller/live/assistant, 파트너·에이전시는 채널 방송실의 AI 비서 메뉴 위에 전체 화면으로 연다.
  *  · 듣기: lib/live/useVoiceEars → api/seller/live/assistant/hear (소리 → 글 → 명령)
  *  · 등록: api/seller/live/quick-product · 수정: api/seller/live/assistant/command
+ *  · 부르거나 [말하기]를 누르면 상품명 → 가격 → 재고 수량 → 배송비를 하나씩 묻는다. 한 번에 말한 내용은 건너뛰고 빠진 것만 묻는다(2026-12-25).
  *  · 등록은 내용을 보여 주고 "등록할까요?"라고 물은 뒤, 따로 한 대답이 "응, 등록해 줘"일 때만 한다.
  *  · 자체 송출 방송은 이 화면에서 우리 방송을 소리 없이 틀어 그 장면을 상품 사진으로 쓴다(실패하면 상품명·가격 카드).
  *  · YouTube만 방송(SHOP_TARGET)은 방송 기록 없이 셀러샵 "현재 라이브 중 상품"에 올린다.
@@ -32,14 +33,20 @@ const MODE_KEY = "klb.assistant.mode";
 const won = (n: number | null) => (n ? `${n.toLocaleString("ko-KR")}원` : "—");
 const stayAwakeUntil = () => Date.now() + WAKE_AWAKE_MS;
 
+const ASK: Record<VoiceField, { label: string; question: string; examples: string[] }> = {
+  name: { label: "상품명", question: "상품명을 말해 주세요.", examples: ["꽃무늬 원피스"] },
+  price: { label: "가격", question: "가격을 말해 주세요.", examples: ["2만 9천 원"] },
+  stock: { label: "재고", question: "재고 수량을 말해 주세요.", examples: ["10개"] },
+  shippingFee: { label: "배송비", question: "배송비를 말해 주세요.", examples: ["3천 원", "무료배송", "기본 배송비"] },
+};
+const CONFIRM = "등록할까요?";
 function askText(p: Pending) {
-  const missing = missingFields(p);
-  if (missing.includes("name")) return "상품 이름을 말해 주세요.";
-  if (missing.includes("price")) return "가격을 말해 주세요.";
-  if (missing.includes("stock")) return "재고는 몇 개인가요?";
-  if (missing.includes("shippingFee")) return "배송비는 얼마인가요?";
-  return "등록할까요?";
+  const field = missingFields(p)[0];
+  return field ? ASK[field].question : CONFIRM;
 }
+/** 확인 질문은 대답하는 말까지 읽어 준다. 스피커 소리가 다시 들어와도 승인으로 읽히지 않게 “말해 주세요”로 끝낸다. */
+const speakText = (p: Pending) => missingFields(p).length ? askText(p) : `${CONFIRM} 맞으면, 응 등록해 줘, 라고 말해 주세요.`;
+const isEmpty = (p: Pending) => !p.name && !p.price && p.stock === null && p.shippingFee === null && p.freeShippingThreshold === null;
 
 async function call(url: string, init?: RequestInit) {
   const res = await roomFetch(url, { cache: "no-store", ...init });
@@ -106,6 +113,8 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
   const reviewed = useRef<{ draft: Pending; after: number } | null>(null);
   const itemsRef = useRef<Item[]>([]);
   const awakeUntil = useRef(0);
+  const reasked = useRef(false);
+  const arm = useRef(() => {});
   const queue = useRef<Promise<void>>(Promise.resolve());
   const session = useRef<AbortController | null>(null);
   const registering = useRef(false);
@@ -144,15 +153,17 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
       setAsking(false);
       if (!missingFields(pending).length) reviewed.current = { draft: pending, after: Date.now() };
       awakeUntil.current = stayAwakeUntil();
+      // 버튼 방식도 질문마다 다시 누르지 않고 이어서 대답할 수 있다.
+      if (mode === "button" && !document.hidden) arm.current();
     };
     const ask = () => {
       if (document.hidden || !synth || !window.SpeechSynthesisUtterance || synth.speaking) return done();
       try {
         // 화면에 상품 정보를 표시하고 기기 음성으로 질문만 읽는다.
-        speech = new SpeechSynthesisUtterance(askText(pending));
+        speech = new SpeechSynthesisUtterance(speakText(pending));
         speech.lang = "ko-KR";
         speech.onend = speech.onerror = done;
-        timer = window.setTimeout(() => { done(); synth.cancel(); }, 4500);
+        timer = window.setTimeout(() => { done(); synth.cancel(); }, missingFields(pending).length ? 4500 : 9000);
         synth.speak(speech);
       } catch { done(); }
     };
@@ -168,7 +179,7 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
       reviewed.current = null;
       if (!pendingRef.current) prompting.current = false;
     };
-  }, [pending, listening, editingShipping]);
+  }, [pending, listening, editingShipping, mode]);
 
   // 듣기를 끄거나 방송·방식을 바꾼 뒤 늦게 도착한 응답은 명령으로 실행하지 않는다.
   const resetSession = useCallback((start: boolean) => {
@@ -279,6 +290,8 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
         freeShippingThreshold: p.freeShippingThreshold, liveId, approval, ...(thumbnail ? { thumbnail } : {}),
       });
       setPending(null);
+      // 등록이 끝난 뒤의 방송 멘트로 다음 상품이 시작되지 않게, 다음 상품은 다시 불러야 한다.
+      awakeUntil.current = 0;
       const refreshed = await loadItems(liveId).catch(() => null);
       const no = refreshed && itemsRef.current.find((item) => item.productId === data.product?.id)?.no;
       setNote(`${data?.product?.name ?? p.name} — ${no ? `${no}번으로 ` : ""}등록했어요.${isShop ? " 셀러샵에 바로 보여요." : ""}${isIvs && isLive && !thumbnail ? " (방송 장면을 찍지 못해 상품명 카드로 넣었어요.)" : ""}${refreshed ? "" : " 목록을 다시 불러와 주세요."}`);
@@ -306,13 +319,23 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
     } finally { setBusy(false); }
   }, [liveId, loadItems]);
 
-  const handle = useCallback(async (cmd: VoiceCommand, seen: Item[], signal: AbortSignal) => {
+  /** 상품명부터 차례로 묻기 시작한다 */
+  const startAsking = useCallback(() => { reasked.current = false; setPending(emptyDraft()); }, [setPending]);
+
+  const handle = useCallback(async (cmd: VoiceCommand, seen: Item[], signal: AbortSignal, said: string) => {
     if (registering.current || signal.aborted) return;
-    const p = pendingRef.current;
+    let p = pendingRef.current;
+    // 부르고 나서 “3번 품절”이라고 하면 새 상품이 아니라 이미 올린 상품을 고친다.
+    if (p && isEmpty(p) && !["confirm", "retry", "fill", "register", "unknown"].includes(cmd.kind)) { setPending(null); p = null; }
     if (p) {
       if (cmd.kind === "confirm") { setNote(missingFields(p).length ? askText(p) : "등록하려면 다시 한 번 “응, 등록해 줘”라고 말해 주세요."); return; }
-      if (cmd.kind === "retry") { setPending(null); setNote("취소했어요. 다시 말해 주세요."); stayAwake(); return; }
-      if (cmd.kind === "fill" || cmd.kind === "register") { setPending(mergeFill(p, cmd)); return; }
+      if (cmd.kind === "retry") {
+        if (wantsRestart(said)) { startAsking(); setNote("처음부터 다시 물어볼게요."); return; }
+        setPending(null); awakeUntil.current = 0; setNote("등록하지 않았어요."); return;
+      }
+      if (cmd.kind === "fill" || cmd.kind === "register") { reasked.current = false; setPending(mergeFill(p, cmd)); return; }
+      // 화면을 보지 않아도 알 수 있게 같은 질문을 한 번만 다시 읽는다. 방송 멘트에 계속 되묻지는 않는다.
+      if (missingFields(p).length && !reasked.current) { reasked.current = true; setPending({ ...p }); }
       setNote("잘 못 알아들었어요. 다시 말해 주세요.");
       return;
     }
@@ -324,13 +347,7 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
       return command(cmd.kind, { no, productId: target.productId, ...payload }, message);
     };
     switch (cmd.kind) {
-      case "register": {
-        const draft = { name: cmd.name, price: cmd.price, stock: cmd.stock, shippingFee: cmd.shippingFee, freeShippingThreshold: cmd.freeShippingThreshold };
-        // 기본값은 초안 생성 시 한 번만 채운다. 목록 갱신이 확인 중인 배송 조건을 바꾸지 않는다.
-        setPending(shippingDefaults ? applyShippingDefaults(draft, shippingDefaults) : draft);
-        return;
-      }
-      case "fill": setNote("어떤 상품인지 먼저 말해 주세요. “꽃무늬 원피스, 2만 9천 원, 재고 10개, 배송비 3천 원”처럼 말해 주세요."); stayAwake(); return;
+      case "register": case "fill": reasked.current = false; setPending(mergeFill(emptyDraft(), cmd)); return;
       case "confirm": case "retry": setNote("지금은 확인할 내용이 없어요."); return;
       case "cancel_last": {
         const target = seen.find((i) => i.lastVoice);
@@ -367,7 +384,7 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
       }
       default: if (mode === "button" || Date.now() < awakeUntil.current) setNote("잘 못 알아들었어요. 다시 말해 주세요.");
     }
-  }, [command, loadItems, captureScene, liveId, isIvs, isLive, isShop, mode, setPending, shippingDefaults]);
+  }, [command, loadItems, captureScene, liveId, isIvs, isLive, isShop, mode, setPending, startAsking]);
 
   const onSegment = useCallback((wav: Blob, startedAt: number) => {
     const signal = session.current?.signal;
@@ -382,29 +399,33 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
       form.append("audio", wav, "voice.wav");
       form.append("mode", mode);
       form.append("awake", Date.now() < awakeUntil.current ? "1" : "0");
+      const field = draft ? missingFields(draft)[0] : undefined;
+      if (field) form.append("asking", field);
       if (afterQuestion) form.append("draft", JSON.stringify({ liveId, ...draft }));
       try {
         const data = await call("/api/seller/live/assistant/hear", { method: "POST", body: form, signal });
         if (signal.aborted || !data.heard || pendingRef.current !== draft || document.hidden) return;
         if (data.woke) stayAwake();
         setHeard(data.text || "");
-        if (!data.text) { setNote("네, 말씀하세요."); return; }
         const p = pendingRef.current;
+        // 부르기만 하면 상품명부터 묻는다. 묻는 중에 다시 부르면 지금 질문을 한 번 더 읽는다.
+        if (!data.text) { if (p) setPending({ ...p }); else startAsking(); return; }
         if (afterQuestion && p && reviewed.current === review && data.command.kind === "confirm"
           && isVoiceConfirmation(data.text) && typeof data.approval === "string" && data.approval) {
           await register(p, data.approval, signal);
           return;
         }
-        const cmd = p ? resolveAnswer(missingFields(p)[0], data.text, data.command) : data.command;
-        await handle(cmd, seen, signal);
+        const cmd = p ? resolveAnswer(field, data.text, data.command, shippingDefaults) : data.command;
+        await handle(cmd, seen, signal, data.text);
       } catch (e) { if (!signal.aborted) setNote((e as Error).message); }
     });
-  }, [mode, handle, register, liveId]);
+  }, [mode, handle, register, liveId, setPending, startAsking, shippingDefaults]);
 
   const ears = useVoiceEars({
     mode, enabled: listening && Boolean(liveId) && !shopReady && !endedUntil, onSegment,
     prompting, waitingForAnswer: !!pending,
   });
+  useEffect(() => { arm.current = ears.arm; }, [ears.arm]);
   useLiveScreenWakeLock(listening);
 
   const startShop = async () => {
@@ -443,12 +464,13 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
   const earText = ears.error ?? (ears.state === "hearing" ? "듣고 있어요…" : ears.state === "waiting" ? "말씀하세요" : listening
     ? (mode === "wake" ? `"${wakeWord}"라고 불러 주세요` : "[말하기]를 누르고 말해 주세요") : "듣기가 꺼져 있어요");
   const warn = pending ? priceWarning(pending.price) : null;
-  const ready = pending ? missingFields(pending).length === 0 : false;
+  const asked = pending ? missingFields(pending)[0] : undefined;
+  const ready = Boolean(pending) && !asked;
   const discard = () => {
     if (busy) return;
     setPending(null);
-    setNote("등록하지 않았어요. 상품 정보를 다시 말해 주세요.");
-    stayAwake();
+    awakeUntil.current = 0;
+    setNote("등록하지 않았어요.");
   };
 
   return createPortal(
@@ -537,7 +559,7 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
                 </div>
                 <p role="status" className={`break-keep font-extrabold leading-snug tracking-tight [text-wrap:balance] ${ears.error ? "text-lg sm:text-2xl" : "text-[24px] sm:text-[34px]"}`}>{earText}</p>
                 {!listening && <p className="mt-1.5 break-keep text-sm leading-relaxed text-gray-600 [text-wrap:balance]">
-                  {mode === "wake" ? `“${wakeWord}”라고 부르고 ` : "듣기 시작 후 말하기를 누르고 "}상품명, 가격, 재고 수량을 말해 주세요. 배송비를 생략하면 기본 배송비를 적용해요.
+                  {mode === "wake" ? `“${wakeWord}”라고 부르면 ` : "듣기 시작 후 [말하기]를 누르면 "}상품명, 가격, 재고 수량, 배송비를 차례로 물어볼게요.
                 </p>}
               </div>
               <button type="button" disabled={busy || (!aiReady && !listening)} onClick={() => { resetSession(!listening); setPending(null); setListening(!listening); }} aria-pressed={listening}
@@ -545,7 +567,7 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
                 {listening ? <><MicOff size={21} /> 듣기 멈춤</> : <><Mic size={21} /> 듣기 시작</>}
               </button>
               {listening && mode === "button" && (
-                <button type="button" onClick={() => { ears.arm(); stayAwake(); }} disabled={ears.state !== "idle" || busy}
+                <button type="button" onClick={startAsking} disabled={ears.state !== "idle" || busy || Boolean(pending)}
                   className="mt-2 flex min-h-[64px] w-full items-center justify-center gap-2 rounded-xl bg-brand-600 text-[18px] font-bold text-white disabled:opacity-60">
                   <Mic size={24} /> 말하기
                 </button>
@@ -553,7 +575,7 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
               {!pending && <div className="mt-4 space-y-1.5 break-keep text-sm leading-relaxed" aria-live="polite">
                 {heard && <p className="text-gray-600">들은 말 · {heard}</p>}
                 {note ? <p className="text-base font-bold text-brand-900 sm:text-lg">{note}</p> :
-                  <p className="flex items-start gap-2 text-gray-600"><Info size={16} className="mt-1 shrink-0 text-brand-600" /><span>내용을 보여 드리고 “등록할까요?”라고 물을게요. 맞으면 <strong className="text-brand-700">“응, 등록해 줘”</strong>라고 답해 주세요.</span></p>}
+                  <p className="flex items-start gap-2 text-gray-600"><Info size={16} className="mt-1 shrink-0 text-brand-600" /><span>묻는 말에 하나씩 대답하면 돼요. 마지막에 “등록할까요?”라고 물으면 <strong className="text-brand-700">“응, 등록해 줘”</strong>라고 답해 주세요.</span></p>}
               </div>}
             </section>}
 
@@ -562,12 +584,20 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
                 className="fixed inset-0 z-[70] !m-auto max-h-[94dvh] w-[calc(100%-1.5rem)] max-w-[540px] overflow-y-auto overscroll-contain rounded-3xl bg-white p-0 text-gray-900 shadow-2xl backdrop:bg-brand-950/60 backdrop:backdrop-blur-sm">
                 <div className="bg-brand-700 px-4 pb-4 pt-5 text-white sm:px-6 sm:pb-6 sm:pt-7">
                   <div className="flex items-center gap-1.5 text-sm font-bold text-brand-100">
-                    <Package size={17} /> 상품 등록 전 확인
+                    <Package size={17} /> {ready ? "상품 등록 전 확인" : "상품 등록"}
                   </div>
-                  <h2 id="voice-question" tabIndex={-1} aria-live="polite" className="mt-1.5 break-keep text-[27px] font-extrabold leading-tight tracking-tight text-white outline-none sm:text-4xl">{busy ? "상품을 등록하고 있어요" : editingShipping ? "배송 조건 변경" : askText(pending)}</h2>
+                  <ol aria-label="묻는 순서" data-testid="voice-steps" className="mt-3 grid grid-cols-5 gap-1.5">
+                    {[...VOICE_FIELDS.map((f) => ({ key: f as string, label: ASK[f].label, done: !missingFields(pending).includes(f), now: asked === f })),
+                      { key: "confirm", label: "확인", done: false, now: ready }].map((step) => (
+                      <li key={step.key} aria-current={step.now ? "step" : undefined} className={`border-t-4 pt-1 text-center text-xs font-bold sm:text-sm ${step.now ? "border-white text-white" : step.done ? "border-brand-300 text-brand-100" : "border-brand-500 text-brand-200"}`}>
+                        {step.done && <Check size={12} strokeWidth={3} className="mr-0.5 inline" aria-label="완료" />}{step.label}
+                      </li>
+                    ))}
+                  </ol>
+                  <h2 id="voice-question" tabIndex={-1} aria-live="polite" className="mt-4 break-keep text-[27px] font-extrabold leading-tight tracking-tight text-white outline-none sm:text-4xl">{busy ? "상품을 등록하고 있어요" : editingShipping ? "배송 조건 변경" : askText(pending)}</h2>
                   <div className="mt-4 rounded-2xl bg-white p-4 text-gray-900 sm:mt-5 sm:p-5">
                     <p className="text-[13px] font-semibold text-gray-600 sm:text-sm">상품명</p>
-                    <p className="mt-1 break-keep text-[25px] font-extrabold leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-[32px]">{pending.name || "이름을 말해 주세요"}</p>
+                    <p className="mt-1 break-keep text-[25px] font-extrabold leading-tight tracking-tight [overflow-wrap:anywhere] sm:text-[32px]">{pending.name || <span className="text-gray-400">입력 전</span>}</p>
                     <dl className="mt-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 border-t border-dashed border-gray-200 pt-3">
                       <div className="min-w-0">
                         <dt className="text-[13px] font-semibold text-gray-600 sm:text-sm">판매가</dt>
@@ -606,18 +636,21 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
                       <><Mic size={17} />{ears.state === "hearing" ? "듣고 있어요…" : mode === "button" && ears.state === "idle" ? "대답하기를 눌러 주세요" : "답변을 기다리고 있어요"}</>}
                   </p>
                   {!busy && <p className="break-keep text-[15px] leading-relaxed text-gray-600 sm:text-lg">
-                    {ready ? <>이대로 등록하려면 <strong className="text-lg font-extrabold text-gray-900 sm:text-xl">“응, 등록해 줘”</strong><br />틀리면 <strong className="text-gray-900">“다시”</strong>라고 말해 주세요.</> :
-                      missingFields(pending)[0] === "shippingFee" ? <><strong className="text-gray-900">“배송비 3천 원”</strong> 또는 <strong className="text-gray-900">“무료배송”</strong>처럼 말해 주세요.</> :
-                      "빠진 정보를 말하면 내용을 다시 보여 드릴게요."}
+                    {ready ? <><strong className="text-lg font-extrabold text-gray-900 sm:text-xl">“응, 등록해 줘”</strong>라고 말해 주세요.<br />틀리면 <strong className="text-gray-900">“다시”</strong>, 그만두려면 <strong className="text-gray-900">“취소”</strong>라고 하면 돼요.</> :
+                      asked && <>예: <strong className="text-gray-900">{ASK[asked].examples.map((x) => `“${x}”`).join(", ")}</strong>
+                        {asked === "shippingFee" && shippingDefaults && <span className="block text-[13px] sm:text-sm">기본 배송비: {describeShipping(shippingDefaults)}</span>}</>}
                     {mode === "wake" && <span className="mt-1.5 block text-[13px] text-gray-600">20초가 지나면 “{wakeWord}”로 다시 불러 주세요.</span>}
                   </p>}
                   {(note || ears.error) && <p role="alert" className="break-keep text-[13px] text-red-600">{ears.error || note}</p>}
+                  {mode === "button" && <button type="button" disabled={busy || asking || ears.state !== "idle"} onClick={() => { ears.arm(); stayAwake(); }}
+                    className="flex min-h-14 w-full items-center justify-center gap-1.5 rounded-xl bg-brand-600 text-lg font-bold text-white disabled:opacity-60"><Mic size={20} />대답하기</button>}
                   <div className="flex gap-2">
                     <button type="button" disabled={busy} onClick={discard} className="flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-xl border border-gray-200 text-sm font-bold text-gray-700 disabled:opacity-50">
-                      <RotateCcw size={16} /> 다시 말하기
+                      <X size={16} /> 그만하기
                     </button>
-                    {mode === "button" && <button type="button" disabled={busy || asking || ears.state !== "idle"} onClick={() => { ears.arm(); stayAwake(); }}
-                      className="flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand-600 text-sm font-bold text-white disabled:opacity-60"><Mic size={17} />대답하기</button>}
+                    {!isEmpty(pending) && <button type="button" disabled={busy} onClick={startAsking} className="flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-xl border border-gray-200 text-sm font-bold text-gray-700 disabled:opacity-50">
+                      <RotateCcw size={16} /> 처음부터 다시
+                    </button>}
                   </div>
                 </div>
                 )}

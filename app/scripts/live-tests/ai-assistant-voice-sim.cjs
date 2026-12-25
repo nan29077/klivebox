@@ -132,16 +132,17 @@ function shippingCommands() {
   check(missing, { kind: "register", ...item, shippingFee: null }, "배송비 미입력을 무료로 처리하지 않음");
   const defaults = { shippingFee: 3000, freeShippingThreshold: 50000 };
   const freeDefaults = { shippingFee: 0, freeShippingThreshold: null };
-  check(voice.applyShippingDefaults(missing, defaults), { kind: "register", ...conditional }, "배송비 생략 시 기본 배송비와 기준 적용");
-  check(voice.applyShippingDefaults(missing, freeDefaults), { kind: "register", ...free }, "기본값이 무료배송인 경우");
-  check(voice.applyShippingDefaults(paid, defaults), paid, "배송비를 명시하면 기본 무료배송 기준 미적용");
-  check(voice.applyShippingDefaults(free, defaults), free, "명시한 무료배송을 유료 기본값으로 바꾸지 않음");
+  check(voice.missingFields(missing), ["shippingFee"], "배송비를 말하지 않으면 기본값을 넣지 않고 묻기");
+  const say = (text, d) => voice.resolveAnswer("shippingFee", text, voice.ruleParse(text), d);
+  for (const text of ["기본 배송비", "기본", "기본 배송비로 해 줘", "그냥 기본으로", "배송비는 기본이요"]) {
+    check(voice.mergeFill(missing, say(text, defaults)), conditional, `저장해 둔 기본 배송비로 대답 — ${text}`);
+  }
+  check(voice.mergeFill(missing, say("기본 배송비", freeDefaults)), free, "기본값이 무료배송인 경우");
+  check([say("기본 배송비", null).kind, say("기본 배송비?", defaults).kind], ["unknown", "unknown"], "기본값을 모르거나 질문이면 채우지 않음");
   const thresholdOnly = voice.ruleParse(input + ", 5만 원 이상 무료배송");
-  check(voice.applyShippingDefaults(thresholdOnly, { shippingFee: 3000, freeShippingThreshold: 30000 }),
-    { kind: "register", ...conditional }, "기준만 명시하면 기본 배송비는 유지하고 기준만 교체");
-  const askFee = voice.applyShippingDefaults(thresholdOnly, freeDefaults);
-  check(voice.missingFields(askFee), ["shippingFee"], "무료배송 기본값에 조건만 말하면 배송비 되묻기");
-  check(voice.missingFields(voice.applyShippingDefaults(voice.ruleParse("꽃무늬 원피스 2만 9천 원"), defaults)), ["stock"], "기본값이 있으면 재고만 되묻기");
+  const askFee = thresholdOnly;
+  check(voice.missingFields(askFee), ["shippingFee"], "무료배송 기준만 말하면 배송비 되묻기");
+  check(voice.missingFields(voice.ruleParse("꽃무늬 원피스 2만 9천 원")), ["stock", "shippingFee"], "한 번에 일부만 말하면 빠진 것만 묻기");
 
   const answer = text => voice.resolveAnswer("shippingFee", text, voice.ruleParse(text));
   for (const text of ["배송비 3천 원", "삼천 원", "3,000", "삼천", "삼천이요", "3000이에요"]) {
@@ -174,6 +175,45 @@ function shippingCommands() {
   check(voice.normalizeAiCommand({ intent: "register", ...conditional }, input).freeShippingThreshold, null, "AI가 임의로 무료배송 기준을 넣지 못함");
   check(voice.normalizeAiCommand({ intent: "set_shipping", no: 3, ...defaults }, "오늘 반가워요"), { kind: "unknown" }, "AI가 배송 변경을 추측하지 못함");
   check(voice.isVoiceConfirmation(input + " 배송비 3천 원 등록해 줘"), false, "배송비를 포함해 한 번에 한 등록 요청은 별도 승인이 아님");
+}
+
+function stepByStep() {
+  const talk = (answers, d) => {
+    let draft = voice.emptyDraft();
+    const order = [];
+    for (const text of answers) {
+      const field = voice.missingFields(draft)[0];
+      order.push(field);
+      draft = voice.mergeFill(draft, voice.resolveAnswer(field, text, voice.ruleParse(text), d));
+    }
+    return { draft, order, left: voice.missingFields(draft) };
+  };
+  const full = { name: "꽃무늬 원피스", price: 29000, stock: 10, shippingFee: 3000, freeShippingThreshold: null };
+  check(talk(["꽃무늬 원피스", "2만 9천 원", "10개", "3천 원"]), { draft: full, order: [...voice.VOICE_FIELDS], left: [] }, "상품명 → 가격 → 재고 → 배송비 차례로 묻고 채움");
+  check(talk(["상품명은 꽃무늬 원피스예요.", "판매가는 이만 구천 원입니다", "재고 수량은 열 개요", "배송비는 삼천 원이에요"]).draft, full, "문장으로 답해도 각 칸에만 들어감");
+  check(talk(["음, 꽃무늬 원피스요", "이만 구천", "열", "삼천"]).draft, full, "단위와 말투를 빼고 답해도 같은 결과");
+  check(talk(["꽃무늬 원피스 2만 9천 원", "10개", "무료"]).draft, { ...full, shippingFee: 0 }, "한 번에 두 가지를 말하면 다음 질문으로 건너뜀");
+  check(talk(["꽃무늬 원피스", "2만 9천 원", "10개", "3천 원, 5만 원 이상 무료배송"]).draft, { ...full, freeShippingThreshold: 50000 }, "배송비 대답에 무료배송 기준까지 말함");
+  check(talk(["네", "꽃무늬 원피스", "글쎄요", "2만 9천 원", "많아요", "10개", "모르겠어요", "3천 원"]),
+    { draft: full, order: ["name", "name", "price", "price", "stock", "stock", "shippingFee", "shippingFee"], left: [] }, "못 알아들은 대답은 같은 질문에 머묾");
+
+  const at = (field, text) => voice.resolveAnswer(field, text, voice.ruleParse(text));
+  for (const [text, name] of [
+    ["귤", "귤"], ["마스크 50개입", "마스크 50개입"], ["물티슈 10개 세트", "물티슈 10개 세트"], ["목걸이요", "목걸이"], ["목걸이예요", "목걸이"],
+    ["머그컵이요", "머그컵"], ["머그컵이에요", "머그컵"], ["양털 담요", "양털 담요"], ["3번 수세미", "3번 수세미"], ["상품 이름은 로즈 원피스", "로즈 원피스"], ["저기, 유자차입니다", "유자차"], ["이름 스티커", "이름 스티커"],
+  ]) check(at("name", text), { kind: "fill", name }, `상품명 대답 — ${text}`);
+  for (const text of ["음", "어…", "이름이 뭐예요?"]) check(at("name", text).kind, "unknown", `상품명으로 받지 않음 — ${text}`);
+  for (const [text, stock] of [["천이백오십 개", 1250], ["1,000개", 1000], ["스무 장", 20], ["서른다섯", 35], ["재고는 열두 벌이요", 12], ["백 개 있어요", 100]]) {
+    check(at("stock", text), { kind: "fill", stock }, `재고 대답 — ${text}`);
+  }
+  for (const text of ["0개", "없어요", "십만 개"]) check(voice.missingFields(voice.mergeFill({ ...full, stock: null }, at("stock", text))), ["stock"], `팔 수 없는 재고는 다시 묻기 — ${text}`);
+  check(at("shippingFee", "공짜"), { kind: "fill", shippingFee: 0 }, "배송비 대답 — 공짜");
+  check(voice.mergeFill(full, at(undefined, "이름은 로즈 원피스")), { ...full, name: "로즈 원피스" }, "확인 단계에서 이름만 고치기");
+  check(voice.mergeFill(full, at(undefined, "판매가는 3만 원")), { ...full, price: 30000 }, "확인 단계에서 가격만 고치고 이름 유지");
+  check(["다시", "아니 다시 해 줘", "취소", "아니", "3번 다시 찍어 줘"].map(voice.wantsRestart), [true, true, false, false, false], "‘다시’는 처음부터, ‘취소’와 ‘아니’는 그만두기");
+  for (const field of voice.VOICE_FIELDS) check([at(field, "취소").kind, at(field, "응, 등록해 줘").kind], ["retry", "confirm"], `${field}을 묻는 중에도 취소와 확인을 구분`);
+  check(voice.isVoiceConfirmation("등록할까요? 맞으면, 응 등록해 줘, 라고 말해 주세요."), false, "비서가 읽은 확인 질문은 승인이 아님");
+  check(["응 등록해 줘, 라고 말해 주세요", "말해 주세요"].map(voice.isVoiceConfirmation), [false, false], "질문 뒷부분만 다시 들려도 승인이 아님");
 }
 
 function shippingApprovals() {
@@ -302,6 +342,7 @@ function checkCards() {
   await microphone();
   checkCards();
   shippingCommands();
+  stepByStep();
   shippingApprovals();
   console.log(`음성 검사 모두 통과: ${count}건`);
 })().catch((e) => { console.error(e); process.exitCode = 1; });
