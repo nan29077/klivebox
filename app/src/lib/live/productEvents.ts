@@ -1,6 +1,7 @@
 import { invalidateHotCache } from "@/lib/hotCache";
 import {notifyShow} from "@/lib/klive/events";
 import { prisma } from "@/lib/prisma";
+import { countdownEnd, nextEffectAt } from "./chatEffects";
 
 // 같은 서버의 시청 화면에 방송 변경 사실을 바로 알린다(다른 서버의 시청 화면은 8초 주기 조회로 받는다). 상품·가격은 기존 공개 조회에서 다시 받는다.
 //  - data: products  → 상품·방송 정보가 바뀜(다시 읽기)
@@ -22,6 +23,7 @@ export type LiveChatEffectEvent = {
   text: string;      // 진행자 문구(없으면 빈 값)
   intensity: "normal" | "soft";
   at: number;        // 보낸 시각(ms)
+  seconds?: number;
 };
 
 /** 연결이 끊긴 시청 화면도 주기 조회로 받을 수 있게 최근 효과를 잠시 들고 있는다 */
@@ -68,11 +70,14 @@ export function publishLivePause(liveId: string) {
 const effectKey = (liveId: string) => `live.effects.${liveId}`;
 const EFFECT_READ_TTL_MS = 1000;
 
+const isRecent = (item: LiveChatEffectEvent, now: number) =>
+  now - item.at < RECENT_EFFECT_MS || countdownEnd(item) > now;
+
 function parseEffects(text: string | null | undefined, now: number): LiveChatEffectEvent[] {
   if (!text) return [];
   try {
     const list = JSON.parse(text);
-    return Array.isArray(list) ? list.filter(e => e && typeof e.id === "string" && typeof e.at === "number" && now - e.at < RECENT_EFFECT_MS) : [];
+    return Array.isArray(list) ? list.filter(e => e && typeof e.id === "string" && typeof e.at === "number" && isRecent(e, now)) : [];
   } catch { return []; }
 }
 
@@ -90,8 +95,7 @@ export async function sendChatEffect(
     const [row] = await tx.$queryRaw<{ value: string }[]>`SELECT value FROM settings WHERE \`key\` = ${key} FOR UPDATE`;
     const now = Date.now();
     const list = parseEffects(row?.value, now);
-    const last = list.reduce((m, e) => Math.max(m, e.at), 0);
-    const waitMs = last + cooldownMs - now;
+    const waitMs = nextEffectAt(list, cooldownMs) - now;
     if (waitMs > 0) return { effect: null, waitMs };
     const effect = make();
     await tx.setting.update({ where: { key }, data: { value: JSON.stringify([...list, effect].slice(-RECENT_EFFECT_MAX)) } });
@@ -99,7 +103,7 @@ export async function sendChatEffect(
   });
   if (result.effect) {
     const now = Date.now();
-    const local = (recentEffects.get(liveId) ?? []).filter(e => now - e.at < RECENT_EFFECT_MS);
+    const local = (recentEffects.get(liveId) ?? []).filter(e => isRecent(e, now));
     recentEffects.set(liveId, [...local, result.effect].slice(-RECENT_EFFECT_MAX));
     effectReadCache.delete(liveId);
     broadcast(liveId, `event: chat-effect\ndata: ${JSON.stringify(result.effect)}\n\n`);
@@ -109,17 +113,62 @@ export async function sendChatEffect(
 
 const effectReadCache = new Map<string, { at: number; list: LiveChatEffectEvent[] }>();
 
-/** 최근 20초 안의 효과(최대 4개) — 공개 상세 응답에 함께 내려 준다(DB 기준, 1초 기억) */
+// 3초 카운트다운은 8초 주기 상세 조회 사이에 끝날 수 있다. 다른 서버에서 보낸
+// 카운트다운도 시청 연결이 있는 방송만 서버당 한 번에 모아 확인한다.
+const sync = globalThis as typeof globalThis & {
+  countdownSync?: { rooms: Map<string, number>; timer?: ReturnType<typeof setInterval>; reading?: boolean };
+};
+const relay: NonNullable<typeof sync.countdownSync> = sync.countdownSync ??= { rooms: new Map<string, number>() };
+async function syncCountdowns() {
+  if (relay.reading || !relay.rooms.size) return;
+  relay.reading = true;
+  try {
+    const ids = new Map([...relay.rooms.keys()].map(id => [effectKey(id), id]));
+    const rows = await prisma.setting.findMany({
+      where: { key: { in: [...ids.keys()] } }, select: { key: true, value: true },
+    });
+    const now = Date.now();
+    for (const row of rows) {
+      const id = ids.get(row.key);
+      if (!id || !relay.rooms.has(id)) continue;
+      const current = parseEffects(row.value, now).find(e => countdownEnd(e) > now);
+      if (!current || recentEffects.get(id)?.some(e => e.id === current.id)) continue;
+      recentEffects.set(id, [...(recentEffects.get(id) ?? []), current].slice(-RECENT_EFFECT_MAX));
+      effectReadCache.delete(id);
+      broadcast(id, `event: chat-effect\ndata: ${JSON.stringify(current)}\n\n`);
+    }
+  } catch {
+    // 일시적인 DB 오류가 있어도 기존 실시간 연결과 시청 화면 조회는 유지한다.
+  } finally {
+    relay.reading = false;
+  }
+}
+
+function watchCountdowns(liveId: string) {
+  relay.rooms.set(liveId, (relay.rooms.get(liveId) ?? 0) + 1);
+  relay.timer ??= setInterval(syncCountdowns, 800);
+  return () => {
+    const count = (relay.rooms.get(liveId) ?? 1) - 1;
+    if (count) relay.rooms.set(liveId, count);
+    else relay.rooms.delete(liveId);
+    if (!relay.rooms.size) {
+      clearInterval(relay.timer);
+      relay.timer = undefined;
+    }
+  };
+}
+
+/** 최근 20초 안의 효과와 진행 중인 카운트다운(최대 4개) */
 export async function recentChatEffects(liveId: string): Promise<LiveChatEffectEvent[]> {
   const now = Date.now();
   const hit = effectReadCache.get(liveId);
-  if (hit && now - hit.at < EFFECT_READ_TTL_MS) return hit.list.filter(e => now - e.at < RECENT_EFFECT_MS);
+  if (hit && now - hit.at < EFFECT_READ_TTL_MS) return hit.list.filter(e => isRecent(e, now));
   let list: LiveChatEffectEvent[];
   try {
     const row = await prisma.setting.findUnique({ where: { key: effectKey(liveId) } });
     list = parseEffects(row?.value, now);
   } catch {
-    list = (recentEffects.get(liveId) ?? []).filter(e => now - e.at < RECENT_EFFECT_MS);
+    list = (recentEffects.get(liveId) ?? []).filter(e => isRecent(e, now));
   }
   effectReadCache.set(liveId, { at: now, list });
   if (effectReadCache.size > 500) effectReadCache.forEach((v, k) => { if (now - v.at > RECENT_EFFECT_MS) effectReadCache.delete(k); });
@@ -133,7 +182,7 @@ export function clearChatEffects(liveId: string) {
   void prisma.setting.deleteMany({ where: { key: effectKey(liveId) } }).catch(() => {});
 }
 
-export function liveProductEvents(liveId: string, signal: AbortSignal) {
+export function liveProductEvents(liveId: string, signal: AbortSignal, watchEffects = false) {
   let cleanup: () => void;
   const stream = new ReadableStream<Uint8Array>({
     start(controller) {
@@ -144,6 +193,7 @@ export function liveProductEvents(liveId: string, signal: AbortSignal) {
       };
       const send: Listener = (message) => write(message);
       room.add(send);
+      const unwatch = watchEffects ? watchCountdowns(liveId) : undefined;
       const heartbeat = setInterval(() => write(": ping\n\n"), 25000);
       const abort = () => {
         cleanup();
@@ -152,12 +202,16 @@ export function liveProductEvents(liveId: string, signal: AbortSignal) {
       cleanup = () => {
         clearInterval(heartbeat);
         signal.removeEventListener("abort", abort);
-        room.delete(send);
+        if (room.delete(send)) unwatch?.();
         if (room.size === 0) listeners.delete(liveId);
       };
       if (signal.aborted) return abort();
       signal.addEventListener("abort", abort, { once: true });
       write(": connected\n\n");
+      if (watchEffects) {
+        const current = recentEffects.get(liveId)?.find(e => countdownEnd(e) > Date.now());
+        if (current) write(`event: chat-effect\ndata: ${JSON.stringify(current)}\n\n`);
+      }
     },
     cancel() { cleanup(); },
   });

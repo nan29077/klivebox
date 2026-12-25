@@ -2,7 +2,7 @@
 
 import { roomFetch } from "@/lib/live/roomClient";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Ban, EyeOff, Eye, Loader2, MessageSquareReply, Pin, PinOff, Search, Send, Snowflake, Sparkles, UserX, X } from "lucide-react";
+import { Ban, EyeOff, Eye, Loader2, MessageSquareReply, Pin, PinOff, Search, Send, Snowflake, Sparkles, Timer, UserX, X } from "lucide-react";
 import SlowChatSelect from "./SlowChatSelect";
 import ChatAvatar from "@/components/live/ChatAvatar";
 import LiveChatEffect, { EffectSticker, type PlayingEffect } from "@/components/live/LiveChatEffect";
@@ -12,7 +12,7 @@ import { useLiveProductEvents } from "@/lib/live/useLiveProductEvents";
 import {
   BANNED_MAX, FLOOD_OPTIONS, MUTE_OPTIONS, PIN_MAX, QUICK_MAX, QUICK_TEXT_MAX, type MuteOptionId,
 } from "@/lib/live/chatShared";
-import { CHAT_EFFECTS, EFFECT_COOLDOWN_MS, EFFECT_GROUPS, EFFECT_TEXT_MAX } from "@/lib/live/chatEffects";
+import { CHAT_EFFECTS, COUNTDOWN_SECONDS, EFFECT_GROUPS, EFFECT_TEXT_MAX, nextEffectAt, type CountdownSeconds } from "@/lib/live/chatEffects";
 
 // 진행자 [채팅 관리] 창(2026-12-16) — 채팅·효과·설정·통계 탭.
 
@@ -22,6 +22,7 @@ type Msg = {
   avatar: string | null; avatarFallback: string | null; isOwner: boolean; intent: "question" | "purchase" | null;
 };
 type AdminState = {
+  coolUntil: number;
   live: { id: string; status: string };
   room: { pin: { text: string; at: number } | null; frozen: boolean; slowSeconds: number; mutes: { userId: string; nickname: string; until: number }[] };
   channel: { quickPhrases: string[]; floodSeconds: number; blocked: { userId: string; nickname: string; at: number }[] };
@@ -48,7 +49,7 @@ export default function LiveChatManager({ liveId, code }: { liveId: string; code
       const res = await roomFetch(`/api/live/chat-admin?liveId=${encodeURIComponent(liveId)}`, { cache: "no-store" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setLoadError(data.error || "채팅을 불러오지 못했어요."); return; }
-      setState(data);
+      setState({ ...data, coolUntil: Date.now() + Math.max(0, data.nextEffectAt - data.serverTime || 0) });
       setLoadError("");
     } catch { setLoadError("채팅을 불러오지 못했어요. 연결을 확인해 주세요."); }
   }, [liveId]);
@@ -287,10 +288,17 @@ function EffectTab({ state, call, sending }: {
   sending: boolean;
 }) {
   const [def, setDef] = useState(CHAT_EFFECTS[0]);
+  const [countdown, setCountdown] = useState(false);
+  const [seconds, setSeconds] = useState<CountdownSeconds>(5);
+  const [previewEnd, setPreviewEnd] = useState<number>();
+  const [caption, setCaption] = useState("");
   const [text, setText] = useState("");
   const [soft, setSoft] = useState(false);
   const [replay, setReplay] = useState(0);
   const [coolUntil, setCoolUntil] = useState(0);
+  useEffect(() => {
+    setCoolUntil(current => Math.max(current, state.coolUntil));
+  }, [state.coolUntil]);
   const [, tick] = useState(0);
   useEffect(() => {
     if (coolUntil <= Date.now()) return;
@@ -302,12 +310,40 @@ function EffectTab({ state, call, sending }: {
   }, [coolUntil]);
   const isLive = state.live.status === "LIVE";
   const coolLeft = Math.max(0, Math.ceil((coolUntil - Date.now()) / 1000));
-  const needText = !!def.requiresText && !text.trim();
-  const selection: Omit<PlayingEffect, "key"> = { effect: def.id, text: text.trim(), intensity: soft ? "soft" : "normal" };
-  const showPreview = () => setReplay(n => n + 1);
+  const message = countdown ? caption : text;
+  const needText = !countdown && !!def.requiresText && !text.trim();
+  const selection: Omit<PlayingEffect, "key" | "endAt"> = {
+    ...(countdown ? { effect: "countdown", seconds } : { effect: def.id }),
+    text: message.trim(), intensity: soft ? "soft" : "normal",
+  };
+  const showPreview = () => {
+    if (countdown) setPreviewEnd(Date.now() + seconds * 1000);
+    setReplay(n => n + 1);
+  };
 
   return (
     <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 sm:p-4">
+      <div role="group" aria-label="효과 방식" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+        {[false, true].map(timer => (
+          <button type="button" key={String(timer)} aria-pressed={countdown === timer}
+            onClick={() => { setCountdown(timer); setPreviewEnd(undefined); }}
+            className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg text-sm font-bold ${countdown === timer ? "bg-white text-brand-700 shadow-sm" : "text-slate-600"}`}>
+            {timer ? <Timer size={17} /> : <Sparkles size={17} />}
+            {timer ? "카운트다운" : "스티커 효과"}
+          </button>
+        ))}
+      </div>
+      {countdown ? (
+        <div role="group" aria-label="카운트다운 시간" className="grid grid-cols-5 gap-1.5 sm:gap-2">
+          {COUNTDOWN_SECONDS.map(duration => (
+            <button type="button" key={duration} aria-pressed={duration === seconds}
+              onClick={() => { setSeconds(duration); setPreviewEnd(undefined); }}
+              className={`min-h-11 rounded-xl border text-sm font-bold tabular-nums ${duration === seconds ? "border-brand-600 bg-brand-600 text-white" : "border-gray-200 bg-white text-slate-700 hover:border-brand-300"}`}>
+              {duration}초
+            </button>
+          ))}
+        </div>
+      ) : <>
       <div role="group" aria-label="효과 종류" className="flex flex-wrap gap-1 min-[365px]:grid min-[365px]:grid-cols-5 sm:gap-1.5">
         {EFFECT_GROUPS.map(g => (
           <button key={g} onClick={() => {
@@ -325,34 +361,41 @@ function EffectTab({ state, call, sending }: {
           </button>
         ))}
       </div>
+      </>}
       <div className="relative h-48 overflow-hidden rounded-2xl bg-[radial-gradient(ellipse_at_top,#2452a1,#0a204d_72%)] sm:h-52" aria-label="효과 미리보기">
-        <span className="absolute left-2 top-2 z-[46] rounded-full bg-brand-950/75 px-2 py-1 text-[10px] font-semibold text-white">{motionNames[def.motion]}</span>
-        <LiveChatEffect preview play={{ ...selection, key: `${def.id}-${soft}-${replay}` }} />
+        <span className="absolute left-2 top-2 z-[46] rounded-full bg-brand-950/75 px-2 py-1 text-[10px] font-semibold text-white">{countdown ? "미리보기" : motionNames[def.motion]}</span>
+        <LiveChatEffect preview play={{ ...selection, key: `${selection.effect}-${seconds}-${soft}-${replay}`, endAt: previewEnd }} />
       </div>
       <div className="space-y-2">
-        <input value={text} onChange={e => setText(e.target.value)} maxLength={EFFECT_TEXT_MAX}
-          placeholder={def.requiresText ? "시청자에게 보여 줄 문구를 입력하세요" : `문구를 비우면 ‘${def.text}’로 보여요`} aria-label="효과 문구"
+        <input value={message} onChange={e => (countdown ? setCaption : setText)(e.target.value)} maxLength={EFFECT_TEXT_MAX}
+          placeholder={countdown ? "안내 문구 (선택) · 예) 특가 마감까지" : def.requiresText ? "시청자에게 보여 줄 문구를 입력하세요" : `문구를 비우면 ‘${def.text}’로 보여요`} aria-label="효과 문구"
           className="w-full rounded-lg border border-gray-200 px-3 py-2 text-sm" />
         <div className="flex items-center justify-between">
           <label className="flex items-center gap-2 text-xs text-gray-700">
             <input type="checkbox" className="accent-brand-600" checked={soft} onChange={e => setSoft(e.target.checked)} /> 연출 약하게
           </label>
-          <span className="text-[11px] text-gray-500">{text.length}/{EFFECT_TEXT_MAX}</span>
+          <span className="text-[11px] text-gray-500">{message.length}/{EFFECT_TEXT_MAX}</span>
         </div>
       </div>
       <div className="flex gap-2">
         <button onClick={showPreview} disabled={needText} className="h-11 flex-1 rounded-xl border border-gray-200 text-[13px] font-bold text-gray-700 disabled:opacity-40">미리보기</button>
         <button disabled={sending || !isLive || needText || coolLeft > 0} data-testid="effect-send" data-strong
           onClick={async () => {
-            const r = await call("effect", selection, "효과를 보냈어요.");
-            if (r) setCoolUntil(Date.now() + EFFECT_COOLDOWN_MS);
+            const r = await call("effect", selection, countdown ? `${seconds}초 카운트다운을 시작했어요.` : "효과를 보냈어요.");
+            if (!r?.effect) return;
+            const offset = Date.now() - (r.serverTime ?? r.effect.at);
+            setCoolUntil(nextEffectAt([r.effect]) + offset);
+            if (countdown) setPreviewEnd(r.effect.at + seconds * 1000 + offset);
           }}
           className="inline-flex h-11 flex-[1.5] items-center justify-center gap-1 rounded-xl bg-brand-600 text-[13px] font-bold text-white disabled:opacity-40">
-          <Sparkles size={14} /> {coolLeft > 0 ? `${coolLeft}초 뒤 보내기` : "시청 화면에 보내기"}
+          {countdown ? <Timer size={16} /> : <Sparkles size={14} />}
+          {sending ? "보내는 중…" : coolLeft > 0 ? `${coolLeft}초 뒤 보내기` : countdown ? `${seconds}초 카운트다운 시작` : "시청 화면에 보내기"}
         </button>
       </div>
       <p className="text-[11px] text-gray-500">
-        {isLive ? "효과는 3.6초 동안 재생되고, 4초마다 한 번 보낼 수 있어요." : "효과는 방송 중에만 보낼 수 있어요."}
+        {!isLive ? "효과는 방송 중에만 보낼 수 있어요." : countdown
+          ? "시청 화면에 남은 시간이 표시되고, 시간이 끝나면 자동으로 사라져요."
+          : "효과는 3.6초 동안 재생되고, 4초마다 한 번 보낼 수 있어요."}
       </p>
     </div>
   );

@@ -4,13 +4,13 @@ import { prisma } from "@/lib/prisma";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 import { invalidateHotCache } from "@/lib/hotCache";
 import { isFacebookMessage } from "@/lib/livePlatform";
-import { sendChatEffect } from "@/lib/live/productEvents";
+import { recentChatEffects, sendChatEffect } from "@/lib/live/productEvents";
 import { activeMute, readBannedWords, readChannel, readRoom, saveBannedWords, updateChannel, updateRoom } from "@/lib/live/chatControl";
 import { attachChatProfiles } from "@/lib/live/chatProfiles";
 import {
   BLOCK_MAX, FLOOD_OPTIONS, MUTE_OPTIONS, PIN_MAX, QUICK_MAX, QUICK_TEXT_MAX, SLOW_OPTIONS, chatIntent,
 } from "@/lib/live/chatShared";
-import { EFFECT_COOLDOWN_MS, effectInputProblem } from "@/lib/live/chatEffects";
+import { EFFECT_COOLDOWN_MS, effectInputProblem, isCountdownSeconds, nextEffectAt } from "@/lib/live/chatEffects";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +46,7 @@ export async function GET(req: NextRequest) {
     liveStreamId: live.id, isSystem: false, isBot: false, isManager: false,
     OR: [{ userId: null }, { userId: { not: live.seller.userId } }],
   };
-  const [room, channel, bannedWords, rows, total, hiddenCount, participants, top] = await Promise.all([
+  const [room, channel, bannedWords, rows, total, hiddenCount, participants, top, effects] = await Promise.all([
     readRoom(live.id),
     readChannel(live.sellerId),
     readBannedWords(live.sellerId),
@@ -61,6 +61,7 @@ export async function GET(req: NextRequest) {
       orderBy: { _count: { id: "desc" } },
       take: 5,
     }),
+    live.status === "LIVE" ? recentChatEffects(live.id) : [],
   ]);
   const messages = await attachChatProfiles(
     rows.map(m => ({
@@ -85,6 +86,7 @@ export async function GET(req: NextRequest) {
       top: top.map(t => ({ userId: t.userId, nickname: t.nickname, count: t._count._all })),
     },
     serverTime: now,
+    nextEffectAt: nextEffectAt(effects),
   }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
@@ -192,19 +194,20 @@ export async function POST(req: NextRequest) {
     }
     case "effect": {
       if (live.status !== "LIVE") return bad("방송 중에만 효과를 보낼 수 있어요.");
-      const problem = effectInputProblem(body.effect, body.text);
+      const problem = effectInputProblem(body.effect, body.text, body.seconds);
       if (problem) return bad(problem);
       // 같은 방송 효과는 4초에 한 번(2026-12-17: 서버 여러 대에서도 지켜지게 DB 기준)
       const sent = await sendChatEffect(live.id, () => ({
         id: `${live.id.slice(-6)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
         effect: String(body.effect),
+        ...(body.effect === "countdown" && isCountdownSeconds(body.seconds) ? { seconds: body.seconds } : {}),
         text: typeof body.text === "string" ? body.text.trim() : "",
         intensity: body.intensity === "soft" ? "soft" as const : "normal" as const,
         at: Date.now(),
       }), EFFECT_COOLDOWN_MS);
-      if (!sent.effect) return bad(`효과는 4초에 한 번 보낼 수 있어요. ${Math.ceil(sent.waitMs / 1000)}초 뒤에 다시 보내 주세요.`, 429);
+      if (!sent.effect) return bad(`효과가 진행 중이에요. ${Math.ceil(sent.waitMs / 1000)}초 뒤에 다시 보내 주세요.`, 429);
       const effect = sent.effect;
-      return done({ effect });
+      return done({ effect, serverTime: Date.now() });
     }
     default:
       return bad("알 수 없는 요청이에요.");

@@ -290,7 +290,9 @@ export async function GET(req: NextRequest) {
     const result = await hotCached(`${LIVE_DETAIL_CACHE}${code}`, LIVE_DETAIL_TTL_MS, () => loadLiveDetail(code));
     if (!result) return NextResponse.json({ error: "라이브를 찾을 수 없습니다." }, { status: 404 });
     if (mode === "product_events") {
-      return (result.status === "LIVE" || result.status === "SCHEDULED") ? liveProductEvents(result.id, req.signal) : new Response(null, { status: 204 });
+      return (result.status === "LIVE" || result.status === "SCHEDULED")
+        ? liveProductEvents(result.id, req.signal, result.status === "LIVE" && searchParams.get("effects") === "1")
+        : new Response(null, { status: 204 });
     }
     // 지난 방송 원본은 셀러 본인·최고관리자만 — 시청자에게는 녹화·유튜브 다시보기와 라이브 특가를 주지 않는다(2026-11-22)
     if (result.status === "ENDED" && !(await canViewOriginalVod(result.seller.id))) {
@@ -315,7 +317,7 @@ export async function GET(req: NextRequest) {
       live: {
         ...result,
         viewerCount: result.status === "LIVE" ? countLiveViewers(result.id) : result.viewerCount,
-        // 실시간 연결이 끊긴 시청 화면도 받을 수 있게 최근 20초의 방송 효과(최대 4개)를 함께 내려 준다(2026-12-16)
+        // 최근 효과와 아직 끝나지 않은 카운트다운을 함께 내려 준다.
         purchaseAlerts,
         roomEffect,
         effectTime: Date.now(),

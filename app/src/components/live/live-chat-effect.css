@@ -10,6 +10,46 @@
 }
 .klb-fx * { pointer-events: none; }
 .klb-fx--preview { animation: none; }
+/* 영상과 터치 영역을 가리지 않는 원형 타이머. 크기는 실제 플레이어 기준이다. */
+.klb-fx.klb-count { animation: none; }
+.klb-count .klb-fx__center { top: 43%; gap: min(10px, 3cqh); }
+.klb-count.klb-fx--preview .klb-fx__center { top: 50%; }
+.klb-count__face {
+  --accent: #67e8ff;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: min(166px, 38cqw, 55cqh);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  container-type: inline-size;
+  color: white;
+  background: radial-gradient(ellipse at 50% 0%, #195dcdd9, #071d49ed 72%);
+  box-shadow: inset 0 0 0 1px #ffffff42, 0 8px 32px #04173950;
+}
+.klb-count__face[data-final="true"] { --accent: #ffe191; }
+.klb-count__face svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.klb-count__arc { stroke: var(--accent); filter: drop-shadow(0 0 3px #69d8ff66); }
+.klb-count__caption { position: absolute; top: 22%; font-size: 9cqw; font-weight: 700; line-height: 1.2; color: #d7eaff; }
+.klb-count__number {
+  position: absolute;
+  top: 35%;
+  font: 800 42cqw/1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.045em;
+  padding-right: .045em;
+  text-shadow: 0 2px 8px #03205c80;
+  animation: klb-count-tick .28s ease-out;
+}
+.klb-count.klb-fx--soft .klb-count__face { width: min(126px, 30cqw, 46cqh); }
+.klb-count.klb-fx--soft .klb-count__number,
+.klb-count.klb-fx--soft .klb-fx__text { animation: none; }
+.klb-count .klb-fx__text { font-size: clamp(12px, 6cqh, 17px); }
+@keyframes klb-count-drain { to { stroke-dashoffset: 100; } }
+@keyframes klb-count-tick { from { transform: scale(.87); opacity: .68; } }
+@media (prefers-reduced-motion: reduce) {
+  .klb-count__number, .klb-count__arc { animation: none !important; }
+}
 /* 영상이 연결되기 전에 효과를 보낼 때도 안내와 문구를 겹쳐 표시하지 않는다. */
 .klb-waiting-for-video:has(~ .klb-fx) { opacity: 0; }
 .klb-fx__center {

@@ -18,9 +18,10 @@ type Handlers = {
 export function useLiveProductEvents(code: string | undefined, refresh: () => void, handlers?: Handlers) {
   const handlersRef = useRef(handlers);
   handlersRef.current = handlers;
+  const watchEffects = !!handlers?.onChatEffect;
   useEffect(() => {
     if (!code || typeof EventSource === "undefined") return;
-    const events = new EventSource(`/api/live?mode=product_events&code=${encodeURIComponent(code)}`);
+    const events = new EventSource(`/api/live?mode=product_events&code=${encodeURIComponent(code)}${watchEffects ? "&effects=1" : ""}`);
     events.onmessage = (e) => {
       if (e.data === "pause") handlersRef.current?.onPause?.();
       refresh();
@@ -44,5 +45,5 @@ export function useLiveProductEvents(code: string | undefined, refresh: () => vo
       events.removeEventListener("game", onGame);
       events.close();
     };
-  }, [code, refresh]);
+  }, [code, refresh, watchEffects]);
 }

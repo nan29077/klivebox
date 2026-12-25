@@ -405,7 +405,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
     void fetchLive();
   }, [fetchLive]);
   // 방송 효과(2026-12-16): 실시간 연결로 받은 효과와 주기 조회로 받은 최근 효과를 한 번씩만 재생
-  const { playing: playingEffect, receive: receiveEffects } = useLiveChatEffects(runningId);
+  const { playing: playingEffect, receive: receiveEffects } = useLiveChatEffects(runningId, clockOffset ?? 0);
   useEffect(() => { receiveEffects(live?.chatEffects, "poll"); }, [live?.chatEffects, receiveEffects]);
   // 일시정지 신호를 받으면 다시 읽기 전에 영상·소리부터 바로 끈다
   const stopPlayersNow = useRef<() => void>(() => {});

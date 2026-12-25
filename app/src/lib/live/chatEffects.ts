@@ -6,6 +6,21 @@ export const EFFECT_TEXT_MAX = 30;
 /** 진행자는 4초에 한 번만 보낼 수 있다 */
 export const EFFECT_COOLDOWN_MS = 4000;
 
+// 스티커 파일이 없는 시간 기반 효과. 방송실과 시청 화면, 서버가 같은 선택지를 사용한다.
+export const COUNTDOWN_SECONDS = [3, 5, 10, 20, 30] as const;
+export type CountdownSeconds = (typeof COUNTDOWN_SECONDS)[number];
+export function isCountdownSeconds(value: unknown): value is CountdownSeconds {
+  return COUNTDOWN_SECONDS.some(seconds => seconds === value);
+}
+
+type TimedEffect = { effect: string; seconds?: number; at: number };
+export function countdownEnd(item: TimedEffect): number {
+  return item.effect === "countdown" && isCountdownSeconds(item.seconds) ? item.at + item.seconds * 1000 : 0;
+}
+export function nextEffectAt(items: TimedEffect[], cooldown = EFFECT_COOLDOWN_MS) {
+  return items.reduce((end, item) => Math.max(end, item.at + cooldown, countdownEnd(item)), 0);
+}
+
 export type EffectMotion = "pop" | "burst" | "rain" | "rise" | "shake" | "glow" | "dash" | "float";
 export type EffectMotif =
   | "star" | "bolt" | "heart" | "drop" | "confetti" | "spark" | "coin" | "bell" | "ticket"
@@ -101,11 +116,13 @@ export function effectStickerSrc(id: string): string {
 }
 
 /** 보낼 효과 확인 — 문제가 있으면 안내 문구 */
-export function effectInputProblem(effectId: unknown, text: unknown): string | null {
+export function effectInputProblem(effectId: unknown, text: unknown, seconds?: unknown): string | null {
   const def = typeof effectId === "string" ? CHAT_EFFECT_MAP.get(effectId) : undefined;
-  if (!def) return "효과를 골라 주세요.";
+  if (effectId === "countdown") {
+    if (!isCountdownSeconds(seconds)) return "카운트다운 시간을 선택해 주세요.";
+  } else if (!def) return "효과를 골라 주세요.";
   const t = typeof text === "string" ? text.trim() : "";
   if (t.length > EFFECT_TEXT_MAX) return `문구는 ${EFFECT_TEXT_MAX}자까지 넣을 수 있어요.`;
-  if (def.requiresText && !t) return "자유 문구 효과는 문구를 넣어 주세요.";
+  if (def?.requiresText && !t) return "자유 문구 효과는 문구를 넣어 주세요.";
   return null;
 }
