@@ -37,6 +37,7 @@ const examples = {
 };
 
 type Props = {
+  notice?: React.ReactNode;
   p: Pending;
   voice: boolean;
   paused: boolean;
@@ -540,6 +541,7 @@ export default function VoiceRegistrationDialog(props: Props) {
           취소
         </button>
       </fieldset>
+      {props.notice}
     </dialog>
   );
 }

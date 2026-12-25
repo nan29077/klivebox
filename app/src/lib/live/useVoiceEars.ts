@@ -69,6 +69,7 @@ export function useVoiceEars(opts: {
   field?: keyof typeof fastPause;
   speaking?: { current: boolean };
   onReady?: () => void;
+  onSpeechStart?: () => void;
   prompting?: { current: boolean };
   waitingForAnswer?: boolean;
   description?: boolean;
@@ -317,6 +318,7 @@ export function useVoiceEars(opts: {
             if (mode === "button") setState("waiting");
             if (loud >= 2) {
               capturing.current = true;
+              callbacks.current.onSpeechStart?.();
               chunks = pre.slice();
               spoke = loud * ms;
               silent = 0;

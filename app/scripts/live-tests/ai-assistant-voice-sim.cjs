@@ -256,8 +256,12 @@ function registrationConversation() {
   const {applyAnswer,applyDefaults,blank,missing,registrationError}=require("../../src/lib/live/voiceRegistration.ts");
   const answer=(p,s)=>applyAnswer(p,s,voice.ruleParse(s),null,"루비");
   const product=answer(blank(),"원피스");
+  const {withoutRegistrationCue}=require("../../src/lib/live/voiceOptions.ts");
+  check(withoutRegistrationCue("등록 완료. 꽃무늬 원피스"),"꽃무늬 원피스","완료음에 겹친 다음 상품명 보존");
+  check(withoutRegistrationCue("등록완료"),"","완료음 단독 차단");
+  check(withoutRegistrationCue("등록 완료, 등록 완료. 스카프"),"스카프","반복된 완료음 제거");
   const hint="헤이브로, 상품 등록, 재고, 배송비, 무료배송, 확인, 품절";
-  for(const s of [hint,"루비야","상품명을 말해 주세요.","시청자 여러분","구독과 좋아요","네","응","확인","품절","등록해 줘"]){
+  for(const s of [hint,"루비야","상품명을 말해 주세요.","시청자 여러분","구독과 좋아요","네","응","확인","품절","등록해 줘","등록 완료","상품 등록이 완료되었습니다."]){
     for(const p of [blank(),product]) {
       let next;
       try {next=answer(p,s)} catch(e){assert.match(e.message,/다시 알려/)}

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { assistantSettings, hearAllowed, requireAssistantSeller } from "@/lib/live/assistantServer";
 import { transcribeVoice, understandVoice } from "@/lib/live/voiceAi";
 import { VOICE_FIELDS, findWake, isVoiceConfirmation, resolveAnswer, ruleParse } from "@/lib/live/voiceCommand";
-import { isNoise } from "@/lib/live/voiceOptions";
+import { isNoise, withoutRegistrationCue } from "@/lib/live/voiceOptions";
 import { issueVoiceApproval } from "@/lib/live/voiceApproval";
 
 export const dynamic = "force-dynamic";
@@ -44,6 +44,10 @@ export async function POST(req: NextRequest) {
     let text = heard.text;
     if (form?.get("testWake") === "1") {
       return NextResponse.json({ text, woke: findWake(text, wakeWord).found && !isNoise(text) });
+    }
+    if (field === "name" && text) {
+      text = withoutRegistrationCue(text);
+      if (!text || /^(?:등록|완료)[.!,\s]*$/.test(text)) return NextResponse.json({ heard: false, cue: true });
     }
     if (!text || isNoise(text)) return NextResponse.json({ heard: false, ...(awake && {text}) });
 

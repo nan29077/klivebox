@@ -150,7 +150,10 @@ async function run() {
         }
         setTimeout(() => u.onend?.(), 20);
       };
-      speechSynthesis.cancel = () => {};
+      window.cancellations = 0;
+      speechSynthesis.cancel = () => {
+        window.cancellations++;
+      };
       window.frame = (level, n) => {
         for (let i = 0; i < n; i++)
           window.processor.onaudioprocess({
@@ -213,8 +216,11 @@ async function run() {
           });
         }
         if (url.endsWith("/quick-product")) {
+          if (window.rejectProduct) return Response.json({ error: "상품 저장 실패" }, { status: 400 });
           window.writes.push(JSON.parse(opts.body));
-          return Response.json({ product: { id: "p" + (window.writes.length - 1) } });
+          return Response.json({
+            product: { id: "p" + (window.writes.length - 1) },
+          });
         }
         if (!url.endsWith("assistant/hear")) throw Error("외부 요청 차단");
         const f = opts.body;
@@ -490,6 +496,9 @@ async function run() {
     await click("3,000원");
     await click("모의 등록 완료");
     assert.equal(await page.evaluate(() => window.writes.length), 0);
+    const success = '[data-registration="success"]';
+    const failure = '[data-registration="error"]';
+    assert.equal(await page.$(success), null);
     await page.evaluate(() =>
       [...document.querySelectorAll("label")]
         .find((el) => el.innerText.includes("연속 등록"))
@@ -523,6 +532,19 @@ async function run() {
     assert.equal(saved.variants[0].price, 24500);
     assert.equal(saved.freeShippingThreshold, 50000);
     await page.waitForFunction(() => document.querySelector("dialog input[name=name]")?.value === "");
+    const receipt = await page.$eval("dialog[open] " + success, (el) => el.innerText);
+    for (const detail of [
+      "상품 등록이 완료되었습니다.",
+      "수동 상품",
+      "23,000원",
+      "24,500원",
+      "6종",
+      "60개",
+      "3,000원",
+      "50,000원 이상 무료배송",
+    ]) {
+      assert.ok(receipt.includes(detail), detail);
+    }
     await click("이전 옵션 복사");
     assert.equal(await value("options"), "색상: 빨강, 파랑\n사이즈: S, M, L");
     await click("없음");
@@ -561,6 +583,7 @@ async function run() {
       assert.equal(await value("shippingFee"), "3000");
       await say(i % 2 ? "등록해 줘" : "이대로 등록");
       await step("상품명");
+      assert.ok(await page.$eval("dialog[open] " + success, (el, i) => el.innerText.includes("꽃무늬 원피스" + i), i));
     }
     const orders = await page.evaluate((n) => window.writes.slice(n), before);
     console.log(await page.$eval('[data-testid="voice-timing"]', (el) => el.textContent));
@@ -611,6 +634,83 @@ async function run() {
         document.body.innerText.includes("목록에서 상품을 확인하지 못했어요"),
     );
     assert.ok(await page.$eval('[data-testid="voice-timing"]', (el) => el.textContent.includes("저장 확인 21건")));
+    assert.ok(await page.$(failure));
+    assert.equal(await page.$(success), null);
+    await page.evaluate(() => {
+      window.wrongStock = false;
+      window.rejectProduct = true;
+    });
+    await say("루비야 원피스 옵션 없이 2만 3천 원");
+    await step("확인");
+    await say("등록해 줘");
+    await page.waitForSelector("dialog[open] " + failure);
+    assert.equal(await page.$(success), null);
+    assert.equal(await value("name"), "원피스");
+    await click("취소");
+    await page.evaluate(() => {
+      window.rejectProduct = false;
+      for (const [name, value] of [
+        ["연속 등록", false],
+        ["방송용 빠른 등록", false],
+        ["음성 안내", true],
+      ]) {
+        const input = [...document.querySelectorAll("label")]
+          .find((el) => el.innerText.includes(name))
+          .querySelector("input");
+        if (input.checked !== value) input.click();
+      }
+    });
+    const complete = async () => {
+      await say("헤이 루비 꽃무늬 원피스 옵션 없이 2만 3천 원");
+      await step("확인");
+      await say("등록해 줘");
+      await page.waitForSelector(success, { visible: true });
+    };
+    await complete();
+    assert.equal(await page.$("dialog[open]"), null);
+    assert.ok(await page.$eval(success, (el) => el.innerText.includes("단일 상품")));
+    const shownAt = Date.now();
+    const checkPopup = async (name) => {
+      if (!preview) return;
+      assert.ok(await page.$eval(success, (el) => el.contains(document.elementFromPoint(innerWidth / 2, innerHeight / 2))));
+      await page.screenshot({ path: "tmp/assistant-" + name + ".png" });
+    };
+    await checkPopup("success");
+    await page.waitForSelector(success, { hidden: true });
+    assert.ok(Date.now() - shownAt >= 1800 && Date.now() - shownAt < 2700);
+    assert.match(await page.evaluate(() => window.spoken.at(-1)), /등록했어요/);
+    await page.evaluate(() => {
+      [...document.querySelectorAll("label")]
+        .find((el) => el.innerText.includes("연속 등록"))
+        .querySelector("input")
+        .click();
+    });
+    await say("헤이 루비 원피스 빨간 파랑 노랑 세 가지, 2만 3천 원, 각각 10개, 배송비 3천 원에 5만 원 이상 무료");
+    await step("확인");
+    await page.evaluate(() => {
+      window.dropEnd = true;
+    });
+    await say("등록해 줘");
+    await page.waitForFunction(() => window.spoken.at(-1) === "등록 완료.");
+    await step("상품명");
+    assert.ok(
+      await page.$eval(
+        "dialog[open] " + success,
+        (el) => el.innerText.includes("3종") && el.innerText.includes("30개"),
+      ),
+    );
+    await checkPopup("next");
+    await page.evaluate(() => {
+      const n = window.cancellations;
+      window.say("여름 모자");
+      if (window.cancellations <= n) throw Error("다음 발화 중 완료 안내가 계속됨");
+    });
+    await step("옵션");
+    assert.equal(await value("name"), "여름 모자");
+    await page.waitForSelector(success, { hidden: true });
+    assert.equal(await value("name"), "여름 모자");
+    console.log("일반·연속 등록 팝업, 2초 자동 닫힘, 안내 중 다음 상품 발화, 저장 오류·검증 실패·모의 등록 구분 통과");
+    await click("취소");
     await page.evaluate(() => window.buyer());
     await page.waitForFunction(() => document.body.innerText.includes("옵션 선택"));
     await click("장바구니");
@@ -652,7 +752,12 @@ async function run() {
     page = await browser.newPage();
     page.on("pageerror", (e) => errors.push(String(e)));
     page.setDefaultTimeout(5000);
-    await page.setViewport({ width: 1440, height: 900, isMobile: false, hasTouch: false });
+    await page.setViewport({
+      width: 1440,
+      height: 900,
+      isMobile: false,
+      hasTouch: false,
+    });
     await page.setContent('<div id="app"></div>');
     await page.evaluate((p) => {
       window.desktop = true;

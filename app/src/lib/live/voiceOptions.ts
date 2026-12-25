@@ -11,8 +11,14 @@ export const hasMoney = (s: string) =>
     s,
   );
 
+// 연속 등록 완료음과 다음 상품명이 한 구간으로 전사된 경우 상품명만 보존한다.
+export function withoutRegistrationCue(text: string) {
+  return text.replace(/^\s*(?:(?:모의\s*|상품\s*)?등록(?:이)?\s*완료(?:되었습니다|됐습니다)?[\s,!.。·]*)+/u, "").trim();
+}
+
 export function isNoise(text: string) {
   const s = compact(text);
+  if (/등록이?완료|^완료$/.test(s)) return true;
   const keywords = s.match(/상품등록|재고|배송비|무료배송|확인|품절|가격/g) ?? [];
   if (new Set(keywords).size >= 3 && !/\d|[천만]원/.test(s)) return true;
   return (

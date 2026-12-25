@@ -17,6 +17,7 @@ import { DEFAULT_WAKE_WORD, isVoiceConfirmation, wantsRestart, type VoiceCommand
 import { allocate, applyAnswer, applyDefaults, askText, blank, matchesRegistration, missing, registrationError, summary, won, type Pending } from "@/lib/live/voiceRegistration";
 import type { OptionGroup } from "@/lib/live/voiceOptions";
 import VoiceRegistrationDialog from "./VoiceRegistrationDialog";
+import RegistrationNotice, { type RegistrationResult } from "./RegistrationNotice";
 
 type Live = { id: string; title: string; status: string; platform: string | null; playbackUrl?: string | null };
 type Item = LiveShipping & { no: number; productId: string; name: string; price: number; stock: number; thumbnail: string | null; featured: boolean; voice: boolean; lastVoice: boolean; editable: boolean };
@@ -120,6 +121,13 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
   const [cycle, setCycle] = useState(0);
   const [readCount, setReadCount] = useState(0);
   const [completed, setCompleted] = useState("");
+  const [result, setResult] = useState<RegistrationResult | null>(null);
+  const stopCue = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (!result) return;
+    const timer = window.setTimeout(() => setResult(null), result.kind === "success" ? 2000 : 6000);
+    return () => window.clearTimeout(timer);
+  }, [result]);
   const [endedUntil, setEndedUntil] = useState<Date | null>(null);
   const pendingRef = useRef<Pending | null>(null);
   const prompting = useRef(false);
@@ -183,6 +191,7 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
     setNote("");
     setReadCount(0);
     setCompleted("");
+    setResult(prev => continuing && p && prev?.kind === "success" ? prev : null);
     if (!p) { practicing.current = false; setMock(false); setHeard(""); }
     showPending(p);
   }, [resetSession]);
@@ -217,6 +226,7 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
     const review = pending && !registrationError(pending);
     const immediate = skipSpeech.current;
     skipSpeech.current = false;
+    const cue = !!(completed && pending && voice && immediate);
     let timer = 0;
     let paint = 0;
     if (timing.current) timing.current.screen = performance.now();
@@ -225,6 +235,7 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
     function stop() {
       if (finished) return;
       finished = true;
+      stopCue.current = null;
       cancelAnimationFrame(paint);
       speaking.current=false;
       clearTimeout(timer);
@@ -237,6 +248,7 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
     const done = () => {
       if (finished) return;
       stop();
+      if (cue) return;
       setAsking(false);
       if (pending !== pendingRef.current) return;
       prompting.current = !!pending && !voice;
@@ -244,10 +256,14 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
       if (review && pending && voice) reviewed.current = { draft: pending, after: Date.now() };
     };
     const question = pending && voice ? (review ? summary(pending) + " 등록할까요?" : askText(pending)) : pending && readCount ? summary(pending) : "";
-    const message = [completed, question].filter(Boolean).join(" ");
-    if (message && !immediate && (sound || readCount) && synth && window.SpeechSynthesisUtterance && !document.hidden) {
-      prompting.current = true;
-      setAsking(true);
+    // 연속 등록 완료음은 녹음을 막지 않고, 다음 발화가 시작되면 즉시 중단한다.
+    const message = cue ? (mock ? "모의 등록 완료." : "등록 완료.") : [completed, question].filter(Boolean).join(" ");
+    if (message && (!immediate || cue) && (sound || readCount) && synth && window.SpeechSynthesisUtterance && !document.hidden) {
+      if (cue) stopCue.current = stop;
+      else {
+        prompting.current = true;
+        setAsking(true);
+      }
       try {
         speech = new SpeechSynthesisUtterance(message);
         speech.lang = "ko-KR";
@@ -257,7 +273,7 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
         timer = window.setTimeout(done, Math.max(3000, message.length * 245));
         paint = requestAnimationFrame(()=> {
           paint = requestAnimationFrame(()=>{
-            if (finished || document.hidden) return done();
+            if (finished || document.hidden || (cue && capturing.current.current)) return done();
             speaking.current=true;
             try { synth.speak(utterance); } catch { done(); }
           });
@@ -265,7 +281,7 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
       } catch { done(); }
     } else done();
     return stop;
-  }, [pending, voice, paused, sound, completed, readCount,recovery]);
+  }, [pending, voice, paused, sound, completed, readCount,recovery, mock]);
 
   const live = lives.find((l) => l.id === liveId) ?? null;
   const isIvs = live?.platform === "IVS";
@@ -379,9 +395,11 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
     prompting.current = true;
     registering.current = true;
     setBusy(true);
+    setResult(null);
     try {
       const draft = { liveId, ...p, requestId: requestId.current };
       let message = "모의 등록을 마쳤어요. 상품은 저장하지 않았어요.";
+      let confirmed: RegistrationResult | null = null;
       if (!mock) {
         const approval = token || (await post("/api/seller/live/assistant/command", { action: "confirm_draft", draft })).approval;
         if (signal.aborted) return;
@@ -397,26 +415,31 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
         const no = saved && matchesRegistration(p,saved) && saved.no;
         if (!no) {
           setPending(null);
-          setNote("저장 응답은 받았지만 방송 목록에서 상품을 확인하지 못했어요. 상품명·가격·옵션·재고·배송 조건을 확인해 주세요. 중복 등록에 주의하세요.");
+          const warning = "저장 응답은 받았지만 방송 목록에서 상품을 확인하지 못했어요. 다시 등록하기 전에 상품명·가격·옵션·재고·배송 조건을 확인해 주세요.";
+          setNote(warning);
+          setResult({ kind: "error", title: "등록 결과를 확인해 주세요", message: warning });
           return;
         }
         setConfirmedCount(n=>n+1);
         setTotalMs(Math.round(performance.now()-registrationStart.current));
-        message = p.name + (no ? " " + no + "번으로" : "") + " 등록했어요." + (isShop ? " 셀러샵에 바로 보여요." : "");
-
+        message = saved.name + " " + no + "번으로 등록했어요." + (isShop ? " 셀러샵에 바로 보여요." : "");
+        confirmed = { kind: "success", product: p, no };
       }
       if (p.optionGroups?.length) setPrevious(p.optionGroups);
-      if (continuous) startAsking(fast, manual);
+      if (continuous) startAsking(true, manual);
       else setPending(null);
-      prompting.current = !(continuous && fast && !manual);
+      prompting.current = !(continuous && voice);
       setCompleted(message);
+      setResult(confirmed);
     } catch (e) {
       if (signal.aborted) return;
       setPending({ ...p }, true);
-      setNote((e as Error).message + " 등록된 상품 목록을 확인해 주세요.");
+      const warning = (e as Error).message + " 등록된 상품 목록을 확인해 주세요.";
+      setNote(warning);
+      setResult({ kind: "error", title: "상품 등록 중 오류가 발생했어요", message: warning });
       await loadItems(liveId).catch(() => {});
     } finally { registering.current = false; setBusy(false); }
-  }, [liveId, isIvs, isLive, isShop, captureScene, loadItems, setPending, startAsking, continuous, fast, manual, mock, resetSession]);
+  }, [liveId, isIvs, isLive, isShop, captureScene, loadItems, setPending, startAsking, continuous, voice, manual, mock, resetSession]);
 
   const command = useCallback(async (action: string, payload: Record<string, unknown>, doneText: string) => {
     setBusy(true);
@@ -572,6 +595,7 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
         return;
       }
       if (!data.heard) {
+        if (data.cue) return;
         if (draft) {
           setHeard(data.text || "");
           if (!data.text) advance({...draft});
@@ -611,6 +635,7 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
   const ears = useVoiceEars({
     mode, enabled: listening && Boolean(liveId) && (!shopReady || mock) && !endedUntil, onSegment,
     fast, speaking, field: pending ? missing(pending)[0] ?? "confirm" : undefined,
+    onSpeechStart: () => stopCue.current?.(),
     onReady: () => {
       const t=timing.current;
       if (!t?.screen) return;
@@ -693,8 +718,13 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
     setPending({ ...pending }, false, !repeat && !!missing(pending).length);
   };
 
+  const notice = result && (
+    <RegistrationNotice result={result} dismiss={() => setResult(null)}
+      listening={!!pending && voice && !paused && !asking && !processing && !micStatus && !pending.name} />
+  );
   return createPortal(
     <div className="fixed inset-0 z-[60] overflow-y-auto overscroll-contain bg-[#f4f7fc] text-gray-900 [overflow-wrap:anywhere]">
+      {!pending && notice}
       <header className="border-b border-gray-200 bg-white pt-[env(safe-area-inset-top)]">
         <div className="mx-auto flex max-w-2xl items-center gap-2.5 px-4 py-2 sm:px-6 sm:py-3 lg:max-w-6xl">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-600 text-white"><AudioLines size={22} /></span>
@@ -766,7 +796,8 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
                 <label><input type="checkbox" checked={continuous} onChange={e => setContinuous(e.target.checked)}/> 연속 등록</label>
                 <label><input type="checkbox" checked={sound} onChange={e => { setSound(e.target.checked); preferences({ sound: e.target.checked }); }}/> 음성 안내</label>
                 <div data-testid="voice-timing" className="w-full text-xs text-gray-600">
-                  {fast && <p>짧은 답변을 빠르게 처리해요. 연속 등록 시 완료 안내를 생략하고 바로 다음 상품명을 들어요.</p>}
+                  {fast && <p>짧은 답변을 빠르게 처리해요.</p>}
+                  {continuous && <p>등록 완료 팝업이 떠 있어도 다음 상품명을 바로 말씀하셔도 돼요.</p>}
                   {lastTime && <p>{lastTime}</p>}
                   {totalMs!=null && <p>저장 확인 {confirmedCount}건 · 최근 등록 {(totalMs/1000).toFixed(2)}초</p>}
                 </div>
@@ -827,6 +858,7 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
             </section>}
 
             {pending && <VoiceRegistrationDialog key={cycle} p={pending} voice={voice} paused={paused} busy={busy} mock={mock}
+              notice={notice}
               reconnect={reconnectable && voice ? ears.reconnect : undefined}
               sound={sound} heard={heard} error={note || (voice && ears.error) || ""}
               status={busy ? "등록 처리 중" : paused ? "일시정지" : asking && !voice ? "상품 정보 읽는 중" : !voice ? "직접 입력 중" : micStatus ? micStatus : processing ? "음성 인식 중" :
