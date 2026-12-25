@@ -484,7 +484,7 @@ export default function ProductRegisterForm({ brands, mode, buttonLabel, marginP
                     title="여기서 등록하는 상품 = 내 상품(상세 등록)"
                     showTypeGuide={false}
                     rows={[
-                      { label: "구매자에게", text: <>셀러샵 &lsquo;상품&rsquo; 탭(상품 관리의 &lsquo;셀러샵에 진열하기&rsquo;를 켠 경우)과 라이브 방송에 쓸 수 있어요.</> },
+                      { label: "구매자에게", text: <>셀러샵 &lsquo;일반상품&rsquo; 탭(상품 관리의 &lsquo;일반상품 탭 노출&rsquo;을 켠 경우)과 라이브 방송에 쓸 수 있어요.</> },
                       { label: "여기 없는 곳", text: <>주문서에는 나오지 않아요. 주문서에서 고를 상품은 주문 관리 &gt; [주문서 설정]에서 등록해요.</> },
                     ]}
                   />

@@ -28,7 +28,7 @@ async function prepare(tx) {
     } });
   }
   const manual = await shop("manual", "유튜브 단독 점검");
-  // 방송 전용이 아닌 상품도 있는 샵에서 기존 '상품' 탭 노출 설정을 켜 둔다.
+  // 통합 전 일반 상품 스위치만 켜 둔 샵도 간편 상품을 함께 보여야 한다.
   const seller = await shop("live", "연결 방송 점검", true);
   // 첫 로그인 셀러 선택을 마친 구매자여야 담은 뒤에도 같은 화면에 머문다.
   await tx.sellerSubscription.create({ data: { userId: buyer.id, sellerId: seller.id } });
@@ -61,6 +61,19 @@ async function prepare(tx) {
   await tx.productVariant.create({ data: { productId: deal.id, name: "화이트", price: 32000, stock: 0 } });
   const empty = await product(seller, "품절 양말", 5000, 0, { totalStock: 0 });
   const closed = await product(seller, "판매 중지 수건", 6000, 0, { isActive: false });
+  const regular = await product(seller, "상시 판매 지갑", 12000, 3000);
+  await product(seller, "공동구매 전용", 11000, 0, { saleChannel: "GROUP" });
+  const pending = await product(seller, "승인 대기", 10000, 0);
+  await tx.sellerShopProduct.update({
+    where: { sellerId_productId: { sellerId: seller.id, productId: pending.id } }, data: { isApproved: false },
+  });
+  const simple = await tx.directProduct.create({ data: {
+    sellerId: seller.id, name: "간편 상품 머그컵", description: "옵션과 배송비 점검", stock: 4, price: 8000, shippingFee: 2000,
+    options: JSON.stringify([{ name: "색상", values: [{ label: "파랑", addPrice: 1000 }, { label: "회색", soldOut: true }] }]),
+  } });
+  const sold = await tx.directProduct.create({ data: { sellerId: seller.id, name: "간편 상품 접시", stock: 0, price: 9000 } });
+  await tx.directProduct.create({ data: { sellerId: seller.id, name: "판매 중지 간편 상품", stock: 1, price: 4000, isActive: false } });
+  await tx.directProduct.create({ data: { sellerId: manual.id, name: "다른 샵의 간편 상품", stock: 1, price: 2000 } });
   const live = await tx.liveStream.create({ data: {
     sellerId: seller.id, shareCode: run, title: "셀러샵 구매 점검", platform: "YOUTUBE",
     status: "LIVE", startedAt: new Date(),
@@ -68,7 +81,7 @@ async function prepare(tx) {
       productId: id, sortOrder, isVisible: true, isActive: id === voice.id, livePrice: id === deal.id ? 26000 : null,
     })) },
   } });
-  return { buyer, manual, seller, live, products, free, voice, deal, blue, empty, closed };
+  return { buyer, manual, seller, live, products, free, voice, deal, blue, empty, closed, regular, simple, sold };
 }
 
 async function cleanup({ buyer, manual, seller, live, products }) {
@@ -84,7 +97,7 @@ async function cleanup({ buyer, manual, seller, live, products }) {
 }
 
 async function check(browser, data) {
-  const { buyer, manual, seller, live, free, voice, deal, blue, empty, closed } = data;
+  const { buyer, manual, seller, live, free, voice, deal, blue, empty, closed, regular, simple, sold } = data;
   const page = await browser.newPage();
   page.setDefaultTimeout(60000);
   const { encode } = await import("next-auth/jwt");
@@ -111,7 +124,7 @@ async function check(browser, data) {
     if (["GET", "HEAD"].includes(req.method())) return req.continue();
     if (url.pathname === "/api/cart" && req.method() === "POST") {
       const body = JSON.parse(req.postData() || "{}");
-      if ([free, voice, deal].some((p) => p.id === body.productId && p.sellerId === body.sellerId)) return req.continue();
+      if ([free, voice, deal, regular].some((p) => p.id === body.productId && p.sellerId === body.sellerId)) return req.continue();
     }
     return req.abort();
   });
@@ -131,10 +144,11 @@ async function check(browser, data) {
   async function checkTabs(shop, p) {
     const tabs = '[data-testid="shop-product-tabs"] button';
     const labels = ["현재 라이브 중 상품", "지난 방송 상품"];
+    if (shop.shopDirectExpose) labels.push("일반상품");
     await page.waitForSelector(tabs, { visible: true });
     await page.waitForSelector("main footer", { visible: true });
     assert.deepEqual(await page.$$eval(tabs, (buttons) => buttons.map((button) =>
-      button.innerText.replace(/\d+$/, "").trim())), labels, shop.shopName + " 방송 상품 두 탭만 표시");
+      button.innerText.replace(/\d+$/, "").trim())), labels, shop.shopName + " 일반상품 스위치별 탭 구성");
     await page.waitForSelector(card(p), { visible: true });
     await press(p, labels[1], tabs);
     await page.waitForFunction(() => document.body.innerText.includes("지난 방송 상품이 없습니다"));
@@ -142,7 +156,7 @@ async function check(browser, data) {
     await press(p, labels[0], tabs);
     await page.waitForSelector(card(p), { visible: true });
     assert(!await page.evaluate(() => document.body.innerText.includes("지난 방송 상품이 없습니다")));
-    console.log("통과 · 상품 직접 노출 설정", shop.shopDirectExpose ? "켬" : "끔", "· 두 탭 유지, 지난 방송 없음 안내, 현재 방송 복귀");
+    console.log("통과 · 일반상품 탭", shop.shopDirectExpose ? "켬" : "끔", "·", labels.length, "개 탭, 지난 방송 없음 안내, 현재 방송 복귀");
   }
 
   async function checkBottom(label) {
@@ -194,8 +208,10 @@ async function check(browser, data) {
     await page.waitForFunction((slug) => document.cookie.split("; ").some((cookie) =>
       cookie.startsWith("klb_shop=") && decodeURIComponent(cookie).includes(slug)), {}, shop.slug);
     if (p === free || p === voice) await checkTabs(shop, p);
-    await page.waitForSelector(card(p));
-    const snapshot = await page.$eval(card(p), (el) => ({
+    if (p === regular) await press(p, "일반상품", '[data-testid="shop-product-tabs"] button');
+    const selector = p === regular ? `[data-testid="shop-product"][data-product-id="${p.id}"]` : card(p);
+    await page.waitForSelector(selector);
+    const snapshot = await page.$eval(selector, (el) => ({
       text: el.innerText,
       actions: [...el.querySelectorAll('a,button,select,input,[role="button"]')].map((control) => control.innerText.trim()),
       href: el.querySelector("a")?.href,
@@ -215,7 +231,7 @@ async function check(browser, data) {
         return img?.naturalWidth === 800 && new URL(img.src).pathname === path;
       }, {}, card(p), `/name-card/${p.id}/test.png`);
     }
-    await press(p, "자세히 보기", card(p) + " a");
+    await press(p, "자세히 보기", selector + " a");
     await page.waitForSelector("[data-product-buy-bar]", { visible: true });
     assert.equal(new URL(page.url()).pathname, href.pathname);
     await checkBottom(p.name + " 셀러샵");
@@ -255,11 +271,142 @@ async function check(browser, data) {
     assert.deepEqual(summary, [won(price), shipping ? won(shipping) : "무료", won(price + shipping)], p.name);
     console.log("통과 ·", p.name, width + "px · 자세히 보기, 상세에서 담기, 구매하기, 주문서", ...summary);
   }
+  async function checkGeneralProducts() {
+    const tabs = '[data-testid="shop-product-tabs"] button';
+    const cards = '[data-testid="shop-product"]';
+    const openShop = async (shop, width) => {
+      await page.setViewport({ width, height: 820 });
+      await Promise.all([
+        page.goto(base + "/shop/" + shop.slug, { waitUntil: "domcontentloaded", timeout: 120000 }),
+        page.waitForResponse((r) => r.url() === base + "/api/auth/session" && r.ok()),
+        // 로그인 상태가 확정된 뒤에 표시되는 프로필의 구독 정보까지 기다린다.
+        page.waitForResponse((r) => r.url() === base + "/api/subscription?sellerId=" + shop.id && r.ok()),
+      ]);
+      await page.waitForSelector(tabs, { visible: true });
+      assert(await page.$$eval(tabs, (els) => els.every((el) => el.scrollWidth <= el.clientWidth + 1)
+        && document.documentElement.scrollWidth <= window.innerWidth), width + "px 탭 넘침");
+    };
+    const verifyList = async (ids) => {
+      await page.waitForSelector(cards, { timeout: 8000 }).catch(async (e) => {
+        console.error("일반상품 목록 대기 실패", page.viewport().width, await page.$$eval(tabs, (els) =>
+          els.map((el) => [el.innerText, el.getAttribute("aria-pressed")])));
+        throw e;
+      });
+      assert.deepEqual((await page.$$eval(cards, (els) => els.map((e) => e.dataset.productId))).sort(), ids.sort());
+      assert(await page.$$eval(cards, (els) => els.every((el) => {
+        const actions = el.querySelectorAll("a,button,select,input");
+        return actions.length === 1 && actions[0].innerText.trim() === "자세히 보기";
+      })));
+      assert.equal(await page.$eval(tabs + '[aria-pressed="true"]', (el) => el.textContent), "일반상품" + ids.length);
+    };
+    for (const width of [320, 390, 768, 1280]) {
+      await openShop(seller, width);
+      await press(simple, "일반상품", tabs);
+      await verifyList([deal.id, empty.id, regular.id, simple.id, sold.id]);
+      assert.equal(await page.$$eval("p", (els) => els.find((p) => p.textContent === "상품")?.previousElementSibling?.textContent), "7",
+        "프로필에는 방송과 일반상품에 중복된 상품을 한 번만 집계");
+      if (process.env.SHOP_CAPTURE) {
+        await page.evaluate(() => Promise.all(document.querySelector('section[aria-label="일반상품"]').getAnimations().map((a) => a.finished)));
+        await page.screenshot({ path: `.klivebox/shop-general-${width}.png` });
+      }
+    }
+    console.log("통과 · 320·390·768·1280px 일반·간편 상품 통합, 상품 수, 자세히 보기 한 개, 방송 전용·공동구매·승인 대기·판매 중지·타 샵 제외");
+    const dialog = '[role="dialog"]';
+    const openSimple = async (item) => {
+      await press(item, "자세히 보기", cards + `[data-product-id="${item.id}"] button`);
+      await page.waitForSelector(dialog, { visible: true });
+    };
+    await openSimple(sold);
+    assert(await page.$eval(dialog, (el) => [...el.querySelectorAll('button:disabled')].some((b) => b.innerText === "품절")));
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(dialog, { hidden: true });
+    await openSimple(simple);
+    assert(await page.$eval(dialog, (el) => el.innerText.includes("배송비 2,000원") &&
+      [...el.querySelectorAll("button:disabled")].some((b) => b.innerText.includes("회색")) &&
+      [...el.querySelectorAll("button:disabled")].some((b) => b.innerText.includes("구매하기"))));
+    await press(simple, "파랑", dialog + " button");
+    await press(simple, "9,000원 구매하기", dialog + " button");
+    await page.waitForSelector('[data-testid="checkout-line"]');
+    const params = new URL(page.url()).searchParams;
+    assert.equal(params.get("type"), "direct");
+    assert.equal(params.get("sellerId"), seller.id);
+    assert.equal(params.get("productId"), simple.id);
+    assert.deepEqual(JSON.parse(params.get("options")), [{ name: "색상", label: "파랑" }]);
+    assert(await page.$eval('[data-testid="checkout-line"]', (el) => el.innerText.includes("9,000원")));
+    console.log("통과 · 간편 상품 상세, 품절과 옵션 미선택 차단, 옵션 추가금 반영 후 주문서 이동");
+
+    // 판매자와 구매자를 별도 브라우저 세션으로 분리한다. 점검 계정의 진열 설정만 변경한다.
+    const context = await browser.createBrowserContext();
+    try {
+      const admin = await context.newPage();
+      admin.setDefaultTimeout(90000);
+      await admin.setViewport({ width: 390, height: 844 });
+      const token = await encode({ secret: process.env.AUTH_SECRET, salt: name, token: {
+        sub: seller.userId, role: "SELLER", name: seller.shopName, email: run + "-live@example.invalid", mfaVerified: true,
+      } });
+      await admin.setCookie({ name, value: token, url: base, httpOnly: true });
+      await admin.setRequestInterception(true);
+      admin.on("request", (req) => {
+        const url = new URL(req.url());
+        if (["data:", "blob:", "about:"].includes(url.protocol)) return req.continue();
+        if (url.origin !== base) return req.abort();
+        if (["GET", "HEAD"].includes(req.method()) ||
+          ["/api/seller/shop-expose", "/api/seller/shop-exposure"].includes(url.pathname)) return req.continue();
+        return req.abort();
+      });
+      const toggle = '[role="switch"][aria-label="일반상품 탭 노출"]';
+      async function switchTab(path, api, method, next) {
+        await Promise.all([
+          admin.goto(base + path, { waitUntil: "domcontentloaded" }),
+          admin.waitForResponse((r) => r.url() === base + "/api/auth/session" && r.ok()),
+        ]);
+        await admin.waitForSelector(toggle + `[aria-checked="${!next}"]`);
+        assert.equal((await admin.$$(toggle)).length, 1, "중복 스위치 없음");
+        const [saved] = await Promise.all([
+          admin.waitForResponse((r) => new URL(r.url()).pathname === "/api/seller/" + api && r.request().method() === method),
+          admin.click(toggle),
+        ]);
+        assert(saved.ok(), "노출 스위치 저장 " + saved.status());
+        await admin.waitForSelector(toggle + `[aria-checked="${next}"]`);
+        const row = await db.sellerProfile.findUnique({ where: { id: seller.id }, include: { shopExposure: true } });
+        assert.equal(row.shopDirectExpose, next);
+        assert.equal(row.shopExposure.isEnabled, next);
+      }
+      await switchTab("/seller/products?tab=direct", "shop-expose", "POST", false);
+      await openShop(seller, 390);
+      assert.equal((await page.$$(tabs)).length, 2);
+      await page.waitForSelector(card(voice));
+      await switchTab("/seller/shop?tab=direct", "shop-exposure", "PUT", true);
+      await openShop(seller, 390);
+      await press(simple, "일반상품", tabs);
+      await verifyList([deal.id, empty.id, regular.id, simple.id, sold.id]);
+      console.log("통과 · 상품 관리에서 끄면 두 탭 유지, 샵 관리에서 켜면 두 종류 함께 진열");
+      await admin.waitForSelector('button[aria-pressed="false"]');
+      const pick = await admin.waitForFunction((label) => [...document.querySelectorAll("button[aria-pressed]")]
+        .find((el) => el.innerText.includes(label)), {}, simple.name);
+      await pick.click();
+      const save = await admin.waitForFunction(() => [...document.querySelectorAll("button")].find((el) => el.innerText.trim() === "저장"));
+      const [saved] = await Promise.all([
+        admin.waitForResponse((r) => new URL(r.url()).pathname === "/api/seller/shop-exposure" && r.request().method() === "PUT"),
+        save.click(),
+      ]);
+      assert.deepEqual((await saved.json()).productIds, [simple.id]);
+    } finally {
+      await context.close();
+    }
+    // 통합 전 간편 상품만 켜 둔 샵의 방송이 없는 경우도 확인한다.
+    await db.liveStream.update({ where: { id: live.id }, data: { status: "SCHEDULED", startedAt: null } });
+    await db.sellerProfile.update({ where: { id: seller.id }, data: { shopDirectExpose: false } });
+    await openShop(seller, 320);
+    await verifyList([deal.id, empty.id, regular.id, simple.id]);
+    console.log("통과 · 간편 상품만 켜 둔 기존 설정, 선택한 간편 상품과 일반 상품 함께 진열");
+  }
   await checkFooters();
   await purchase(manual, free, 320, 18000, 0);
   await purchase(seller, voice, 390, 21000, 3000);
   // 정가는 무료 기준 이상이지만 실제 방송 특가는 미달이므로 배송비가 붙어야 한다.
   await purchase(seller, deal, 1280, 26000, 2500, live.id);
+  await purchase(seller, regular, 390, 12000, 3000);
   for (const [item, reason] of [[empty, "품절"], [closed, "판매 종료"]]) {
     await openDetail(seller, item, 390, null, reason);
     assert(await page.$eval("[data-product-buy-bar]", (bar, label) =>
@@ -267,6 +414,7 @@ async function check(browser, data) {
     reason), item.name + " 구매 차단");
     console.log("통과 ·", item.name, "상세 열기 및 구매 차단");
   }
+  await checkGeneralProducts();
   assert.deepEqual(forbidden, [], "주문·결제 API 요청 감지");
 }
 

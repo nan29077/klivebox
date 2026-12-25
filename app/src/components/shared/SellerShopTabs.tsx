@@ -6,6 +6,8 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useLiveProductEvents } from "@/lib/live/useLiveProductEvents";
 import type { LiveSaleState } from "@/lib/productAccess";
+import type { GeneralProducts } from "@/lib/shopGeneralProducts";
+import DirectProductOptionSheet from "@/components/shared/DirectProductOptionSheet";
 import ShopProductCard from "@/components/shared/ShopProductCard";
 
 interface ShopLiveProduct {
@@ -47,7 +49,10 @@ interface ManualProduct extends ShopLiveProduct {
   buyableUntil?: string | null;
 }
 
+type ShopTab = "live" | "past" | "general";
+
 interface TabData {
+  generalProducts: GeneralProducts;
   currentLives: LiveInfo[];
   endedLives: LiveInfo[];
   currentCount: number;
@@ -87,12 +92,18 @@ export default function SellerShopTabs({
   data: TabData; sellerSlug: string; sellerId: string;
 }) {
   const { currentLives, endedLives, currentCount, pastCount, themeColor, isLive, manualLiveProducts, manualPastProducts } = data;
-  const tabs = [
+  const { generalProducts } = data;
+  const generalCount = generalProducts ? generalProducts.regular.length + generalProducts.simple.length : 0;
+  const tabs: { id: ShopTab; label: string; count: number }[] = [
     { id: "live", label: "현재 라이브 중 상품", count: currentCount },
     { id: "past", label: "지난 방송 상품", count: pastCount },
-  ] as const;
-  const [selected, setSelected] = useState<"live" | "past" | null>(null);
-  const activeTab = selected ?? (!isLive && pastCount > 0 ? "past" : "live");
+  ];
+  if (generalProducts) tabs.push({ id: "general", label: "일반상품", count: generalCount });
+  const [selected, setSelected] = useState<ShopTab | null>(null);
+  const defaultTab = isLive ? "live" : pastCount > 0 ? "past" : generalProducts ? "general" : "live";
+  const activeTab = selected && tabs.some((tab) => tab.id === selected) ? selected : defaultTab;
+  const [directId, setDirectId] = useState<string | null>(null);
+  const directDetail = generalProducts?.simple.find((p) => p.id === directId);
   // 방송 도중 말로 등록한 새 상품과 품절을 열어 둔 샵에서도 반영한다.
   // 수동 방송에는 상품 알림이 없고, 동시 방송에서는 브라우저 연결을 방송실 수만큼 열지 않는다.
   const router = useRouter();
@@ -144,20 +155,22 @@ export default function SellerShopTabs({
 
   return (
     <div className="mt-4">
-      <div data-testid="shop-product-tabs" className="sticky top-14 z-20 grid grid-cols-2 border-b border-gray-100 bg-white">
+      <div data-testid="shop-product-tabs" className={`sticky top-14 z-20 grid border-b border-gray-100 bg-white ${generalProducts ? "grid-cols-[1.3fr_1.05fr_0.85fr]" : "grid-cols-2"}`}>
         {tabs.map((tab) => (
           <button
             key={tab.id}
             type="button"
             aria-pressed={activeTab === tab.id}
             onClick={() => setSelected(tab.id)}
-            className={`flex min-h-12 items-center justify-center gap-1 border-b-2 px-1 py-3 text-xs tracking-tight min-[360px]:text-[13px] ${
+            className={`flex min-h-12 flex-wrap items-center justify-center gap-x-1 border-b-2 px-1 py-2 text-xs tracking-tight min-[360px]:text-[13px] ${
               activeTab === tab.id ? "border-current font-bold" : "border-transparent font-medium text-slate-500 hover:text-slate-700"
             }`}
             style={activeTab === tab.id ? { color: themeColor } : undefined}
           >
-            {tab.id === "live" && isLive && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500 motion-safe:animate-pulse" />}
-            <span>{tab.label}</span>
+            <span className="inline-flex items-center gap-1 whitespace-nowrap">
+              {tab.id === "live" && isLive && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-red-500 motion-safe:animate-pulse" />}
+              {tab.label}
+            </span>
             {tab.count > 0 && <span className="text-[11px] font-bold tabular-nums">{tab.count}</span>}
           </button>
         ))}
@@ -165,6 +178,39 @@ export default function SellerShopTabs({
 
       {/* ───── 탭 콘텐츠 ───── */}
       <div className="px-4 py-5">
+        {activeTab === "general" && generalProducts && (
+          <section aria-label="일반상품" className="animate-fade-in">
+            {generalCount === 0 ? (
+              <p className="rounded-2xl bg-white px-3 py-12 text-center text-sm text-slate-500">판매 중인 일반상품이 없습니다</p>
+            ) : (
+              <div className="grid grid-cols-2 gap-2.5">
+                {generalProducts.regular.map((p) => (
+                  <ShopProductCard
+                    key={p.id} id={p.id} name={p.name} thumbnail={p.thumbnail} number={p.number}
+                    price={p.basePrice} comparePrice={p.comparePrice} status={p.soldOut ? "품절" : undefined}
+                    href={productLink(p)}
+                  />
+                ))}
+                {generalProducts.simple.map((p) => (
+                  <ShopProductCard
+                    key={`direct-${p.id}`} id={p.id} name={p.name} thumbnail={p.images[0] || null}
+                    price={p.price} status={p.stock <= 0 ? "품절" : undefined}
+                    note={p.shippingFee ? `배송비 ${p.shippingFee.toLocaleString("ko-KR")}원` : "무료배송"}
+                    onOpen={() => setDirectId(p.id)}
+                  />
+                ))}
+              </div>
+            )}
+            {directDetail && (
+              <DirectProductOptionSheet
+                key={directDetail.id} product={directDetail}
+                checkoutHref={`/checkout?type=direct&productId=${directDetail.id}&sellerId=${sellerId}&quantity=1`}
+                themeColor={themeColor} onClose={() => setDirectId(null)}
+              />
+            )}
+          </section>
+        )}
+
         {/* ── 현재 라이브 중 상품 탭 ── */}
         {activeTab === "live" && (
           <div className="space-y-6 animate-fade-in">

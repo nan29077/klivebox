@@ -2,6 +2,7 @@ import { isShopOpen, shopPreviewer } from "@/lib/shopOpen";
 import { notFound, redirect } from "next/navigation";
 import { liveRoomPath } from "@/lib/live/share";
 import { prisma } from "@/lib/prisma";
+import { loadGeneralProducts, shopBrandFilter } from "@/lib/shopGeneralProducts";
 import { viewerLivePrices } from "@/lib/live/priceServer";
 import SellerShopFooter from "@/components/shared/SellerShopFooter";
 import SellerShopTabs from "@/components/shared/SellerShopTabs";
@@ -66,22 +67,7 @@ export default async function SellerShopPage({
     where: { slug: resolvedParams.slug },
     include: {
       user: { select: { isActive: true, name: true, avatar: true, image: true, phone: true } },
-      shopProducts: {
-        where: {
-          isActive: true,
-          product: {
-            OR: [
-              { brandId: null },
-              { brand: { assignedNodeId: null } },
-              { brand: { assignedNode: { isActive: true } } },
-            ],
-          },
-        },
-        select: {
-          product: { select: { id: true, name: true, thumbnail: true, basePrice: true, isLiveOnly: true, isActive: true } },
-        },
-        orderBy: { displayOrder: "asc" },
-      },
+      shopExposure: { select: { isEnabled: true, productIds: true } },
     },
   });
 
@@ -115,7 +101,13 @@ export default async function SellerShopPage({
       orderBy: { sortOrder: "asc" },
     },
   } as const;
-  const [onAir, broadcasts] = await Promise.all([
+  // ───── 셀러샵 판매 방식 (샵 관리에서 셀러가 고름. 비어 있으면 "둘 다" = 예전 화면 그대로) ─────
+  const salesMode = normalizeShopSalesMode(seller.shopSalesMode);
+  const orderFormVisible = showsOrderForm(salesMode) && await getShopOrderFormExposure(seller.id);
+  // 구매자 화면에 그릴 방식 — "주문서로 받기"인데 주문서 노출을 끄면 상품 진열 화면을 대신 보여 준다(2026-12-21)
+  const displayMode = shopDisplayMode(salesMode, orderFormVisible);
+  const manualProductIds = parseManualIds(seller.manualLiveProductIds);
+  const [onAir, broadcasts, generalProducts, manualRows] = await Promise.all([
     prisma.liveStream.findMany({
       where: { sellerId: { in: roomIds }, status: "LIVE" },
       orderBy: { createdAt: "desc" },
@@ -126,6 +118,15 @@ export default async function SellerShopPage({
       orderBy: { createdAt: "desc" },
       take: 20,
       include: broadcastItems,
+    }),
+    displayMode === SHOP_SALES_MODE.ORDER_FORM ? null : loadGeneralProducts(seller),
+    prisma.sellerShopProduct.findMany({
+      where: {
+        sellerId: seller.id, isActive: true,
+        product: { AND: [shopBrandFilter, { OR: [{ id: { in: manualProductIds } }, { isLiveOnly: true }] }] },
+      },
+      select: { product: { select: { id: true, name: true, thumbnail: true, basePrice: true, isLiveOnly: true, isActive: true } } },
+      orderBy: { displayOrder: "asc" },
     }),
   ]);
   const currentLiveRaw = onAir[0];
@@ -138,11 +139,6 @@ export default async function SellerShopPage({
   const profileLiveHref = inAppLiveHref || manualLiveLink || null;
   const showProfileLive = manualLiveOn || !!currentLiveRaw;
 
-  // ───── 셀러샵 판매 방식 (샵 관리에서 셀러가 고름. 비어 있으면 "둘 다" = 예전 화면 그대로) ─────
-  const salesMode = normalizeShopSalesMode(seller.shopSalesMode);
-  const orderFormVisible = showsOrderForm(salesMode) && await getShopOrderFormExposure(seller.id);
-  // 구매자 화면에 그릴 방식 — "주문서로 받기"인데 주문서 노출을 끄면 상품 진열 화면을 대신 보여 준다(2026-12-21)
-  const displayMode = shopDisplayMode(salesMode, orderFormVisible);
   const sp = (await Promise.resolve(searchParams)) ?? {};
   const spOne = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
   const shortCode = spOne(sp.short);
@@ -192,15 +188,14 @@ export default async function SellerShopPage({
   }));
 
   // 수동 라이브 노출 상품 (isManualLive 스위치와 연동)
-  const manualProductIds = parseManualIds(seller.manualLiveProductIds);
   const manualProductMap = new Map(
-    seller.shopProducts
+    manualRows
       .filter((sp) => manualProductIds.includes(sp.product.id))
       .map((sp) => [sp.product.id, sp.product])
   );
   // YouTube만 방송이 끝난 방송 전용 상품 — 마감 시각(ms). 끝난 지 24시간이 지나면 자동으로 사라진다
   const manualPastUntil = (await readManualState(seller.id).catch(() => null))?.past ?? {};
-  const toManualProduct = (p: (typeof seller.shopProducts)[number]["product"]) => ({
+  const toManualProduct = (p: (typeof manualRows)[number]["product"]) => ({
     id: p.id,
     name: p.name,
     thumbnail: p.thumbnail,
@@ -214,18 +209,19 @@ export default async function SellerShopPage({
   const manualPurchase = await shopLivePurchase(seller.id, manualLiveOn ? manualProductsData.map((p) => p.id) : []);
   const manualLiveProducts = manualLiveOn ? manualProductsData.map((p) => ({ ...p, ...manualPurchase(p.id) })) : [];
   const manualPastProducts = [
-    ...seller.shopProducts
+    ...manualRows
       .filter(({ product: p }) => p.isLiveOnly && p.isActive && manualPastUntil[p.id] && !(manualLiveOn && manualProductIds.includes(p.id)))
       .map(({ product: p }) => ({ ...toManualProduct(p), buyableUntil: new Date(manualPastUntil[p.id]).toISOString() })),
     ...(!manualLiveOn ? manualProductsData : []),
   ];
 
-  // 두 탭과 프로필 모두 실제로 진열한 상품만 센다. 같은 상품은 한 번만 센다.
+  // 같은 상품이 방송과 일반상품에 함께 있더라도 프로필에는 한 번만 센다.
   const currentIds = new Set(manualLiveProducts.map((p) => p.id));
   const pastIds = new Set(manualPastProducts.map((p) => p.id));
   currentLives.forEach((l) => l.products.forEach((p) => currentIds.add(p.product.id)));
   endedLives.forEach((l) => l.products.forEach((p) => pastIds.add(p.product.id)));
   const tabData = {
+    generalProducts,
     currentCount: currentIds.size,
     pastCount: pastIds.size,
     currentLives,
@@ -265,7 +261,9 @@ export default async function SellerShopPage({
   // 팬 수: totalFans 는 시드 더미값이 섞인 비정규화 컬럼이라 실집계로 대체.
   const fanCount = await getSellerFanCount(seller.id, FEATURE_REFERRAL);
 
-  const visibleProductCount = new Set([...currentIds, ...pastIds]).size;
+  const visibleIds = new Set([...currentIds, ...pastIds]);
+  generalProducts?.regular.forEach((p) => visibleIds.add(p.id));
+  const visibleProductCount = visibleIds.size + (generalProducts?.simple.length ?? 0);
 
   // "주문서로 받기" — 상단 배너·셀러 정보 카드는 다른 방식과 똑같이 두고, 그 아래에 주문서를 바로 펼친다.
   //   상품 탭·장바구니는 없다. (팬·상품 수는 위에서 계산한 값을 그대로 쓴다)

@@ -11,7 +11,7 @@ import { Tabs } from "@/components/ui/Tabs";
 const TABS = [
   { key: "basic", label: "기본 정보", icon: Store },
   { key: "live", label: "라이브 설정", icon: Radio },
-  { key: "direct", label: "간편 상품", icon: Package },
+  { key: "direct", label: "일반상품", icon: Package },
   { key: "reviews", label: "리뷰 관리", icon: Star },
 ] as const;
 
@@ -36,7 +36,7 @@ export default function SellerShopDashboardTabs({ basicContent, liveContent, hid
 
   return (
     <div>
-      <PageHeader title="샵 관리" description="샵 정보, 라이브 설정, 간편 상품 노출, 리뷰를 관리해요" />
+      <PageHeader title="샵 관리" description="샵 정보, 라이브 설정, 일반상품 진열, 리뷰를 관리해요" />
 
       {/* 탭 헤더 — 공용 밑줄형 Tabs (모바일 가로 스크롤 + 넘칠 때 페이드 힌트) */}
       <Tabs

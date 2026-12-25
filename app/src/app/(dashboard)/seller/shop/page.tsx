@@ -19,7 +19,7 @@ import ShopSalesModePicker from "@/components/seller/ShopSalesModePicker";
 import { isShopSalesModeChosen, normalizeShopSalesMode } from "@/lib/shopSalesMode";
 import { getShopOrderFormExposure } from "@/lib/shopSalesModeServer";
 import { productInputModeLabel } from "@/lib/quickProduct";
-import { parseJsonArray } from "@/lib/utils";
+import { generalProductFilters, generalTabEnabled } from "@/lib/shopGeneralProducts";
 import { isReadonlyPreview } from "@/lib/hq/readonly";
 import { getSellerShopMargin } from "@/lib/shopAppearanceSettings";
 
@@ -34,6 +34,7 @@ export default async function SellerShopPage({ searchParams }: { searchParams?: 
   const seller = await prisma.sellerProfile.findUnique({
     where: { userId: session!.user!.id },
     include: {
+      shopExposure: { select: { isEnabled: true, productIds: true } },
       _count: { select: { fans: true, shopProducts: true, referredBuyers: true } },
     },
   });
@@ -85,41 +86,16 @@ export default async function SellerShopPage({ searchParams }: { searchParams?: 
 
   // ── 셀러샵 판매 방식 카드 아래 "지금 구매자에게 보이는 것" 점검용 숫자 ──
   // 셀러샵(/shop/[slug]) 의 탭 노출 조건과 같은 기준으로 센다.
-  const salesModeRaw = (seller as any).shopSalesMode;
-  const [productTabCount, directExposure, quickProductCount, shopMargin, orderFormExposureOn] = await Promise.all([
-    // 구매자 셀러샵의 "상품" 탭과 같은 조건 (shop/[slug]/page.tsx 의 shopProducts where)
-    prisma.sellerShopProduct.count({
-      where: {
-        sellerId: seller.id,
-        isActive: true,
-        product: {
-          isLiveOnly: false,
-          OR: [
-            { brandId: null },
-            { brand: { assignedNodeId: null } },
-            { brand: { assignedNode: { isActive: true } } },
-          ],
-        },
-      },
-    }),
-    prisma.shopDirectProductExposure.findUnique({
-      where: { sellerProfileId: seller.id },
-      select: { isEnabled: true, productIds: true },
-    }),
+  const salesModeRaw = seller.shopSalesMode;
+  const productTabOn = generalTabEnabled(seller);
+  const { catalog, direct } = generalProductFilters(seller);
+  const [regularCount, simpleCount, quickProductCount, shopMargin, orderFormExposureOn] = await Promise.all([
+    productTabOn ? prisma.sellerShopProduct.count({ where: catalog }) : 0,
+    productTabOn ? prisma.directProduct.count({ where: direct }) : 0,
     prisma.sellerQuickProduct.count({ where: { sellerId: seller.userId, isActive: true } }),
     getSellerShopMargin(seller.id),
     getShopOrderFormExposure(seller.id),
   ]);
-  const selectedDirectIds = parseJsonArray(directExposure?.productIds);
-  const directProductCount = directExposure?.isEnabled
-    ? await prisma.directProduct.count({
-        where: {
-          sellerId: seller.id,
-          isActive: true,
-          ...(selectedDirectIds.length > 0 ? { id: { in: selectedDirectIds } } : {}),
-        },
-      })
-    : 0;
 
   const basicContent = (
     <>
@@ -128,10 +104,8 @@ export default async function SellerShopPage({ searchParams }: { searchParams?: 
         chosen={isShopSalesModeChosen(salesModeRaw)}
         shopSlug={seller.slug}
         status={{
-          productTabOn: Boolean((seller as any).shopDirectExpose) && productTabCount > 0,
-          productTabCount,
-          directTabOn: Boolean(directExposure?.isEnabled) && directProductCount > 0,
-          directProductCount,
+          productTabOn,
+          productTabCount: regularCount + simpleCount,
           liveTabOn: flags.liveCommerce && Boolean(seller.featureLiveCommerce),
           orderFormExposureOn,
           orderInputLabel: productInputModeLabel(seller.productInputMode),

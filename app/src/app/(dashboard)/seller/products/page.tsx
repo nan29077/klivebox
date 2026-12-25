@@ -3,6 +3,7 @@ import { PARTNER_PRIVATE } from "@/lib/partnerProducts";
 import { displayAccountName } from "@/lib/accountDisplay";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { generalTabEnabled } from "@/lib/shopGeneralProducts";
 import { formatProductNameForSeller } from "@/lib/productName";
 import ProductRegisterForm from "@/components/shared/ProductRegisterForm";
 import PackageRegisterForm from "@/components/shared/PackageRegisterForm";
@@ -22,6 +23,7 @@ export default async function SellerProductsPage() {
   const seller = await prisma.sellerProfile.findUnique({
     where: { userId: session!.user!.id },
     include: {
+      shopExposure: { select: { isEnabled: true, productIds: true } },
       shopProducts: {
         where: { product: { saleChannel: "LIVE" } },
         include: {
@@ -40,6 +42,7 @@ export default async function SellerProductsPage() {
 
   if (!seller) redirect("/");
 
+  const productTabOn = generalTabEnabled(seller);
   const existingProductIds = seller.shopProducts.map((sp) => sp.productId);
 
   // 상품 신청 목록은 GET /api/products/request 에서 서버 페이지네이션으로 가져온다.
@@ -142,18 +145,17 @@ export default async function SellerProductsPage() {
         <ProductTypeGuideButton />
       </div>
 
-      {/* 셀러샵에 진열하기 — 등록·신청한 상품을 라이브 없이 셀러샵 "상품" 탭에 보여 줄지.
-          (스위치 화면이 한동안 어디에도 붙어 있지 않아 다시 연결했다 — 2026-11-07) */}
       <ShopExposeManager
-        initialDirectExpose={Boolean((seller as any).shopDirectExpose)}
-        initialNumbering={Boolean((seller as any).shopNumbering)}
+        key={String(productTabOn)}
+        initialDirectExpose={productTabOn}
+        initialNumbering={seller.shopNumbering}
         products={seller.shopProducts
-          .filter((sp) => sp.isActive && sp.isApproved && !sp.product.isLiveOnly)
+          .filter((sp) => sp.isActive && sp.isApproved && sp.product.isActive && !sp.product.isLiveOnly)
           .map((sp) => ({
             id: sp.id,
             name: formatProductName(sp.product.name, sp.product.middleAdminId),
             thumbnail: sp.product.thumbnail,
-            shopNumber: (sp as any).shopNumber ?? null,
+            shopNumber: sp.shopNumber,
           }))}
       />
 

@@ -14,14 +14,19 @@ type Props = {
   status?: string;
   note?: string;
   liveId?: string;
-  href: string;
-};
+} & ({ href: string; onOpen?: never } | { href?: never; onOpen: () => void });
 
 /** 셀러샵의 모든 상품 카드는 상세로만 연결한다. 옵션과 주문은 상세에서 처리한다. */
 export default function ShopProductCard({
-  id, name, thumbnail, price, comparePrice, number, status, note, liveId, href,
+  id, name, thumbnail, price, comparePrice, number, status, note, liveId, href, onOpen,
 }: Props) {
   const discount = comparePrice && comparePrice > price ? Math.round((1 - price / comparePrice) * 100) : 0;
+  const action = (
+    <>
+      자세히 보기
+      <ChevronRight size={15} aria-hidden="true" />
+    </>
+  );
   const actionClass = "mt-2.5 flex min-h-11 w-full scroll-my-28 items-center justify-center gap-1 rounded-xl bg-brand-50 text-[13px] font-bold text-brand-700 transition-colors after:absolute after:inset-0 after:rounded-2xl group-hover:bg-brand-100 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-brand-500";
   const label = `${name} 자세히 보기`;
 
@@ -56,10 +61,11 @@ export default function ShopProductCard({
         </div>
         {note && <p className="mt-1 break-keep text-[11px] font-medium leading-snug text-slate-600">{note}</p>}
       </div>
-      <Link href={href} prefetch={false} aria-label={label} className={actionClass}>
-        자세히 보기
-        <ChevronRight size={15} aria-hidden="true" />
-      </Link>
+      {onOpen ? (
+        <button type="button" aria-haspopup="dialog" aria-label={label} className={actionClass} onClick={onOpen}>{action}</button>
+      ) : (
+        <Link href={href} prefetch={false} aria-label={label} className={actionClass}>{action}</Link>
+      )}
     </article>
   );
 }

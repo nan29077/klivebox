@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { studioAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
+import { saveGeneralTab } from "@/lib/shopGeneralProducts";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 
 export const dynamic = "force-dynamic";
@@ -55,6 +56,6 @@ export async function POST(req: NextRequest) {
   if (Object.keys(data).length === 0) {
     return NextResponse.json({ error: "변경할 설정이 없습니다." }, { status: 400 });
   }
-  await prisma.sellerProfile.update({ where: { id: seller.id }, data });
+  await saveGeneralTab(seller.id, { isEnabled: data.shopDirectExpose, shopNumbering: data.shopNumbering });
   return NextResponse.json({ success: true, ...data });
 }

@@ -1,9 +1,9 @@
 "use client";
 
-import { BrandSymbol } from "@/components/shared/BrandProvider";
+import { useRouter } from "next/navigation";
 import ProductGuideNote from "@/components/seller/ProductGuideNote";
 import { useState, useEffect, useCallback } from "react";
-import { Plus, Package, Pencil, Trash2, Store } from "lucide-react";
+import { Plus, Package, Pencil, Trash2 } from "lucide-react";
 import SafeImage from "@/components/shared/SafeImage";
 import ImageUploader from "@/components/shared/ImageUploader";
 import { DEFAULT_PRODUCT_IMAGE } from "@/lib/defaults";
@@ -36,6 +36,7 @@ interface DirectProduct {
 const emptyForm = { name: "", price: "", shippingFee: "", stock: "", description: "", images: [] as string[], options: [] as QuickProductOption[] };
 
 export default function SellerDirectProducts() {
+  const router = useRouter();
   const { appAlert, appConfirm } = useAppDialog();
   const toast = useToast();
   const [products, setProducts] = useState<DirectProduct[]>([]);
@@ -48,45 +49,21 @@ export default function SellerDirectProducts() {
   const [saving, setSaving] = useState(false);
   const [toggling, setToggling] = useState<string | null>(null);
 
-  // 셀러샵 간편 상품(DirectProduct) 탭 노출 스위치 — 샵 관리 > 간편 상품 과 같은 설정값(/api/seller/shop-exposure isEnabled)
-  const [showOwnTab, setShowOwnTab] = useState(false);
-  const [loadingTab, setLoadingTab] = useState(true);
-  const [savingTab, setSavingTab] = useState(false);
-
-  const loadTabState = useCallback(async () => {
-    setLoadingTab(true);
-    try {
-      const res = await fetch("/api/seller/shop-exposure");
-      if (res.ok) {
-        const d = await res.json();
-        setShowOwnTab(!!d.isEnabled);
-      }
-    } catch {} finally {
-      setLoadingTab(false);
-    }
-  }, []);
-
-  const handleToggleOwnTab = async () => {
-    const next = !showOwnTab;
-    setSavingTab(true);
-    try {
-      const res = await fetch("/api/seller/shop-exposure", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isEnabled: next }),
-      });
-      if (res.ok) {
-        setShowOwnTab(next);
-        toast.success("저장되었습니다");
-      } else {
-        const d = await res.json().catch(() => ({}));
-        await appAlert(d.error || "변경에 실패했습니다.");
-      }
-    } catch {
-      await appAlert("오류가 발생했습니다.");
-    } finally {
-      setSavingTab(false);
-    }
+  // 등록 후 노출을 제안할 때도 상단의 공통 설정을 사용한다.
+  const offerGeneralTab = async () => {
+    const settings = await fetch("/api/seller/shop-exposure").catch(() => null);
+    if (!settings?.ok || (await settings.json()).isEnabled) return;
+    if (!(await appConfirm({
+      message: "셀러샵의 일반상품 탭이 꺼져 있어요. 판매 중인 일반 상품과 간편 상품을 함께 진열할까요?",
+      confirmText: "노출 켜기", cancelText: "나중에",
+    }))) return;
+    const res = await fetch("/api/seller/shop-exposure", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ isEnabled: true }),
+    }).catch(() => null);
+    if (res?.ok) router.refresh();
+    else await appAlert("상품은 등록됐지만 일반상품 탭을 켜지 못했어요. 위의 노출 설정을 확인해 주세요.");
   };
 
   const load = useCallback(async () => {
@@ -102,7 +79,7 @@ export default function SellerDirectProducts() {
     }
   }, []);
 
-  useEffect(() => { load(); loadTabState(); }, [load, loadTabState]);
+  useEffect(() => { load(); }, [load]);
 
   const openCreate = () => {
     setEditing(null);
@@ -158,14 +135,8 @@ export default function SellerDirectProducts() {
       if (res.ok) {
         setShowForm(false);
         await load();
-        // 새로 등록했는데 셀러샵 간편 상품 탭 노출이 꺼져 있으면 바로 켤지 묻는다
-        if (!editing && !loadingTab && !showOwnTab) {
-          if (await appConfirm({ message: "상품이 등록되었습니다.\n지금은 셀러샵에 간편 상품 탭이 꺼져 있어 구매자에게 보이지 않습니다.\n샵에 바로 보이게 노출을 켤까요?", confirmText: "노출 켜기", cancelText: "나중에" })) {
-            await handleToggleOwnTab();
-          }
-        } else {
-          toast.success("저장되었습니다");
-        }
+        toast.success("저장되었습니다");
+        if (!editing) await offerGeneralTab();
       } else {
         const d = await res.json().catch(() => ({}));
         await appAlert(d.error || "저장에 실패했습니다.");
@@ -220,7 +191,7 @@ export default function SellerDirectProducts() {
         title="이 탭의 상품 = 간편 상품(마이샵 진열용)"
         rows={[
           { label: "여기 나오는 상품", text: <>이 탭의 <b>[간편 상품 등록]</b>·엑셀 대량 등록으로 만든 상품이에요.</> },
-          { label: "구매자에게", text: <>셀러샵 &lsquo;일반상품&rsquo; 탭에 보여요 (샵 관리 &gt; 간편 상품에서 보일 상품을 고를 수 있고, 안 고르면 판매중 상품 전체). 결제는 상품 1개씩 바로 결제예요.</> },
+          { label: "구매자에게", text: <>위의 <b>일반상품 탭 노출</b>을 켜면 일반 상품과 함께 보여요. 샵 관리 &gt; 일반상품에서 진열할 간편 상품을 고를 수 있어요. 결제는 상품 1개씩 바로 결제예요.</> },
           {
             label: "여기 없는 상품",
             text: (
@@ -237,27 +208,6 @@ export default function SellerDirectProducts() {
         ]}
       />
 
-      {/* 간편 상품 탭 노출 (샵 관리 > 간편 상품 과 같은 설정) */}
-      <div className="bg-white border border-gray-100 rounded-xl p-4">
-        <label className="flex items-center justify-between gap-3 mb-3 cursor-pointer">
-          <span className="flex items-center gap-2">
-            <Store size={15} strokeWidth={1.5} className="text-brand-500" />
-            <span className="text-sm font-bold text-gray-800">간편 상품 탭 노출</span>
-          </span>
-          <Switch
-            checked={showOwnTab}
-            onChange={() => handleToggleOwnTab()}
-            loading={loadingTab || savingTab}
-            label="간편 상품 탭 노출"
-          />
-        </label>
-        <div className="text-[12px] text-gray-600 space-y-0.5 leading-relaxed">
-          <p className="flex items-center gap-1"><BrandSymbol alt="" width={16} height={16} className="inline-block shrink-0" /> <span><strong>간편 상품이란?</strong> 사진·이름·가격만으로 바로 판매하는 상품이에요. 방송 중 빠르게 올려야 할 때 사용하세요.</span></p>
-          <p className="flex items-center gap-1"><BrandSymbol alt="" width={16} height={16} className="inline-block shrink-0" /> <span>스위치를 켜면 셀러샵에 <strong>간편 상품 탭</strong>이 생기고, 구매자가 탭을 통해 상품을 볼 수 있습니다.</span></p>
-          <p className="flex items-center gap-1"><BrandSymbol alt="" width={16} height={16} className="inline-block shrink-0" /> <span>방송 중이 아닐 때도 상품을 판매하고 싶다면 등록 후 상품의 <strong>판매 스위치</strong>를 켜 주세요.</span></p>
-          <p className="flex items-center gap-1"><BrandSymbol alt="" width={16} height={16} className="inline-block shrink-0" /> <span>샵 관리 &gt; 간편 상품의 노출 스위치와 같은 설정이에요.</span></p>
-        </div>
-      </div>
 
       {/* 상단: 등록 버튼 */}
       <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -345,7 +295,7 @@ export default function SellerDirectProducts() {
         open={showForm}
         onClose={requestCloseForm}
         title={editing ? "간편 상품 수정" : "간편 상품 등록"}
-        description="마이샵 진열용 · 사진·이름·가격만으로 등록하면 셀러샵 '일반상품' 탭에 진열돼요"
+        description="마이샵 진열용 · 일반상품 탭 노출을 켜면 일반 상품과 함께 보여요"
         closeOnEsc={!saving}
         bodyClassName="px-4 sm:px-6 py-5 space-y-5"
         footer={

@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { roomFetch } from "@/lib/live/roomClient";
 import ProductGuideNote from "@/components/seller/ProductGuideNote";
 import { useState, useEffect, useCallback } from "react";
@@ -25,6 +26,7 @@ interface DirectProduct {
 
 export default function ShopDirectExposureManager() {
   const { appAlert } = useAppDialog();
+  const router = useRouter();
   const toast = useToast();
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -43,7 +45,7 @@ export default function ShopDirectExposureManager() {
         roomFetch("/api/seller/direct-products"),
       ]);
       // 설정을 못 읽었는데 "꺼짐"으로 보이면 셀러가 잘못 켜고 끌 수 있어 오류 화면을 보여준다
-      if (!expRes.ok) setLoadError(true);
+      if (!expRes.ok || !prodRes.ok) setLoadError(true);
       if (expRes.ok) {
         const d = await expRes.json();
         setIsEnabled(!!d.isEnabled);
@@ -73,6 +75,7 @@ export default function ShopDirectExposureManager() {
       });
       if (res.ok) {
         setIsEnabled(next);
+        router.refresh();
         toast.success("저장되었습니다");
       } else {
         const d = await res.json().catch(() => ({}));
@@ -103,6 +106,7 @@ export default function ShopDirectExposureManager() {
         body: JSON.stringify({ productIds: Array.from(selectedIds) }),
       });
       if (res.ok) {
+        router.refresh();
         toast.success("저장되었습니다");
       } else {
         const d = await res.json().catch(() => ({}));
@@ -119,56 +123,40 @@ export default function ShopDirectExposureManager() {
     return <LoadingState label="불러오는 중..." />;
   }
   if (loadError) {
-    return <ErrorState message="간편 상품 노출 설정을 불러오지 못했어요." onRetry={load} />;
+    return <ErrorState message="일반상품 진열 설정을 불러오지 못했어요." onRetry={load} />;
   }
 
   return (
     <div className="space-y-4">
+      <div className="rounded-xl border border-gray-100 bg-white p-4">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="flex items-center gap-2 text-sm font-bold text-gray-900">
+            <Store size={16} className="text-brand-500" />
+            일반상품 탭 노출
+          </h3>
+          <Switch checked={isEnabled} onChange={handleToggle} loading={savingToggle} label="일반상품 탭 노출" />
+        </div>
+        <p className="mt-2 text-xs leading-relaxed text-gray-600">
+          켜면 라이브가 없어도 판매 중인 일반 상품과 간편 상품이 셀러샵의 ‘일반상품’ 탭에 함께 보여요.
+          상품 관리 맨 위의 스위치와 같은 설정이에요.
+        </p>
+      </div>
+
       <ProductGuideNote
         id="shop-direct-exposure"
         rows={[
-          { label: "여기 나오는 상품", text: <>상품 관리 &gt; <b>간편 상품</b> 탭에서 등록한 <b>간편 상품(마이샵 진열용)</b>이에요.</> },
-          { label: "구매자에게", text: <>셀러샵 &lsquo;일반상품&rsquo; 탭에 보여요. 아래에서 고른 상품만 보이고, 하나도 고르지 않으면 판매중인 간편 상품이 모두 보여요.</> },
-          {
-            label: "여기 없는 상품",
-            text: (
-              <>
-                상품 관리 맨 위 [내 상품 등록]으로 만든 상품은 상품 관리의 &lsquo;셀러샵에 진열하기&rsquo;로 보여요.
-                주문 관리 &gt; [주문서 설정]의 <b>간편 상품(주문서 선택용)</b>은 주문서에서만 보여요.
-              </>
-            ),
-          },
+          { label: "일반 상품", text: <>직접 등록하거나 신청해서 승인받은 판매 중 상품이 자동으로 보여요.</> },
+          { label: "간편 상품", text: <>아래에서 고른 상품만 진열할 수 있어요. 아무것도 고르지 않으면 판매 중인 간편 상품이 모두 보여요.</> },
+          { label: "별도 관리", text: <>방송 전용 상품은 방송 탭에, 주문서 선택용 상품은 주문서에만 보여요.</> },
         ]}
         links={[{ href: "/seller/products?tab=direct", label: "간편 상품 등록하러 가기" }]}
       />
 
-      {/* 안내 문구 */}
-      <div className="bg-white rounded-xl border border-gray-100 p-4">
-        <div className="flex items-center gap-2 mb-2">
-          <Store size={16} strokeWidth={1.5} className="text-brand-500" />
-          <h3 className="text-sm font-bold text-gray-900">간편 상품 노출</h3>
-        </div>
-        <p className="text-[12px] text-gray-500 leading-relaxed">
-          셀러샵에 간편 상품 탭을 보여줄지 정해요. 켜면 아래에서 고른 상품이 셀러샵의 간편 상품 탭에 보이고,
-          끄면 셀러샵에서 이 탭이 사라져요. (상품 관리 &gt; 간편 상품의 스위치와 같은 설정이에요)
-        </p>
-
-        {/* 노출 스위치 — 상품 관리 > 간편 상품 탭과 같은 설정값(/api/seller/shop-exposure isEnabled) */}
-        <label className="flex items-center justify-between gap-3 mt-4 pt-4 border-t border-gray-50 cursor-pointer">
-          <span className="text-sm font-semibold text-gray-700">간편 상품 탭 노출</span>
-          <Switch
-            checked={isEnabled}
-            onChange={() => handleToggle()}
-            loading={savingToggle}
-            label="간편 상품 탭 노출"
-          />
-        </label>
-      </div>
-
       {/* 스위치 상태별 UI */}
       {isEnabled ? (
         <div className="bg-white rounded-xl border border-gray-100 p-4">
-          <p className="text-[12px] text-gray-500 mb-3">선택한 상품이 셀러샵 간편 상품 탭에 보여요.</p>
+          <h3 className="text-sm font-bold text-gray-900">함께 진열할 간편 상품</h3>
+          <p className="mt-1 mb-3 text-xs text-gray-500">선택하지 않으면 판매 중인 간편 상품이 모두 보여요.</p>
 
           {products.length === 0 ? (
             <EmptyState
@@ -186,6 +174,7 @@ export default function ShopDirectExposureManager() {
                     <button
                       key={p.id}
                       type="button"
+                      aria-pressed={checked}
                       onClick={() => toggleSelect(p.id)}
                       className={`w-full flex items-center gap-3 p-2.5 rounded-xl border transition-all text-left ${
                         checked ? "border-brand-300 bg-brand-50/40" : "border-gray-100 bg-white hover:border-gray-200"
@@ -222,8 +211,8 @@ export default function ShopDirectExposureManager() {
       ) : (
         <EmptyState
           icon={<Store size={24} strokeWidth={1.5} />}
-          title="지금은 셀러샵에 간편 상품 탭이 보이지 않아요"
-          description="위 스위치를 켜면 보여줄 상품을 고를 수 있어요."
+          title="지금은 셀러샵에 일반상품 탭이 보이지 않아요"
+          description="위 스위치를 켜면 일반 상품과 간편 상품을 함께 진열해요."
         />
       )}
     </div>

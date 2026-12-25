@@ -24,12 +24,9 @@ import {
  * 아래 "지금 셀러샵 상태" 는 고른 방식에서 실제로 구매자에게 무엇이 보이는지 점검해 준다.
  */
 export interface ShopSalesModeStatus {
-  /** 상품 탭 — 상품 관리에서 등록·신청한 상품 (셀러샵에 진열 스위치) */
+  /** 일반상품 탭은 등록·신청 상품과 간편 상품을 함께 진열한다. */
   productTabOn: boolean;
   productTabCount: number;
-  /** 일반상품 탭 — 간편 상품 노출 스위치 */
-  directTabOn: boolean;
-  directProductCount: number;
   /** 라이브 탭 — 샵 기능 관리의 라이브 커머스 */
   liveTabOn: boolean;
   orderFormExposureOn: boolean;
@@ -139,7 +136,7 @@ export default function ShopSalesModePicker({
   const productsOn = showsProducts(mode) || (mode === SHOP_SALES_MODE.ORDER_FORM && !exposureOn);
   const orderOn = showsOrderForm(mode);
   const nothingVisible =
-    mode === SHOP_SALES_MODE.PRODUCTS && !status.productTabOn && !status.directTabOn && !status.liveTabOn;
+    mode === SHOP_SALES_MODE.PRODUCTS && !status.productTabCount && !status.liveTabOn;
 
   return (
     <section className="bg-white rounded-xl border border-gray-100 p-4 sm:p-5 mb-4" aria-labelledby="shop-sales-mode-title">
@@ -236,17 +233,10 @@ export default function ShopSalesModePicker({
             <>
               <StatusRow
                 on={status.productTabOn}
-                title="상품 탭"
-                detail={status.productTabOn ? `등록·신청한 상품 ${status.productTabCount}개` : "꺼져 있어요"}
-                href={hostRoom ? undefined : "/seller/products"}
-                linkLabel={status.productTabOn ? "상품 관리" : "켜러 가기"}
-              />
-              <StatusRow
-                on={status.directTabOn}
                 title="일반상품 탭"
-                detail={status.directTabOn ? `간편 상품 ${status.directProductCount}개` : "꺼져 있어요"}
-                href={hostRoom ? undefined : "/seller/products?tab=direct"}
-                linkLabel={status.directTabOn ? "간편 상품" : "켜러 가기"}
+                detail={status.productTabOn ? `간편 상품 포함 ${status.productTabCount}개` : "꺼져 있어요"}
+                href={hostRoom ? undefined : "/seller/shop?tab=direct"}
+                linkLabel={status.productTabOn ? "진열 설정" : "켜러 가기"}
               />
               <StatusRow
                 on={status.liveTabOn}
@@ -270,7 +260,7 @@ export default function ShopSalesModePicker({
         {nothingVisible && (
           <p className="mt-3 flex items-start gap-1.5 rounded-lg bg-red-50 border border-red-100 px-3 py-2 text-[12px] font-semibold text-red-600">
             <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden />
-            지금은 구매자에게 보일 상품이 없어요. 위 탭 중 하나 이상을 켜 주세요.
+            지금은 구매자에게 보일 상품이 없어요. 판매 중인 상품과 진열 설정을 확인해 주세요.
           </p>
         )}
       </div>

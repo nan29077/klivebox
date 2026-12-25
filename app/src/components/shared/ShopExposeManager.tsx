@@ -66,15 +66,9 @@ export default function ShopExposeManager({ initialDirectExpose, initialNumberin
   };
 
   const toggleDirect = () => {
-    const prevDirect = directExpose;
-    const prevNumbering = numbering;
     const next = !directExpose;
     setDirectExpose(next);
-    if (!next) setNumbering(false);
-    saveToggle({ shopDirectExpose: next, ...(next ? {} : { shopNumbering: false }) }, "direct", () => {
-      setDirectExpose(prevDirect);
-      setNumbering(prevNumbering);
-    });
+    saveToggle({ shopDirectExpose: next }, "direct", () => setDirectExpose(!next));
   };
   const toggleNumbering = () => {
     const prevNumbering = numbering;
@@ -117,15 +111,14 @@ export default function ShopExposeManager({ initialDirectExpose, initialNumberin
             <Icon name="Store" size={17} className="text-brand-600" />
           </div>
           <div>
-            <p className="text-sm font-bold text-gray-900">셀러샵에 진열하기</p>
-            <p className="text-[11px] text-gray-500 mt-0.5 leading-relaxed">
-              켜면 등록·신청한 판매중 상품이 라이브 없이도 셀러샵 &lsquo;상품&rsquo; 탭에 보여요.<br />
-              끄면 라이브 방송에 연결한 상품만 셀러샵에 보여요.<br />
-              대상: 맨 위 [내 상품 등록]·상품 신청으로 올린 상품. 간편 상품(마이샵 진열용)은 아래 &lsquo;간편 상품&rsquo; 탭에서 따로 정해요.
+            <p className="text-sm font-bold text-gray-900">일반상품 탭 노출</p>
+            <p className="mt-1 text-xs leading-relaxed text-gray-500">
+              켜면 방송이 없어도 판매 중인 일반 상품과 간편 상품이 셀러샵의 ‘일반상품’ 탭에 함께 보여요.
+              끄면 이 탭만 사라지고 방송 상품은 그대로 보여요.
             </p>
           </div>
         </div>
-        <Toggle on={directExpose} loading={savingToggle === "direct"} onClick={toggleDirect} label="셀러샵에 진열하기" />
+        <Toggle on={directExpose} loading={savingToggle === "direct"} onClick={toggleDirect} label="일반상품 탭 노출" />
       </div>
 
       {/* 상품 번호 매기기 (바로 노출 ON일 때만) */}
@@ -139,7 +132,7 @@ export default function ShopExposeManager({ initialDirectExpose, initialNumberin
               <div>
                 <p className="text-sm font-bold text-gray-900">상품 번호 매기기</p>
                 <p className="text-[11px] text-gray-500 mt-0.5 leading-relaxed">
-                  ON: 판매중 상품에 번호를 매겨 라이브 셀러샵에 번호와 함께 노출합니다. (중복 번호 불가)
+                  직접 등록하거나 신청한 일반 상품에 서로 다른 번호를 붙일 수 있어요.
                 </p>
               </div>
             </div>

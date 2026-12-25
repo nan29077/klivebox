@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { studioAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
+import { generalTabEnabled, saveGeneralTab } from "@/lib/shopGeneralProducts";
+import { parseJsonArray } from "@/lib/utils";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 
 export const dynamic = "force-dynamic";
@@ -13,15 +15,15 @@ export async function GET() {
     if (!session) return NextResponse.json({ error: "인증 필요" }, { status: 401 });
     if (session.user?.role !== "SELLER") return NextResponse.json({ error: "셀러만 접근 가능" }, { status: 403 });
 
-    const seller = await prisma.sellerProfile.findUnique({ where: { userId: session.user!.id }, select: { id: true } });
+    const seller = await prisma.sellerProfile.findUnique({
+      where: { userId: session.user!.id },
+      select: { id: true, shopDirectExpose: true, shopExposure: { select: { isEnabled: true, productIds: true } } },
+    });
     if (!seller) return NextResponse.json({ error: "셀러 프로필을 찾을 수 없습니다." }, { status: 404 });
 
-    const exposure = await (prisma as any).shopDirectProductExposure.findUnique({ where: { sellerProfileId: seller.id } });
-    const productIds: string[] = (() => { try { return JSON.parse(exposure?.productIds || "[]"); } catch { return []; } })();
-
     return NextResponse.json({
-      isEnabled: exposure?.isEnabled ?? false,
-      productIds,
+      isEnabled: generalTabEnabled(seller),
+      productIds: parseJsonArray(seller.shopExposure?.productIds),
     });
   } catch (e: any) {
     console.error("[shop-exposure GET]", e?.message || e);
@@ -57,20 +59,12 @@ export async function PUT(req: NextRequest) {
 
     if (Object.keys(data).length === 0) return NextResponse.json({ error: "변경할 설정이 없습니다." }, { status: 400 });
 
-    const saved = await (prisma as any).shopDirectProductExposure.upsert({
-      where: { sellerProfileId: seller.id },
-      create: {
-        sellerProfileId: seller.id,
-        isEnabled: data.isEnabled ?? false,
-        productIds: data.productIds ?? null,
-      },
-      update: data,
-    });
+    const saved = await saveGeneralTab(seller.id, data);
 
     return NextResponse.json({
       success: true,
-      isEnabled: saved.isEnabled,
-      productIds: (() => { try { return JSON.parse(saved.productIds || "[]"); } catch { return []; } })(),
+      isEnabled: generalTabEnabled(saved),
+      productIds: parseJsonArray(saved.shopExposure?.productIds),
     });
   } catch (e: any) {
     console.error("[shop-exposure PUT]", e?.message || e);
