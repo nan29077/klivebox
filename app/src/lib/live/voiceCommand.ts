@@ -107,7 +107,7 @@ export function findWake(text: string, wakeWord: string): { found: boolean; rest
       // 끝의 물음표는 남겨야 “박스야, 확인?”을 승인으로 처리하지 않는다.
       const said = rest.replace(/^[\s,.!?~·]+/, "").trim();
       // 한 발화에 상품 설명과 확인이 섞여 있으면 앞 내용을 버리고 뒷부분만 승인으로 처리하지 않는다.
-      if (start > 0 && isVoiceConfirmation(said)) return none;
+      if (start > 0 && (isVoiceConfirmation(said) || /^확인/.test(said))) return none;
       return { found: true, rest: said };
     }
   }
@@ -265,8 +265,7 @@ const questionMark = /[?？⁇⁈⁉]/;
 export function isVoiceConfirmation(raw: string): boolean {
   if (!raw || questionMark.test(raw)) return false;
   const s = squash(raw.normalize("NFKC").replace(/[。、]/g, ""));
-  return /^(?:네|예|응|그래요?|맞아요?|맞습니다|좋아요?|오케이|ok)$/.test(s) ||
-    /^(?:네|예|응|어|그래요?|좋아요?|맞아요?|맞습니다|오케이|ok)?(?:확인(?:이?요)?|맞아요?|맞습니다|좋아요?|오케이|ok|(?:그대로|이대로|그렇게)?등록(?:해(?:줘요?|주세요|주십시오|요)?)?)$/.test(s);
+  return /^(?:네|응|예)?(?:등록해(?:줘요?|주세요)|이대로등록(?:해(?:줘요?|주세요))?)$/.test(s);
 }
 
 function isRetry(s: string): boolean {
@@ -274,7 +273,7 @@ function isRetry(s: string): boolean {
     /^(?:아니(?:야|요|오)?|아뇨|응|네|예)?(?:다시(?:해(?:줘요?|주세요)?)?|(?:등록)?취소(?:해(?:줘요?|주세요)?)?|(?:등록)?하지(?:마(?:요|세요)?|말아(?:줘요?|주세요)?)|등록안할래요?)$/.test(s);
 }
 
-/** “다시”는 처음부터 다시 묻고, “아니”·“취소”는 등록을 그만둔다. */
+/** “다시”는 처음부터 다시 묻고, “아니”는 정정, “취소”는 등록 중단으로 화면에서 구분한다. */
 export const wantsRestart = (raw: string) => {
   const s = squash(raw);
   return isRetry(s) && /다시/.test(s);
@@ -306,6 +305,7 @@ export function ruleParse(input: string): VoiceCommand {
   const s = squash(text);
   if (!s) return { kind: "unknown" };
   if (isVoiceConfirmation(input)) return { kind: "confirm" };
+  if (/^(?:네|예|응|그래요?|확인이?요?|좋아요?|오케이|ok|맞아요?|맞습니다|등록|네확인)$/.test(s)) return { kind: "unknown" };
   if (!questionMark.test(input) && isRetry(s)) return { kind: "retry" };
   if (isVoiceQuestionOrNegation(input)) return { kind: "unknown" };
 
@@ -444,6 +444,7 @@ export function fillAnswer(field: VoiceField | undefined, answer: string): Voice
     const stock = parseCount(count);
     if (stock && stock > 0 && stock <= 99_999) return { kind: "fill", stock };
   } else if (field === "name" && text && !mentionsShipping(text)) {
+    if (/^(?:네|예|응|그래요?|확인|좋아요?|오케이|ok|맞아요?|맞습니다|등록)$/.test(squash(text))) return {kind:"unknown"};
     const name = spokenName(answer);
     // “귤”, “떡”처럼 한 글자인 상품도 있다. 망설이는 소리만 이름으로 받지 않는다.
     if (/[가-힣a-z0-9]/i.test(name) && !/^(?:[음어아오에그저자]|\d)$/.test(name)) return { kind: "fill", name };

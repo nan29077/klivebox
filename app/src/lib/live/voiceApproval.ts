@@ -3,7 +3,7 @@ import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { checkProductName, parsePositivePrice, parseStock } from "@/lib/productInput";
 import { parseLiveShipping, type LiveShipping } from "@/lib/live/liveShipping";
 
-import { validateVoiceOptions, type VoiceOptions } from "./voiceOptions";
+import { checkVoiceLabel, validateVoiceOptions, type VoiceOptions } from "./voiceOptions";
 
 type Draft = Partial<VoiceOptions> & { liveId: string; name: string; price: number; stock: number } & LiveShipping;
 
@@ -19,7 +19,7 @@ function signature(sellerId: string, draft: Draft, expires: string, id: string) 
 }
 
 /** 음성 최종 확인 또는 화면의 명시적 등록 버튼에서만 호출한다. */
-export function issueVoiceApproval(sellerId: string, raw: unknown, now = Date.now()): string | null {
+export function issueVoiceApproval(sellerId: string, raw: unknown, now = Date.now(), wakeWord = ""): string | null {
   if (typeof raw !== "string" || !raw || raw.length > 48_000) return null;
   let draft: Draft;
   let id: string = randomUUID();
@@ -28,13 +28,14 @@ export function issueVoiceApproval(sellerId: string, raw: unknown, now = Date.no
     const { liveId, name, price, stock } = input;
     if (typeof liveId !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(liveId)) return null;
     if (!Number.isSafeInteger(price) || !Number.isSafeInteger(stock) || stock < 1) return null;
+    if (input.unallocated != null || input.editing || input.optionGroups === null) return null;
     if (input.requestId !== undefined) {
       if (typeof input.requestId !== "string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(input.requestId)) return null;
       id = input.requestId;
     }
     draft = {
-      ...validateVoiceOptions(input, stock),
-      liveId, name: checkProductName(name), price: parsePositivePrice(price, "판매가"),
+      ...validateVoiceOptions(input, stock, wakeWord, price),
+      liveId, name: checkVoiceLabel(checkProductName(name), wakeWord), price: parsePositivePrice(price, "판매가"),
       stock: parseStock(stock), ...parseLiveShipping(input),
     };
   } catch { return null; }

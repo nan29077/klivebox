@@ -11,15 +11,14 @@ const STT_MODELS = [process.env.VOICE_STT_MODEL || "gpt-4o-mini-transcribe", "wh
 
 export type HearResult = { ok: true; text: string } | { ok: false; error: string };
 
-/** WAV 소리 → 글. hint 는 자주 나올 말(부르는 말 등)을 알려 줘 알아듣기를 돕는다 */
-export async function transcribeVoice(apiKey: string, wav: Uint8Array, hint: string, signal?: AbortSignal): Promise<HearResult> {
+/** WAV 소리 → 글. 받아쓰기 참고 문구는 무음에서 실제 발화로 되돌아올 수 있어 보내지 않는다. */
+export async function transcribeVoice(apiKey: string, wav: Uint8Array, signal?: AbortSignal): Promise<HearResult> {
   let lastError = "음성 인식에 실패했어요.";
   for (const model of Array.from(new Set(STT_MODELS))) {
     const form = new FormData();
     form.append("file", new Blob([wav as unknown as BlobPart], { type: "audio/wav" }), "voice.wav");
     form.append("model", model);
     form.append("language", "ko");
-    if (hint) form.append("prompt", hint.slice(0, 200));
     try {
       const res = await fetch("https://api.openai.com/v1/audio/transcriptions", {
         method: "POST",

@@ -30,7 +30,10 @@ const aiCalls: any[] = [];
 }
 globalThis.fetch = (async (url: any, init: any) => {
   const u = String(url);
-  if (u.endsWith("/audio/transcriptions")) return Response.json({ text: SAID });
+  if (u.endsWith("/audio/transcriptions")) {
+    if (init.body.has("prompt")) throw Error("참고 문구가 받아쓰기 요청에 포함됨");
+    return Response.json({ text: SAID });
+  }
   if (u.endsWith("/chat/completions")) { aiCalls.push(JSON.parse(init.body)); return Response.json({ choices: [{ message: { content: '{"intent":"unknown"}' } }] }); }
   throw new Error("시뮬레이션에서 막은 외부 요청: " + u);
 }) as any;
@@ -149,7 +152,7 @@ async function main() {
     check(`배송비가 올바르지 않으면 승인 없음 (${JSON.stringify(shippingFee)})`,
       refused.status === 200 && refused.data.command.kind === "confirm" && !refused.data.approval);
   }
-  for (const no of ["아니", "등록할까요?", "응 등록하지 마", "잠깐만요 여러분"]) check(`"${no}"는 승인이 아님`, !(await hear(no, { awake: true, draft })).data.approval);
+  for (const no of ["네", "응", "확인", "등록", "아니", "등록할까요?", "응 등록하지 마", "잠깐만요 여러분"]) check(`"${no}"는 승인이 아님`, !(await hear(no, { awake: true, draft })).data.approval);
   check("부르지 않았고 대기 시간도 지났으면 '응'도 무시", (await hear("응, 등록해 줘", { draft })).data.heard === false);
   h = await hear("박스야, 응, 등록해 줘", { draft });
   check("'응, 등록해 줘'에만 승인", h.data.command.kind === "confirm" && !!h.data.approval, h.data);
@@ -403,18 +406,59 @@ async function optionOrders() {
   const read = () => prisma.product.findUniqueOrThrow({where:{id:productId},include:{variants:{orderBy:{sortOrder:"asc"}}}});
   const product = await read();
   check("판매 옵션 조합과 품절 · 총수량", product.totalStock === 50 && product.variants.length === 6 && product.variants[0].name === "빨강/S" && product.variants[2].stock === 0);
+  await prisma.product.update({where:{id:productId},data:{remoteAreaFee:4000}});
   const shippingUpdate = (action: string, data: any) => command({liveId, productId, no:1, action, ...data});
   await shippingUpdate("set_threshold", {freeShippingThreshold:70000});
   await shippingUpdate("set_shipping", {shippingFee:3500});
   const revised = await read();
-  check("등록 후 기준과 배송비를 독립적으로 변경", Number(revised.shippingFee)===3500 && Number(revised.freeShippingThreshold)===70000);
+  check("등록 후 기준과 배송비를 독립적으로 변경", Number(revised.shippingFee)===3500 && Number(revised.freeShippingThreshold)===70000 && Number(revised.remoteAreaFee)===4000);
+  await quickRoute.PATCH(jreq("/api/seller/live/quick-product","PATCH",{productId,action:"shipping",shippingFee:3200}));
+  const patched = await read();
+  check("배송비만 수정해도 기준액과 도서산간 추가비 유지", Number(patched.shippingFee)===3200 && Number(patched.freeShippingThreshold)===70000 && Number(patched.remoteAreaFee)===4000);
   await shippingUpdate("set_shipping", {shippingFee:3000, freeShippingThreshold:50000});
   const manualDraft = {...draft,requestId:randomUUID(),name:"직접 등록"};
   const manualToken = (await command({action:"confirm_draft",draft:manualDraft})).data.approval;
   check("음성 없이 화면 확인만으로 옵션 상품 등록", (await quick({...manualDraft,basePrice:manualDraft.price,approval:manualToken})).status===200);
+  const hint = "헤이브로, 상품 등록, 재고, 배송비, 무료배송, 확인, 품절";
+  for (const asking of ["name","options"]) check(asking+" 참고 문구 무시", (await hear(hint,{asking})).data.heard===false);
+  for (const patch of [
+    {name:hint}, {name:"박스야"}, {name:"시청자 여러분 안녕하세요"},
+    {optionGroups:[{groupName:"옵션",options:hint.split(", ")}],variants:hint.split(", ").map((name,i)=>({name,price:23000,stock:i?0:draft.stock}))},
+    {stock:draft.stock+1}, {variants: draft.variants.map((v,i)=>i?v:{...v,extra:100})},
+  ]) {
+    const bad = {...manualDraft,...patch};
+    check("오인식·옵션 오류 승인 및 저장 차단", (await command({action:"confirm_draft",draft:bad})).status===400 && (await quick({...bad,basePrice:bad.price,approval:manualToken})).status===400);
+  }
+  await command({action:"set_stock_default",stock:10});
+  await command({action:"set_shipping_defaults",shippingFee:3000,freeShippingThreshold:50000});
+  const settings=(await items(liveId)).data;
+  const simple=(await hear("박스야 꽃무늬 원피스 옵션 없이 2만 3천 원")).data;
+  const {applyDefaults,registrationError}=require("@/lib/live/voiceRegistration");
+  const single=applyDefaults(applyAnswer(blank(),simple.text,simple.command),settings.savedStock,settings.shippingSaved && settings.shippingDefaults);
+  check("셀러별 기본 재고와 배송 조건으로 확인까지 진행",!registrationError(single) && single.stock===10 && single.price===23000 && single.shippingFee===3000 && single.freeShippingThreshold===50000 && !single.variants.length,single);
+  const spoken=(await hear("박스야 원피스 빨간 파랑 노랑 세 가지, 2만 3천 원, 각각 10개, 배송비 3천 원에 5만 원 이상 무료")).data;
+  const colors={...applyAnswer(blank(),spoken.text,spoken.command),liveId,requestId:randomUUID()};
+  const token=(await hear("이대로 등록",{awake:true,draft:colors})).data.approval;
+  const created=await quick({...colors,basePrice:colors.price,approval:token});
+  const colorId=created.data.product?.id;
+  check("한 문장 승인 후 방송 상품 목록 재조회",!!colorId && (await items(liveId)).data.products.some(row=>row.productId===colorId),{spoken,colors,created});
+  const readColors=()=>prisma.product.findUniqueOrThrow({where:{id:colorId},include:{variants:true}});
+  const three=await readColors();
+  check("색상 3종 각각 10개 판매가 23,000원",three.totalStock===30 && three.variants.length===3 && three.variants.every(v=>v.stock===10 && Number(v.price)===23000));
   const buyer = await mkUser("BUYER","옵션 구매");
   await prisma.buyerProfile.create({data:{userId:buyer.id}});
   SESSION = session(buyer);
+  const variantId=three.variants.find(v=>v.name==="노랑").id;
+  const addedColor=await cart.POST(jreq("/api/cart","POST",{sellerId,productId:colorId,variantId,liveStreamId:liveId,quantity:1}));
+  const selected=(await out(await cart.GET(new Request("http://localhost/api/cart")))).data.items.find(l=>l.variantId===variantId);
+  check("노랑 선택 후 장바구니",addedColor.status===201 && selected?.variant.price===23000);
+  const colorOrder=(await out(await orders.POST(jreq("/api/orders","POST",{sellerId,items:[{productId:colorId,variantId,quantity:1,cartItemId:selected.id,liveStreamId:liveId}],
+    shippingName:"검사",shippingPhone:"01000000000",shippingAddress:"서울 시험로 1",expectedTotal:26000})))).data.order;
+  const reduced=await readColors();
+  check("결제금액 26,000원, 선택 재고 9개, 전체 29개",colorOrder?.finalAmount===26000 && reduced.totalStock===29 && reduced.variants.find(v=>v.id===variantId).stock===9);
+  await voidPendingOrder(colorOrder.id);
+  const back=await readColors();
+  check("취소 후 색상 3종 재고 30개 복구",back.totalStock===30 && back.variants.every(v=>v.stock===10));
   const add = (variantId?:string) => cart.POST(jreq("/api/cart","POST",{sellerId, productId, variantId, liveStreamId:liveId, quantity:1}));
   check("옵션 미선택 · 품절 담기 차단", (await add()).status === 400 && (await add(product.variants[2].id)).status === 409);
   for (const [i, price, shippingFee] of [[0,49999,3000],[1,50000,0]]) {

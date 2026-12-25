@@ -64,7 +64,7 @@ export default function ShippingDefaults({ value, onSaved }: {
     <div className="min-w-0 break-keep" data-testid="assistant-shipping-defaults">
       <h2 className="flex items-center gap-2 text-base font-extrabold"><Truck size={19} className="text-brand-600" aria-hidden="true" /> 기본 배송비</h2>
       <p className="mb-3 mt-2 text-[13px] leading-relaxed text-gray-600">
-        AI 비서가 배송비를 물을 때 “기본 배송비”라고 답하거나, 빠른 등록을 열면 이 조건을 적용해요. 이미 등록한 상품은 방송 상품 관리에서 바꿀 수 있어요.
+        저장한 배송 조건은 말로 등록할 때 배송비를 생략하면 자동으로 적용해요. 빠른 등록에도 같은 조건을 사용해요. 이미 등록한 상품은 방송 상품 관리에서 바꿀 수 있어요.
       </p>
       {editing ? (
         <LiveShippingEditor label="기본 배송 조건" value={value} action="기본 배송비 저장" onApply={save} onCancel={() => setEditing(false)} />

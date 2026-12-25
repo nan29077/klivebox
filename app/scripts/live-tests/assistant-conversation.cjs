@@ -13,8 +13,16 @@ async function run() {
       import {ToastProvider} from "@/components/ui/Toast";
       import Screen from "@/components/seller/live/LiveAssistantScreen";
       import {ruleParse,findWake} from "@/lib/live/voiceCommand";
+      import ProductBuySection from "@/components/shared/ProductBuySection";
+      const root = createRoot(document.getElementById("app"));
+      window.buyer = () => {
+        const p = window.writes[0];
+        const variants=p.variants.map((v,i)=>({...v,id:"v"+i}));
+        root.render(<ProductBuySection productId="p0" liveStreamId={p.liveId} fromLive isVoice defaultSellerId="test"
+          productName={p.name} variants={variants} optionGroups={p.optionGroups} stock={p.stock} basePrice={p.basePrice} />);
+      };
       window.parse = ruleParse; window.wake = findWake;
-      createRoot(document.getElementById("app")).render(<ToastProvider><Screen onClose={()=>{}}/></ToastProvider>);
+      root.render(<ToastProvider><Screen onClose={()=>{}}/></ToastProvider>);
     `,
       loader: "tsx",
       resolveDir: process.cwd(),
@@ -27,6 +35,22 @@ async function run() {
       {
         name: "standalone",
         setup(b) {
+          b.onResolve(
+            {
+              filter:
+                /^(next\/navigation|next-auth\/react|@\/components\/shared\/(AppDialog|Icon|GuestPurchaseModal|WishlistButton))$/,
+            },
+            (a) => ({ path: a.path, namespace: "buyer" }),
+          );
+          b.onLoad({ filter: /.*/, namespace: "buyer" }, () => ({
+            contents: `
+            export const useRouter=()=>({refresh(){},push(url){window.checkout=url}});
+            export const useSession=()=>({data:{user:{}},status:"authenticated"});
+            export const useAppDialog=()=>({appConfirm:async()=>true,appAlert:msg=>window.alerted=msg});
+            export const Icon=()=>null;
+            export default function Stub(){return null}
+          `,
+          }));
           b.onResolve({ filter: /^(next\/link|@\/components\/live\/IvsPlayer)$/ }, (a) => ({
             path: a.path,
             namespace: "skip",
@@ -41,6 +65,9 @@ async function run() {
   const browser = await puppeteer.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
   try {
     const page = await browser.newPage();
+    page.on("console", (msg) => {
+      if (msg.type() === "error") console.warn(msg.text());
+    });
     page.setDefaultTimeout(4000);
     const errors = [];
     page.on("pageerror", (e) => {
@@ -55,7 +82,9 @@ async function run() {
             contentType: "text/html",
             body: '<meta name="viewport" content="width=device-width"><div id="app"></div>',
           })
-        : req.abort(),
+        : req.resourceType() === "image" || req.url() === "https://localhost/favicon.ico"
+          ? req.respond({ status: 204 })
+          : req.abort(),
     );
     await page.goto("https://localhost/");
     await page.evaluate(() => {
@@ -76,7 +105,33 @@ async function run() {
           return Promise.resolve();
         }
       };
-      navigator.mediaDevices.getUserMedia = async () => ({ getTracks: () => [{ stop() {} }] });
+      window.broadcast = {
+        enabled: true,
+        device: "송출",
+        stop() {
+          this.stopped = true;
+        },
+      };
+      window.same = true;
+      window.opens = 0;
+      window.devices = [];
+      navigator.mediaDevices.getUserMedia = async () => {
+        if (window.denied) throw new DOMException("테스트 권한 거부", "NotAllowedError");
+        window.opens++;
+        const track = (window.track = {
+          device: window.same ? "송출" : "비서",
+          muted: false,
+          readyState: "live",
+          stop() {
+            this.readyState = "ended";
+          },
+        });
+        window.devices.push(track.device);
+        return { getTracks: () => [track], getAudioTracks: () => [track] };
+      };
+      setInterval(() => {
+        if (!window.stall && window.processor?.onaudioprocess) window.frame(window.zero ? 0 : 0.00001, 1);
+      }, 60);
       speechSynthesis.speak = (u) => {
         window.spoken.push(u.text);
         setTimeout(() => u.onend?.(), 20);
@@ -96,10 +151,16 @@ async function run() {
       };
       window.fetch = async (url, opts = {}) => {
         const live = { id: "test", title: "모의 방송", status: "LIVE", platform: "YOUTUBE" };
+        if (url === "/api/cart") {
+          window.cart = JSON.parse(opts.body);
+          return Response.json({}, { status: 201 });
+        }
         if (url === "/api/live") return Response.json({ lives: [live] });
         if (url.includes("assistant/command")) {
           if (opts.method === "POST") {
             const body = JSON.parse(opts.body);
+            if (body.action === "set_stock_default")
+              return Response.json({ savedStock: (window.stockDefault = body.stock) });
             if (body.action === "confirm_draft") return Response.json({ approval: "manual" });
             if (body.action === "set_wake") {
               window.nameWord = body.wakeWord;
@@ -111,30 +172,35 @@ async function run() {
             live,
             aiReady: true,
             sellerId: "test",
+            savedStock: window.stockDefault,
+            shippingSaved: !!window.stockDefault,
             wakeWord: window.nameWord,
-            products: [],
+            products: window.omitProducts
+              ? []
+              : window.writes.map((p, i) => ({ ...p, productId: "p" + i, no: i + 1, price: p.basePrice })),
             shippingDefaults: { shippingFee: 3000, freeShippingThreshold: 50000 },
           });
         }
         if (url.endsWith("/quick-product")) {
           window.writes.push(JSON.parse(opts.body));
-          return Response.json({ product: { id: "p" } });
+          return Response.json({ product: { id: "p" + (window.writes.length - 1) } });
         }
         if (!url.endsWith("assistant/hear")) throw Error("외부 요청 차단");
         const f = opts.body;
         const wake = window.wake(window.phrase, window.nameWord);
         const text = wake.found ? wake.rest : window.phrase;
         const heard = wake.found || f.get("awake") === "1" || f.get("mode") === "button";
+        const delay = window.delay;
         const wav = new Int16Array(await f.get("audio").arrayBuffer(), 44);
         window.calls.push({
           text,
           heard,
           field: f.get("asking"),
-          ms: wav.length / 16,
-          first: wav[0],
+          ms: (wav.length - wav.findIndex((x) => x !== 0)) / 16,
+          first: wav.find((x) => x !== 0),
           old: wav.some((x) => x < 0),
         });
-        if (window.delay) await new Promise((r) => setTimeout(r, window.delay));
+        if (delay) await new Promise((r) => setTimeout(r, delay));
         return Response.json({
           heard,
           woke: wake.found,
@@ -208,6 +274,102 @@ async function run() {
       await step("상품명");
     }
     console.log("즉시 재시작 20회 · 취소 후 재호출 20회 통과");
+
+    // 새 질문 직후 PCM 프레임을 주지 않으면 준비 완료로 표시하지 않는다.
+    await page.evaluate(() => {
+      window.stall = true;
+      window.say("원피스", 250);
+      window.say("빨간 파랑 노랑");
+    });
+    await page.waitForFunction(
+      () =>
+        document.querySelector("dialog")?.innerText.includes("마이크 입력 확인 중") &&
+        document.querySelector('[aria-current="step"]')?.innerText === "가격",
+    );
+    await page.evaluate(() => (window.stall = false));
+    await step("가격");
+    assert.equal(await value("name"), "원피스");
+    await say("2만 3천 원");
+    await step("재고");
+    await say("각각 10개");
+    await step("배송비");
+    assert.equal(await value("stock"), "30");
+    await page.evaluate(() => {
+      window.track.muted = true;
+      window.track.onmute();
+    });
+    await page.waitForFunction(() => document.querySelector("dialog").innerText.includes("마이크 복구 중"));
+    await page.evaluate(() => {
+      window.track.muted = false;
+      window.track.onunmute();
+    });
+    await step("배송비");
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("pagehide"));
+      window.dispatchEvent(new Event("pageshow"));
+    });
+    await step("배송비");
+    await page.evaluate(() => (window.zero = true));
+    await page.waitForFunction(() => document.querySelector("dialog").innerText.includes("입력 신호가 없어요"), {
+      timeout: 6000,
+    });
+    await page.evaluate(() => (window.zero = false));
+    await step("배송비");
+    const opens = await page.evaluate(() => {
+      window.stall = true;
+      return window.opens;
+    });
+    await page.waitForFunction((n) => window.opens > n, { timeout: 6000 }, opens);
+    await page.evaluate(() => (window.stall = false));
+    await step("배송비");
+    assert.equal(await value("stock"), "30");
+    await page.evaluate(() => {
+      window.denied = true;
+      window.track.onended();
+    });
+    await page.waitForFunction(() => document.querySelector("dialog").innerText.includes("마이크 다시 연결"));
+    assert.equal(await value("price"), "23000");
+    await page.evaluate(() => {
+      window.denied = false;
+      window.same = false;
+    });
+    await click("마이크 다시 연결");
+    await step("배송비");
+    assert.ok(
+      await page.evaluate(
+        () =>
+          window.broadcast.enabled &&
+          !window.broadcast.stopped &&
+          window.devices.includes("송출") &&
+          window.devices.includes("비서"),
+      ),
+    );
+    console.log(
+      "분석 중 연속 답변, 프레임 중단·복구, 화면 복귀, 권한 실패 후 재연결, 같은 장치·다른 장치 송출 트랙 유지",
+    );
+    await page.evaluate(() => {
+      window.say("배송비 3천 원에 5만 원 이상 무료", 250);
+      window.say("등록해 줘");
+    });
+    await step("확인");
+    await wait(150);
+    assert.equal(await page.evaluate(() => window.writes.length), 0);
+    await say("네");
+    await wait(100);
+    await say("응");
+    await wait(100);
+    assert.equal(await page.evaluate(() => window.writes.length), 0);
+    await say("아니야");
+    await step("배송비");
+    await say("이전 단계");
+    await step("재고");
+    await say("각각 10개");
+    await step("확인");
+    await say("옵션 지워 줘");
+    await page.waitForFunction(() => document.querySelector("dialog").innerText.includes("단일 상품"));
+    await step("확인");
+    await click("처음부터 다시");
+
     await say("이전 상품", 350);
     await click("처음부터 다시");
     await say("지연과 무관한 상품");
@@ -278,7 +440,12 @@ async function run() {
     await click("3,000원");
     await click("모의 등록 완료");
     assert.equal(await page.evaluate(() => window.writes.length), 0);
-    await page.evaluate(() => [...document.querySelectorAll("label")].find(el=>el.innerText.includes("연속 등록")).querySelector("input").click());
+    await page.evaluate(() =>
+      [...document.querySelectorAll("label")]
+        .find((el) => el.innerText.includes("연속 등록"))
+        .querySelector("input")
+        .click(),
+    );
     await click("직접 입력으로 등록");
     await fill("name", "수동 상품");
     await fill("options", "색상: 빨강, 파랑\n사이즈: S, M, L");
@@ -289,6 +456,11 @@ async function run() {
     await click("각각 10개");
     await click("3,000원");
     await fill("freeShippingThreshold", "50000");
+    await page.evaluate(() => {
+      const el = document.querySelector('dialog input[aria-label="빨강/S 추가금"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, "1500");
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
     if (preview) await page.screenshot({ path: "tmp/assistant-options.png" });
     await click("상품 정보 읽어주기");
     await page.waitForFunction(() => window.spoken.at(-1)?.includes("60개"));
@@ -298,16 +470,106 @@ async function run() {
     assert.equal(saved.stock, 60);
     assert.equal(saved.variants.length, 6);
     assert.equal(saved.variants[0].name, "빨강/S");
+    assert.equal(saved.variants[0].price, 24500);
     assert.equal(saved.freeShippingThreshold, 50000);
-    await page.waitForFunction(() => document.querySelector("dialog input[name=name]")?.value==="");
+    await page.waitForFunction(() => document.querySelector("dialog input[name=name]")?.value === "");
     await click("이전 옵션 복사");
-    assert.equal(await value("options"),"색상: 빨강, 파랑\n사이즈: S, M, L");
+    assert.equal(await value("options"), "색상: 빨강, 파랑\n사이즈: S, M, L");
     await click("없음");
     await click("템플릿 불러오기");
     assert.ok((await value("options")).includes("사이즈: S, M, L"));
     await click("취소");
+
+    await page.waitForFunction(() => !document.querySelector("dialog[open]"));
+    await click("버튼으로");
+    await click("기본 재고 저장");
+    await page.waitForFunction(() => document.body.innerText.includes("단일 상품 재고 10개 자동 적용"));
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await page.waitForFunction(() => document.body.innerText.includes("저장한 배송 조건 자동 적용"));
+    await click("듣기 시작");
+    await page.waitForFunction(() => window.processor?.onaudioprocess);
+    await wait(120);
+    await click("말하기");
+    await step("상품명");
+    const before = await page.evaluate(() => window.writes.length);
+    for (let i = 0; i < 20; i++) {
+      if (i === 10) {
+        await click("음성 켜짐");
+        await step("상품명");
+      }
+      await say("꽃무늬 원피스" + i + " 옵션 없이 2만 3천 원");
+      await step("확인");
+      assert.equal(await value("stock"), "10");
+      assert.equal(await value("shippingFee"), "3000");
+      await say(i % 2 ? "등록해 줘" : "이대로 등록");
+      await step("상품명");
+    }
+    const orders = await page.evaluate((n) => window.writes.slice(n), before);
+    assert.equal(orders.length, 20);
+    assert.equal(new Set(orders.map((p) => p.requestId)).size, 20);
+    assert.ok(
+      orders.every((p, i) => p.name === "꽃무늬 원피스" + i && p.basePrice === 23000 && p.variants.length === 0),
+    );
+    console.log("버튼 방식, 음성 안내 켜기·끄기, 기본값, 목록 재조회, 연속 20회 통과");
+    await click("취소");
+    await click("부르는 말로");
+    await wait(150);
+    const longStart = await page.evaluate(() => {
+      const start = window.calls.length;
+      window.phrase =
+        "헤이 루비 원피스 빨간 파랑 노랑 세 가지, 2만 3천 원, 각각 10개, 배송비 3천 원에 5만 원 이상 무료";
+      for (let i = 0; i < 18; i++) {
+        window.frame(0.35, 3);
+        window.frame(0.04, 2);
+      }
+      window.frame(0, 12);
+      return start;
+    });
+    await step("확인");
+    assert.equal(await value("name"), "원피스");
+    assert.equal(await value("stock"), "30");
+    assert.ok(await page.evaluate((n) => window.calls.length === n + 1 && window.calls[n].ms > 7500, longStart));
+    await page.evaluate(() => {
+      window.omitProducts = true;
+    });
+    await say("등록해 줘");
+    await page.waitForFunction(
+      () =>
+        !document.querySelector("dialog[open]") &&
+        document.body.innerText.includes("목록에서 상품을 확인하지 못했어요"),
+    );
+
+    await page.evaluate(() => window.buyer());
+    await page.waitForFunction(() => document.body.innerText.includes("옵션 선택"));
+    await click("장바구니");
+    assert.ok(await page.evaluate(() => window.alerted && !window.cart));
+    await click("빨강");
+    await click("S");
+    await page.waitForFunction(() => document.body.innerText.includes("빨강/S"));
+    await click("장바구니");
+    await page.waitForFunction(() => !!window.cart);
+    assert.deepEqual(await page.evaluate(() => window.cart), {
+      productId: "p0",
+      sellerId: "test",
+      variantId: "v0",
+      quantity: 1,
+      liveStreamId: "test",
+    });
+    await click("구매하기");
+    const checkout = new URL(await page.evaluate(() => window.checkout), "https://localhost");
+    assert.equal(checkout.pathname, "/checkout");
+    assert.equal(checkout.searchParams.get("variantId"), "v0");
+    assert.equal(checkout.searchParams.get("live"), "test");
+    console.log("구매 화면 옵션 미선택 차단, 색상·사이즈 선택, 장바구니 및 결제 화면에 조합 전달 통과");
     assert.deepEqual(errors, []);
     console.log("지연 응답, 일시정지, 모의 등록, 마이크 없이 옵션 등록 통과");
+  } catch (err) {
+    console.error(
+      await (await browser.pages())
+        .at(-1)
+        .evaluate(() => document.querySelector("dialog")?.innerText || document.body.innerText.slice(0, 400)),
+    );
+    throw err;
   } finally {
     await browser.close();
   }

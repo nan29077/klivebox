@@ -57,11 +57,11 @@ async function commands() {
   check(voice.fillAnswer(undefined, "열"), { kind: "unknown" }, "완성된 상품의 값은 임의로 바꾸지 않음");
 
   for (const text of [
-    "응 등록 해 줘.", "네, 등록해 주세요!", "그래.", "예", "좋아", "확인", "등록", "응", "네", "맞아",
-    "네 확인", "그래, 그대로 등록해 줘", "네. 등록 해 주세요。", "오케이!", "맞습니다", "네, 맞아요.",
+    "응 등록 해 줘.", "네, 등록해 주세요!", "등록해 줘", "이대로 등록", "이대로 등록해 주세요",
   ]) {
     check([voice.isVoiceConfirmation(text), voice.ruleParse(text).kind], [true, "confirm"], `명확한 별도 승인 — ${text}`);
   }
+  for (const text of ["네","응","확인","등록","그래","예","좋아","맞아","오케이","맞습니다","네 확인"]) check(voice.isVoiceConfirmation(text), false, "단순 대답으로 등록 차단 "+text);
   for (const text of ["아니", "응 등록하지 마.", "등록 취소해 줘", "네, 등록하지 마세요.", "아니요, 다시", "틀렸어"]) {
     check([voice.isVoiceConfirmation(text), voice.ruleParse(text).kind], [false, "retry"], `거절 — ${text}`);
   }
@@ -215,7 +215,7 @@ function stepByStep() {
   check(at("shippingFee", "공짜"), { kind: "fill", shippingFee: 0 }, "배송비 대답 — 공짜");
   check(voice.mergeFill(full, at(undefined, "이름은 로즈 원피스")), { ...full, name: "로즈 원피스" }, "확인 단계에서 이름만 고치기");
   check(voice.mergeFill(full, at(undefined, "판매가는 3만 원")), { ...full, price: 30000 }, "확인 단계에서 가격만 고치고 이름 유지");
-  check(["다시", "아니 다시 해 줘", "취소", "아니", "3번 다시 찍어 줘"].map(voice.wantsRestart), [true, true, false, false, false], "‘다시’는 처음부터, ‘취소’와 ‘아니’는 그만두기");
+  check(["다시", "아니 다시 해 줘", "취소", "아니", "3번 다시 찍어 줘"].map(voice.wantsRestart), [true, true, false, false, false], "‘다시’는 처음부터, ‘취소’와 ‘아니’는 처음부터 다시 하지 않음");
   for (const field of voice.VOICE_FIELDS) check([at(field, "취소").kind, at(field, "응, 등록해 줘").kind], ["retry", "confirm"], `${field}을 묻는 중에도 취소와 확인을 구분`);
   check(voice.isVoiceConfirmation("등록할까요? 맞으면, 응 등록해 줘, 라고 말해 주세요."), false, "비서가 읽은 확인 질문은 승인이 아님");
   check(["응 등록해 줘, 라고 말해 주세요", "말해 주세요"].map(voice.isVoiceConfirmation), [false, false], "질문 뒷부분만 다시 들려도 승인이 아님");
@@ -252,6 +252,49 @@ function shippingApprovals() {
   check([49999, 50000, 50001].map(amount => computeOrderShipping([{ ...conditional, freeShipping: false }], amount)), [3000, 0, 0], "조건부 무료배송 기준 직전·일치·초과 주문 배송비");
 }
 
+function registrationConversation() {
+  const {applyAnswer,applyDefaults,blank,missing,registrationError}=require("../../src/lib/live/voiceRegistration.ts");
+  const answer=(p,s)=>applyAnswer(p,s,voice.ruleParse(s),null,"루비");
+  const product=answer(blank(),"원피스");
+  const hint="헤이브로, 상품 등록, 재고, 배송비, 무료배송, 확인, 품절";
+  for(const s of [hint,"루비야","상품명을 말해 주세요.","시청자 여러분","구독과 좋아요","네","응","확인","품절","등록해 줘"]){
+    for(const p of [blank(),product]) {
+      let next;
+      try {next=answer(p,s)} catch(e){assert.match(e.message,/다시 알려/)}
+      check(!!(p.name?next?.variants.length:next?.name),false,missing(p)[0]+" 오인식 차단 "+s);
+    }
+  }
+  for(const s of ["없음","없어요","없는데요","옵션 없이","단일 상품","패스"]){
+    check(missing(answer(product,s))[0],"price",s+" 후 가격 질문");
+  }
+  for(const s of ["2만 3천 원","2만, 3천, 원","판매가 23000원"]) {
+    const p=answer(product,s);
+    check([p.variants.length,p.price,missing(p)[0]],[0,23000,"stock"],"옵션 대신 가격 "+s);
+  }
+  const options=answer(product,"블랙하고 화이트");
+  const combined=answer(product,"색상 빨간 파랑 23000원 각각 10개");
+  check([combined.name,combined.price,combined.stock,combined.variants.length],["원피스",23000,20,2],"한 녹음에 묶인 옵션과 가격을 분리하고 상품명 보존");
+  check(options.variants.map(v=>v.name),["블랙","화이트"],"접속어 분리");
+  check(answer(product,"색상 블랙 화이트 사이즈 S M 용량 100ml 200ml").variants.length,8,"색상·사이즈·용량 8종");
+  assert.throws(()=>answer(product,"블랙 블랙"),/중복/);
+  const ambiguous=answer(answer(options,"2만 3천 원"),"10개");
+  check(ambiguous.unallocated,10,"옵션 수량 배분 확인");
+  const p=answer(ambiguous,"각각");
+  const more=answer(answer(answer(p,"블랙 추가금 3천 원"),"화이트 가격 2만 5천 원"),"가격 3만 원");
+  const grouped=answer(more,"사이즈 S M");
+  check(grouped.variants.map(v=>[v.name,v.stock,v.price]),[["블랙/S",5,33000],["블랙/M",5,33000],["화이트/S",5,25000],["화이트/M",5,25000]],"추가금·고정 가격과 기존 옵션 재고를 유지해 조합 확장");
+  check(answer(grouped,"추가 옵션 없어").variants,grouped.variants,"추가 종료 시 보존");
+  check(answer(grouped,"옵션 지워 줘").variants,[],"전체 삭제");
+  const done=answer(blank(),"원피스 빨간 파랑 노랑 세 가지, 2만 3천 원, 각각 10개, 배송비 3천 원에 5만 원 이상 무료");
+  const steps=["빨간·파랑·노랑","23,000원","각각 10개","배송비 3천 원에 5만 원 이상 무료"].reduce(answer,product);
+  check([registrationError(done),done.stock,done.shippingFee,done.freeShippingThreshold,done.variants],["",30,3000,50000,steps.variants],"한 문장과 단계별 일치");
+  const defaults={shippingFee:3500,freeShippingThreshold:60000};
+  const partial=answer(p,"5만 원 이상 무료배송");
+  check(applyDefaults(partial,10,defaults).shippingFee,null,"별도 기준 입력 중 기본 배송비 자동 적용 방지");
+  const single=applyDefaults(answer(blank(),"꽃무늬 원피스 옵션 없이 2만 3천 원"),10,defaults);
+  check([registrationError(single),single.stock,single.shippingFee,single.freeShippingThreshold],["",10,3500,60000],"저장된 기본값 사용");
+}
+
 async function microphone() {
   const clips = [];
   let node, cleanup, stopped = 0, rate = 16_000, startedAt;
@@ -269,7 +312,7 @@ async function microphone() {
   }
   const mediaDevices = { getUserMedia: async () => ({ getTracks: () => [{ stop() { stopped++; } }] }) };
   const { useVoiceEars } = load("useVoiceEars", { react: hooks }, {
-    window: { AudioContext }, navigator: { mediaDevices },
+    window: { AudioContext, setInterval:()=>0,clearInterval(){},addEventListener(){},removeEventListener(){} }, navigator: { mediaDevices },
     document: { addEventListener() {}, removeEventListener() {} },
   });
   const start = async (mode, opts = {}) => {
@@ -316,7 +359,7 @@ async function microphone() {
   prompting.current = false;
   speak(0.25, 2);
   speak(0, 12);
-  check(clips.length, 3, "질문 뒤 약 170ms의 ‘네’도 확인 답변으로 전송");
+  check(clips.length, 3, "질문 뒤 약 170ms의 짧은 발화도 인식용으로 전송");
   check(startedAt >= askedAt, true, "발화 시작 시각이 질문 이후인지 확인 가능");
   const before = clips.length;
   // 3개 음이 섞인 합성 음악과 연속 배경 잡음 위에서 긴 구간을 자른다.
@@ -360,5 +403,6 @@ function checkCards() {
   shippingCommands();
   stepByStep();
   shippingApprovals();
+  registrationConversation();
   console.log(`음성 검사 모두 통과: ${count}건`);
 })().catch((e) => { console.error(e); process.exitCode = 1; });

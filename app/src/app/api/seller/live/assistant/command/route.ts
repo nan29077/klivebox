@@ -8,8 +8,9 @@ import { lockLiveProducts } from "@/lib/live/productLock";
 import { ProductInputError, checkProductName, parsePositivePrice, parseStock } from "@/lib/productInput";
 import { isNameCardPath, nameCardPath } from "@/lib/live/nameCardShared";
 import { endManualLiveTx, lockManualLive } from "@/lib/live/manualLive";
-import { saveSellerShippingDefaults, sellerShippingDefaults } from "@/lib/live/liveOnlyProduct";
+import { saveSellerShippingDefaults, sellerShippingSettings } from "@/lib/live/liveOnlyProduct";
 import { liveShippingData, parseLiveShipping, productShipping } from "@/lib/live/liveShipping";
+import { checkVoiceLabel } from "@/lib/live/voiceOptions";
 import { issueVoiceApproval } from "@/lib/live/voiceApproval";
 import { SHOP_TARGET } from "@/lib/live/assistantShared";
 import { startShopLive } from "@/lib/live/shopLive";
@@ -74,16 +75,18 @@ export async function GET(req: NextRequest) {
     const { seller, slotNo, error } = await requireAssistantSeller();
     if (error) return error;
     const liveId = (req.nextUrl.searchParams.get("liveId") || "").slice(0, 64);
-    const [wakeWord, cfg, live, shippingDefaults] = await Promise.all([
+    const [wakeWord, cfg, live, shipping, stockDefault] = await Promise.all([
       sellerWakeWord(seller.id),
       getOpenAiConfig().catch(() => null),
       liveId ? loadTarget(liveId, seller.id, prisma, true) : Promise.resolve(null),
-      sellerShippingDefaults(seller.id),
+      sellerShippingSettings(seller.id),
+      prisma.setting.findUnique({ where: {key: "live.assistant.stock." + seller.id}, select: {value:true} }),
     ]);
     return NextResponse.json({
       sellerId: seller.id,
       wakeWord,
-      shippingDefaults,
+      ...shipping,
+      savedStock: Number(stockDefault?.value) || null,
       aiReady: Boolean(cfg?.apiKey),
       shopSlug: seller.slug,
       canShop: slotNo <= 1,
@@ -104,8 +107,16 @@ export async function POST(req: NextRequest) {
     const action = String(body.action || "");
     const fail = (message: string, status = 400) => NextResponse.json({ error: message }, { status });
 
+    if (action === "set_stock_default") {
+      const stock = body.stock;
+      if (stock !== null && (!Number.isInteger(stock) || stock < 1 || stock > 99999)) return fail("기본 재고는 1~99,999개로 정해 주세요.");
+      const key = "live.assistant.stock." + seller.id;
+      if (stock === null) await prisma.setting.deleteMany({where:{key}});
+      else await prisma.setting.upsert({where:{key},create:{key,value:String(stock)},update:{value:String(stock)}});
+      return NextResponse.json({success:true,savedStock:stock});
+    }
     if (action === "confirm_draft") {
-      const approval = issueVoiceApproval(seller.id, JSON.stringify(body.draft));
+      const approval = issueVoiceApproval(seller.id, JSON.stringify(body.draft), Date.now(), await sellerWakeWord(seller.id));
       return approval ? NextResponse.json({ approval }) : fail("상품 정보와 옵션별 재고를 다시 확인해 주세요.");
     }
     if (action === "set_wake") {
@@ -128,6 +139,7 @@ export async function POST(req: NextRequest) {
       return ended ? NextResponse.json({ success: true, endedAt: new Date(now).toISOString() }) : fail("이미 종료된 방송이에요.", 409);
     }
 
+    const rename = action === "rename" ? checkVoiceLabel(checkProductName(body.name), await sellerWakeWord(seller.id)) : null;
     const liveId = typeof body.liveId === "string" ? body.liveId.slice(0, 64) : "";
     const live = liveId ? await loadTarget(liveId, seller.id) : null;
     if (!live) return fail("라이브를 찾을 수 없습니다.", 404);
@@ -202,7 +214,7 @@ export async function POST(req: NextRequest) {
         parseStock(product.totalStock + amount, "재고"); // 상한 확인
         await tx.product.update({ where: { id: product.id }, data: { totalStock: { increment: amount } } });
       } else if (action === "rename") {
-        await updateCardProduct(tx, product, { name: checkProductName(body.name) });
+        await updateCardProduct(tx, product, { name: rename! });
       } else if (action === "set_photo") {
         const url = cleanPhotoUrl(body.url);
         if (!url) return fail("사진 주소가 올바르지 않아요.");

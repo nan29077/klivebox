@@ -13,8 +13,8 @@ import WakeWordField from "@/components/seller/live/WakeWordField";
 import ShippingDefaults from "./LiveShippingEditor";
 import { describeShipping, type LiveShipping } from "./LiveShippingField";
 import { useVoiceEars, type EarMode } from "@/lib/live/useVoiceEars";
-import { DEFAULT_WAKE_WORD, isVoiceConfirmation, mergeFill, wantsRestart, type VoiceCommand } from "@/lib/live/voiceCommand";
-import { allocate, applyAnswer, askText, blank, missing, registrationError, summary, won, type Pending } from "@/lib/live/voiceRegistration";
+import { DEFAULT_WAKE_WORD, isVoiceConfirmation, wantsRestart, type VoiceCommand } from "@/lib/live/voiceCommand";
+import { allocate, applyAnswer, applyDefaults, askText, blank, missing, registrationError, summary, won, type Pending } from "@/lib/live/voiceRegistration";
 import type { OptionGroup } from "@/lib/live/voiceOptions";
 import VoiceRegistrationDialog from "./VoiceRegistrationDialog";
 
@@ -91,6 +91,25 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
   const [template, setTemplate] = useState<OptionGroup[]>([]);
   const [previous, setPrevious] = useState<OptionGroup[]>([]);
   const [defaultStock, setDefaultStock] = useState(10);
+  const [savedStock, setSavedStock] = useState<number | null>(null);
+  const [shippingSaved, setShippingSaved] = useState(false);
+  const stockDirty = useRef(false);
+  const queue = useRef<{wav: Blob; at:number}[]>([]);
+  const analyzing = useRef(false);
+  const probing = useRef(() => {});
+  const capturing = useRef({current:false});
+  const [recovery, setRecovery] = useState(0);
+  async function saveStock(stock: number | null) {
+    setBusy(true);
+    try {
+      const result = await post("/api/seller/live/assistant/command",{action:"set_stock_default",stock});
+      itemRequest.current++;
+      stockDirty.current = false;
+      setSavedStock(result.savedStock);
+      setNote(stock ? "기본 재고를 저장했어요." : "기본 재고 자동 적용을 해제했어요.");
+    } catch(e) { setNote((e as Error).message); }
+    finally { setBusy(false); }
+  }
   const [cycle, setCycle] = useState(0);
   const [readCount, setReadCount] = useState(0);
   const [completed, setCompleted] = useState("");
@@ -115,22 +134,26 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
     if (!sellerId) return;
     try {
       const saved = JSON.parse(localStorage.getItem("klb.assistant." + sellerId) || "{}");
-      setDefaultStock(saved.stock || 10);
+      if (!stockDirty.current && saved.stock && !savedStock) setDefaultStock(saved.stock);
       setTemplate(saved.template ?? []);
       setSound(saved.sound !== false);
     } catch {}
-  }, [sellerId]);
+  }, [sellerId,savedStock]);
   function preferences(patch: Record<string, unknown>) {
     try { localStorage.setItem("klb.assistant." + sellerId, JSON.stringify({ stock: defaultStock, template, sound, ...patch })); }
     catch { setNote("이 기기에 설정을 저장할 수 없어요."); }
   }
 
   // 녹음 버퍼, 진행 중인 요청, 승인과 안내 음성을 하나의 질문 단위로 교체한다.
-  const resetSession = useCallback((start: boolean) => {
+  const resetSession = useCallback((start: boolean, continuing = false) => {
     session.current?.abort();
     session.current = start ? new AbortController() : null;
     stopSpeech.current();
-    resetAudio.current();
+    analyzing.current = false;
+    if (!continuing) {
+      queue.current = [];
+      resetAudio.current();
+    }
     reviewed.current = null;
     prompting.current = false;
     setAsking(false);
@@ -138,8 +161,9 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
   }, []);
   useEffect(() => () => resetSession(false), [resetSession]);
 
-  const setPending = useCallback((p: Pending | null, byHand = false, immediate = false) => {
-    resetSession(true);
+  const setPending = useCallback((p: Pending | null, byHand = false, immediate = false, continuing = false) => {
+    resetSession(true, continuing);
+    immediate ||= continuing && (queue.current.length > 0 || capturing.current.current);
     skipSpeech.current = immediate;
     prompting.current = !!p && !immediate;
     pendingRef.current = p;
@@ -151,11 +175,16 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
     if (!p) { practicing.current = false; setMock(false); setHeard(""); }
     showPending(p);
   }, [resetSession]);
-  const startAsking = useCallback((immediate = false, byHand = false) => {
+  const advance = useCallback((p:Pending) => {
+    const auto = applyDefaults(p, savedStock, shippingSaved ? shippingDefaults : null);
+    setPending(auto,false,false,true);
+  }, [savedStock,shippingSaved,shippingDefaults,setPending]);
+
+  const startAsking = useCallback((immediate = false, byHand = false, continuing = false) => {
     requestId.current = crypto.randomUUID();
     setCycle(n => n + 1);
     setHeard("");
-    setPending(blank(), byHand, immediate && !byHand);
+    setPending(blank(), byHand, immediate && !byHand, continuing);
   }, [setPending]);
   const pause = useCallback(() => {
     resetSession(true);
@@ -195,9 +224,10 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
       setAsking(false);
       if (pending !== pendingRef.current) return;
       prompting.current = !!pending && !voice;
+      probing.current();
       if (review && pending && voice) reviewed.current = { draft: pending, after: Date.now() };
     };
-    const question = pending && voice ? (review ? summary(pending) + " 등록할까요? 맞으면 응 등록해 줘, 라고 말해 주세요." : askText(pending)) : pending && readCount ? summary(pending) : "";
+    const question = pending && voice ? (review ? summary(pending) + " 등록할까요?" : askText(pending)) : pending && readCount ? summary(pending) : "";
     const message = [completed, question].filter(Boolean).join(" ");
     if (message && !immediate && (sound || readCount) && synth && window.SpeechSynthesisUtterance && !document.hidden) {
       prompting.current = true;
@@ -211,7 +241,7 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
       } catch { done(); }
     } else done();
     return stop;
-  }, [pending, voice, paused, sound, completed, readCount]);
+  }, [pending, voice, paused, sound, completed, readCount,recovery]);
 
   const live = lives.find((l) => l.id === liveId) ?? null;
   const isIvs = live?.platform === "IVS";
@@ -229,6 +259,9 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
     setCanShop(data.canShop !== false);
     setShopSlug(data.shopSlug || "");
     setShippingDefaults(data.shippingDefaults ?? null);
+    setShippingSaved(!!data.shippingSaved);
+    setSavedStock(data.savedStock ?? null);
+    if (!stockDirty.current && data.savedStock) setDefaultStock(data.savedStock);
     if (id === SHOP_TARGET && data.live?.status === "READY") {
       // 아직 시작하지 않았거나, 다른 기기에서 끝낸 경우 시작 안내로 돌아간다
       if (!practicing.current) {
@@ -337,8 +370,13 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
         const refreshed = await loadItems(liveId).catch(() => null);
         if (signal.aborted) return;
         const no = refreshed && itemsRef.current.find(item => item.productId === data.product?.id)?.no;
+        if (!no) {
+          setPending(null);
+          setNote("저장 응답은 받았지만 방송 목록에서 상품을 확인하지 못했어요. 재등록 전에 목록을 확인해 주세요.");
+          return;
+        }
         message = p.name + (no ? " " + no + "번으로" : "") + " 등록했어요." + (isShop ? " 셀러샵에 바로 보여요." : "");
-        if (!refreshed) message += " 목록을 다시 불러와 주세요.";
+
       }
       if (p.optionGroups?.length) setPrevious(p.optionGroups);
       if (continuous) startAsking(false, manual);
@@ -351,7 +389,7 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
       setNote((e as Error).message + " 등록된 상품 목록을 확인해 주세요.");
       await loadItems(liveId).catch(() => {});
     } finally { registering.current = false; setBusy(false); }
-  }, [liveId, isIvs, isLive, isShop, captureScene, loadItems, setPending, startAsking, continuous, manual, mock, resetSession, pause]);
+  }, [liveId, isIvs, isLive, isShop, captureScene, loadItems, setPending, startAsking, continuous, manual, mock, resetSession]);
 
   const command = useCallback(async (action: string, payload: Record<string, unknown>, doneText: string) => {
     setBusy(true);
@@ -379,19 +417,28 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
     if (p) {
       if (/^일시\s*정지|^잠깐\s*멈춰/.test(said)) { pause(); return; }
       if (/^기본\s*재고(?:로|요)?$/.test(said)) {
-        setPending(allocate(p, defaultStock));
+        advance(allocate({...p,editing:undefined}, defaultStock));
         return;
       }
-      if (cmd.kind === "confirm") { setNote(registrationError(p) || "다시 한 번 등록을 확인해 주세요."); return; }
+      if (cmd.kind === "confirm") {
+        advance({...p});
+        setNote(registrationError(p) || "요약을 확인하고 다시 한 번 등록을 요청해 주세요.");
+        return;
+      }
+      if (/^(?:아니(?:야|요|오|에요)?|아뇨|틀렸어요?)[.! ]*$/.test(said)) {
+        advance({...p,editing:missing(p)[0] ?? p.last ?? "shippingFee"});
+        return;
+      }
       if (cmd.kind === "retry" || /^처음부터\s*다시/.test(said)) {
         if (wantsRestart(said) || said.startsWith("처음부터")) startAsking();
-        else { setPending(null); setNote("등록하지 않았어요."); }
+        else if (/취소|하지\s*마|하지\s*말|안\s*할/.test(said)) { setPending(null); setNote("등록하지 않았어요."); }
+        else advance({...p});
         return;
       }
-      const next = applyAnswer(p, said, cmd, shippingDefaults);
-      if (next) setPending(next);
+      const next = applyAnswer(p, said, cmd, shippingDefaults, wakeWord);
+      if (next) advance(next);
       else {
-        setPending({ ...p });
+        advance({ ...p });
         setNote("답변을 해석하지 못했어요. " + askText(p));
       }
       return;
@@ -407,7 +454,7 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
     switch (cmd.kind) {
       case "register": case "fill": {
         requestId.current = crypto.randomUUID();
-        setPending({ ...blank(), ...mergeFill(blank(), cmd) });
+        advance(applyAnswer(blank(),said,cmd,shippingDefaults,wakeWord) ?? blank());
         return;
       }
       case "confirm": case "retry": setNote("지금은 확인할 내용이 없어요."); return;
@@ -451,21 +498,27 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
       }
       default: setNote("잘 못 알아들었어요. 다시 말해 주세요.");
     }
-  }, [command, loadItems, captureScene, liveId, isIvs, isLive, isShop, setPending, startAsking, shippingDefaults, pause, mock, defaultStock]);
+  }, [command, loadItems, captureScene, liveId, isIvs, isLive, isShop, setPending, startAsking, shippingDefaults, pause, mock, defaultStock,advance,wakeWord]);
 
-  const onSegment = useCallback(async (wav: Blob, startedAt: number) => {
+  const onSegment = useCallback(async (wav: Blob, startedAt: number, buffered = false) => {
     const active = session.current;
     if (!active || active.signal.aborted || registering.current || prompting.current || document.hidden) return;
+    if (analyzing.current) {
+      if (queue.current.length < 6) queue.current.push({wav,at:startedAt});
+      else setNote("분석할 답변이 많아요. 현재 질문을 다시 확인해 주세요.");
+      return;
+    }
+    analyzing.current = true;
     const { signal } = active;
     const seen = itemsRef.current;
     const draft = pendingRef.current;
     const review = reviewed.current;
-    const afterQuestion = review && review.draft === draft && startedAt >= review.after;
-    prompting.current = true;
+    const afterQuestion = !buffered && review && review.draft === draft && startedAt >= review.after;
     setProcessing(true);
     const timer = window.setTimeout(() => {
       if (active !== session.current) return;
-      resetSession(true);
+      if (draft) setPending({...draft});
+      else resetSession(true);
       setNote("음성 인식 시간이 초과됐어요. 다시 말하거나 직접 입력해 주세요.");
     }, 25000);
     const clearDeadline = () => clearTimeout(timer);
@@ -481,15 +534,23 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
       const data = await call("/api/seller/live/assistant/hear", { method: "POST", body: form, signal });
       clearTimeout(timer);
       if (signal.aborted || pendingRef.current !== draft) return;
-      if (document.hidden) { if (draft) pause(); return; }
+      if (document.hidden) {
+        resetSession(true);
+        if (draft) setNote("화면을 떠나기 전의 답변을 다시 말해 주세요.");
+        return;
+      }
       if (!data.heard) {
-        if (draft) setNote("말소리가 분명하지 않아요. 다시 말해 주세요.");
+        if (draft) {
+          setHeard(data.text || "");
+          if (!data.text) advance({...draft});
+          setNote("질문에 맞는 답변만 다시 말해 주세요.");
+        }
         return;
       }
       setHeard(data.text || "");
       if (!data.text) {
-        if (draft) setPending({ ...draft });
-        else startAsking();
+        if (draft) advance({ ...draft });
+        else startAsking(false,false,true);
         return;
       }
       if (afterQuestion && draft && reviewed.current === review && data.command.kind === "confirm"
@@ -499,24 +560,43 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
       }
       if (!draft && data.woke && data.command.kind === "unknown") {
         requestId.current = crypto.randomUUID();
-        setPending(applyAnswer(blank(), data.text, data.command) ?? blank());
+        advance(applyAnswer(blank(), data.text, data.command, shippingDefaults, wakeWord) ?? blank());
         return;
       }
       await handle(data.command, seen, signal, data.text);
     } catch (e) {
-      if (!signal.aborted) setNote((e as Error).message);
+      if (!signal.aborted) {
+        if (draft) advance({...draft});
+        setNote((e as Error).message);
+      }
     } finally {
       signal.removeEventListener("abort", clearDeadline);
       clearDeadline();
-      if (active === session.current) { setProcessing(false); prompting.current = false; }
+      if (active === session.current) { analyzing.current = false; setProcessing(false); }
     }
-  }, [mode, handle, register, liveId, setPending, startAsking, mock, resetSession]);
+  }, [mode, handle, register, liveId, startAsking, mock, resetSession,setPending,advance,shippingDefaults,wakeWord]);
 
   const ears = useVoiceEars({
     mode, enabled: listening && Boolean(liveId) && (!shopReady || mock) && !endedUntil, onSegment,
-    prompting, waitingForAnswer: !!pending,
+    prompting, waitingForAnswer: !!pending, description: !pending?.name,
+    onRecovered: (speaking) => {
+      if (pendingRef.current && !manual && !paused && !busy && !analyzing.current && !queue.current.length) {
+        reviewed.current = null;
+        skipSpeech.current = speaking;
+        setRecovery(n=>n+1);
+      }
+    },
   });
-  useEffect(() => { resetAudio.current = ears.reset; }, [ears.reset]);
+  useEffect(() => {
+    resetAudio.current = ears.reset;
+    probing.current = ears.probe;
+    capturing.current = ears.capturing;
+  }, [ears.reset,ears.probe,ears.capturing]);
+  useEffect(() => {
+    if (!voice || paused || processing || asking || busy || prompting.current || analyzing.current) return;
+    const waiting = queue.current.shift();
+    if (waiting) void onSegment(waiting.wav,waiting.at,true);
+  }, [onSegment,pending,processing,voice,paused,asking,busy]);
   useLiveScreenWakeLock(listening);
 
   const startShop = async () => {
@@ -552,7 +632,10 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
     } catch (e) { setNote((e as Error).message); } finally { setBusy(false); if (photoInput.current) photoInput.current.value = ""; }
   };
 
-  const earText = ears.error ?? (asking ? "음성 안내 중…" : processing ? "호출 확인 중…" : listening && ears.state === "off" ? "마이크 연결 중…" : ears.state === "hearing" ? "듣고 있어요…" : ears.state === "waiting" ? "말씀하세요" : listening
+  const reconnectable = !!ears.error || ears.state==="silent";
+  const micStatus = ears.error ? "마이크 연결 실패" : ears.state === "silent" ? "입력 신호가 없어요. 말하거나 마이크를 다시 연결해 주세요." : ears.state === "recovering" ? "마이크 복구 중…" :
+    ears.state === "checking" || (listening && ears.state === "off") ? "마이크 입력 확인 중…" : "";
+  const earText = ears.error || micStatus || (asking ? "음성 안내 중…" : processing ? "호출 확인 중…" : ears.state === "hearing" ? "듣고 있어요…" : ears.state === "waiting" ? "말씀하세요" : listening
     ? (mode === "wake" ? `"${wakeWord}"라고 불러 주세요` : "[말하기]를 누르고 말해 주세요") : "듣기가 꺼져 있어요");
   const discard = () => {
     if (busy) return;
@@ -640,8 +723,11 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
                 <label><input type="checkbox" checked={sound} onChange={e => { setSound(e.target.checked); preferences({ sound: e.target.checked }); }}/> 음성 안내</label>
                 <label>기본 재고 <input className="w-20 rounded-lg border p-2" type="number" min={1} max={99999} value={defaultStock || ""} onChange={e => {
                   const n = Number(e.target.value);
-                  if (Number.isInteger(n) && n >= 0 && n <= 99999) { setDefaultStock(n); if (n) preferences({stock:n}); }
-                }} onBlur={() => { if (!defaultStock) { setDefaultStock(10); preferences({stock:10}); } }}/>개</label>
+                  if (Number.isInteger(n) && n >= 0 && n <= 99999) { setDefaultStock(n); stockDirty.current = true; }
+                }} onBlur={() => { if (!defaultStock) { setDefaultStock(10); } }}/>개</label>
+                <button className="min-h-10 font-semibold text-brand-700" disabled={busy || !defaultStock} onClick={()=>saveStock(defaultStock)}>기본 재고 저장</button>
+                {!!savedStock && <button className="min-h-10 underline" disabled={busy} onClick={()=>saveStock(null)}>재고 자동 적용 해제</button>}
+                <p className="w-full text-xs text-gray-600">{savedStock ? "단일 상품 재고 " + savedStock + "개 자동 적용" : "재고는 상품마다 질문"} · {shippingSaved ? "저장한 배송 조건 자동 적용" : "배송비는 상품마다 질문"}</p>
               </div>
               {completed && <p role="status" className="font-bold text-emerald-700">{completed}</p>}
             </div>
@@ -677,8 +763,9 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
                 className={`flex min-h-14 w-full items-center justify-center gap-2 rounded-2xl text-lg font-extrabold transition-colors disabled:opacity-50 sm:min-h-16 sm:text-xl ${listening ? "border border-brand-200 bg-white text-brand-700 hover:bg-brand-50" : "bg-brand-600 text-white hover:bg-brand-700"}`}>
                 {listening ? <><MicOff size={21} /> 듣기 멈춤</> : <><Mic size={21} /> 듣기 시작</>}
               </button>
+              {reconnectable && <button onClick={ears.reconnect} className="min-h-12 w-full font-bold text-brand-700">마이크 다시 연결</button>}
               {listening && mode === "button" && (
-                <button type="button" onClick={() => startAsking(true)} disabled={ears.state !== "idle" || busy || Boolean(pending)}
+                <button type="button" onClick={() => startAsking(true)} disabled={!(ears.state === "idle" || ears.state==="silent") || busy || Boolean(pending)}
                   className="mt-2 flex min-h-[64px] w-full items-center justify-center gap-2 rounded-xl bg-brand-600 text-[18px] font-bold text-white disabled:opacity-60">
                   <Mic size={24} /> 말하기
                 </button>
@@ -686,18 +773,19 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
               {!pending && <div className="mt-4 space-y-1.5 break-keep text-sm leading-relaxed" aria-live="polite">
                 {heard && <p className="text-gray-600">들은 말 · {heard}</p>}
                 {note ? <p className="text-base font-bold text-brand-900 sm:text-lg">{note}</p> :
-                  <p className="flex items-start gap-2 text-gray-600"><Info size={16} className="mt-1 shrink-0 text-brand-600" /><span>묻는 말에 하나씩 대답하면 돼요. 마지막에 “등록할까요?”라고 물으면 <strong className="text-brand-700">“응, 등록해 줘”</strong>라고 답해 주세요.</span></p>}
+                  <p className="flex items-start gap-2 text-gray-600"><Info size={16} className="mt-1 shrink-0 text-brand-600" /><span>묻는 말에 하나씩 대답하면 돼요. 마지막에 “등록할까요?”라고 물으면 <strong className="text-brand-700">“등록해 줘”</strong>라고 답해 주세요.</span></p>}
               </div>}
             </section>}
 
             {pending && <VoiceRegistrationDialog key={cycle} p={pending} voice={voice} paused={paused} busy={busy} mock={mock}
+              reconnect={reconnectable && voice ? ears.reconnect : undefined}
               sound={sound} heard={heard} error={note || (voice && ears.error) || ""}
-              status={busy ? "등록 처리 중" : paused ? "일시정지" : asking && !voice ? "상품 정보 읽는 중" : !voice ? "직접 입력 중" : ears.error ? "마이크 오류" : processing ? "음성 인식 중" :
-                asking ? "질문 중이에요" : ears.state === "off" ? "마이크 연결 중" : ears.state === "hearing" ? "듣고 있어요…" : "답변을 기다리고 있어요"}
+              status={busy ? "등록 처리 중" : paused ? "일시정지" : asking && !voice ? "상품 정보 읽는 중" : !voice ? "직접 입력 중" : micStatus ? micStatus : processing ? "음성 인식 중" :
+                asking ? "질문 중이에요" : ears.state === "hearing" ? "듣고 있어요…" : "준비 완료 · 답변을 기다리고 있어요"}
               toggleSound={() => { setSound(!sound); preferences({sound: !sound}); }}
               defaults={shippingDefaults} defaultStock={defaultStock} previous={previous} template={template}
               saveTemplate={groups => { setTemplate(groups); preferences({ template: groups }); setNote("옵션 템플릿을 이 기기에 저장했어요."); }}
-              change={(next, hand) => setPending(next, hand || manual)}
+              change={(next, hand) => setPending({ ...next, editing:undefined }, hand || manual)}
               manual={() => { if (!manual) setPending({ ...pending }, true); }}
               resume={resume} pause={pause} restart={() => startAsking(true, !listening || !!ears.error)} cancel={discard}
               read={() => {
@@ -747,7 +835,7 @@ export default function LiveAssistantScreen({ onClose, onManage }: { onClose: ()
 
             <div className="rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">
               <div className="mb-5 border-b border-gray-100 pb-5">
-                <ShippingDefaults value={shippingDefaults} onSaved={setShippingDefaults} />
+                <ShippingDefaults value={shippingDefaults} onSaved={next => { setShippingDefaults(next); setShippingSaved(true); }} />
               </div>
               <WakeWordField value={wakeWord} onSaved={word => { itemRequest.current++; resetSession(listening); setWakeWord(word); }} onTest={() => { resetSession(false); setListening(false); }} />
             </div>

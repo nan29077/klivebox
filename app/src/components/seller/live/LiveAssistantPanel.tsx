@@ -74,7 +74,7 @@ function RegistrationExample({ wakeWord }: { wakeWord: string }) {
         </div>
         <p className="flex items-center gap-2 self-end rounded-2xl rounded-br-sm bg-brand-700 px-4 py-2 text-[13px] font-bold text-white sm:py-2.5 sm:text-sm">
           <span className="sr-only">셀러 </span>
-          <Mic aria-hidden="true" size={15} className="text-brand-200" />응, 등록해 줘
+          <Mic aria-hidden="true" size={15} className="text-brand-200" />등록해 줘
         </p>
       </figure>
     </div>
@@ -128,7 +128,7 @@ export default function LiveAssistantPanel() {
           </button>
           <p className="mt-3 flex items-start gap-1.5 text-xs leading-relaxed text-gray-600">
             <Smartphone size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
-            화면을 열면 부르는 말 모드에서 마이크 듣기를 시작해요. 촬영용 기기와 다른 기기를 사용하세요.
+            화면을 열면 부르는 말 모드에서 마이크 듣기를 시작해요. 송출과 마이크를 함께 쓸 수 없는 기기에서는 다른 기기로 비서를 열어 주세요.
           </p>
           <nav aria-label="AI 비서 바로가기" className="mt-2 flex flex-wrap gap-x-4 text-[13px] font-bold text-brand-700">
             <a href="#assistant-settings" className="flex min-h-10 items-center gap-1 hover:underline"><Settings2 size={15} aria-hidden="true" /> 부르는 말 설정</a>

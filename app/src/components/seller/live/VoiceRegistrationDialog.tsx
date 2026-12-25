@@ -59,6 +59,7 @@ type Props = {
   restart: () => void;
   cancel: () => void;
   read: () => void;
+  reconnect?: () => void;
   confirm: () => void;
 };
 
@@ -191,9 +192,15 @@ export default function VoiceRegistrationDialog(props: Props) {
       </div>
       <div className="space-y-1 px-4 pt-3 text-sm">
         <div role="status" className="flex items-center gap-2 font-bold text-brand-800">
-          {voice && !paused && !busy && <Mic size={17} className="motion-safe:animate-pulse" />}
+          {voice && !paused && !busy && !props.reconnect && <Mic size={17} className="motion-safe:animate-pulse" />}
           {props.status}
         </div>
+        {props.reconnect && (
+          <button className={primary + " w-full"} onClick={props.reconnect}>
+            마이크 다시 연결
+          </button>
+        )}
+        {voice && ready && <p className="text-brand-800">“등록해 줘” 또는 “이대로 등록”이라고 말해 주세요.</p>}
         {props.heard && <p className="break-words text-gray-600">들은 말 · {props.heard}</p>}
         {message &&
           (message.includes("저장했어요") ? (
@@ -374,19 +381,38 @@ export default function VoiceRegistrationDialog(props: Props) {
           {!!p.variants.length && (
             <details open={ready || undefined} className="rounded-xl border p-2 text-sm">
               <summary className="cursor-pointer font-bold">조합별 가격 · 재고 ({p.variants.length})</summary>
+              <p className="mt-1 text-xs text-gray-600">
+                추가금을 입력하면 판매가에 더해요. 가격을 직접 바꾸면 해당 가격으로 고정해요.
+              </p>
               <div className="mt-2 max-h-52 space-y-1 overflow-auto">
                 {p.variants.map((v, i) => (
-                  <div className="grid grid-cols-[1fr_1fr_0.7fr_auto] items-center gap-1" key={v.name}>
-                    <span className="break-all">{v.name}</span>
-                    {(["price", "stock"] as const).map((k) => (
+                  <div className="grid grid-cols-[1fr_1fr_0.7fr_auto] items-end gap-1" key={v.name}>
+                    <span className="col-span-4 break-all font-bold">{v.name}</span>
+                    <label className="text-xs">
+                      추가금
                       <input
                         {...numeric}
-                        key={k}
-                        aria-label={v.name + " " + labels[k]}
-                        value={v[k] || (k === "stock" ? 0 : "")}
+                        aria-label={v.name + " 추가금"}
+                        value={v.extra ?? ""}
+                        placeholder="없음"
                         onFocus={props.manual}
-                        onChange={(e) => change(changeVariant(p, i, { [k]: number(e.target.value) ?? 0 }), true)}
+                        onChange={(e) => {
+                          const extra = number(e.target.value) ?? 0;
+                          change(changeVariant(p, i, { extra, price: (p.price ?? 0) + extra }), true);
+                        }}
                       />
+                    </label>
+                    {(["price", "stock"] as const).map((k) => (
+                      <label key={k} className="text-xs">
+                        {labels[k]}
+                        <input
+                          {...numeric}
+                          aria-label={v.name + " " + labels[k]}
+                          value={v[k] || (k === "stock" ? 0 : "")}
+                          onFocus={props.manual}
+                          onChange={(e) => change(changeVariant(p, i, { [k]: number(e.target.value) ?? 0 }), true)}
+                        />
+                      </label>
                     ))}
                     <button
                       className={button}

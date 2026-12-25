@@ -1,8 +1,20 @@
 import { checkProductName, parsePositivePrice, parseStock } from "../productInput";
 import { parseLiveShipping, type LiveShipping } from "./liveShipping";
-import { optionNames, readGroups, validateVoiceOptions, type OptionGroup, type VoiceVariant } from "./voiceOptions";
+import {
+  checkVoiceLabel,
+  color,
+  isNoise,
+  hasMoney,
+  optionNames,
+  readGroups,
+  validateVoiceOptions,
+  type OptionGroup,
+  type VoiceVariant,
+} from "./voiceOptions";
 import {
   emptyDraft,
+  fillAnswer,
+  parseKoreanNumber,
   isVoiceQuestionOrNegation,
   mergeFill,
   missingFields,
@@ -18,6 +30,8 @@ export type Pending = VoiceDraft & {
   optionGroups: OptionGroup[] | null;
   variants: VoiceVariant[];
   unallocated?: number;
+  editing?: Step;
+  last?: Step;
 };
 export const labels = { name: "상품명", options: "옵션", price: "가격", stock: "재고", shippingFee: "배송비" };
 export type Step = keyof typeof labels;
@@ -31,7 +45,9 @@ export function missing(p: Pending) {
   const fields = new Set<Step>(missingFields(p));
   if (!p.optionGroups) fields.add("options");
   if (p.unallocated !== undefined) fields.add("stock");
-  return steps.filter((f) => fields.has(f));
+  return p.editing
+    ? [p.editing, ...steps.filter((f) => f !== p.editing && fields.has(f))]
+    : steps.filter((f) => fields.has(f));
 }
 
 export function askText(p: Pending) {
@@ -39,7 +55,7 @@ export function askText(p: Pending) {
     case "name":
       return "상품명을 말해 주세요.";
     case "options":
-      return "옵션을 말해 주세요. 없으면 ‘없음’이라고 해 주세요.";
+      return "옵션을 말해 주세요.";
     case "price":
       return "가격을 말해 주세요.";
     case "stock":
@@ -56,9 +72,13 @@ export function askText(p: Pending) {
 }
 export function summary(p: Pending) {
   const prices = p.variants.map((v) => v.price);
+  const groups = p.optionGroups?.map((g) => g.groupName + " " + g.options.join(", ")).join(", ") ?? "";
+  const sameStock = p.variants.every((v) => v.stock === p.variants[0].stock);
   const detail = p.variants.length
-    ? p.variants.length +
+    ? (groups.length <= 60 ? groups + ", " : "") +
+      p.variants.length +
       "개 조합, " +
+      (sameStock && p.variants.length > 1 ? "각각 " + p.variants[0].stock + "개, " : "") +
       (prices.some((n) => n !== p.price)
         ? "옵션 가격 " + won(Math.min(...prices)) + "에서 " + won(Math.max(...prices)) + ", "
         : "")
@@ -83,15 +103,29 @@ export function summary(p: Pending) {
 
 export function withGroups(p: Pending, groups: OptionGroup[]): Pending {
   const names = optionNames(groups);
-  const variants = names.map(
-    (name) => p.variants.find((v) => v.name === name) ?? { name, price: p.price ?? 0, stock: 0 },
-  );
+  const previous = p.optionGroups ?? [];
+  const indices = previous.map((g) => groups.findIndex((next) => g.groupName === next.groupName));
+  const lookup = new Map(p.variants.map((v) => [v.name, v]));
+  // 사이즈 등 새 축을 더할 때 기존 옵션의 실판매가와 추가금은 상속하고, 재고는 중복시키지 않는다.
+  const source = names.map((name) => {
+    if (!indices.length || indices.includes(-1)) return undefined;
+    const values = name.split("/");
+    return lookup.get(indices.map((i) => values[i]).join("/"));
+  });
+  const variants = names.map((name, i) => {
+    const row = source[i];
+    if (!row) return { name, price: p.price ?? 0, stock: 0 };
+    if (row.name === name) return row;
+    const siblings = source.filter((v) => v === row).length;
+    const index = source.slice(0, i).filter((v) => v === row).length;
+    return { ...row, name, stock: Math.floor(row.stock / siblings) + Number(index < row.stock % siblings) };
+  });
   const same = variants.length === p.variants.length && variants.every((v) => p.variants.includes(v));
   const qty = p.unallocated ?? p.stock;
   const next = { ...p, optionGroups: groups, variants };
   if (same || !variants.length)
     return { ...next, stock: qty, unallocated: variants.length ? p.unallocated : undefined };
-  if (!p.variants.length && qty != null) return allocate(next, qty);
+  if ((!p.variants.length || p.unallocated != null) && qty != null) return allocate(next, qty);
   return { ...next, stock: variants.reduce((n, v) => n + v.stock, 0) || null, unallocated: undefined };
 }
 
@@ -114,12 +148,26 @@ export function changePrice(p: Pending, price: number | null): Pending {
   return {
     ...p,
     price,
-    variants: p.variants.map((v) => (v.price && v.price !== p.price ? v : { ...v, price: price ?? 0 })),
+    variants: p.variants.map((v) =>
+      v.extra != null
+        ? { ...v, price: (price ?? 0) + v.extra }
+        : v.fixedPrice || (v.price && v.price !== p.price)
+          ? v
+          : { ...v, price: price ?? 0 },
+    ),
   };
 }
 
-export function changeVariant(p: Pending, i: number, patch: Partial<Pick<VoiceVariant, "price" | "stock">>): Pending {
-  const variants = p.variants.map((v, index) => (i === index ? { ...v, ...patch } : v));
+export function changeVariant(
+  p: Pending,
+  i: number,
+  patch: Partial<Pick<VoiceVariant, "price" | "stock" | "extra">>,
+): Pending {
+  const variants = p.variants.map((v, index) =>
+    i === index
+      ? { ...v, ...patch, ...(patch.price != null && { extra: patch.extra, fixedPrice: patch.extra == null }) }
+      : v,
+  );
   return {
     ...p,
     variants,
@@ -131,19 +179,137 @@ export function registrationError(p: Pending) {
   if (missing(p).length) return askText(p);
   if (!Number.isSafeInteger(p.price)) return "판매가는 원 단위로 입력해 주세요.";
   try {
-    checkProductName(p.name);
+    checkVoiceLabel(checkProductName(p.name));
     parsePositivePrice(p.price, "판매가");
     parseStock(p.stock);
     parseLiveShipping(p);
-    validateVoiceOptions({ optionGroups: p.optionGroups ?? [], variants: p.variants }, p.stock!);
+    validateVoiceOptions({ optionGroups: p.optionGroups ?? [], variants: p.variants }, p.stock!, "", p.price!);
     return "";
   } catch (error) {
     return (error as Error).message;
   }
 }
 
-// null이면 어떤 값도 바꾸지 않는다. 수정 대상이 명시되면 질문 순서와 무관하게 해당 값만 변경한다.
+// 기본값은 셀러가 직접 저장한 값만 사용한다. 옵션 재고는 배분 단위가 명확할 때만 채운다.
+export function applyDefaults(p: Pending, stock: number | null, shipping: LiveShipping | null) {
+  if (!p.name || !p.optionGroups || !p.price || p.editing || p.unallocated != null) return p;
+  const next = stock && p.stock == null && p.variants.length < 2 ? allocate(p, stock) : p;
+  if (!next.stock || next.shippingFee != null || !shipping || next.freeShippingThreshold != null) return next;
+  return { ...next, ...shipping };
+}
+
+const optionHeader = /^(?:색상|색깔|컬러|사이즈|크기|중량|용량|종류|구성|맛|길이|디자인)(?:은|는|이|가)?[\s:]/;
+const none =
+  /^(?:옵션(?:은|이|도)?\s*)?(?:없음|없어(?:요)?|없는데요|없습니다|없네요|없이|그만|끝|패스|단일\s*상품)(?:이요|요)?$/;
+function splitDescription(raw: string) {
+  const head = raw.trim().replace(/[\s,]+$/, "");
+  const explicit = /(?:^|[\s,]+)(옵션|색상|색깔|컬러|사이즈|중량|용량|구성|종류)(?:은|는|이|가)?(?=[\s:])/.exec(head);
+  if (explicit && explicit.index > 0)
+    return { name: head.slice(0, explicit.index), groups: readGroups(head.slice(explicit.index)) };
+  const parts = head.replace(/\s*(?:[한두세네다섯여섯일곱여덟아홉열]+|\d+)\s*가지$/, "").split(/[,·、\s]+/);
+  let i = parts.length;
+  while (i > 1 && color.test(parts[i - 1].replace(/하고$/, ""))) i--;
+  if (parts.length - i >= 2)
+    return { name: parts.slice(0, i).join(" "), groups: readGroups("색상 " + parts.slice(i).join(" ")) };
+  return { name: head, groups: null };
+}
+
+function optionAnswer(p: Pending, text: string, wakeWord: string) {
+  if (
+    /^(?:추가\s*)?옵션(?:을|은)?\s*(?:전부|모두|전체|다)?\s*(?:지워|삭제|없애|빼)(?:\s*해)?(?:\s*(?:줘|주세요))?$/.test(
+      text,
+    )
+  )
+    return withGroups(p, []);
+  if (/^(?:옵션(?:은|이)?\s*없이|단일\s*상품)$/.test(text)) return withGroups(p, []);
+  if (none.test(text) || /^(?:추가\s*옵션|더|추가할\s*옵션)(?:은|이)?\s*(?:없.*|그만|끝)$/.test(text))
+    return withGroups(p, p.optionGroups ?? []);
+  const groups = readGroups(text.replace(/^옵션\s*추가\s*/, "").replace(/\s*(?:[한두세네다섯여섯]+|\d+)\s*가지$/, ""));
+  for (const g of groups) for (const value of g.options) checkVoiceLabel(value, wakeWord, true);
+  const existing = p.optionGroups ?? [];
+  const combined = new Map(existing.map((group) => [group.groupName, group]));
+  for (const group of groups) {
+    const old = combined.get(group.groupName);
+    combined.set(
+      group.groupName,
+      old && /^옵션\s*추가/.test(text) ? { ...group, options: [...old.options, ...group.options] } : group,
+    );
+  }
+  return withGroups(p, [...combined.values()]);
+}
+
 export function applyAnswer(
+  p: Pending,
+  said: string,
+  command: VoiceCommand = ruleParse(said),
+  defaults?: LiveShipping | null,
+  wakeWord = "",
+): Pending | null {
+  const text = said.trim().replace(/[.。!]+$/, "");
+  if (!text || /[?？]/.test(said) || isVoiceQuestionOrNegation(said) || isNoise(said)) return null;
+  const field = missing(p)[0];
+  if (/^(?:이전\s*(?:항목|단계|질문)(?:로)?|뒤로)(?:\s*가(?:줘)?)?$/.test(text)) {
+    const i = field ? steps.indexOf(field) : steps.length;
+    return { ...p, editing: steps[Math.max(0, i - 1)] };
+  }
+  if (/^(?:아니(?:야|요|오|에요)?|아뇨|틀렸어요?)$/.test(text))
+    return { ...p, editing: field ?? p.last ?? "shippingFee" };
+  if (/^(?:그대로|다음(?: 단계)?|넘어가)$/.test(text) && p.editing) return { ...p, editing: undefined };
+  if (command.kind === "retry" || command.kind === "confirm") return null;
+  const clean = text.replace(/^(?:아니(?:야|요)?|정정)[,\s]+/, "");
+  const current = { ...p, editing: undefined };
+  let next: Pending | null;
+  const priceAnswer = fillAnswer("price", clean.replace(/원(?:이요|이에요|입니다|요)?$/, ""));
+  const explicitName = /^(?:상품\s*(?:명|이름)|이름은)/.test(clean);
+  if (
+    field === "options" &&
+    !explicitName &&
+    (command.kind === "register" || command.kind === "fill") &&
+    command.price
+  ) {
+    // 마이크가 두 답을 한 문장으로 묶은 경우 가격 앞부분은 옵션이다.
+    const options = command.name
+      ? optionAnswer(current, command.name, wakeWord)
+      : withGroups(current, p.optionGroups ?? []);
+    next = interpret(
+      { ...options, editing: "price" },
+      clean,
+      {
+        kind: "fill",
+        price: command.price,
+        stock: command.stock ?? undefined,
+        shippingFee: command.shippingFee ?? undefined,
+        freeShippingThreshold: command.freeShippingThreshold ?? undefined,
+      },
+      defaults,
+    );
+  } else if (field === "options" && priceAnswer.kind === "fill" && priceAnswer.price) {
+    next = changePrice(withGroups(current, p.optionGroups ?? []), priceAnswer.price);
+  } else if (
+    (none.test(clean) && field === "options") ||
+    /^(?:추가\s*)?옵션|^추가할\s*옵션|^더\s*없/.test(clean) ||
+    (optionHeader.test(clean) && field !== "name")
+  ) {
+    next = optionAnswer(current, clean, wakeWord);
+  } else if (
+    field === "options" &&
+    !explicitName &&
+    !hasMoney(clean) &&
+    !/이상\s*무료|배송|택배|재고|수량|상품명|가격|판매가|품절|등록|확인|(?:\d+|[한두세네열]+)\s*개/.test(clean)
+  ) {
+    next = optionAnswer(current, clean, wakeWord);
+  } else {
+    next = interpret(p, clean, command, defaults);
+  }
+  if (!next) return null;
+  if (next.name) checkVoiceLabel(next.name, wakeWord);
+  if (next.optionGroups)
+    for (const g of next.optionGroups) for (const v of g.options) checkVoiceLabel(v, wakeWord, true);
+  return { ...next, editing: undefined, last: field ?? p.last };
+}
+
+// null이면 어떤 값도 바꾸지 않는다. 수정 대상이 명시되면 질문 순서와 무관하게 해당 값만 변경한다.
+function interpret(
   p: Pending,
   said: string,
   command: VoiceCommand = ruleParse(said),
@@ -156,9 +322,13 @@ export function applyAnswer(
     .replace(/^(?:아니(?:야|요)?|정정)[,\s]+/, "");
   if (!text || /[?？]/.test(said) || isVoiceQuestionOrNegation(said)) return null;
   const clean = (s: string) => s.replace(/[\s/,]/g, "").toLowerCase();
-  const target = text.match(/^(.+?)\s*(?:가격|재고|품절)/)?.[1];
+  const target = text.match(/^(.+?)\s*(?:가격|재고|품절|추가금)/)?.[1];
   const row = target ? p.variants.findIndex((v) => clean(target) === clean(v.name)) : -1;
   if (row >= 0) {
+    if (/추가금/.test(text)) {
+      const extra = parseKoreanNumber(text.split("추가금")[1].replace(/원$/, ""));
+      return extra != null && p.price ? changeVariant(p, row, { price: p.price + extra, extra }) : null;
+    }
     if (/품절$/.test(text)) return changeVariant(p, row, { stock: 0 });
     const patch = ruleParse(text.slice(text.search(/가격|재고/)));
     if ((patch.kind === "fill" || patch.kind === "register") && (patch.price || patch.stock != null)) {
@@ -175,15 +345,6 @@ export function applyAnswer(
     const qty = count ? parseCount(count) : p.unallocated;
     if (qty && qty <= 99999) return allocate(p, qty, scope);
   }
-  if (
-    /^옵션/.test(text) ||
-    (field === "options" &&
-      !/^(?:이름|상품명|가격|판매가|재고|수량|배송|무료배송)|이상\s*무료/.test(text) &&
-      !/원(?:$|이상)|\d+\s*개$/.test(text))
-  ) {
-    if (/^(?:음+|어+|아+|잠깐|다시|네|예|응)$/.test(text)) return null;
-    return withGroups(p, readGroups(text));
-  }
   // 배송비 답변이 두 음성 구간으로 나뉘어도 다음 구간으로 판매가를 변경하지 않는다.
   if (!field && /원/.test(text) && !/가격|판매가|금액|값|재고|이름|상품명/.test(text)) {
     const fee = resolveAnswer("shippingFee", text, command, defaults);
@@ -192,13 +353,31 @@ export function applyAnswer(
     return { ...p, ...mergeFill(p, fee) };
   }
   if (defaults && wantsDefaultShipping(text)) {
-    const freeShippingThreshold = defaults.shippingFee ? p.freeShippingThreshold ?? defaults.freeShippingThreshold : null;
+    const freeShippingThreshold = defaults.shippingFee
+      ? (p.freeShippingThreshold ?? defaults.freeShippingThreshold)
+      : null;
     return { ...p, shippingFee: defaults.shippingFee, freeShippingThreshold };
   }
   const cmd = resolveAnswer(field === "options" ? undefined : field, said, command, defaults);
   if (cmd.kind !== "register" && cmd.kind !== "fill") return null;
+  if (p.name && field !== "name" && cmd.name && !/^(?:상품\s*(?:명|이름)|이름은)/.test(text)) return null;
   const merged = mergeFill(p, cmd);
   let next = { ...p, ...merged };
+  if (cmd.name && field === "name") {
+    const parsed = splitDescription(cmd.name);
+    next.name = parsed.name;
+    if (parsed.groups) next = withGroups({ ...next, stock: p.stock }, parsed.groups);
+  }
+  if (
+    p.editing &&
+    p.editing !== "options" &&
+    cmd.name == null &&
+    cmd.price == null &&
+    cmd.stock == null &&
+    cmd.shippingFee == null &&
+    cmd.freeShippingThreshold === undefined
+  )
+    return null;
   if (merged.price !== p.price) next = changePrice({ ...next, price: p.price }, merged.price);
   if (cmd.stock != null) next = allocate(next, cmd.stock, scope);
   return next;

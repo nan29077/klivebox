@@ -10,10 +10,15 @@ const shippingKey = (sellerId: string) => `live.assistant.shipping.${sellerId}`;
 
 /** 설정값이 없을 때만 이 셀러가 최근에 등록한 일반 상품의 배송비를 제안한다. */
 export async function sellerShippingDefaults(sellerId: string): Promise<LiveShipping> {
+  return (await sellerShippingSettings(sellerId)).shippingDefaults;
+}
+
+/** 음성 대화에서 질문을 생략할 때는 직접 저장하고 검증을 통과한 조건만 사용한다. */
+export async function sellerShippingSettings(sellerId: string) {
   const row = await prisma.setting.findUnique({ where: { key: shippingKey(sellerId) }, select: { value: true } });
   if (row?.value) {
     try {
-      return parseLiveShipping(JSON.parse(row.value));
+      return { shippingDefaults: parseLiveShipping(JSON.parse(row.value)), shippingSaved: true };
     } catch {
       // 손상된 설정은 최근 일반 상품으로 대체한다.
     }
@@ -23,7 +28,8 @@ export async function sellerShippingDefaults(sellerId: string): Promise<LiveShip
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: { shippingFee: true, freeShipping: true, freeShippingThreshold: true },
   });
-  return product ? productShipping(product) : { shippingFee: 0, freeShippingThreshold: null };
+  const shippingDefaults = product ? productShipping(product) : { shippingFee: 0, freeShippingThreshold: null };
+  return { shippingDefaults, shippingSaved: false };
 }
 
 export async function saveSellerShippingDefaults(sellerId: string, shipping: LiveShipping) {

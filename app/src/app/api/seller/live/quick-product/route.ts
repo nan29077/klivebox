@@ -7,12 +7,12 @@ import { lockLiveProducts } from "@/lib/live/productLock";
 import { ProductInputError, checkProductName, parsePositivePrice, parseStock } from "@/lib/productInput";
 import { listLiveOnlyProducts } from "@/lib/live/liveOnlyProduct";
 import { lockManualLive, readManualState } from "@/lib/live/manualLive";
-import { cleanPhotoUrl, requireAssistantSeller } from "@/lib/live/assistantServer";
+import { cleanPhotoUrl, requireAssistantSeller, sellerWakeWord } from "@/lib/live/assistantServer";
 import { SHOP_TARGET } from "@/lib/live/assistantShared";
 import { nameCardPath } from "@/lib/live/nameCardShared";
 import { pickNameCardDesign } from "@/lib/live/nameCardDesigns";
 import { liveShippingData, parseLiveShipping } from "@/lib/live/liveShipping";
-import { validateVoiceOptions } from "@/lib/live/voiceOptions";
+import { checkVoiceLabel, validateVoiceOptions } from "@/lib/live/voiceOptions";
 import { voiceApprovalId } from "@/lib/live/voiceApproval";
 
 export const dynamic = "force-dynamic";
@@ -49,7 +49,8 @@ export async function POST(req: NextRequest) {
     if (error) return error;
     const body = await req.json().catch(() => ({}));
 
-    const name = checkProductName(body.name);
+    const wakeWord = await sellerWakeWord(seller.id);
+    const name = checkVoiceLabel(checkProductName(body.name), wakeWord);
     const basePrice = parsePositivePrice(body.basePrice, "판매가");
     if (body.stock === undefined || body.stock === null || String(body.stock).trim() === "") throw new ProductInputError("재고 수량을 말해 주세요.");
     const stock = parseStock(body.stock, "재고");
@@ -57,10 +58,10 @@ export async function POST(req: NextRequest) {
     const shipping = parseLiveShipping(body);
 
     const liveId = typeof body.liveId === "string" ? body.liveId : "";
-    const options = validateVoiceOptions(body, stock);
+    const options = validateVoiceOptions(body, stock, wakeWord, basePrice);
     const approvalId = voiceApprovalId(seller.id, { liveId, name, price: basePrice, stock, ...shipping, ...options }, body.approval);
     if (!approvalId) {
-      return NextResponse.json({ error: "상품명·가격·재고·배송비를 확인하고 “응, 등록해 줘”라고 다시 말해 주세요." }, { status: 409 });
+      return NextResponse.json({ error: "상품명·가격·재고·배송비를 확인하고 “등록해 줘”라고 다시 말해 주세요." }, { status: 409 });
     }
 
     const thumbnail = cleanPhotoUrl(body.thumbnail);
@@ -140,7 +141,10 @@ export async function PATCH(req: NextRequest) {
     const changed = await transactionWithRetry(prisma, async (tx) => {
       if (shipping) {
         // 판매 상태·방송 연결·기존 주문은 그대로 둔다.
-        return (await tx.product.updateMany({ where, data: liveShippingData(shipping) })).count;
+        const data = body.freeShippingThreshold === undefined && shipping.shippingFee > 0
+          ? { shippingFee: shipping.shippingFee, freeShipping: false }
+          : liveShippingData(shipping);
+        return (await tx.product.updateMany({ where, data })).count;
       }
       // 정식 상품으로 바꾸면 다시 판매하고, 내리면 주문·정산 기록은 남기고 판매만 멈춘다.
       const isActive = body.action === "convert";
