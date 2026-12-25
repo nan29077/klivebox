@@ -10,6 +10,7 @@ import { orderAppearanceSnapshots } from "@/lib/liveChannel";
 import { NextResponse } from "next/server";
 import type { Prisma } from "@/generated/prisma";
 import { auth } from "@/lib/auth";
+import {hasOptionGroups} from "@/lib/purchaseStock";
 import { prisma } from "@/lib/prisma";
 import { computeSellerMargin } from "@/lib/margin";
 import { computePartnerCommissions } from "@/lib/partnerCommission";
@@ -311,7 +312,7 @@ export async function POST(request: Request) {
         isActive: true,
         saleChannel: true,
         isApproved: true,
-        totalStock: true,
+        totalStock: true, optionGroups:true,
         // ─── 배송비 계산용 ───
         shippingFee: true,
         freeShipping: true,
@@ -355,7 +356,7 @@ export async function POST(request: Request) {
     } else {
       // 옵션이 있는 상품은 옵션을 꼭 골라야 한다(2026-12-03) — 화면은 이미 막고 있고, 직접 요청도 막는다
       const optionCount = await prisma.productVariant.count({ where: { productId: product.id, isActive: true } });
-      if (optionCount > 0) {
+      if (optionCount > 0 || hasOptionGroups(product.optionGroups)) {
         return NextResponse.json({ error: `「${product.name}」 옵션을 선택해 주세요.` }, { status: 400 });
       }
     }

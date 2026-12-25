@@ -1,3 +1,4 @@
+import {lineStock, requested} from "@/lib/purchaseStock";
 import Link from "next/link";
 import { cartLiveOrigin } from "@/lib/cartLive";
 import { CART_CHECKOUT_LIMIT, CART_LIMIT_MESSAGE } from "@/lib/cartLimits";
@@ -59,13 +60,17 @@ export default async function CheckoutPage({
       ? await prisma.cartItem.findMany({
           where: { id: { in: ids }, userId: session.user.id },
           include: {
-            product: { select: { id: true, name: true, thumbnail: true, basePrice: true, shippingFee: true, freeShipping: true, freeShippingThreshold: true } },
+            product: { select: { id: true, name: true, thumbnail: true, basePrice: true,isActive:true,totalStock:true,optionGroups:true,variants:{where:{isActive:true},select:{id:true,stock:true}}, shippingFee: true, freeShipping: true, freeShippingThreshold: true } },
             variant: { select: { id: true, name: true, price: true } },
           },
           orderBy: { createdAt: "asc" },
         })
       : [];
     if (!rows.length || rows.length !== ids.length) return invalidCart("장바구니가 변경됐어요. 상품을 다시 확인해 주세요.");
+    for (const row of rows) {
+      const left=lineStock(row.product,row.variantId);
+      if(requested(rows,row)>left) return invalidCart(row.product.name+" · "+(left?"남은 수량 "+left+"개":"품절 또는 옵션 변경")+" · 수량이나 옵션을 다시 선택해 주세요.");
+    }
     const cartSellerId = rows[0].sellerId;
     // 여러 셀러 상품은 셀러마다 따로 결제한다(장바구니 화면이 셀러별로 나눠 보낸다)
     if (rows.some((r) => r.sellerId !== cartSellerId)) redirect("/cart");
@@ -82,7 +87,7 @@ export default async function CheckoutPage({
           : null;
         return {
           itemType: "PRODUCT" as const,
-          cartItemId: r.id,
+          cartItemId: r.id, stock:lineStock(r.product,r.variantId),
           productId: r.product.id,
           name: r.product.name,
           thumbnail: r.product.thumbnail,
@@ -163,7 +168,7 @@ export default async function CheckoutPage({
           shortFormItemId: directSf?.shortFormItemId ?? null,
           shortformRate: directSf?.rate ?? null,
           listPrice: directSf ? directUnit : null,
-          quantity: qty,
+          quantity: qty, stock:direct.stock,
           shippingFee: directShippingFee,
           // DirectProduct 에는 무료배송 기준금액 개념이 없다 — 배송비 0원이면 무료배송.
           freeShipping: directShippingFee === 0,
@@ -182,7 +187,8 @@ export default async function CheckoutPage({
       id: true,
       name: true,
       thumbnail: true,
-      basePrice: true,
+      basePrice: true, isActive:true,totalStock:true,optionGroups:true,
+      variants:{where:{isActive:true},select:{id:true,stock:true,price:true,name:true}},
       shippingFee: true,
       freeShipping: true,
       freeShippingThreshold: true,
@@ -190,19 +196,16 @@ export default async function CheckoutPage({
   });
   if (!product) redirect("/");
 
-  let variantInfo: { id: string; name: string; price: number } | null = null;
-  if (variantId) {
-    const variant = await prisma.productVariant.findUnique({
-      where: { id: variantId },
-      select: { id: true, name: true, price: true },
-    });
-    if (variant) {
-      variantInfo = {
-        id: variant.id,
-        name: variant.name,
-        price: Number(variant.price),
-      };
-    }
+  const stock=lineStock(product,variantId);
+  const selected=product.variants.find(v=>v.id===variantId);
+  const variantInfo=selected && {...selected,price:Number(selected.price)};
+  if(stock<qty || (variantId && !selected) || (product.variants.length && !selected)){
+    const params=new URLSearchParams({sellerId});
+    if(live){params.set("live",live);params.set("from","live");}
+    return <div className="mx-auto max-w-md px-5 py-20 text-center" role="alert">
+      <p className="mb-5">{stock ? "남은 수량 "+stock+"개입니다." : "품절이거나 선택할 수 없는 옵션입니다."}</p>
+      <Link href={"/products/"+encodeURIComponent(product.id)+"?"+params} className="text-brand-700 underline">수량이나 옵션 다시 선택하기</Link>
+    </div>;
   }
 
   const seller = await prisma.sellerProfile.findUnique({
@@ -230,7 +233,7 @@ export default async function CheckoutPage({
     thumbnail: product.thumbnail,
     sellerId: seller.id,
     sellerName: seller.shopName,
-    variantId: variantInfo?.id || null,
+    variantId: variantInfo?.id || null, stock,
     variantName: variantInfo?.name || null,
     price,
     shortFormItemId: productSf?.shortFormItemId ?? null,

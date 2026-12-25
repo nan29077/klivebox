@@ -1,3 +1,4 @@
+import {lineStock} from "@/lib/purchaseStock";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { closedLiveOnlyIds } from "@/lib/productAccess";
@@ -15,52 +16,28 @@ export default async function CartPage() {
   const cartItems = await prisma.cartItem.findMany({
     where: { userId: session.user!.id },
     include: {
-      variant: {
-        include: {
-          product: {
-            select: {
-              name: true,
-              thumbnail: true,
-              basePrice: true,
-              shippingFee: true,
-              freeShipping: true,
-              freeShippingThreshold: true,
-            },
-          },
-        },
-      },
+      variant:true,
+      product:{ select:{
+        id:true,name:true,thumbnail:true,basePrice:true,shippingFee:true,freeShipping:true,freeShippingThreshold:true,
+        totalStock:true,isActive:true,optionGroups:true,variants:{where:{isActive:true},orderBy:{sortOrder:"asc"},select:{id:true,name:true,stock:true,price:true}}
+      }},
     },
     orderBy: { createdAt: "desc" },
   });
 
-  // Load product info separately for items without variants
-  const productIds = cartItems.map((item) => item.productId);
-  const products = await prisma.product.findMany({
-    where: { id: { in: productIds } },
-    select: {
-      id: true,
-      variants: { where: { isActive: true }, select: { id: true, name: true, stock: true } },
-      name: true,
-      thumbnail: true,
-      basePrice: true,
-      shippingFee: true,
-      freeShipping: true,
-      freeShippingThreshold: true,
-    },
-  });
-  const productMap = Object.fromEntries(products.map((p) => [p.id, p]));
   // 판매 시간이 끝난 방송 전용 상품은 장바구니에서 미리 알려 준다
   const closedIds = await closedLiveOnlyIds(cartItems);
 
   const baseItems = cartItems.map((item) => {
-    const product = item.variant?.product || productMap[item.productId];
+    const product = item.product;
     return {
       id: item.id,
       productId: item.productId,
       sellerId: item.sellerId,
       name: product?.name || "상품",
       thumbnail: product?.thumbnail || null,
-      missingOptions: !item.variantId ? productMap[item.productId]?.variants : undefined,
+      stock:lineStock(product,item.variantId),
+      options:product.variants.map(v=>({...v,price:Number(v.price)})),
       variantId: item.variantId,
       variantName: item.variant?.name || null,
       price: Number(item.variant?.price || product?.basePrice || 0),

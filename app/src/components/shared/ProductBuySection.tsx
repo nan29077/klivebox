@@ -1,7 +1,9 @@
 "use client";
 
 import { Icon } from '@/components/shared/Icon';
-import { useState } from "react";
+import {usePurchaseStock} from "@/lib/usePurchaseStock";
+import {canSelect, stockMessage} from "@/lib/purchaseStock";
+import { createContext, useContext, useState } from "react";
 import ProductActionBar from "./ProductActionBar";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -25,7 +27,24 @@ interface OptionGroup {
   options: string[];
 }
 
+const Choice = createContext<{stock:number;price:number;name?:string;deal:boolean}|null>(null);
+
+export function ChoiceStock({stock}:{stock:number}) {
+  const choice=useContext(Choice);
+  const count=choice?.stock ?? stock;
+  return <>{choice?.name && choice.name+" · "}{count>0 ? count.toLocaleString("ko-KR")+"개" : "품절"}</>;
+}
+
+export function ChoicePrice({children}:{children:React.ReactNode}) {
+  const choice=useContext(Choice);
+  return choice?.name ? <p className="mt-2 text-xl font-bold text-brand-800">
+    <span className="block text-xs font-medium">{choice.name}{choice.deal && " · 방송 특가"}</span>
+    {formatPrice(choice.price)}
+  </p> : <>{children}</>;
+}
+
 interface ProductBuySectionProps {
+  intro?:React.ReactNode;
   productId: string;
   basePrice: number;
   variants: Variant[];
@@ -47,9 +66,10 @@ interface ProductBuySectionProps {
 }
 
 export default function ProductBuySection({
+  intro,
   productId,
   basePrice,
-  variants,
+  variants: initialVariants,
   optionGroups = [],
   defaultSellerId,
   children,
@@ -58,11 +78,14 @@ export default function ProductBuySection({
   productPrice,
   liveStreamId = null,
   livePrice = null,
-  quantity = 1,
+  quantity: initialQuantity = 1,
   saleClosed = false,
   stock,
   isVoice = false,
 }: ProductBuySectionProps) {
+  const inventory=usePurchaseStock([productId]).get(productId);
+  const variants=inventory?.variants ?? initialVariants;
+  const [quantity,setQuantity]=useState(initialQuantity);
   const { status } = useSession();
   const router = useRouter();
   const { appAlert } = useAppDialog();
@@ -85,12 +108,15 @@ export default function ProductBuySection({
     ? variants.find((v) => v.id === selectedVariantId) ?? null
     : null;
 
-  const requireVariant = variants.length > 0;
+  const requireVariant = isGroupMode || variants.length > 0 || initialVariants.length>0;
   const ready = !requireVariant || !!effectiveVariant;
   const finalVariantId = effectiveVariant?.id ?? null;
 
   const sellerId = defaultSellerId || null;
-  const available = effectiveVariant?.stock ?? stock;
+  const available = effectiveVariant?.stock ?? inventory?.stock ?? stock;
+  const listPrice=effectiveVariant?.price ?? (inventory?.basePrice || basePrice);
+  const appliedPrice=livePrice!=null && listPrice===basePrice && variants.every(v=>v.price===basePrice) ? livePrice : listPrice;
+  const changed=inventory && (inventory.stock!==stock || variants.some(v=>initialVariants.find(old=>old.id===v.id)?.stock!==v.stock));
   const blockedLabel = saleClosed ? "판매 종료"
     : available <= 0 ? "품절"
     : quantity > available ? `재고 부족 (남은 수량 ${available}개)`
@@ -123,18 +149,7 @@ export default function ProductBuySection({
 
   // 이미 선택한 값과 함께 살 수 있는 조합이 하나라도 있어야 한다.
   const canSelectGroup = (gi: number, opt: string) => {
-    const next = [...groupSelections];
-    next[gi] = opt;
-    if (next.every((s) => s !== null)) {
-      const name = next.join("/");
-      return variants.some((v) => v.name === name && v.stock > 0);
-    }
-    return variants.some((v) => {
-      if (v.stock <= 0) return false;
-      const parts = v.name.split("/");
-      // 옵션값 자체에 /가 있으면 조합을 모두 선택할 때 이름 전체로 확인한다.
-      return parts.length !== next.length || next.every((s, i) => s === null || s === parts[i]);
-    });
+    return canSelect(variants,groupSelections,gi,opt);
   };
 
   const renderButtons = (layout: "row" | "col") => {
@@ -209,7 +224,7 @@ export default function ProductBuySection({
                 fromLive={fromLive}
                 liveStreamId={liveStreamId}
                 quantity={quantity}
-                price={liveStreamId && livePrice != null ? `방송 특가 ${formatPrice(livePrice)}` : undefined}
+                price={appliedPrice!==listPrice ? "방송 특가 "+formatPrice(appliedPrice) : undefined}
                 label="구매하기"
                 className={buyClass}
                 hideIcon
@@ -234,6 +249,9 @@ export default function ProductBuySection({
 
   return (
     <>
+      <Choice.Provider value={{stock:available,price:appliedPrice,name:effectiveVariant?.name,deal:appliedPrice!==listPrice}}>
+        {intro}
+      </Choice.Provider>
       {variants.length > 0 && (
         <>
           <div className="px-4 py-4">
@@ -306,6 +324,16 @@ export default function ProductBuySection({
       {children}
 
       <ProductActionBar className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[var(--app-w)] bg-white border-t border-gray-200 z-[65] safe-area-bottom">
+        <div className="px-4 pt-2 text-sm" aria-live="polite">
+          {changed && <p className="text-xs text-amber-800">재고가 변경됐어요. 수량과 옵션을 다시 확인해 주세요.</p>}
+          {ready && <div className="flex flex-wrap items-center justify-between gap-1">
+            <span>{stockMessage(available)}</span>
+            <strong className="text-brand-800">{appliedPrice!==listPrice && "방송 특가 "}{formatPrice(appliedPrice)}</strong>
+          </div>}
+          {ready && quantity>available && available>0 && <button className="min-h-10 underline" onClick={()=>setQuantity(available)}>{available}개로 변경</button>}
+          {requireVariant && (effectiveVariant?.stock===0 || (isGroupMode && allGroupsSelected && !ready)) &&
+            <button className="min-h-10 underline" onClick={()=>{setGroupSelections(optionGroups.map(()=>null));setSelectedVariantId(null);}}>다른 옵션 선택</button>}
+        </div>
         {requireVariant && !ready && !blockedLabel && (
           <p className="px-4 pt-2 text-[11px] text-gray-500">옵션을 선택해 주세요.</p>
         )}

@@ -5,7 +5,7 @@ import { useSession } from "next-auth/react";
 
 interface CartItem {
   id: string; productId: string; sellerId: string; quantity: number;
-  product: { id: string; name: string; thumbnail: string | null; basePrice: number };
+  product: { id: string; name: string; thumbnail: string | null; basePrice: number; stock:number };
   variant: { id: string; name: string; price: number; stock: number } | null;
   /** 방송에서 담은 상품의 방송 특가(지금 결제하면 적용되는 값) */
   livePrice?: number | null;
@@ -57,11 +57,13 @@ export function useLiveCart(open: boolean) {
     };
     const changed = (event: StorageEvent) => { if (event.key === changedKey) refresh(); };
     const visible = () => { if (!document.hidden) refresh(); };
+    const poll = open ? window.setInterval(visible,10000) : undefined;
     window.addEventListener("storage", changed);
     window.addEventListener("pageshow", visible);
     window.addEventListener("focus", visible);
     document.addEventListener("visibilitychange", visible);
     return () => {
+      window.clearInterval(poll);
       clearTimeout(timer);
       request.current?.abort();
       request.current = null;

@@ -69,6 +69,7 @@ export default function AddToCartButton({
         router.refresh();
       } else {
         const data = await res.json();
+        window.dispatchEvent(new Event("klb:stock"));
         await appAlert(data.error || "장바구니 추가에 실패했습니다.");
       }
     } catch {

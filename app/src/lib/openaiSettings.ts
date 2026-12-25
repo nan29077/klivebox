@@ -37,7 +37,10 @@ export function isPlausibleOpenAiKey(key: string): boolean {
 
 /** AI 기능에서 호출: 사용할 키와 모델. 키가 없으면 apiKey=null */
 export async function getOpenAiConfig(): Promise<OpenAiConfig> {
-  const map = await getSettingsMap();
+  return openAiConfigFromSettings(await getSettingsMap());
+}
+
+export function openAiConfigFromSettings(map: Record<string,string>): OpenAiConfig {
   const stored = map[OPENAI_API_KEY_SETTING];
   const model = (map[OPENAI_MODEL_SETTING] || "").trim() || DEFAULT_OPENAI_MODEL;
   const updatedAt = map[OPENAI_KEY_UPDATED_AT_SETTING] || null;

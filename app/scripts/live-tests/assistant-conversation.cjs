@@ -13,16 +13,19 @@ async function run() {
       import {ToastProvider} from "@/components/ui/Toast";
       import Screen from "@/components/seller/live/LiveAssistantScreen";
       import {ruleParse,findWake} from "@/lib/live/voiceCommand";
-      import ProductBuySection from "@/components/shared/ProductBuySection";
+      import ProductBuySection,{ChoicePrice,ChoiceStock} from "@/components/shared/ProductBuySection";
       const root = createRoot(document.getElementById("app"));
-      window.buyer = () => {
+      window.buyer = (mode="mobile") => {
         const p = window.writes[0];
-        const variants=p.variants.map((v,i)=>({...v,id:"v"+i}));
-        root.render(<ProductBuySection productId="p0" liveStreamId={p.liveId} fromLive isVoice defaultSellerId="test"
-          productName={p.name} variants={variants} optionGroups={p.optionGroups} stock={p.stock} basePrice={p.basePrice} />);
+        const variants=p.variants.map((v,i)=>({...v,id:"v"+i,...(mode==="deal" && {price:p.basePrice,stock:i===1?0:3})}));
+        const single=mode==="single";
+        root.render(<ProductBuySection key={mode} productId="p0" liveStreamId={p.liveId} fromLive isVoice defaultSellerId="test"
+          intro={<div id="summary"><ChoicePrice>기본가</ChoicePrice><ChoiceStock stock={p.stock}/></div>}
+          quantity={single ? 4 : 1} livePrice={mode==="deal"?20000:null} productName={p.name} variants={single?[]:variants}
+          optionGroups={single?[]:p.optionGroups} stock={single?3:p.stock} basePrice={p.basePrice} />);
       };
       window.parse = ruleParse; window.wake = findWake;
-      root.render(<ToastProvider><Screen onClose={()=>{}}/></ToastProvider>);
+      if(!window.desktop) root.render(<ToastProvider><Screen onClose={()=>{}}/></ToastProvider>);
     `,
       loader: "tsx",
       resolveDir: process.cwd(),
@@ -64,7 +67,7 @@ async function run() {
   });
   const browser = await puppeteer.launch({ headless: true, executablePath: process.env.CHROME_PATH || undefined });
   try {
-    const page = await browser.newPage();
+    let page = await browser.newPage();
     page.on("console", (msg) => {
       if (msg.type() === "error") console.warn(msg.text());
     });
@@ -134,6 +137,17 @@ async function run() {
       }, 60);
       speechSynthesis.speak = (u) => {
         window.spoken.push(u.text);
+        if (window.dropEnd) {
+          window.dropEnd = false;
+          return;
+        }
+        if (window.overlap) {
+          window.overlap = false;
+          window.frame(-0.18, 2);
+          u.onend();
+          window.say("원피스");
+          return;
+        }
         setTimeout(() => u.onend?.(), 20);
       };
       speechSynthesis.cancel = () => {};
@@ -151,6 +165,17 @@ async function run() {
       };
       window.fetch = async (url, opts = {}) => {
         const live = { id: "test", title: "모의 방송", status: "LIVE", platform: "YOUTUBE" };
+        if (url.startsWith("/api/products/stock?")) {
+          const p = window.writes[0];
+          return Response.json([
+            {
+              id: "p0",
+              stock: 50,
+              basePrice: p.basePrice,
+              variants: p.variants.map((v, i) => ({ ...v, id: "v" + i, stock: i ? v.stock : 0 })),
+            },
+          ]);
+        }
         if (url === "/api/cart") {
           window.cart = JSON.parse(opts.body);
           return Response.json({}, { status: 201 });
@@ -177,7 +202,13 @@ async function run() {
             wakeWord: window.nameWord,
             products: window.omitProducts
               ? []
-              : window.writes.map((p, i) => ({ ...p, productId: "p" + i, no: i + 1, price: p.basePrice })),
+              : window.writes.map((p, i) => ({
+                  ...p,
+                  productId: "p" + i,
+                  no: i + 1,
+                  price: p.basePrice,
+                  stock: window.wrongStock ? 1 : p.stock,
+                })),
             shippingDefaults: { shippingFee: 3000, freeShippingThreshold: 50000 },
           });
         }
@@ -247,6 +278,12 @@ async function run() {
         text,
       );
     await page.waitForFunction(() => document.body.innerText.includes("루비"));
+    await page.evaluate(() =>
+      [...document.querySelectorAll("label")]
+        .find((el) => el.innerText.includes("방송용 빠른 등록"))
+        .querySelector("input")
+        .click(),
+    );
 
     await page.waitForFunction(() => window.processor?.onaudioprocess);
     await page.evaluate(() => {
@@ -268,12 +305,25 @@ async function run() {
       await step("옵션");
       assert.equal(await value("name"), "꽃무늬 원피스" + i);
       const clip = await page.evaluate(() => window.calls.at(-1));
+      const silence = clip.ms - (4 * 4096) / 48;
+      assert.ok(silence >= 249 && silence <= 350);
+      if (!i) console.log("빠른 상품명 종료 무음", silence.toFixed(0), "ms");
       assert.ok(clip.first > 0 && !clip.old);
       await click("취소");
       await say(i % 2 ? "루비야" : "헤이 루비");
       await step("상품명");
     }
     console.log("즉시 재시작 20회 · 취소 후 재호출 20회 통과");
+    await page.evaluate(() => (window.dropEnd = true));
+    await click("이 항목 다시 듣기");
+    await step("상품명");
+    await page.evaluate(() => (window.overlap = true));
+    await click("이 항목 다시 듣기");
+    await step("옵션");
+    assert.ok(await page.evaluate(() => window.calls.at(-1).old));
+    await click("처음부터 다시");
+    await step("상품명");
+    console.log("안내 종료 누락 후 복구와 안내 끝부분에 겹친 답변 시작 보존 통과");
 
     // 새 질문 직후 PCM 프레임을 주지 않으면 준비 완료로 표시하지 않는다.
     await page.evaluate(() => {
@@ -489,6 +539,14 @@ async function run() {
     await click("듣기 시작");
     await page.waitForFunction(() => window.processor?.onaudioprocess);
     await wait(120);
+    for (let i = 0; i < 5; i++) {
+      await click("말하기");
+      await step("상품명");
+      await click("이 항목 다시 듣기");
+      await step("상품명");
+      await click("취소");
+      await wait(120);
+    }
     await click("말하기");
     await step("상품명");
     const before = await page.evaluate(() => window.writes.length);
@@ -505,6 +563,7 @@ async function run() {
       await step("상품명");
     }
     const orders = await page.evaluate((n) => window.writes.slice(n), before);
+    console.log(await page.$eval('[data-testid="voice-timing"]', (el) => el.textContent));
     assert.equal(orders.length, 20);
     assert.equal(new Set(orders.map((p) => p.requestId)).size, 20);
     assert.ok(
@@ -539,6 +598,19 @@ async function run() {
         document.body.innerText.includes("목록에서 상품을 확인하지 못했어요"),
     );
 
+    await page.evaluate(() => {
+      window.omitProducts = false;
+      window.wrongStock = true;
+    });
+    await say("루비야 원피스 옵션 없이 2만 3천 원");
+    await step("확인");
+    await say("등록해 줘");
+    await page.waitForFunction(
+      () =>
+        !document.querySelector("dialog[open]") &&
+        document.body.innerText.includes("목록에서 상품을 확인하지 못했어요"),
+    );
+    assert.ok(await page.$eval('[data-testid="voice-timing"]', (el) => el.textContent.includes("저장 확인 21건")));
     await page.evaluate(() => window.buyer());
     await page.waitForFunction(() => document.body.innerText.includes("옵션 선택"));
     await click("장바구니");
@@ -546,6 +618,11 @@ async function run() {
     await click("빨강");
     await click("S");
     await page.waitForFunction(() => document.body.innerText.includes("빨강/S"));
+    assert.ok(
+      await page.evaluate(
+        () => document.body.innerText.includes("24,500원") && document.body.innerText.includes("남은 수량 10개"),
+      ),
+    );
     await click("장바구니");
     await page.waitForFunction(() => !!window.cart);
     assert.deepEqual(await page.evaluate(() => window.cart), {
@@ -561,6 +638,51 @@ async function run() {
     assert.equal(checkout.searchParams.get("variantId"), "v0");
     assert.equal(checkout.searchParams.get("live"), "test");
     console.log("구매 화면 옵션 미선택 차단, 색상·사이즈 선택, 장바구니 및 결제 화면에 조합 전달 통과");
+    await page.evaluate(() => window.dispatchEvent(new Event("klb:stock")));
+    await page.waitForFunction(
+      () => document.body.innerText.includes("재고가 변경됐어요") && document.body.innerText.includes("다른 옵션 선택"),
+    );
+    await click("다른 옵션 선택");
+    await click("파랑");
+    await click("M");
+    await page.waitForFunction(
+      () => document.body.innerText.includes("파랑/M") && document.body.innerText.includes("23,000원"),
+    );
+    const savedForDesktop = await page.evaluate(() => window.writes[0]);
+    page = await browser.newPage();
+    page.on("pageerror", (e) => errors.push(String(e)));
+    page.setDefaultTimeout(5000);
+    await page.setViewport({ width: 1440, height: 900, isMobile: false, hasTouch: false });
+    await page.setContent('<div id="app"></div>');
+    await page.evaluate((p) => {
+      window.desktop = true;
+      window.writes = [p];
+      window.fetch = async () => Response.json([]);
+    }, savedForDesktop);
+    await page.addScriptTag({ content: bundle.outputFiles[0].text });
+    await page.evaluate(() => window.buyer("deal"));
+    await page.waitForFunction(() => document.querySelector("#summary")?.innerText.includes("기본가"));
+    await click("빨강");
+    assert.ok(
+      await page.evaluate(() =>
+        [...document.querySelectorAll("button")].some((b) => b.disabled && b.innerText.includes("M (품절)")),
+      ),
+    );
+    await click("S");
+    await page.waitForFunction(
+      () =>
+        document.querySelector("#summary").innerText.includes("20,000원") &&
+        document.body.innerText.includes("남은 수량 3개"),
+    );
+    await page.evaluate(() => window.buyer("single"));
+    await page.waitForFunction(() => document.body.innerText.includes("재고 부족"));
+    await click("3개로 변경");
+    await click("구매하기");
+    assert.equal(
+      new URL(await page.evaluate(() => window.checkout), "https://localhost").searchParams.get("quantity"),
+      "3",
+    );
+    console.log("PC 품절 비활성화·선택 특가와 단일 상품 수량 조정 통과");
     assert.deepEqual(errors, []);
     console.log("지연 응답, 일시정지, 모의 등록, 마이크 없이 옵션 등록 통과");
   } catch (err) {

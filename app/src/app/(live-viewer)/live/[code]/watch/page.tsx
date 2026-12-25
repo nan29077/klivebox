@@ -34,6 +34,7 @@ import { GAME_CHANGED_EVENT } from "@/lib/live/gameEvent";
 import IvsPlayer, { type IvsPlayerHandle } from "@/components/live/IvsPlayer";
 import { detailUrl, EntryPlayer, EntryYouTube, useLiveEntry, youtubeEmbedUrl as getYoutubeEmbedUrl } from "@/components/live/LiveEntry";
 import { useLiveCart } from "@/lib/live/useLiveCart";
+import {usePurchaseStock} from "@/lib/usePurchaseStock";
 import { CART_CHECKOUT_LIMIT } from "@/lib/cartLimits";
 import { liveCartQuestion } from "@/lib/live/cartQuestion";
 import { useAppDialog } from "@/components/shared/AppDialog";
@@ -106,25 +107,26 @@ function broadcastCart(live: LiveData, items: ReturnType<typeof useLiveCart>["ca
   // 같은 옵션을 샵과 방송에서 따로 담은 경우도 재고는 함께 센다.
   const variantCount = new Map<string, number>();
   for (const item of items) {
-    if (item.variant && item.sellerId === live.seller.id && products.has(item.productId)) {
-      const id = item.variant.id;
+    if (item.sellerId === live.seller.id && products.has(item.productId)) {
+      const id = item.variant?.id ?? "product:"+item.productId;
       variantCount.set(id, (variantCount.get(id) ?? 0) + item.quantity);
     }
   }
   const rows = items.map(item => {
     const lp = products.get(item.productId);
     const variant = item.variant;
-    const quantity = variant ? variantCount.get(variant.id) ?? item.quantity : item.quantity;
+    const quantity = variantCount.get(variant?.id ?? "product:"+item.productId) ?? item.quantity;
+    const left=variant?.stock ?? item.product.stock;
     const excluded = item.sellerId !== live.seller.id ? "다른 셀러 상품"
       : !lp ? "이 방송에 없는 상품"
       : liveSaleLabel(lp.saleState) ?? (
         lp.product.hasVariants && !variant ? "옵션 선택 필요"
         : variant && (!lp.product.hasVariants || variant.stock <= 0) ? "옵션 품절"
-        : variant && quantity > variant.stock ? `선택한 옵션 재고 ${variant.stock}개 · 수량 조정 필요`
+        : quantity > left ? `남은 수량 ${left}개 · 수량 조정 필요`
         : null
       );
     const amount = (item.livePrice ?? variant?.price ?? item.product.basePrice) * item.quantity;
-    const atLimit = !!excluded || item.quantity >= 999 || !!(variant && quantity >= variant.stock);
+    const atLimit = !!excluded || item.quantity >= 999 || quantity >= left;
     return { item, amount, excluded, atLimit };
   });
   const order = rows.filter(row => !row.excluded);
@@ -275,6 +277,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   const [showMyPage, setShowMyPage] = useState(false);
   const [pcSelectedProductId, setPcSelectedProductId] = useState<string | null>(null);
   const [pcPurchaseQty, setPcPurchaseQty] = useState(1);
+  const pcInventory=usePurchaseStock(pcSelectedProductId?[pcSelectedProductId]:[],true).get(pcSelectedProductId??"");
   // 상품 구매 창(상품 상세 → 결제)에 넘길 수량 — PC 구매창에서 고른 수량을 그대로 이어간다
   const [buySheetQty, setBuySheetQty] = useState(1);
   // 구매 창을 연 순간의 방송 ID(방송 중일 때만) — 창이 열려 있는 동안 방송이 끝나도 주소가 바뀌지 않게 고정한다
@@ -1134,7 +1137,8 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   );
   const selectedLp = selectedProductId ? live.products.find(p => p.product.id === selectedProductId) : null;
   const pcSelectedLp = pcSelectedProductId ? live.products.find(p => p.product.id === pcSelectedProductId) : null;
-  const pcUnavailable = liveSaleLabel(pcSelectedLp?.saleState);
+  const pcLimit=pcInventory?.variants.length ? Math.max(...pcInventory.variants.map(v=>v.stock)) : pcInventory?.stock ?? 99;
+  const pcUnavailable = liveSaleLabel(pcSelectedLp?.saleState) ?? (pcPurchaseQty>pcLimit ? (pcLimit?"수량을 줄여 주세요":"품절") : null);
   const cart = showCart ? broadcastCart(live, cartItems) : null;
   const pcSubtotal = pcSelectedLp ? Number(pcSelectedLp.livePrice ?? pcSelectedLp.product.basePrice) * pcPurchaseQty : 0;
   const myNickname = session?.user?.name || (session?.user?.email ? session.user.email.split("@")[0] : "익명");
@@ -1950,14 +1954,16 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
                       <div className="flex-1 min-w-0">
                         <p className="text-[13px] text-gray-700 line-clamp-2 leading-snug font-medium">{item.product.name}</p>
                         {item.variant && <p className="mt-0.5 text-xs text-gray-600">{item.variant.name}</p>}
+                        <p className="text-xs text-gray-600">남은 수량 {item.variant?.stock ?? item.product.stock}개</p>
+                        {excluded && item.variant && <a className="inline-block py-2 text-xs underline" href="/cart">장바구니에서 옵션 다시 선택</a>}
                         <p className={`mt-1 text-sm font-bold ${excluded ? "text-slate-500" : "text-gray-900"}`}>
                           {amount.toLocaleString("ko-KR")}원
                         </p>
                         {excluded && <p className="mt-1 text-xs font-semibold text-slate-600">{excluded} · 이번 주문 제외</p>}
                         <div className="flex items-center gap-1.5 mt-1.5">
-                          <button onClick={() => handleCartQtyChange(item.id, item.quantity - 1)}
+                          <button onClick={() => handleCartQtyChange(item.id, Math.min(item.quantity - 1,item.variant?.stock ?? item.product.stock))}
                             aria-label={`${item.product.name} 수량 줄이기`}
-                            disabled={item.quantity <= 1 || !!cartItemLoading}
+                            disabled={item.quantity <= 1 || (item.variant?.stock ?? item.product.stock)<1 || !!cartItemLoading}
                             className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center text-gray-600 hover:bg-gray-100 disabled:opacity-40">
                             <Minus size={11} />
                           </button>
@@ -2155,7 +2161,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
                   <div className="mt-auto pt-5 space-y-3">
                     {/* 수량 */}
                     <div className="flex items-center justify-between">
-                      <span className="text-white/60 text-[13px]">수량</span>
+                      <span className="text-white/60 text-[13px]">수량 {pcInventory && (pcSelectedLp.product.hasVariants ? "· 옵션별 최대 " : "· 남은 수량 ")+pcLimit+"개"}</span>
                       <div className="flex items-center gap-1 bg-white/10 rounded-xl p-1">
                         <button
                           onClick={() => setPcPurchaseQty(q => Math.max(1, q - 1))}
@@ -2167,7 +2173,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
                         <button
                           onClick={() => setPcPurchaseQty(q => Math.min(99, q + 1))}
                           aria-label="수량 늘리기"
-                          disabled={pcPurchaseQty >= 99}
+                          disabled={pcPurchaseQty >= Math.min(99,pcLimit)}
                           className="w-10 h-10 rounded-lg flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10 disabled:opacity-30"
                         ><Plus size={16} /></button>
                       </div>

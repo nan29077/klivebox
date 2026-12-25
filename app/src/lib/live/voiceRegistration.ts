@@ -382,3 +382,36 @@ function interpret(
   if (cmd.stock != null) next = allocate(next, cmd.stock, scope);
   return next;
 }
+
+// 서버에 저장된 실제 판매가와 각 조합을 비교한다. 추가금은 판매가에 이미 반영된다.
+export function matchesRegistration(
+  draft: Pending,
+  saved: {
+    name: string;
+    price: number;
+    stock: number;
+    shippingFee: number;
+    freeShippingThreshold: number | null;
+    variants?: VoiceVariant[];
+    optionGroups?: OptionGroup[];
+  },
+) {
+  return (
+    saved.name === draft.name?.trim() &&
+    saved.price === draft.price &&
+    saved.stock === draft.stock &&
+    saved.shippingFee === draft.shippingFee &&
+    saved.freeShippingThreshold === draft.freeShippingThreshold &&
+    saved.optionGroups?.length === draft.optionGroups?.length &&
+    saved.optionGroups?.every(
+      (g, i) =>
+        g.groupName === draft.optionGroups?.[i].groupName &&
+        JSON.stringify(g.options) === JSON.stringify(draft.optionGroups[i].options),
+    ) &&
+    saved.variants?.length === draft.variants.length &&
+    saved.variants.every(
+      (v, i) =>
+        v.name === draft.variants[i].name && v.stock === draft.variants[i].stock && v.price === draft.variants[i].price,
+    )
+  );
+}

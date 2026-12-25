@@ -2,6 +2,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 import type { Prisma } from "@/generated/prisma";
 import { prisma } from "@/lib/prisma";
+import { OPENAI_API_KEY_SETTING, OPENAI_MODEL_SETTING, openAiConfigFromSettings } from "@/lib/openaiSettings";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 import { roomAuth } from "@/lib/live/hostRoom";
 import { parseManualIds, readManualState } from "@/lib/live/manualLive";
@@ -26,6 +27,18 @@ export async function requireAssistantSeller() {
 }
 
 const wakeKey = (sellerId: string) => `live.assistant.wake.${sellerId}`;
+
+// 매 발화마다 전체 설정을 읽지 않는다. 키·호출어 변경은 다음 요청에 바로 반영한다.
+export async function assistantSettings(sellerId: string) {
+  const key = wakeKey(sellerId);
+  const preview = process.env.NODE_ENV !== "production" && process.env.KLIVEBOX_LOCAL_PREVIEW === "1";
+  const rows = await prisma.setting.findMany({
+    where: { key: { in: preview ? [key] : [key, OPENAI_API_KEY_SETTING, OPENAI_MODEL_SETTING] } },
+    select: { key: true, value: true },
+  });
+  const values = Object.fromEntries(rows.map(r => [r.key, r.value]));
+  return { wakeWord: cleanWakeWord(values[key]), cfg: openAiConfigFromSettings(values) };
+}
 
 /** 셀러가 정한 부르는 말(없으면 "박스야") */
 export async function sellerWakeWord(sellerId: string): Promise<string> {

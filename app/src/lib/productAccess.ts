@@ -3,6 +3,7 @@
 //    취급 = 승인된 내 샵 상품 · 이 셀러 라이브에 올린 상품 · 이 셀러 숏폼에 연결된 상품
 //  - 라이브에 올리기: 판매 중 + (본인 등록 상품 | 관리자 승인 + 승인된 내 샵 상품)
 // 화면에서 고를 수 있는 상품과 같은 기준이라, 정상적으로 쓰던 흐름은 그대로 동작한다.
+import {hasOptionGroups} from "@/lib/purchaseStock";
 import { prisma } from "@/lib/prisma";
 import { sellerCanUseProduct } from "@/lib/partnerProducts";
 import { agencySlotCanUsePartnerProduct } from "@/lib/liveChannel";
@@ -211,8 +212,8 @@ export async function liveProductProblemMessage(sellerId: string, productIds: un
 export type LiveSaleState = "ON" | "SOLD_OUT" | "ENDED" | "WAIT";
 
 /** 시청 화면과 상품 상세는 판매 중인 옵션의 재고를 같은 기준으로 표시한다. */
-export function availableProductStock(product: { totalStock: number; variants: { stock: number }[] }): number {
-  return product.variants.length ? product.variants.reduce((sum, v) => sum + v.stock, 0) : product.totalStock;
+export function availableProductStock(product: { totalStock: number; optionGroups?:string|null; variants: { stock: number }[] }): number {
+  return product.variants.length ? product.variants.reduce((sum, v) => sum + v.stock, 0) : hasOptionGroups(product.optionGroups) ? 0 : product.totalStock;
 }
 
 /**
@@ -232,7 +233,7 @@ export async function liveSaleStates(sellerId: string, productIds: string[]): Pr
       liveProductProblemList(sellerId, ids),
       prisma.product.findMany({
         where: { id: { in: ids } },
-        select: { id: true, totalStock: true, variants: { where: { isActive: true }, select: { stock: true } } },
+        select: { id: true, totalStock: true, optionGroups:true, variants: { where: { isActive: true }, select: { stock: true } } },
       }),
     ]);
     // 승인 대기·담지 않음은 옛 방송 상품일 수 있어 ENDED 로 보지 않는다(주문은 서버가 판단)

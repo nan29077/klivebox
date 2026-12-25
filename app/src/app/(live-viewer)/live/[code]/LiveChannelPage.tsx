@@ -1210,6 +1210,7 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
                     <div className="flex-1 min-w-0">
                       <p className="text-[12.5px] font-bold truncate" style={{ color: BROWN }}>{item.product.name}</p>
                       {item.variant && <p className="text-[10px] text-gray-400 mt-0.5">{item.variant.name}</p>}
+                      <p className="text-xs">{(item.variant?.stock ?? item.product.stock)>0 ? "남은 수량 "+(item.variant?.stock ?? item.product.stock)+"개" : "품절"}</p>
                       <p className="text-[13px] font-extrabold mt-0.5" style={{ color: GOLD }}>{price.toLocaleString()}원</p>
                     </div>
                     <span className="text-[12px] text-gray-400 flex-shrink-0">×{item.quantity}</span>

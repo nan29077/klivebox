@@ -1,5 +1,7 @@
 "use client";
 
+import {availableFor,requested,stockMessage} from "@/lib/purchaseStock";
+import {usePurchaseStock} from "@/lib/usePurchaseStock";
 import { NO_IMAGE } from "@/lib/defaults";
 import { Icon } from '@/components/shared/Icon';
 import { useState, useEffect, useRef } from "react";
@@ -22,6 +24,7 @@ import {
 
 interface CheckoutItem {
   cartItemId?: string;
+  stock?:number;
   // PRODUCT: 카탈로그 상품(Product) / DIRECT: 셀러 일반상품(DirectProduct)
   itemType: "PRODUCT" | "DIRECT";
   productId: string;
@@ -197,6 +200,12 @@ export default function CheckoutClient({
   const [quantity, setQuantity] = useState(item.quantity);
   // 결제할 줄 — 바로 구매는 화면에서 바꾼 수량을 쓴다
   const lines: CheckoutItem[] = isCart ? cartItems! : [{ ...item, quantity }];
+  const inventory=usePurchaseStock(lines.filter(l=>l.itemType!=="DIRECT").map(l=>l.productId));
+  function available(line:CheckoutItem) {
+    const fresh = inventory.get(line.productId);
+    return fresh ? availableFor(fresh,line.variantId) : line.stock ?? 999;
+  }
+  const shortage=lines.some(line=>requested(lines,line)>available(line));
   const [ordering, setOrdering] = useState(false);
   const [shipping, setShipping] = useState({ name: "", phone: "", zipCode: "", address: "", addressDetail: "", memo: "" });
   const [cartDiscount, setCartDiscount] = useState<CartDiscountInfo | null>(null);
@@ -423,6 +432,7 @@ export default function CheckoutClient({
       appAlert("배송 정보를 모두 입력해주세요.");
       return;
     }
+    if(shortage){void appAlert("남은 수량과 옵션을 다시 확인해 주세요.");return;}
     if (!payMethod) {
       appAlert("결제 수단을 선택해주세요.");
       return;
@@ -479,6 +489,7 @@ export default function CheckoutClient({
           setOrdering(false);
           return;
         }
+        window.dispatchEvent(new Event("klb:stock"));
         appAlert(data.error || "주문 생성에 실패했습니다.");
         setOrdering(false);
         return;
@@ -635,6 +646,11 @@ export default function CheckoutClient({
               <div className="flex items-start gap-1">
                 <p className="text-sm font-medium text-gray-900 truncate flex-1">{item.name}</p>
               </div>
+              <p role="status" className="text-xs text-gray-700">{stockMessage(available(item))}{available(item)!==item.stock && " · 재고 변경"}</p>
+              {requested(lines,item)>available(item) && <div className="text-sm font-bold text-red-700">
+                주문 가능 수량을 초과했어요.{" "}
+                <a className="underline" href={isCart ? "/cart" : "/products/"+encodeURIComponent(item.productId)+"?"+new URLSearchParams({sellerId:item.sellerId,...(item.liveStreamId?{live:item.liveStreamId,from:"live"}:{})})}>수량·옵션 다시 선택</a>
+              </div>}
               {item.variantName && (
                 <p className="text-[11px] text-gray-400 mt-0.5">{item.variantName}</p>
               )}
@@ -672,6 +688,7 @@ export default function CheckoutClient({
                   </button>
                   <span className="text-sm font-medium w-6 text-center">{quantity}</span>
                   <button
+                    disabled={quantity>=Math.min(999,available(item))}
                     onClick={() => setQuantity(quantity + 1)}
                     className="p-1.5 text-gray-400 hover:text-gray-600"
                   >
@@ -876,7 +893,7 @@ export default function CheckoutClient({
       <div className="px-4 mt-4 pb-4">
         <button data-strong
           onClick={handleOrder}
-          disabled={ordering || !payMethod}
+          disabled={ordering || !payMethod || shortage}
           className="btn-primary w-full py-4 text-base disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {ordering ? (

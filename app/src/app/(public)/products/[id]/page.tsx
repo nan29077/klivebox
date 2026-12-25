@@ -10,7 +10,7 @@ import { formatPrice } from "@/lib/utils";
 import { ChevronRight, Clock3, Package, Radio, Store, Truck } from "lucide-react";
 import ShareButton from "@/components/shared/ShareButton";
 import SafeImage from "@/components/shared/SafeImage";
-import ProductBuySection from "@/components/shared/ProductBuySection";
+import ProductBuySection, {ChoicePrice,ChoiceStock} from "@/components/shared/ProductBuySection";
 import { liveUnitPrice } from "@/lib/live/priceServer";
 import { LIVE_PRICE_GRACE_MINUTES } from "@/lib/live/price";
 import ProductImageGallery from "@/components/shared/ProductImageGallery";
@@ -312,8 +312,9 @@ export default async function ProductDetailPage({
     </div>
   );
 
-  const withPurchase = (detailBody: React.ReactNode) => catalogView ? (
+  const withPurchase = (detailBody: React.ReactNode, intro?:React.ReactNode) => catalogView ? (
     <>
+      {intro}
       {detailBody}
       <CatalogActionBar
         productId={product.id}
@@ -324,6 +325,7 @@ export default async function ProductDetailPage({
     </>
   ) : (
     <ProductBuySection
+      intro={intro}
       productId={product.id}
       basePrice={displayPrice}
       variants={variants}
@@ -369,10 +371,7 @@ export default async function ProductDetailPage({
       </>
     );
 
-    return (
-      <div className="bg-white text-slate-900 [overflow-wrap:anywhere]" data-product-detail data-testid="voice-product-detail" data-voice-product={hideChrome ? "embedded" : "page"}>
-        {header}
-        {photos.length > 0 && <ProductImageGallery images={photos} productName={product.name} />}
+    const intro = (
         <div className="voice-summary bg-white px-4 py-5 sm:px-6 sm:py-6">
           <div className="voice-heading flex items-center gap-4 sm:gap-6">
             {!photos.length && card && (
@@ -395,7 +394,7 @@ export default async function ProductDetailPage({
               <h1 className="break-keep !text-[clamp(18px,5.2vw,24px)] !font-bold !leading-snug tracking-tight">
                 {product.name}
               </h1>
-              {!catalog && priceBlock}
+              {!catalog && <ChoicePrice>{priceBlock}</ChoicePrice>}
             </div>
           </div>
           {catalog && <div className="mt-4">{priceBlock}</div>}
@@ -422,7 +421,7 @@ export default async function ProductDetailPage({
                 <Package size={17} aria-hidden="true" /> 남은 재고
               </dt>
               <dd className="font-bold tabular-nums">
-                {stock > 0 ? `${stock.toLocaleString("ko-KR")}개` : "품절"}
+                <ChoiceStock stock={stock}/>
               </dd>
             </div>
             <div className="flex items-start justify-between gap-4 py-3.5">
@@ -453,6 +452,11 @@ export default async function ProductDetailPage({
             )}
           </dl>
         </div>
+    );
+    return (
+      <div className="bg-white text-slate-900 [overflow-wrap:anywhere]" data-product-detail data-testid="voice-product-detail" data-voice-product={hideChrome ? "embedded" : "page"}>
+        {header}
+        {photos.length > 0 && <ProductImageGallery images={photos} productName={product.name} />}
         {withPurchase(
           <div className="divide-y divide-slate-100 bg-white px-4 sm:px-6">
             {(product.description?.trim() || product.detailContent?.trim()) && (
@@ -478,7 +482,7 @@ export default async function ProductDetailPage({
                 {refundPolicy && <RefundPolicyBlock text={refundPolicy} />}
               </details>
             )}
-          </div>
+          </div>,intro
         )}
       </div>
     );

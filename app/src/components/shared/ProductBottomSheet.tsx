@@ -1,5 +1,7 @@
 "use client";
 
+import {usePurchaseStock} from "@/lib/usePurchaseStock";
+import {canSelect,stockMessage} from "@/lib/purchaseStock";
 import { Icon } from '@/components/shared/Icon';
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -25,6 +27,7 @@ interface OptionGroup {
 }
 
 interface ProductData {
+  stock:number;
   id: string;
   name: string;
   description: string | null;
@@ -67,7 +70,7 @@ export default function ProductBottomSheet({
   const { status } = useSession();
   const router = useRouter();
   const { appAlert } = useAppDialog();
-  const [product, setProduct] = useState<ProductData | null>(null);
+  const [initialProduct, setProduct] = useState<ProductData | null>(null);
   const [loading, setLoading] = useState(false);
   const [imgIdx, setImgIdx] = useState(0);
   // 단일 flat 선택
@@ -95,24 +98,30 @@ export default function ProductBottomSheet({
     }
   }, [productId]);
 
+  const inventory=usePurchaseStock(productId ? [productId] : []).get(productId ?? "");
+  const product=initialProduct?.id===productId && initialProduct ? inventory ?
+    {...initialProduct,...inventory,basePrice:inventory.basePrice || initialProduct.basePrice} : initialProduct : null;
   // 상품 데이터 fetch
   useEffect(() => {
     if (!productId) { setProduct(null); return; }
     setLoading(true);
+    const controller=new AbortController();
     const params = new URLSearchParams({ id: productId });
     if (sellerId) params.set("sellerId", sellerId);
     if (sellerSlug) params.set("ref", sellerSlug);
-    fetch(`/api/products/public-detail?${params}`)
+    fetch(`/api/products/public-detail?${params}`,{signal:controller.signal,cache:"no-store"})
       .then((r) => r.json())
       .then((d) => {
+        if(controller.signal.aborted) return;
         setProduct(d.error ? null : d);
         // 그룹 선택 배열 초기화
         if (d.optionGroups?.length) {
           setGroupSelections(new Array(d.optionGroups.length).fill(null));
         }
       })
-      .catch(() => setProduct(null))
-      .finally(() => setLoading(false));
+      .catch(() => {if(!controller.signal.aborted) setProduct(null)})
+      .finally(() => {if(!controller.signal.aborted) setLoading(false)});
+    return ()=>controller.abort();
   }, [productId, sellerId, sellerSlug]);
 
   const handleClose = useCallback(() => {
@@ -160,9 +169,10 @@ export default function ProductBottomSheet({
   const ready = requireVariant
     ? isGroupMode
       ? allGroupsSelected && !!effectiveVariant
-      : !!selectedVariantId
+      : !!effectiveVariant
     : true;
 
+  const left=effectiveVariant?.stock ?? product?.stock ?? 0;
   const notifySelectOption = () =>
     appAlert({ title: "옵션 선택", message: "옵션을 선택해 주세요.", type: "highlight" });
 
@@ -170,7 +180,7 @@ export default function ProductBottomSheet({
   // 비회원은 체크아웃·주문 API 가 세션 없이 게스트 주문으로 처리한다.
   const goCheckout = () => {
     setGuestModalOpen(false);
-    if (!product || !effectiveSellerId) return;
+    if (!product || !effectiveSellerId || !ready || left<=0) return;
     const params = new URLSearchParams({
       productId: product.id,
       sellerId: effectiveSellerId,
@@ -408,25 +418,18 @@ export default function ProductBottomSheet({
                     {group.options.map((opt) => {
                       const selected = groupSelections[gi] === opt;
                       // 이 옵션을 선택했을 때 조합되는 variant 재고 확인
-                      const testSelections = [...groupSelections];
-                      testSelections[gi] = opt;
-                      const allSet = testSelections.every((s) => s !== null);
-                      const testName = allSet ? testSelections.join("/") : "";
-                      const testVariant = testName
-                        ? product.variants.find((v) => v.name === testName)
-                        : null;
-                      const outOfStock = allSet && testVariant != null && testVariant.stock <= 0;
+                      const outOfStock = !canSelect(product.variants,groupSelections,gi,opt);
                       return (
                         <button
                           key={opt}
                           type="button"
                           onClick={() => {
-                            if (outOfStock) return;
+                            if (outOfStock && !selected) return;
                             const ns = [...groupSelections];
                             ns[gi] = selected ? null : opt;
                             setGroupSelections(ns);
                           }}
-                          disabled={outOfStock}
+                          disabled={outOfStock && !selected}
                           className={`px-3.5 py-2 text-sm border rounded-xl transition-all ${
                             outOfStock
                               ? "border-gray-100 text-gray-300 bg-gray-50 cursor-not-allowed line-through"
@@ -436,7 +439,7 @@ export default function ProductBottomSheet({
                           }`}
                           style={selected ? { borderColor: themeColor } : {}}
                         >
-                          {opt}
+                          {opt}{outOfStock && " (품절)"}
                         </button>
                       );
                     })}
@@ -470,12 +473,12 @@ export default function ProductBottomSheet({
                           }`}
                           style={selected ? { borderColor: themeColor } : {}}
                         >
-                          {v.name}
+                          {v.name}{outOfStock && " (품절)"}
                           {v.price !== product.basePrice && (
                             <span
                               className={`text-xs ml-1 ${selected ? "text-brand-600" : "text-gray-400"}`}
                             >
-                              ({v.price > product.basePrice ? "+" : ""}
+                              (
                               {formatPrice(v.price)})
                             </span>
                           )}
@@ -525,6 +528,10 @@ export default function ProductBottomSheet({
             className="flex-shrink-0 border-t border-brand-100 bg-white px-4 pt-3"
             style={{ paddingBottom: "max(12px, env(safe-area-inset-bottom))" }}
           >
+            <p role="status" className="mb-2 text-sm font-bold">{ready && formatPrice(displayPrice)+" · "}{stockMessage(left)}
+              {inventory && inventory.stock!==initialProduct?.stock && " · 재고 변경"}
+            </p>
+            {left<=0 && requireVariant && <button className="min-h-10 underline" onClick={()=>{setSelectedVariantId(null);setGroupSelections(product.optionGroups?.map(()=>null)??[])}}>다른 옵션 선택</button>}
             {/* 옵션 미선택 안내 */}
             {requireVariant && !ready && (
               <p className="text-[11px] text-brand-500 mb-2">옵션을 선택해 주세요.</p>
@@ -534,7 +541,7 @@ export default function ProductBottomSheet({
             )}
 
             <div className="flex items-center gap-2">
-              {effectiveSellerId ? (
+              {left<=0 ? <button type="button" disabled className={buyClass}>품절</button> : effectiveSellerId ? (
                 !ready ? (
                   <>
                     <button

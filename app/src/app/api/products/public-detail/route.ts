@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import {availableProductStock} from "@/lib/productAccess";
 
 /**
  * GET /api/products/public-detail?id=xxx&sellerId=yyy&ref=slug
@@ -59,6 +60,7 @@ export async function GET(req: NextRequest) {
       name: product.name,
       description: product.description,
       basePrice: displayPrice,
+      stock: availableProductStock(product),
       comparePrice,
       thumbnail: product.thumbnail,
       images: allImages,

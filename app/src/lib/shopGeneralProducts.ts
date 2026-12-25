@@ -69,7 +69,7 @@ export async function loadGeneralProducts(shop: Shop & { shopNumbering: boolean 
       select: {
         shopNumber: true,
         product: { select: {
-          id: true, name: true, thumbnail: true, basePrice: true, comparePrice: true, totalStock: true,
+          id: true, name: true, thumbnail: true, basePrice: true, comparePrice: true, totalStock: true, optionGroups:true,
           variants: { where: { isActive: true }, select: { stock: true } },
         } },
       },

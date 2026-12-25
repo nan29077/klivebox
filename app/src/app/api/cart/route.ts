@@ -1,6 +1,7 @@
 import type { Prisma } from "@/generated/prisma";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import {hasOptionGroups} from "@/lib/purchaseStock";
 import { prisma } from "@/lib/prisma";
 import { LIVE_ONLY_CLOSED_MSG, liveOnlyOpenIds } from "@/lib/productAccess";
 import { cartLiveOrigin, cartLineLivePrice } from "@/lib/cartLive";
@@ -55,13 +56,14 @@ export async function GET(request: Request) {
         name: item.product.name,
         thumbnail: item.product.thumbnail,
         basePrice: Number(item.product.basePrice),
+        stock:item.product.isActive && !hasOptionGroups(item.product.optionGroups) ? item.product.totalStock : 0,
       },
       variant: item.variant
         ? {
             id: item.variant.id,
             name: item.variant.name,
             price: Number(item.variant.price),
-            stock: item.variant.stock,
+            stock: item.variant.isActive && item.product.isActive && item.variant.productId===item.productId ? item.variant.stock : 0,
           }
         : null,
     })),
@@ -73,13 +75,13 @@ export async function GET(request: Request) {
 async function stockProblem(tx: Prisma.TransactionClient, userId: string, productId: string, variantId: string | null, quantity: number, skipId?: string) {
   const product = await tx.product.findUnique({
     where: { id: productId },
-    select: { isActive: true, totalStock: true, variants: { where: { isActive: true }, select: { id: true, stock: true } } },
+    select: { isActive: true, totalStock: true, optionGroups:true, variants: { where: { isActive: true }, select: { id: true, stock: true } } },
   });
   const variant = product?.variants.find(v => v.id === variantId);
   if (!product?.isActive || (variantId && !variant)) {
     return NextResponse.json({ error: "판매 중인 상품 또는 옵션을 찾을 수 없습니다." }, { status: 400 });
   }
-  if (!variant && product.variants.length) {
+  if (!variant && (product.variants.length || hasOptionGroups(product.optionGroups))) {
     return NextResponse.json({ code: "OPTION_REQUIRED", error: "옵션을 선택해 주세요." }, { status: 400 });
   }
   const other = await tx.cartItem.aggregate({
@@ -143,21 +145,23 @@ export async function PATCH(request: Request) {
   }
 
   const { itemId, quantity, variantId } = await request.json();
-  if (itemId && typeof variantId === "string") {
+  if (typeof itemId==="string" && typeof variantId === "string" && variantId) {
     const userId = session.user!.id;
     return prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
-      const row = await tx.cartItem.findFirst({ where: { id: itemId, userId, variantId: null } });
+      const row = await tx.cartItem.findFirst({ where: { id: itemId, userId } });
       if (!row) return NextResponse.json({ error: "항목을 찾을 수 없습니다." }, { status: 404 });
-      const problem = await stockProblem(tx, userId, row.productId, variantId, row.quantity);
+      const targetQty=quantity ?? row.quantity;
+      if (!Number.isInteger(targetQty) || targetQty<1 || targetQty>999) return NextResponse.json({error:"수량을 확인해 주세요."},{status:400});
+      const problem = await stockProblem(tx, userId, row.productId, variantId, targetQty,row.id);
       if (problem) return problem;
-      const other = await tx.cartItem.findFirst({ where: { userId, productId: row.productId, sellerId: row.sellerId, liveStreamId: row.liveStreamId, variantId } });
+      const other = await tx.cartItem.findFirst({ where: { id:{not:row.id},userId, productId: row.productId, sellerId: row.sellerId, liveStreamId: row.liveStreamId, variantId } });
       if (other) {
-        if (other.quantity + row.quantity > 999) return NextResponse.json({ error: "최대 수량을 초과합니다." }, { status: 400 });
-        await tx.cartItem.update({ where: { id: other.id }, data: { quantity: { increment: row.quantity } } });
+        if (other.quantity + targetQty > 999) return NextResponse.json({ error: "최대 수량을 초과합니다." }, { status: 400 });
+        await tx.cartItem.update({ where: { id: other.id }, data: { quantity: { increment: targetQty } } });
         await tx.cartItem.delete({ where: { id: row.id } });
       } else {
-        await tx.cartItem.update({ where: { id: row.id }, data: { variantId } });
+        await tx.cartItem.update({ where: { id: row.id }, data: { variantId,quantity:targetQty } });
       }
       return NextResponse.json({ success: true });
     });
@@ -172,11 +176,8 @@ export async function PATCH(request: Request) {
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
     const row = await tx.cartItem.findFirst({ where: { id: itemId, userId } });
     if (!row) return NextResponse.json({ error: "항목을 찾을 수 없습니다." }, { status: 404 });
-    // 담은 뒤 재고가 줄었더라도 수량을 줄이는 동작은 허용한다.
-    if (quantity > row.quantity) {
-      const problem = await stockProblem(tx, userId, row.productId, row.variantId, quantity, row.id);
-      if (problem) return problem;
-    }
+    const problem = await stockProblem(tx, userId, row.productId, row.variantId, quantity, row.id);
+    if (problem) return problem;
     await tx.cartItem.update({ where: { id: row.id }, data: { quantity } });
     return NextResponse.json({ success: true });
   });

@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getOpenAiConfig } from "@/lib/openaiSettings";
-import { hearAllowed, requireAssistantSeller, sellerWakeWord } from "@/lib/live/assistantServer";
+import { assistantSettings, hearAllowed, requireAssistantSeller } from "@/lib/live/assistantServer";
 import { transcribeVoice, understandVoice } from "@/lib/live/voiceAi";
 import { VOICE_FIELDS, findWake, isVoiceConfirmation, resolveAnswer, ruleParse } from "@/lib/live/voiceCommand";
 import { isNoise } from "@/lib/live/voiceOptions";
@@ -33,7 +32,7 @@ export async function POST(req: NextRequest) {
     const field = VOICE_FIELDS.find(f => f === asking);
     const awake = form?.get("awake") === "1" || !!field || asking === "options";
 
-    const [cfg, wakeWord] = await Promise.all([getOpenAiConfig(), sellerWakeWord(seller.id)]);
+    const {cfg, wakeWord} = await assistantSettings(seller.id);
     if (!cfg.apiKey) {
       return NextResponse.json({ error: "음성 인식에 쓸 AI 키가 아직 등록되지 않았어요. K 라이브 박스 고객센터로 문의해 주세요." }, { status: 503 });
     }

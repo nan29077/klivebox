@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@/generated/prisma";
 import { prisma } from "@/lib/prisma";
 import { transactionWithRetry } from "@/lib/txRetry";
-import { getOpenAiConfig } from "@/lib/openaiSettings";
+import { parseJsonArray } from "@/lib/utils";
 import { notifyLiveProducts } from "@/lib/live/productEvents";
 import { lockLiveProducts } from "@/lib/live/productLock";
 import { ProductInputError, checkProductName, parsePositivePrice, parseStock } from "@/lib/productInput";
@@ -14,7 +14,7 @@ import { checkVoiceLabel } from "@/lib/live/voiceOptions";
 import { issueVoiceApproval } from "@/lib/live/voiceApproval";
 import { SHOP_TARGET } from "@/lib/live/assistantShared";
 import { startShopLive } from "@/lib/live/shopLive";
-import { cleanPhotoUrl, loadTarget, requireAssistantSeller, saveSellerWakeWord, sellerWakeWord, type AssistantRow } from "@/lib/live/assistantServer";
+import { assistantSettings, cleanPhotoUrl, loadTarget, requireAssistantSeller, saveSellerWakeWord, sellerWakeWord, type AssistantRow } from "@/lib/live/assistantServer";
 
 export const dynamic = "force-dynamic";
 
@@ -75,13 +75,26 @@ export async function GET(req: NextRequest) {
     const { seller, slotNo, error } = await requireAssistantSeller();
     if (error) return error;
     const liveId = (req.nextUrl.searchParams.get("liveId") || "").slice(0, 64);
-    const [wakeWord, cfg, live, shipping, stockDefault] = await Promise.all([
-      sellerWakeWord(seller.id),
-      getOpenAiConfig().catch(() => null),
+    const [{wakeWord,cfg}, live, shipping, stockDefault] = await Promise.all([
+      assistantSettings(seller.id),
       liveId ? loadTarget(liveId, seller.id, prisma, true) : Promise.resolve(null),
       sellerShippingSettings(seller.id),
       prisma.setting.findUnique({ where: {key: "live.assistant.stock." + seller.id}, select: {value:true} }),
     ]);
+    const products = live ? view(live.rows, seller.id) : [];
+    // 저장 직후에만 방금 등록한 방송 상품의 조합을 추가로 대조한다.
+    const verify = req.nextUrl.searchParams.get("verify");
+    const target = verify && products.find(p=>p.productId===verify && p.voice && p.editable);
+    if (target) {
+      const detail = await prisma.product.findUnique({
+        where: {id: target.productId, sellerId: seller.id, isActive:true},
+        select: {optionGroups:true,variants:{where:{isActive:true},orderBy:{sortOrder:"asc"},select:{name:true,stock:true,price:true}}},
+      });
+      if (detail) Object.assign(target, {
+        optionGroups: parseJsonArray(detail.optionGroups),
+        variants: detail.variants.map(v=>({...v,price:Number(v.price)})),
+      });
+    }
     return NextResponse.json({
       sellerId: seller.id,
       wakeWord,
@@ -91,7 +104,7 @@ export async function GET(req: NextRequest) {
       shopSlug: seller.slug,
       canShop: slotNo <= 1,
       live: live ? { status: live.status, platform: live.platform, playbackUrl: live.playbackUrl } : null,
-      products: live ? view(live.rows, seller.id) : [],
+      products,
     });
   } catch (e: any) {
     console.error("[assistant/command GET]", { code: e?.code, message: e?.message });

@@ -18,6 +18,9 @@ const END_SILENCE_MS = { wake: 240, button: 850 } as const;
 const MAX_MS = { wake: 3800, button: 7_000 } as const;
 const MIN_SPEECH_MS = 150;
 const ARM_WAIT_MS = 7_000;
+const fastPause = { name: 300, options: 310, price: 290, stock: 250, shippingFee: 300, confirm: 250 } as const;
+// 짧은 답은 48kHz 기준 3~4프레임. 긴 항목은 호흡과 금액·단위 사이를 기다린다.
+const compoundPause = { name: 680, options: 575, price: 500, stock: 420, shippingFee: 580, confirm: 400 } as const;
 
 function toWav(chunks: Float32Array[], rate: number): Blob {
   const total = chunks.reduce((n, c) => n + c.length, 0);
@@ -61,7 +64,11 @@ function toWav(chunks: Float32Array[], rate: number): Blob {
 export function useVoiceEars(opts: {
   mode: EarMode;
   enabled: boolean;
-  onSegment: (wav: Blob, startedAt: number) => void;
+  onSegment: (wav: Blob, startedAt: number, buffered?: boolean, silenceMs?: number) => void;
+  fast?: boolean;
+  field?: keyof typeof fastPause;
+  speaking?: { current: boolean };
+  onReady?: () => void;
   prompting?: { current: boolean };
   waitingForAnswer?: boolean;
   description?: boolean;
@@ -118,7 +125,9 @@ export function useVoiceEars(opts: {
       noise = 0.008;
     let chunks: Float32Array[] = [];
     const pre: Float32Array[] = [];
+    const tail: Float32Array[] = [];
     function clear() {
+      tail.length = 0;
       pre.length = 0;
       chunks = [];
       capturing.current = false;
@@ -215,6 +224,9 @@ export function useVoiceEars(opts: {
         const context = ctx;
         const rate = context.sampleRate;
         const ms = (FRAME * 1000) / rate;
+        // 44.1kHz와 48kHz 모두 짧은 발화의 종료 대기를 250~350ms에 맞춘다.
+        const shortWait = (target: number) =>
+          Math.max(Math.ceil(250 / ms), Math.min(Math.floor(350 / ms), Math.round(target / ms))) * ms - 0.01;
         const frames = Math.max(2, Math.ceil(PRE_ROLL_MS / ms));
         const source = context.createMediaStreamSource(input);
         node = context.createScriptProcessor(FRAME, 1, 1);
@@ -269,10 +281,20 @@ export function useVoiceEars(opts: {
             recovering = false;
             setState(capturing.current ? "hearing" : "idle");
             if (restored) callbacks.current.onRecovered?.(speech);
+            if (!callbacks.current.prompting?.current) callbacks.current.onReady?.();
           }
           if (callbacks.current.prompting?.current) {
             if (capturing.current || loud || pre.length) clear();
+            // 질문의 끝과 겹친 첫 음절만 보관한다. 안내 단독으로는 녹음을 시작할 수 없다.
+            if (callbacks.current.speaking?.current && callbacks.current.field !== "confirm" && speech) {
+              tail.push(new Float32Array(samples));
+              if (tail.length > Math.ceil(260 / ms)) tail.shift();
+            } else tail.length = 0;
             return;
+          }
+          if (tail.length) {
+            if (speech) pre.push(...tail);
+            tail.length = 0;
           }
           const answering = callbacks.current.waitingForAnswer;
           if (mode === "button" && !answering && !armRef.current) return;
@@ -313,14 +335,28 @@ export function useVoiceEars(opts: {
             silent = 0;
           } else silent += ms;
           // 긴 상품 설명은 중간 숨을 허용하되 지속적인 배경음은 짧게 끊는다.
-          const long = (!answering || callbacks.current.description) && spoke > 1100;
+          const field = callbacks.current.field ?? "confirm";
+          const long =
+            (!answering || callbacks.current.description || field === "options" || field === "shippingFee") &&
+            spoke > 1100;
           const max = long && changes >= 4 ? 10_000 : answering ? 4000 : MAX_MS[mode];
-          if (silent < (long ? 650 : answering ? 520 : END_SILENCE_MS[mode]) && took < max) return;
+          const pause =
+            answering && callbacks.current.fast
+              ? spoke >= (field === "price" || field === "shippingFee" ? 480 : 700)
+                ? compoundPause[field]
+                : shortWait(fastPause[field])
+              : long
+                ? 650
+                : answering
+                  ? 520
+                  : END_SILENCE_MS[mode];
+          if (silent < pause && took < max) return;
           const wav = spoke >= MIN_SPEECH_MS ? toWav(chunks, rate) : null;
           const at = startedAt;
+          const waited = Math.round(silent);
           clear();
           setState("idle");
-          if (wav) callbacks.current.onSegment(wav, at);
+          if (wav) callbacks.current.onSegment(wav, at, false, waited);
         };
         source.connect(node);
         node.connect(context.destination);

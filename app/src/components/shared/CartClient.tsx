@@ -1,5 +1,7 @@
 "use client";
 
+import {availableFor, requested, stockMessage,type SaleOption} from "@/lib/purchaseStock";
+import {usePurchaseStock} from "@/lib/usePurchaseStock";
 import { CART_CHECKOUT_LIMIT, CART_LIMIT_MESSAGE } from "@/lib/cartLimits";
 
 import { NO_IMAGE } from "@/lib/defaults";
@@ -20,7 +22,8 @@ interface CartItem {
   sellerId: string;
   name: string;
   thumbnail: string | null;
-  missingOptions?: { id: string; name: string; stock: number }[];
+  stock:number;
+  options:SaleOption[];
   variantId: string | null;
   variantName: string | null;
   price: number;
@@ -64,6 +67,13 @@ export default function CartClient({ initialItems }: CartClientProps) {
   // 장바구니 할인 설정 per seller
   const [cartDiscounts, setCartDiscounts] = useState<Record<string, CartDiscountInfo | null>>({});
 
+  useEffect(()=>{setItems(initialItems)},[initialItems]);
+  const inventory=usePurchaseStock(items.map(i=>i.productId));
+  const available=(i:CartItem)=>{
+    const fresh=inventory.get(i.productId);
+    return fresh ? availableFor(fresh,i.variantId) : i.stock;
+  };
+  const room=(i:CartItem,variantId=i.variantId,stock=available(i))=>Math.max(0,stock-requested(items.filter(row=>row.id!==i.id),{...i,variantId}));
   const selectedItems = items.filter((i) => selectedIds.has(i.id));
 
   const toggleSelect = (id: string) => {
@@ -157,6 +167,7 @@ export default function CartClient({ initialItems }: CartClientProps) {
         );
         router.refresh();
       } else {
+        window.dispatchEvent(new Event("klb:stock"));
         void appAlert((await res.json()).error || "수량을 변경하지 못했어요.");
       }
     } catch {
@@ -202,8 +213,8 @@ export default function CartClient({ initialItems }: CartClientProps) {
       void appAlert("판매가 끝난 방송 상품이 있어요. 장바구니에서 빼고 주문해 주세요.");
       return;
     }
-    if (lines.some(line => line.missingOptions?.length)) {
-      void appAlert("장바구니에서 필수 옵션을 먼저 선택해 주세요.");
+    if (lines.some(line => requested(lines,line)>available(line))) {
+      void appAlert("재고가 부족하거나 옵션 선택이 필요해요. 수량과 옵션을 확인해 주세요.");
       return;
     }
     setOrdering(true);
@@ -312,6 +323,9 @@ export default function CartClient({ initialItems }: CartClientProps) {
       <div className="px-4 pt-3 space-y-3">
         {items.map((item) => {
           const isSelected = selectedIds.has(item.id);
+          const options=inventory.get(item.productId)?.variants ?? item.options;
+          const left=available(item);
+          const limit=room(item);
           return (
             <div key={item.id} className={cn("bg-white rounded-xl border p-3 transition-all", loading[item.id] && "opacity-60", isSelected ? "border-brand-200" : "border-gray-100 opacity-70")}>
               <div className="flex gap-3">
@@ -345,23 +359,38 @@ export default function CartClient({ initialItems }: CartClientProps) {
                   {item.saleClosed && (
                     <p className="mt-1 text-xs font-semibold text-red-600">방송 전용 상품 판매가 끝났어요</p>
                   )}
-                  {!!item.missingOptions?.length && (
-                    <select aria-label={item.name + " 필수 옵션"} defaultValue="" onChange={async e => {
+                  <p role="status" className="mt-1 text-xs text-gray-700">
+                    {options.length && !item.variantId ? "옵션을 선택해 주세요" : stockMessage(left)}
+                    {left!==item.stock && " · 재고 변경"}
+                    {limit<item.quantity && left>0 && " · 수량 조정 필요"}
+                  </p>
+                  {options.length>0 && (
+                    <select className="my-1 min-h-10 w-full max-w-full rounded-lg border px-1 text-xs" aria-label={item.name + " 필수 옵션"} defaultValue="" onChange={async e => {
                       const select = e.currentTarget;
+                      const v=options.find(o=>o.id===select.value);
+                      if(!v) return;
+                      const quantity=Math.min(item.quantity,room(item,v.id,v.stock));
                       select.disabled = true;
                       try {
                         const res = await fetch("/api/cart", { method: "PATCH", headers: { "Content-Type": "application/json" },
-                          body: JSON.stringify({ itemId: item.id, variantId: select.value }) });
+                          body: JSON.stringify({ itemId: item.id, variantId: select.value,quantity }) });
                         if (!res.ok) throw new Error((await res.json()).error);
                         window.location.reload();
                       } catch (error) {
+                        window.dispatchEvent(new Event("klb:stock"));
                         select.disabled = false;
                         select.value = "";
                         void appAlert(error instanceof Error ? error.message : "옵션을 다시 선택해 주세요.");
                       }
                     }}>
-                      <option value="" disabled>필수 옵션 선택</option>
-                      {item.missingOptions.map(v => <option key={v.id} value={v.id} disabled={v.stock < 1}>{v.name}{v.stock < 1 ? " (품절)" : ""}</option>)}
+                      <option value="" disabled>{item.variantId?"옵션 다시 선택":"필수 옵션 선택"}</option>
+                      {options.map(v=>{
+                        const max=room(item,v.id,v.stock);
+                        const qty=Math.min(item.quantity,max);
+                        return <option key={v.id} value={v.id} disabled={!qty || v.id===item.variantId}>
+                          {v.name} · {(item.listPrice && item.listPrice===v.price ? item.price : v.price).toLocaleString()}원 · {stockMessage(v.stock)}{qty>0 && qty<item.quantity ? " · "+qty+"개로 변경":""}
+                        </option>
+                      })}
                     </select>
                   )}
                   {item.variantName && (
@@ -381,8 +410,8 @@ export default function CartClient({ initialItems }: CartClientProps) {
                   <div className="flex items-center justify-between mt-2">
                     <div className="flex items-center gap-2 bg-gray-50 rounded-lg">
                       <button
-                        onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                        disabled={item.quantity <= 1 || loading[item.id]}
+                        onClick={() => updateQuantity(item.id, Math.min(limit,item.quantity - 1))}
+                        disabled={limit<1 || item.quantity <= 1 || loading[item.id]}
                         className="p-1.5 text-gray-400 hover:text-gray-600 disabled:opacity-30"
                       >
                         <Minus size={14} strokeWidth={1.5} />
@@ -390,7 +419,7 @@ export default function CartClient({ initialItems }: CartClientProps) {
                       <span className="text-sm font-medium w-6 text-center">{item.quantity}</span>
                       <button
                         onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                        disabled={loading[item.id]}
+                        disabled={loading[item.id] || item.quantity>=Math.min(limit,999)}
                         className="p-1.5 text-gray-400 hover:text-gray-600 disabled:opacity-30"
                       >
                         <Icon name="Plus" size={14} strokeWidth={1.5} />

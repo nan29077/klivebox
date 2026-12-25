@@ -1,3 +1,4 @@
+import {lineStock} from "@/lib/purchaseStock";
 import BackLink from "@/components/shared/BackLink";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
@@ -63,36 +64,20 @@ export default async function ShopCartPage({
   const cartItems = await prisma.cartItem.findMany({
     where: { userId: session.user.id as string, sellerId: { in: roomIds } },
     include: {
-      variant: {
-        include: {
-          product: {
-            select: {
-              name: true, thumbnail: true, basePrice: true,
-              shippingFee: true, freeShipping: true, freeShippingThreshold: true,
-            },
-          },
-        },
-      },
+      variant:true,
+      product:{ select:{
+        id:true,name:true,thumbnail:true,basePrice:true,shippingFee:true,freeShipping:true,freeShippingThreshold:true,
+        totalStock:true,isActive:true,optionGroups:true,variants:{where:{isActive:true},orderBy:{sortOrder:"asc"},select:{id:true,name:true,stock:true,price:true}}
+      }},
     },
     orderBy: { createdAt: "desc" },
   });
 
-  const productIds = cartItems.map((i) => i.productId);
-  const products = productIds.length
-    ? await prisma.product.findMany({
-        where: { id: { in: productIds } },
-        select: {
-          id: true, name: true, thumbnail: true, basePrice: true,
-          shippingFee: true, freeShipping: true, freeShippingThreshold: true,
-        },
-      })
-    : [];
-  const productMap = Object.fromEntries(products.map((p) => [p.id, p]));
   // 판매 시간이 끝난 방송 전용 상품은 장바구니에서 미리 알려 준다
   const closedIds = await closedLiveOnlyIds(cartItems);
 
   const baseItems = cartItems.map((item) => {
-    const product = item.variant?.product || productMap[item.productId];
+    const product = item.product;
     return {
       id: item.id,
       productId: item.productId,
@@ -100,6 +85,8 @@ export default async function ShopCartPage({
       sellerName: roomNames.get(item.sellerId),
       name: product?.name || "상품",
       thumbnail: product?.thumbnail || null,
+      stock:lineStock(product,item.variantId),
+      options:product.variants.map(v=>({...v,price:Number(v.price)})),
       variantId: item.variantId,
       variantName: item.variant?.name || null,
       price: Number(item.variant?.price || product?.basePrice || 0),

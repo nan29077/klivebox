@@ -12,6 +12,7 @@ process.env.OPENAI_API_KEY = "sk-simulation-only-000000000000";
 for (const k of Object.keys(process.env)) if (k.startsWith("AWS_")) delete process.env[k];
 
 let SESSION: any = null;
+const sessions=new (require("node:async_hooks").AsyncLocalStorage)();
 let ROOM = "";
 let SAID = "";
 const aiCalls: any[] = [];
@@ -21,7 +22,8 @@ const aiCalls: any[] = [];
   Module._load = function (request: string, ...rest: unknown[]) {
     if (request === "server-only") return {};
     if (request === "next/headers") return { headers: () => new Headers(ROOM ? { "x-klb-live-room": ROOM } : {}), cookies: () => ({ get: () => undefined }) };
-    if (request === "@/lib/auth") return { auth: async () => SESSION, signIn: async () => {}, signOut: async () => {}, handlers: {} };
+    if (request === "./CheckoutClient") return ()=>null;
+    if (request === "@/lib/auth") return { auth: async () => sessions.getStore() ?? SESSION, signIn: async () => {}, signOut: async () => {}, handlers: {} };
     return origLoad.call(this, request, ...rest);
   };
   const React = require("react");
@@ -479,6 +481,78 @@ async function optionOrders() {
     const restored = await read();
     check("미결제 취소 두 번에도 재고 1회 복구", first==="VOIDED" && again==="ALREADY" && restored.totalStock===50 && restored.variants[i].stock===10);
   }
+  // 두 구매자의 요청 컨텍스트를 분리해서 마지막 한 개를 동시에 주문한다.
+  SESSION=session(seller.user);
+  const {matchesRegistration}=require("@/lib/live/voiceRegistration");
+  const {cancelPaidOrderAndRestock}=require("@/lib/orderStock");
+  const checkout=require("@/app/(public)/checkout/page").default;
+  const inventory=require("@/app/api/products/stock/route");
+  let dress=blank();
+  for (const words of ["원피스","빨강 파랑 노랑","23000원","각각 3개","배송비 3000원","파랑 가격 24000원","노랑 추가금 2000원","빨강 재고 3개"]) {
+    const response=(await hear(words,{awake:true,asking:require("@/lib/live/voiceRegistration").missing(dress)[0]})).data;
+    dress=applyAnswer(dress,response.text,response.command);
+  }
+  check("색상별 실판매가와 각각 3개",dress.stock===9 && dress.variants.map(v=>v.price).join(",")==="23000,24000,25000",dress);
+  const createVoice=async(p)=>{
+    const requestId=randomUUID();
+    const approved=(await hear("등록해 줘",{awake:true,draft:{...p,liveId,requestId}})).data.approval;
+    return (await quick({...p,requestId,liveId,basePrice:p.price,approval:approved})).data.product.id;
+  };
+  const id=await createVoice(dress);
+  const one=await createVoice({...single,stock:3});
+  const list=await items(liveId+"&verify="+id);
+  const found=list.data.products.find(p=>p.productId===id);
+  check("저장 후 방송 목록 전체 대조",matchesRegistration(dress,found),found);
+  for(const patch of [{stock:8},{name:"오류"},{price:1},{optionGroups:[]},{variants:found.variants.map(v=>({...v,price:1}))}]){
+    check("저장 결과 불일치 차단",!matchesRegistration(dress,{...found,...patch}));
+  }
+  const snapshot=async()=> (await out(await inventory.GET(new Request("http://localhost/api/products/stock?id="+id)))).data[0];
+  const initial=await snapshot();
+  check("공개 상품 API 재고 9개·가격 3종",initial.stock===9 && initial.variants.every((v,i)=>v.stock===3 && v.price===23000+i*1000));
+  const [red,blue,yellow]=initial.variants;
+  const secondBuyer=await mkUser("BUYER","마지막 재고 구매");
+  await prisma.buyerProfile.create({data:{userId:secondBuyer.id}});
+  SESSION=session(buyer);
+  const put=async(productId,variantId,quantity)=>out(await cart.POST(jreq("/api/cart","POST",{sellerId,productId,variantId,quantity,liveStreamId:liveId})));
+  const lines=async()=> (await out(await cart.GET(new Request("http://localhost/api/cart")))).data.items;
+  const patch=async(itemId,quantity,variantId?)=>out(await cart.PATCH(jreq("/api/cart","PATCH",{itemId,quantity,variantId})));
+  const order=async(variantId,quantity,expectedTotal)=>out(await orders.POST(jreq("/api/orders","POST",{sellerId,
+    items:[{productId:id,variantId,quantity,liveStreamId:liveId,price:1}],shippingName:"재고",shippingPhone:"01000000000",shippingAddress:"서울 시험로 1",expectedTotal})));
+  const pay=async(variantId,quantity=1)=>checkout({searchParams:{productId:id,sellerId,variantId,quantity:String(quantity),live:liveId}});
+  check("단일 상품 신규·누적 담기 제한",(await put(one,null,4)).status===409 && (await put(one,null,2)).status===201 && (await put(one,null,2)).status===409);
+  const simpleRow=(await lines()).find(l=>l.productId===one);
+  check("단일 상품 수량 증가 제한",(await patch(simpleRow.id,4)).status===409 && (await patch(simpleRow.id,3)).status===200);
+  check("원피스 4개 차단, 3개 허용",(await put(id,red.id,4)).status===409 && (await put(id,red.id,3)).status===201);
+  const row=(await lines()).find(l=>l.productId===id);
+  check("옵션 수량 초과와 다른 상품 옵션 차단",(await patch(row.id,4)).status===409 && (await patch(row.id,1,variantId)).status===400);
+  check("미선택·소속 불일치·4개 주문서 차단",(await pay(undefined)).props.role==="alert" && (await pay(variantId)).props.role==="alert" && (await pay(blue.id,4)).props.role==="alert");
+  await prisma.productVariant.update({where:{id:yellow.id},data:{isActive:false}});
+  check("비활성 옵션 주문서·주문 차단",(await pay(yellow.id)).props.role==="alert" && (await order(yellow.id,1,28000)).status===400);
+  await prisma.productVariant.update({where:{id:yellow.id},data:{isActive:true}});
+  const paid=await order(red.id,3,72000);
+  check("빨강 품절, 나머지 색상 6개",paid.status===201 && (await snapshot()).stock===6 && (await snapshot()).variants[0].stock===0,paid);
+  check("품절 옵션 수량 재검사·장바구니 주문서 차단",(await patch(row.id,1)).status===409 && (await checkout({searchParams:{cart:row.id}})).props.role==="alert");
+  check("파랑 재선택·주문서에 24,000원 반영",(await patch(row.id,1,blue.id)).status===200 && (await checkout({searchParams:{cart:row.id}})).props.items?.[0]?.price===24000);
+  await prisma.order.update({where:{id:paid.data.order.id},data:{paymentStatus:"COMPLETED"}});
+  const cancel=()=>cancelPaidOrderAndRestock(paid.data.order.id,{paymentStatus:"REFUNDED"});
+  check("결제 완료 모의 전액 취소 후 재고 한 번만 복원",(await cancel()).restocked && !(await cancel()).restocked && (await snapshot()).stock===9);
+  const held=(await order(yellow.id,2,53000)).data.order;
+  check("추가금 포함 노랑 단가와 마지막 1개",held.items[0].price===25000 && (await snapshot()).variants[2].stock===1);
+  const race=await Promise.all([buyer,secondBuyer].map(u=>sessions.run(session(u),()=>order(yellow.id,1,28000))));
+  const winner=race.find(r=>r.status===201)?.data.order;
+  check("마지막 1개 동시 주문 1건만 성공",race.filter(r=>r.status===201).length===1 && race.some(r=>[400,409].includes(r.status)) && (await snapshot()).variants[2].stock===0,race.map(r=>[r.status,r.data.error]));
+  await voidPendingOrder(winner.id);
+  await voidPendingOrder(held.id);
+  const restoredAll=await snapshot();
+  check("결제 실패 복원 후 각 3개와 총 9개",restoredAll.stock===9 && restoredAll.variants.every(v=>v.stock===3) && (await prisma.product.findUnique({where:{id}})).totalStock===9);
+  await prisma.liveStreamProduct.updateMany({where:{liveStreamId:liveId,productId:{in:[id,colorId]}},data:{livePrice:20000}});
+  check("가격이 서로 다른 옵션에는 특가로 덮어쓰지 않음",(await pay(blue.id)).props.item.price===24000);
+  const deal=(await checkout({searchParams:{productId:colorId,sellerId,variantId,live:liveId}})).props.item;
+  check("같은 가격 옵션은 방송 특가로 주문서 표시",deal.price===20000 && deal.listPrice===23000,deal);
+  const dealResult=await out(await orders.POST(jreq("/api/orders","POST",{sellerId,items:[{productId:colorId,variantId,quantity:1,liveStreamId:liveId,livePrice:20000}],
+    shippingName:"특가",shippingPhone:"01000000000",shippingAddress:"서울 시험로 1",expectedTotal:23000})));
+  check("방송 특가 2만원과 배송비 3천원 주문 확정",dealResult.data.order?.finalAmount===23000 && dealResult.data.order?.items[0].price===20000,dealResult);
+  if(dealResult.data.order) await voidPendingOrder(dealResult.data.order.id);
 }
 
 main().catch((e) => { console.error(e); fail++; }).finally(async () => { await prisma.$disconnect(); process.exit(fail ? 1 : 0); });

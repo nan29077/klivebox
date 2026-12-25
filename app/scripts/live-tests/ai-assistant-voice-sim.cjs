@@ -372,6 +372,27 @@ async function microphone() {
   }
   check(clips.length>before && clips.slice(before).every(wav=>wav.size<4200*32+44),true,"연속 음악과 소음에도 답변 녹음 4.2초 이내");
   cleanup();
+  for (rate of [44100,48000]) {
+    for (const field of ["name","options","price","stock","shippingFee","confirm"]) {
+      await start("wake",{waitingForAnswer:true,field,fast:true});
+      const n=clips.length;
+      speak(.35,4);
+      speak(0,10);
+      const delay=(clips.at(-1).size-44)/32-4*4096*1000/rate;
+      check([clips.length-n,delay>=249 && delay<=350],[1,true],rate+"Hz "+field+" 짧은 답변 무음 "+Math.round(delay)+"ms");
+      cleanup();
+    }
+  }
+  for (const field of ["name","options","price","stock","shippingFee"]) {
+    await start("wake",{waitingForAnswer:true,field,fast:true});
+    const n=clips.length;
+    speak(.35,10);
+    speak(0,4);
+    speak(.28,4);
+    speak(0,12);
+    check(clips.length-n,1,field+" 긴 답변과 단위 사이 341ms 쉼 보존");
+    cleanup();
+  }
 }
 
 function checkCards() {

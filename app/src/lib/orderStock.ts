@@ -52,7 +52,7 @@ export async function reserveStockInTx(tx: Tx, ops: StockOp[]): Promise<void> {
     if (op.variantId) {
       // 옵션 상품은 옵션 재고가 판매 가능 수량의 기준이다.
       const updated = await tx.productVariant.updateMany({
-        where: { id: op.variantId, stock: { gte: op.quantity } },
+        where: { id: op.variantId, productId: op.productId, isActive:true, product:{isActive:true}, stock: { gte: op.quantity } },
         data: { stock: { decrement: op.quantity } },
       });
       if (updated.count !== 1) throw new StockShortageError();
@@ -70,7 +70,7 @@ export async function reserveStockInTx(tx: Tx, ops: StockOp[]): Promise<void> {
     }
 
     const updated = await tx.product.updateMany({
-      where: { id: op.productId, totalStock: { gte: op.quantity } },
+      where: { id: op.productId, isActive:true, variants:{none:{isActive:true}}, totalStock: { gte: op.quantity } },
       data: { totalStock: { decrement: op.quantity } },
     });
     if (updated.count !== 1) throw new StockShortageError();
