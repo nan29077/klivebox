@@ -162,7 +162,7 @@ export default function ProductDetailTabs({
         </div>
       </div>
 
-      <div className="product-tab-panel min-h-[300px]">
+      <div className="product-tab-panel">
         {activeTab === "detail" && (
           <div className="animate-fade-in">
             <div className="px-4 pt-5 pb-2">

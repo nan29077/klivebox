@@ -1,7 +1,8 @@
 "use client";
 
 import { Icon } from '@/components/shared/Icon';
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import ProductActionBar from "./ProductActionBar";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { formatPrice } from "@/lib/utils";
@@ -63,21 +64,6 @@ export default function ProductBuySection({
   isVoice = false,
 }: ProductBuySectionProps) {
   const { status } = useSession();
-  const buyBar = useRef<HTMLDivElement>(null);
-  // 옵션 선택과 기기 안전 영역에 따라 달라지는 구매 바 높이만 페이지 끝에 한 번 확보한다.
-  useEffect(() => {
-    const bar = buyBar.current;
-    const surface = bar?.closest<HTMLElement>(".public-app-surface, .hq-legacy");
-    if (!bar || !surface) return;
-    const syncHeight = () => surface.style.setProperty("--product-buy-height", bar.offsetHeight + "px");
-    syncHeight();
-    const observer = new ResizeObserver(syncHeight);
-    observer.observe(bar);
-    return () => {
-      observer.disconnect();
-      surface.style.removeProperty("--product-buy-height");
-    };
-  }, []);
   const router = useRouter();
   const { appAlert } = useAppDialog();
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null);
@@ -319,7 +305,7 @@ export default function ProductBuySection({
 
       {children}
 
-      <div ref={buyBar} data-product-buy-bar className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[var(--app-w)] bg-white border-t border-gray-200 z-[65] safe-area-bottom">
+      <ProductActionBar className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[var(--app-w)] bg-white border-t border-gray-200 z-[65] safe-area-bottom">
         {requireVariant && !ready && !blockedLabel && (
           <p className="px-4 pt-2 text-[11px] text-gray-500">옵션을 선택해 주세요.</p>
         )}
@@ -334,7 +320,7 @@ export default function ProductBuySection({
         <div className="flex items-center gap-2 p-3">
           {renderButtons("row")}
         </div>
-      </div>
+      </ProductActionBar>
 
       {/* 비회원 구매 모달 */}
       <GuestPurchaseModal

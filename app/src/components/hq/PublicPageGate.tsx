@@ -38,8 +38,9 @@ export default function PublicPageGate({
   if (search?.has("layout") && (pathname === "/support/terms" || pathname === "/support/privacy")) {
     return children;
   }
+  const productDetail = /^\/products\/[^/]+$/.test(pathname);
   const catalogDetail =
-    /^\/products\/[^/]+$/.test(pathname) &&
+    productDetail &&
     !subpageActive &&
     !search?.get("ref") &&
     search?.get("embedded") !== "true" &&
@@ -73,14 +74,14 @@ export default function PublicPageGate({
           className="public-app-surface relative z-10 max-w-[var(--app-w)] mx-auto min-h-screen supports-[height:100dvh]:min-h-[100dvh] shadow-[0_0_40px_rgba(0,0,0,0.08)] lg:shadow-[0_0_0_1px_rgba(20,50,110,0.08),0_16px_56px_rgba(15,35,80,0.14)] pb-[env(safe-area-inset-bottom)]"
         >
           {legacyTop}
-          <main className={shopHome ? undefined : "pb-20"}>{children}</main>
-          {legacyBottom}
+          <main className={shopHome || productDetail ? undefined : "pb-20"}>{children}</main>
+          {!productDetail && legacyBottom}
         </div>
         {legacyOutside}
       </div>
     );
   return (
-    <HqShell config={config} business={business}>
+    <HqShell config={config} business={business} hideFooter={productDetail}>
       <main
         className={`sub-main hq-legacy ${discovery ? "hq-directory-main" : ""} ${pathname.startsWith("/support/") ? "hq-support" : ""}`}
       >

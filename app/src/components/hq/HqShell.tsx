@@ -255,6 +255,7 @@ export default function HqShell({
   design,
   brandMark,
   hideLiveFab = false,
+  hideFooter = false,
 }: {
   config: SiteConfig;
   business: FooterSettings;
@@ -264,6 +265,7 @@ export default function HqShell({
   brandMark?: ReactNode;
   /** 2026-12-02 구매 회원 마이페이지 등 떠 있는 [라이브] 버튼을 두지 않는 화면 */
   hideLiveFab?: boolean;
+  hideFooter?: boolean;
 }) {
 
   return (
@@ -279,7 +281,7 @@ export default function HqShell({
           design={design ?? config.design}
         />
         {children}
-        {!home && <SiteFooter business={business} />}
+        {!home && !hideFooter && <SiteFooter business={business} />}
         {/* 메인(home)은 시작 버튼 줄 안에 [라이브] 버튼이 있어 떠 있는 버튼을 두지 않는다 */}
         {!home && !hideLiveFab && <MainLiveFab />}
       </div>

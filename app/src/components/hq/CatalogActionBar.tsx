@@ -1,4 +1,5 @@
 import Link from "next/link";
+import ProductActionBar from "@/components/shared/ProductActionBar";
 
 /**
  * 브랜드 상품(샵) 상세 하단 버튼 — 보는 사람에 따라 다르게.
@@ -69,8 +70,8 @@ export default function CatalogActionBar({
     );
   }
   return (
-    <div className="fixed bottom-0 left-1/2 z-40 w-full max-w-[800px] -translate-x-1/2 border-t border-gray-100 bg-white/95 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] backdrop-blur">
+    <ProductActionBar catalog className="fixed bottom-0 left-1/2 z-40 w-full max-w-[800px] -translate-x-1/2 border-t border-gray-100 bg-white/95 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+12px)] backdrop-blur">
       <div className="flex gap-2">{content}</div>
-    </div>
+    </ProductActionBar>
   );
 }

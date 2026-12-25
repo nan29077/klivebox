@@ -2,7 +2,7 @@
 
 import { Icon } from '@/components/shared/Icon';
 import { useState, useRef, useCallback, useEffect } from "react";
-import {} from "lucide-react";
+import NoImagePlaceholder from "@/components/shared/NoImagePlaceholder";
 import SafeImage from "@/components/shared/SafeImage";
 
 interface ProductImageGalleryProps {
@@ -80,19 +80,15 @@ export default function ProductImageGallery({
   };
 
   if (images.length === 0) {
-    return (
-      <div className="aspect-[2/1] bg-gray-100 flex items-center justify-center">
-        <span className="text-gray-300 text-lg font-medium">{productName}</span>
-      </div>
-    );
+    return <NoImagePlaceholder className="product-gallery aspect-[2/1]" />;
   }
 
   return (
-    <div className="relative">
+    <div className="product-gallery relative flex flex-col">
       {/* Main Gallery */}
       <div
         ref={scrollRef}
-        className="overflow-x-auto scrollbar-hide snap-x snap-mandatory flex"
+        className="gallery-strip overflow-x-auto scrollbar-hide snap-x snap-mandatory flex"
         style={{ WebkitOverflowScrolling: "touch" }}
         onTouchStart={handleTouchStart}
         onTouchEnd={handleTouchEnd}

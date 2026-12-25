@@ -54,7 +54,9 @@ async function prepare(tx) {
     isManualLive: true, manualLiveProductIds: JSON.stringify([free.id]),
   } });
   const voice = await product(seller, "면 셔츠", 21000, 3000, spoken);
-  const deal = await product(seller, "방송 가방", 32000, 2500, { freeShippingThreshold: 30000 });
+  const deal = await product(seller, "방송 가방", 32000, 2500, {
+    freeShippingThreshold: 30000, thumbnail: "/klivebox/brand/v2-neon-studio/mark.svg",
+  });
   const blue = await tx.productVariant.create({ data: { productId: deal.id, name: "블루", price: 32000, stock: 5 } });
   await tx.productVariant.create({ data: { productId: deal.id, name: "화이트", price: 32000, stock: 0 } });
   const empty = await product(seller, "품절 양말", 5000, 0, { totalStock: 0 });
@@ -130,6 +132,7 @@ async function check(browser, data) {
     const tabs = '[data-testid="shop-product-tabs"] button';
     const labels = ["현재 라이브 중 상품", "지난 방송 상품"];
     await page.waitForSelector(tabs, { visible: true });
+    await page.waitForSelector("main footer", { visible: true });
     assert.deepEqual(await page.$$eval(tabs, (buttons) => buttons.map((button) =>
       button.innerText.replace(/\d+$/, "").trim())), labels, shop.shopName + " 방송 상품 두 탭만 표시");
     await page.waitForSelector(card(p), { visible: true });
@@ -142,6 +145,44 @@ async function check(browser, data) {
     console.log("통과 · 상품 직접 노출 설정", shop.shopDirectExpose ? "켬" : "끔", "· 두 탭 유지, 지난 방송 없음 안내, 현재 방송 복귀");
   }
 
+  async function checkBottom(label) {
+    await page.waitForFunction(() => {
+      const bar = document.querySelector("[data-product-action-bar]");
+      const surface = bar?.closest(".public-app-surface,.hq-legacy");
+      return surface && parseFloat(surface.style.getPropertyValue("--product-buy-height")) === bar.offsetHeight;
+    });
+    const result = await page.evaluate(async () => {
+      await document.fonts.ready;
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const bar = document.querySelector("[data-product-action-bar]").getBoundingClientRect();
+      const end = document.querySelector("#product-tabs") ?? document.querySelector("[data-product-detail]");
+      return {
+        gap: Math.round(bar.top - end.getBoundingClientRect().bottom),
+        footer: !!document.querySelector("main ~ footer"),
+        overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      };
+    });
+    assert(!result.footer && Math.abs(result.gap) <= 2 && result.overflow <= 1, label + " " + JSON.stringify(result));
+    return result.gap;
+  }
+
+  // 셀러샵 쿠키가 있으면 공통 푸터가 원래 생략되므로, 샵에 들어가기 전에 직접 주소로 비교한다.
+  async function checkFooters() {
+    for (const [query, width] of [["", 1280], ["?ref=" + seller.slug, 390], ["?embedded=true", 320], ["?from=live", 390]]) {
+      await page.setViewport({ width, height: 770 });
+      const gaps = [];
+      for (const item of [voice, deal]) {
+        const url = base + "/products/" + item.id + query;
+        const response = await page.goto(url, { waitUntil: "load", timeout: 120000 });
+        assert.equal(response.status(), 200);
+        await page.waitForSelector(item === voice ? "[data-voice-product]" : ".gallery-strip img", { visible: true });
+        gaps.push(await checkBottom(item.name + " " + query));
+      }
+      console.log("통과 · 음성·일반 상품 푸터 제거", query || "직접 주소", width + "px · 하단 간격", gaps);
+    }
+  }
+
   async function openDetail(shop, p, width, dealId = null, reason = null) {
     await page.setViewport({ width, height: 820 });
     // 초기 HTML을 로그인 상태에 맞춰 다시 그린 뒤 카드와 실제 클릭 위치를 확인한다.
@@ -150,6 +191,8 @@ async function check(browser, data) {
       page.waitForResponse((r) => r.url() === base + "/api/auth/session" && r.ok(), { timeout: 120000 }),
     ]);
     assert.equal(response.status(), 200);
+    await page.waitForFunction((slug) => document.cookie.split("; ").some((cookie) =>
+      cookie.startsWith("klb_shop=") && decodeURIComponent(cookie).includes(slug)), {}, shop.slug);
     if (p === free || p === voice) await checkTabs(shop, p);
     await page.waitForSelector(card(p));
     const snapshot = await page.$eval(card(p), (el) => ({
@@ -175,6 +218,7 @@ async function check(browser, data) {
     await press(p, "자세히 보기", card(p) + " a");
     await page.waitForSelector("[data-product-buy-bar]", { visible: true });
     assert.equal(new URL(page.url()).pathname, href.pathname);
+    await checkBottom(p.name + " 셀러샵");
   }
 
   async function purchase(shop, p, width, price, shipping, dealId = null) {
@@ -184,6 +228,7 @@ async function check(browser, data) {
       assert(await page.$$eval("button:disabled", (buttons) => buttons.some((el) => el.innerText.includes("화이트 (품절)"))));
       await press(p, blue.name, "button");
       await page.waitForFunction(() => document.querySelector("[data-product-buy-bar]")?.innerText.includes("선택된 옵션: 블루"));
+      await checkBottom(p.name + " 옵션 선택 후");
       console.log("통과 · 상세에서만 옵션 선택 및 품절 옵션 차단");
     }
     const [added] = await Promise.all([
@@ -210,6 +255,7 @@ async function check(browser, data) {
     assert.deepEqual(summary, [won(price), shipping ? won(shipping) : "무료", won(price + shipping)], p.name);
     console.log("통과 ·", p.name, width + "px · 자세히 보기, 상세에서 담기, 구매하기, 주문서", ...summary);
   }
+  await checkFooters();
   await purchase(manual, free, 320, 18000, 0);
   await purchase(seller, voice, 390, 21000, 3000);
   // 정가는 무료 기준 이상이지만 실제 방송 특가는 미달이므로 배송비가 붙어야 한다.

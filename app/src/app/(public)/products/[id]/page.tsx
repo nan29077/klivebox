@@ -370,7 +370,7 @@ export default async function ProductDetailPage({
     );
 
     return (
-      <div className={`bg-white text-slate-900 [overflow-wrap:anywhere] ${catalogView ? "pb-24" : ""}`} data-testid="voice-product-detail" data-voice-product={hideChrome ? "embedded" : "page"}>
+      <div className="bg-white text-slate-900 [overflow-wrap:anywhere]" data-product-detail data-testid="voice-product-detail" data-voice-product={hideChrome ? "embedded" : "page"}>
         {header}
         {photos.length > 0 && <ProductImageGallery images={photos} productName={product.name} />}
         <div className="voice-summary bg-white px-4 py-5 sm:px-6 sm:py-6">
@@ -534,7 +534,7 @@ export default async function ProductDetailPage({
   );
 
   return (
-    <div className={`animate-fade-in bg-white ${catalogView ? "pb-32" : ""}`}>
+    <div className="animate-fade-in bg-white" data-product-detail>
       {header}
 
       {/* ── Product Images Gallery (Client Component) ── */}
