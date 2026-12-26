@@ -3,7 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { isMissingDbColumnError } from "@/lib/prismaErrors";
 import { isForwardedText } from "@/lib/youtubeChatForward";
 import { pushLiveChat } from "@/lib/live/chatPush";
-import { simulcastVideoId } from "@/lib/simulcast";
+import { getSimulcastSetting, simulcastVideoId } from "@/lib/simulcast";
+import { directYoutubeChatId, moveToNewDirectChat } from "@/lib/youtube/directChat";
 import { chatPollIntervalMs, recordYoutubeQuota, YT_COST, youtubeApiKey } from "@/lib/youtube/quota";
 
 // YouTube 라이브 채팅 → 앱 채팅(LiveChatMessage) 병합 수집 엔드포인트
@@ -85,12 +86,14 @@ async function handleSync(req: NextRequest) {
   });
   if (!live) return NextResponse.json({ error: "라이브를 찾을 수 없습니다." }, { status: 404 });
   if (live.status !== "LIVE") return NextResponse.json({ skipped: "not_live" });
-  // YouTube 방송이거나, 자체 송출을 셀러 YouTube 로 동시 송출 중인 방송만 채팅을 모은다
+  // YouTube 방송이거나, 자체 송출 중 YouTube 로도 나가는 방송(동시 송출 또는 셀러가 프리즘·OBS로 직접 송출)만 채팅을 모은다
   let videoId: string | null = null;
   if (live.platform === "YOUTUBE" && live.externalUrl) videoId = extractYoutubeVideoId(live.externalUrl);
   else if (live.platform === "IVS") videoId = await simulcastVideoId(live.id);
   else return NextResponse.json({ skipped: "not_youtube" });
-  if (!videoId) return NextResponse.json({ skipped: live.platform === "IVS" ? "no_simulcast" : "no_video_id" });
+  const direct = live.platform === "IVS" && !videoId;
+  if (!videoId && !direct) return NextResponse.json({ skipped: "no_video_id" });
+  if (direct && !(await getSimulcastSetting(live.sellerId)).enabled) return NextResponse.json({ skipped: "off" });
 
   // 서비스 공용 키(서비스가 승인받은 YouTube 프로젝트)로만 읽는다 — 셀러 키 입력 불필요
   const apiKey = youtubeApiKey();
@@ -110,9 +113,15 @@ async function handleSync(req: NextRequest) {
   try {
     // 1) liveChatId 확보 (없으면 videos.list 로 activeLiveChatId 조회 후 캐시)
     let liveChatId = live.ytLiveChatId;
-    if (!liveChatId) {
+    let pageToken = live.ytNextPageToken;
+    if (direct) {
+      const found = await directYoutubeChatId(live);
+      if (!found.chatId) return NextResponse.json({ skipped: found.reason });
+      liveChatId = found.chatId;
+      if (found.isNew) pageToken = null;
+    } else if (!liveChatId) {
       const vRes = await fetch(
-        `https://www.googleapis.com/youtube/v3/videos?part=liveStreamingDetails&id=${encodeURIComponent(videoId)}&key=${apiKey}`,
+        `https://www.googleapis.com/youtube/v3/videos?part=liveStreamingDetails&id=${encodeURIComponent(videoId!)}&key=${apiKey}`,
       );
       void recordYoutubeQuota(YT_COST.videosList);
       if (!vRes.ok) return NextResponse.json({ skipped: "video_lookup_failed" });
@@ -129,8 +138,8 @@ async function handleSync(req: NextRequest) {
       maxResults: "200",
       key: apiKey,
     });
-    const isFirstPage = !live.ytNextPageToken;
-    if (live.ytNextPageToken) params.set("pageToken", live.ytNextPageToken);
+    const isFirstPage = !pageToken;
+    if (pageToken) params.set("pageToken", pageToken);
 
     const cRes = await fetch(`https://www.googleapis.com/youtube/v3/liveChat/messages?${params.toString()}`);
     void recordYoutubeQuota(YT_COST.chatList);
@@ -177,6 +186,10 @@ async function handleSync(req: NextRequest) {
       }
     }
 
+    // 직접 송출하던 YouTube 영상이 꺼졌으면, 셀러가 새로 켠 방송이 있는지 보고 그 채팅방으로 옮긴다
+    if (direct && cData.offlineAt && (await moveToNewDirectChat({ ...live, ytLiveChatId: liveChatId }))) {
+      return NextResponse.json({ inserted, hasChat: true });
+    }
     await prisma.liveStream.update({ where: { id: liveId }, data: { ytNextPageToken: nextPageToken } });
     return NextResponse.json({ inserted, hasChat: true });
   } catch (e) {

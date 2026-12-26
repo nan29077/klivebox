@@ -6,6 +6,7 @@ import {
   sendYoutubeChatMessage,
 } from "@/lib/youtubeOAuth";
 import { simulcastVideoId } from "@/lib/simulcast";
+import { directYoutubeChatId } from "@/lib/youtube/directChat";
 
 // 사이트 라이브 채팅 → YouTube 라이브 채팅 전달.
 // 전달 실패는 사이트 채팅 저장에 영향을 주지 않는다.
@@ -80,7 +81,7 @@ export async function forwardSiteChatToYoutube(
       sellerId: true,
     },
   });
-  // 유튜브 링크 방송, 또는 자체 송출(IVS)을 셀러 유튜브로 동시 송출 중인 방송(2026-12-20)
+  // 유튜브 링크 방송, 또는 자체 송출(IVS) 중 유튜브로도 나가는 방송(동시 송출 2026-12-20, 프리즘·OBS 직접 송출 2026-12-26)
   if (!live || live.status !== "LIVE" || (live.platform !== "YOUTUBE" && live.platform !== "IVS")) return;
   if (!live.ytChatForward) return;
   if (!underRateLimit(liveId)) return;
@@ -90,12 +91,14 @@ export async function forwardSiteChatToYoutube(
   const accessToken = await getValidYoutubeAccessToken(live.sellerId);
   if (!accessToken) return; // 셀러 YouTube OAuth 미연결
 
-  // 자체 송출은 동시 송출로 만든 유튜브 방송이 있을 때만(없으면 보낼 곳이 없다)
-  const simulcastId = live.platform === "IVS" ? await simulcastVideoId(liveId) : null;
-  if (live.platform === "IVS" && !simulcastId) return;
-
   // liveChatId: 채팅 폴링(youtube-sync)이 캐시해둔 값 우선, 없으면 OAuth로 조회 후 캐시
   let liveChatId = live.ytLiveChatId;
+  const simulcastId = live.platform === "IVS" ? await simulcastVideoId(liveId) : null;
+  // 자체 송출인데 동시 송출이 없으면 셀러가 직접 켠 유튜브 방송의 채팅방으로 보낸다(없으면 보낼 곳이 없다)
+  if (live.platform === "IVS" && !simulcastId) {
+    liveChatId = (await directYoutubeChatId({ id: liveId, sellerId: live.sellerId, ytLiveChatId: live.ytLiveChatId })).chatId;
+    if (!liveChatId) return;
+  }
   if (!liveChatId) {
     const videoId = simulcastId ?? (live.externalUrl ? extractYoutubeVideoId(live.externalUrl) : null);
     if (!videoId) return;

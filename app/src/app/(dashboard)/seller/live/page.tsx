@@ -71,6 +71,7 @@ interface LiveStream {
   ivsStreamId?: string | null; // 자체 송출 영상이 들어온 적이 있으면 값이 있다
   showPastInShop?: boolean;
   ytChatForward?: boolean;
+  ytLink?: boolean; ytChatLinked?: boolean; // 자체 송출 방송의 YouTube 연동 켜짐·채팅방 연결 여부
   fbChatForward?: boolean; fbLastError?: string | null;
   rtmpUrl: string | null; streamKey: string | null;
   platform: "YOUTUBE" | "FACEBOOK" | "INSTAGRAM" | "TIKTOK" | "IVS" | null;
@@ -2518,14 +2519,14 @@ function LiveCard({ live, onAction, actionLoading, onDetail, productControls, on
                 <Icon name="Tag" size={12} /> 쿠폰 관리
               </button>
             )}
-            {/* 자체 송출도 YouTube 동시 송출 중이면 같은 방식으로 전달한다(2026-12-20) */}
+            {/* 자체 송출도 YouTube 로 함께 나가면 같은 방식으로 전달한다(동시 송출 2026-12-20, 직접 송출 2026-12-26) */}
             {(live.platform === "YOUTUBE" || live.platform === "IVS") && (
               <button
                 onClick={() => onAction("toggle_yt_forward", live.id, { enabled: !live.ytChatForward })}
                 disabled={isLoading}
                 data-testid="live-yt-forward"
                 title={live.platform === "IVS"
-                  ? "YouTube 동시 송출 중일 때 사이트 채팅을 YouTube 라이브 채팅으로 전달합니다 (연결된 YouTube 계정 명의로 게시)"
+                  ? "YouTube로도 방송 중일 때 사이트 채팅을 YouTube 라이브 채팅으로 전달합니다 (송출 설정에서 YouTube 연동을 켜야 해요)"
                   : "사이트 채팅을 YouTube 라이브 채팅으로 전달합니다 (연결된 YouTube 계정 명의로 게시)"}
                 className={buttonClass("secondary", "sm", { className: `h-9 text-[12px] gap-1 ${live.ytChatForward ? "border-brand-300 bg-brand-50 text-brand-800 hover:bg-brand-100" : ""}` })}
               >
@@ -2585,6 +2586,12 @@ function LiveCard({ live, onAction, actionLoading, onDetail, productControls, on
       {live.status === "LIVE" && live.platform === "YOUTUBE" && (
         <p className="mt-1.5 text-[11px] text-gray-400 leading-relaxed">
           YT채팅전달: K LIVE BOX 채팅을 연결된 YouTube 계정 이름으로 YouTube 라이브 채팅에도 올립니다.
+        </p>
+      )}
+      {live.status === "LIVE" && live.platform === "IVS" && live.ytLink && (
+        <p className="mt-1.5 text-[11px] text-gray-500 leading-relaxed" data-testid="live-yt-chat-state">
+          {live.ytChatLinked ? "YouTube 채팅과 이어졌어요." : "YouTube 방송을 찾는 중이에요(최대 1분)."}
+          {!live.ytChatForward && " YT채팅전달이 꺼져 있어 우리 채팅은 YouTube로 올라가지 않아요."}
         </p>
       )}
       {live.status === "LIVE" && live.platform === "FACEBOOK" && (
@@ -2965,7 +2972,7 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard, mobile }
         {mobile && <div role="status" className={`rounded-2xl border p-3.5 text-xs leading-relaxed break-keep ${appActive || signal?.live ? "bg-amber-50 text-amber-950 border-amber-200" : "bg-brand-50 text-brand-800 border-brand-100"}`}>
           <p className="flex items-center gap-1.5 text-[13px] font-bold">
             <Monitor size={16} className="shrink-0"/>
-            {appActive ? "K-LIVE 앱이 연결 중이거나 송출 중입니다" : signal?.live ? "이미 송출 신호를 받고 있습니다" : "영상은 한 곳에서만 보내 주세요"}
+            {appActive ? "K-LIVE 앱이 연결 중이거나 송출 중입니다" : signal?.live ? "이미 송출 신호를 받고 있습니다" : "K LIVE BOX 서버에는 한 곳에서만 보내 주세요"}
           </p>
           <p className="mt-1">같은 채널에서 K-LIVE 앱과 PRISM·OBS(RTMPS)를 동시에 시작할 수 없습니다. 앱 송출 중에도 PC에서 채팅·상품·효과를 관리할 수 있어요.</p>
           <details className="mt-1.5">
@@ -2973,6 +2980,7 @@ function IvsStreamSetupModal({ live, onClose, onSaved, copyToClipboard, mobile }
             <p>기존 프로그램에서 송출을 멈추고 ‘송출 신호 없음’을 확인하세요. K-LIVE 앱에서 ‘방송 종료’를 누르면 공개 방송도 끝납니다. 새로 연결할 때 키를 재발급할 필요는 없어요.</p>
           </details>
         </div>}
+        <SimulcastToggle compact liveId={live.status === "LIVE" ? live.id : undefined} onChanged={onSaved} />
         {mobile&&useApp?<><GetApp compact/><p className="text-sm leading-relaxed text-slate-600">앱 하단의 ‘QR 연결’로 아래 QR을 스캔하거나 같은 계정과 방송실을 선택하세요. {live.status === "LIVE" ? "해당 방송의 ‘송출 연결’을 누르면 기존 방송에 연결됩니다." : "앱에서 시작하면 영상 신호를 확인한 뒤 방송이 공개됩니다."}</p><PairPanel liveId={live.id}/></>:<>
         {!mobile && <div className="rounded-2xl border-2 border-brand-200 bg-gradient-to-r from-brand-50 to-brand-100/40 p-4 flex items-start gap-3">
           <Icon name="Lightbulb_icon" size={26} className="flex-shrink-0" />

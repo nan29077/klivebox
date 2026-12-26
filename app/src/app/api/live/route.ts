@@ -14,7 +14,7 @@ import { LIVE_PRICE_GRACE_MINUTES, livePriceWindowOpen, shownLivePrice } from "@
 import { lockLiveProducts } from "@/lib/live/productLock";
 import { liveProductEvents, notifyLiveProducts, publishLivePause, recentChatEffects } from "@/lib/live/productEvents";
 import { viewerLivePrices, livePriceIssues } from "@/lib/live/priceServer";
-import { startSimulcast } from "@/lib/simulcast";
+import { getSimulcastSetting, startSimulcast } from "@/lib/simulcast";
 import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { notifyLiveStartToFollowers, type LiveNotifyResult } from "@/lib/liveNotify";
@@ -392,6 +392,8 @@ export async function GET(req: NextRequest) {
   // 예정·진행 방송의 특가 중 지금 규칙에 안 맞아 결제 때 빠지는 것(예: 나중에 들어온 인터넷 최저가로 몰 회원가가 더 낮아짐)을 알려 준다
   const openRows = lives.filter((l) => l.status === "LIVE" || l.status === "SCHEDULED").flatMap((l) => l.products);
   const priceIssues = await livePriceIssues(seller.id, openRows);
+  // YouTube 연동을 켠 자체 송출 방송: 채팅방과 이어졌는지 함께 알려 준다
+  const ytLinkOn = lives.some((l) => l.platform === IVS_PLATFORM && l.status === "LIVE") && (await getSimulcastSetting(seller.id)).enabled;
   return NextResponse.json({
     roomId: seller.id,
     roomTitle: await readRoomTitle(seller.id),
@@ -399,6 +401,7 @@ export async function GET(req: NextRequest) {
       ...l,
       streamKey: l.platform === "IVS" ? null : l.streamKey,
       ...(l.platform === "FACEBOOK" ? { fbChatForward: fbFlags[l.id]?.forward ?? true, fbLastError: fbFlags[l.id]?.lastError ?? null } : {}),
+      ...(l.platform === IVS_PLATFORM && l.status === "LIVE" ? { ytLink: ytLinkOn, ytChatLinked: ytLinkOn && !!l.ytLiveChatId } : {}),
       products: l.products.map(p => ({
         ...p, product: { ...p.product, basePrice: Number(p.product.basePrice), comparePrice: p.product.comparePrice ? Number(p.product.comparePrice) : null }, livePrice: p.livePrice ? Number(p.livePrice) : null,
         livePriceIssue: (l.status === "LIVE" || l.status === "SCHEDULED") && p.livePrice ? priceIssues.get(p.productId) ?? null : null,

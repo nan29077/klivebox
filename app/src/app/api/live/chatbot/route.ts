@@ -10,6 +10,7 @@ import { withForwardPrefix } from "@/lib/youtubeChatForward";
 import { isMissingDbColumnError } from "@/lib/prismaErrors";
 import { youtubeQuotaRatio } from "@/lib/youtube/quota";
 import { simulcastVideoId } from "@/lib/simulcast";
+import { directYoutubeChatId } from "@/lib/youtube/directChat";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 import { FB_MESSAGE_PREFIX } from "@/lib/livePlatform";
 
@@ -166,10 +167,12 @@ async function handleTick(req: NextRequest) {
 
   // ── YouTube 채팅 수집 (youtube-sync 가 저장한 메시지 — 키워드 감지에만 사용)
   let ytMsgs: IncomingMsg[] = [];
-  // YouTube 방송이면 그 영상, 자체 송출이면 YouTube 동시 송출 영상(있을 때)
+  // YouTube 방송이면 그 영상, 자체 송출이면 YouTube 동시 송출 영상(있을 때) 또는 셀러가 직접 켠 YouTube 방송의 채팅방
   const videoId = live.platform === "IVS" ? await simulcastVideoId(live.id) : live.externalUrl ? extractYoutubeVideoId(live.externalUrl) : null;
+  const directChatId = live.platform === "IVS" && !videoId ? (await directYoutubeChatId(live)).chatId : null;
+  if (directChatId) ytLiveChatId = directChatId;
   if (isNewLive) ytSeen.delete(live.id);
-  if (!isNewLive && videoId) {
+  if (!isNewLive && (videoId || directChatId)) {
     const seen = ytSeen.get(live.id) ?? new Set<string>();
     if (!ytSeen.has(live.id)) ytSeen.set(live.id, seen);
     const rows = await prisma.liveChatMessage.findMany({
@@ -310,12 +313,12 @@ async function handleTick(req: NextRequest) {
   let ytSent = 0;
   // YouTube 채팅 쓰기는 1건에 50단위로 비싸서, 서비스 쿼터가 70% 넘게 쓰였으면 앱 채팅에만 보낸다.
   const ytWriteAllowed = (await youtubeQuotaRatio()) < 0.7;
-  if (toSend.length > 0 && config.youtubeSendEnabled && videoId && ytWriteAllowed) {
+  if (toSend.length > 0 && config.youtubeSendEnabled && (videoId || directChatId) && ytWriteAllowed) {
     let accessToken = await getValidYoutubeAccessToken(seller.id);
     if (accessToken) {
       // API 키 폴링으로 확보한 liveChatId 재사용, 없으면 OAuth 로 조회
       let chatId = ytLiveChatId;
-      if (!chatId) {
+      if (!chatId && videoId) {
         chatId = await fetchLiveChatIdWithToken(videoId, accessToken);
         if (chatId) ytLiveChatId = chatId;
       }

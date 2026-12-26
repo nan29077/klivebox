@@ -116,6 +116,8 @@ export async function startSimulcast(liveStreamId: string): Promise<{ started: b
   } catch (e) {
     const msg = (e as Error).message || "동시 송출을 시작하지 못했어요.";
     console.error("[simulcast] 시작 실패", liveStreamId, msg);
+    // 시작하지 못한 YouTube 방송의 채팅방이 남아 있으면 셀러가 직접 켠 방송의 채팅방을 찾지 못한다
+    await prisma.liveStream.updateMany({ where: { id: liveStreamId }, data: { ytLiveChatId: null, ytNextPageToken: null } }).catch(() => {});
     await prisma.liveSimulcast.updateMany({ where: { liveStreamId }, data: { status: "FAILED", error: msg.slice(0, 500) } }).catch(() => {});
     return { started: false, reason: msg };
   }
@@ -189,6 +191,15 @@ export async function stopSimulcast(liveStreamId: string) {
     await prisma.liveSimulcast.update({ where: { liveStreamId }, data: { status: s.status === "FAILED" ? "FAILED" : "ENDED", endedAt: new Date() } });
   } catch (e) {
     if ((e as Error).message) console.error("[simulcast] 종료 처리 실패", liveStreamId, (e as Error).message);
+  }
+}
+
+/** 우리 서버가 이 방송을 YouTube 로 중계하는 중인지(준비 중 포함) */
+export async function simulcastRunning(liveStreamId: string): Promise<boolean> {
+  try {
+    return !!(await prisma.liveSimulcast.findFirst({ where: { liveStreamId, status: { in: ["STARTING", "LIVE"] } }, select: { liveStreamId: true } }));
+  } catch {
+    return false;
   }
 }
 

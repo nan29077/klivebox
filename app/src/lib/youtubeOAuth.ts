@@ -134,26 +134,32 @@ export async function fetchMyYoutubeChannel(accessToken: string): Promise<{ chan
   }
 }
 
-// OAuth 토큰으로 현재 진행 중인 내 방송 조회 (liveBroadcasts.list broadcastStatus=active)
-export async function fetchMyActiveBroadcast(accessToken: string): Promise<{ videoId: string; title: string; liveChatId: string | null } | null> {
+export type ActiveBroadcast = { videoId: string; title: string; liveChatId: string | null };
+
+// OAuth 토큰으로 현재 진행 중인 내 방송 조회 (liveBroadcasts.list broadcastStatus=active). "live" 상태인 방송이 앞에 온다.
+export async function fetchMyActiveBroadcasts(accessToken: string): Promise<ActiveBroadcast[]> {
   try {
     const res = await fetch(
       "https://www.googleapis.com/youtube/v3/liveBroadcasts?part=id,snippet,status&broadcastStatus=active&broadcastType=all&maxResults=5",
       { headers: { Authorization: `Bearer ${accessToken}` } },
     );
     void recordYoutubeQuota(YT_COST.broadcastsList);
-    if (!res.ok) return null;
+    if (!res.ok) return [];
     const data = await res.json();
-    const item = (data.items || []).find((b: any) => b.status?.lifeCycleStatus === "live") || data.items?.[0];
-    if (!item?.id) return null;
-    return {
-      videoId: item.id,
-      title: item.snippet?.title || "",
-      liveChatId: item.snippet?.liveChatId ?? null,
-    };
+    const items = ((data.items || []) as any[]).filter((b) => b?.id);
+    const isLive = (b: any) => b.status?.lifeCycleStatus === "live";
+    return [...items.filter(isLive), ...items.filter((b) => !isLive(b))].map((b) => ({
+      videoId: b.id,
+      title: b.snippet?.title || "",
+      liveChatId: b.snippet?.liveChatId ?? null,
+    }));
   } catch {
-    return null;
+    return [];
   }
+}
+
+export async function fetchMyActiveBroadcast(accessToken: string): Promise<ActiveBroadcast | null> {
+  return (await fetchMyActiveBroadcasts(accessToken))[0] ?? null;
 }
 
 // OAuth 토큰으로 videoId → activeLiveChatId 조회

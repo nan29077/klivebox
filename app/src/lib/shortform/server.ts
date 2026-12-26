@@ -2,7 +2,7 @@ import "server-only";
 // 숏폼 서버 공용 — 준비 여부, 권한, 화면용 데이터(상품·할인 포함), 성과 집계, 미리보기 예시.
 import { randomBytes } from "crypto";
 import { NextResponse } from "next/server";
-import { studioAuth as auth } from "@/lib/live/hostRoom";
+import { roomAuth, studioAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { isMissingDbColumnError } from "@/lib/prismaErrors";
 import { sellerProfileImage } from "@/lib/sellerLive";
@@ -41,13 +41,14 @@ export async function shortformErrorResponse(e: unknown) {
 }
 
 // ── 권한 ────────────────────────────────────────────────────────
-export async function sessionUser() {
-  const s = await auth();
+export async function sessionUser(anyRoom = false) {
+  const s = await (anyRoom ? roomAuth() : auth());
   const u = s?.user as { id?: string; role?: string; name?: string } | undefined;
   return u?.id ? { id: u.id, role: u.role ?? "BUYER", name: u.name ?? "" } : null;
 }
-export async function requireSellerProfile() {
-  const u = await sessionUser();
+/** anyRoom: 채널 방송실 1뿐 아니라 2~5에서도 쓰는 설정(방송실별 YouTube 연동 등) */
+export async function requireSellerProfile(anyRoom = false) {
+  const u = await sessionUser(anyRoom);
   if (!u) throw new ShortformError("로그인이 필요해요.", 401);
   if (u.role !== "SELLER") throw new ShortformError("셀러만 사용할 수 있어요.", 403);
   // 인플루언서(셀러 승인 전)는 숏폼 스튜디오를 쓰지 않는다 (2026-11-22)
