@@ -1,6 +1,6 @@
 import {lineStock, requested} from "@/lib/purchaseStock";
 import Link from "next/link";
-import { cartLiveOrigin } from "@/lib/cartLive";
+import { cartSessions } from "@/lib/cartLive";
 import { CART_CHECKOUT_LIMIT, CART_LIMIT_MESSAGE } from "@/lib/cartLimits";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
@@ -28,7 +28,7 @@ export default async function CheckoutPage({
     options?: string;
     /** 숏폼에서 바로 구매한 경우 숏폼 연결 상품 ID — 숏폼 전용 할인 적용 */
     sf?: string;
-    /** 방송 화면에서 구매한 경우 방송 ID — 방송 특가 적용(방송 중 + 종료 후 30분) */
+    /** 방송 화면에서 구매한 경우 방송 ID — 방송 특가 적용(방송 중 + 종료 후 24시간) */
     live?: string;
     /** 2026-12-09 장바구니 결제 — 장바구니 줄 id 목록(쉼표). 같은 셀러 상품만, 회원만 */
     cart?: string;
@@ -67,7 +67,9 @@ export default async function CheckoutPage({
         })
       : [];
     if (!rows.length || rows.length !== ids.length) return invalidCart("장바구니가 변경됐어요. 상품을 다시 확인해 주세요.");
+    const sessions = await cartSessions(rows);
     for (const row of rows) {
+      if (sessions.get(row.id)?.closed) return invalidCart("해당 방송의 판매 기간이 끝났거나 판매가 중지됐어요.");
       const left=lineStock(row.product,row.variantId);
       if(requested(rows,row)>left) return invalidCart(row.product.name+" · "+(left?"남은 수량 "+left+"개":"품절 또는 옵션 변경")+" · 수량이나 옵션을 다시 선택해 주세요.");
     }
@@ -87,6 +89,7 @@ export default async function CheckoutPage({
           : null;
         return {
           itemType: "PRODUCT" as const,
+          sessionInfo: sessions.get(r.id),
           cartItemId: r.id, stock:lineStock(r.product,r.variantId),
           productId: r.product.id,
           name: r.product.name,
@@ -224,8 +227,11 @@ export default async function CheckoutPage({
   const productLive = !productSf && live
     ? await liveUnitPrice({ sellerId: seller.id, productId: product.id, unitPrice, liveStreamId: live })
     : null;
-  const origin = productLive?.liveStreamId ?? (!productSf && live ? await cartLiveOrigin(live, seller.id, product.id) : null);
-  if (live && !productSf && !origin) {
+  const origin = !productSf && live ? live : null;
+  const sessionInfo = origin ? (await cartSessions([{
+    id:product.id, sellerId:seller.id, productId:product.id, liveStreamId:origin,
+  }])).get(product.id) : null;
+  if (origin && (!sessionInfo || sessionInfo.closed)) {
     return <div role="alert" className="mx-auto max-w-md px-5 py-20 text-center">방송 상품을 확인하지 못했어요. 방송에서 상품을 다시 선택해 주세요.</div>;
   }
   const price = productSf ? productSf.price : productLive ? productLive.price : unitPrice;
@@ -243,6 +249,7 @@ export default async function CheckoutPage({
     shortFormItemId: productSf?.shortFormItemId ?? null,
     shortformRate: productSf?.rate ?? null,
     listPrice: productSf || productLive ? unitPrice : null,
+    sessionInfo,
     liveStreamId: origin,
     livePrice: productLive?.price ?? null,
     quantity: qty,

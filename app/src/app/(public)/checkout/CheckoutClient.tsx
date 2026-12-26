@@ -1,5 +1,7 @@
 "use client";
 
+import { SessionLabel, type CartSession } from "@/components/shared/CartGroups";
+import { QuantityStepper } from "@/components/shared/CartItemActions";
 import {availableFor,requested,stockMessage} from "@/lib/purchaseStock";
 import {usePurchaseStock} from "@/lib/usePurchaseStock";
 import { NO_IMAGE } from "@/lib/defaults";
@@ -7,7 +9,7 @@ import { Icon } from '@/components/shared/Icon';
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import {ArrowLeft, Minus, CreditCard, Landmark, Globe, X} from 'lucide-react';
+import {ArrowLeft, CreditCard, Landmark, Globe, X} from 'lucide-react';
 import SafeImage from "@/components/shared/SafeImage";
 import { useAppDialog } from "@/components/shared/AppDialog";
 import ShippingForm from "@/components/shared/ShippingForm";
@@ -24,6 +26,7 @@ import {
 } from "@/lib/aronCurrency";
 
 interface CheckoutItem {
+  sessionInfo?:CartSession|null;
   cartItemId?: string;
   stock?:number;
   // PRODUCT: 카탈로그 상품(Product) / DIRECT: 셀러 일반상품(DirectProduct)
@@ -642,10 +645,11 @@ export default function CheckoutClient({
       )}
 
       <div className="px-4 pt-4 space-y-2">
+        {item.sessionInfo && <h2 className="text-sm font-bold text-brand-800"><SessionLabel session={item.sessionInfo}/></h2>}
         {lines.map((item, lineIdx) => (
         <div key={`${item.productId}-${item.variantId ?? ""}-${lineIdx}`} className="bg-white rounded-xl border border-gray-100 p-3" data-testid="checkout-line">
           <div className="flex gap-3">
-            <Link href={`/products/${item.productId}`} className="flex-shrink-0">
+            <Link href={`/products/${item.productId}?`+new URLSearchParams({sellerId:item.sellerId,...(item.liveStreamId?{live:item.liveStreamId}:{})})} className="flex-shrink-0">
               <div className="w-20 h-20 rounded-lg overflow-hidden bg-gray-100">
                 <SafeImage placeholder={NO_IMAGE} src={item.thumbnail} alt={item.name} width={80} height={80} fallbackText="No Img" />
               </div>
@@ -686,24 +690,9 @@ export default function CheckoutClient({
               {isCart ? (
                 <p className="text-[11px] text-gray-500 mt-2">수량 {item.quantity}개</p>
               ) : (
-              <div className="flex items-center mt-2">
-                <div className="flex items-center gap-2 bg-gray-50 rounded-lg">
-                  <button
-                    onClick={() => setQuantity(Math.max(1, quantity - 1))}
-                    disabled={quantity <= 1}
-                    className="p-1.5 text-gray-400 hover:text-gray-600 disabled:opacity-30"
-                  >
-                    <Minus size={14} strokeWidth={1.5} />
-                  </button>
-                  <span className="text-sm font-medium w-6 text-center">{quantity}</span>
-                  <button
-                    disabled={quantity>=Math.min(999,available(item))}
-                    onClick={() => setQuantity(quantity + 1)}
-                    className="p-1.5 text-gray-400 hover:text-gray-600"
-                  >
-                    <Icon name="Plus" size={14} strokeWidth={1.5} />
-                  </button>
-                </div>
+              <div className="flex min-h-12 items-center">
+                <QuantityStepper name={item.name} quantity={quantity} onChange={setQuantity}
+                  disabled={ordering} canIncrease={quantity<available(item)}/>
               </div>
               )}
             </div>
@@ -911,6 +900,8 @@ export default function CheckoutClient({
             {shippingPlan.remainForFree > 0 && (
               <p className="text-[10px] text-gray-400">{formatPrice(shippingPlan.remainForFree)} 더 구매하면 무료 배송</p>
             )}
+            {shippingPlan.freeApplied && <p className="text-xs font-bold text-brand-700">무료배송 달성</p>}
+            {shippingPlan.leftover > 0 && <p className="text-xs text-brand-700">다음 결제에서 차감할 배송비 {formatPrice(shippingPlan.leftover)}</p>}
             {shippingPlan.otherAddress && <p className="text-xs text-gray-600">이전 주문과 배송지가 달라 별도로 발송돼요.</p>}
             <ShippingNotice plan={shippingPlan} />
             {shippingPlan.freeApplied && shippingPlan.bundled && (

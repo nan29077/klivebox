@@ -164,8 +164,8 @@ export default async function SellerShopPage({
   // 방송 전용 상품(빠른 등록·말로 등록)은 그 스위치와 상관없이 종료 후 24시간 동안만 보여 준다(2026-12-24)
   const endedLives = pastShopBroadcasts(broadcasts);
 
-  // 방송 특가(2026-12-02) — 방송 중인 방송만 특가를 보여 준다(결제에 실제로 적용되는 값).
-  // 지난 방송은 정가만 보여 준다(특가는 방송 중에만 적용).
+  const pastPrices = new Map(await Promise.all(endedLives.map(async live =>
+    [live.id, await viewerLivePrices(live,live.products)] as const)));
   const currentLives = await Promise.all((sellerLiveOn ? onAir : []).map(async (live) => {
     const [prices, purchase] = await Promise.all([
       viewerLivePrices(live, live.products),
@@ -240,14 +240,14 @@ export default async function SellerShopPage({
       buyableUntil: l.buyableUntil,
       products: l.products.map((p) => ({
         id: p.id,
-        livePrice: null, // 지난 방송의 특가는 보여 주지 않는다(정가만)
+        livePrice: pastPrices.get(l.id)?.get(p.productId)?.livePrice ?? null,
         sortOrder: p.sortOrder,
         product: {
           id: p.product.id,
           name: p.product.name,
           thumbnail: p.product.thumbnail,
           basePrice: Number(p.product.basePrice),
-          buySellerId: p.product.isLiveOnly ? l.sellerId : null,
+          buySellerId: l.sellerId,
         },
       })),
     })),

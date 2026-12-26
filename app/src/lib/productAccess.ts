@@ -26,7 +26,7 @@ export const NOT_HANDLED_MSG = "이 셀러가 판매하지 않는 상품이 포�
 export const LIVE_ONLY_CLOSED_MSG = "방송 전용 상품은 방송 중과 방송 종료 후 24시간 동안만 구매할 수 있어요. 지금은 판매 시간이 아니에요.";
 
 /** 방송이 끝난 뒤에도 결제 단계 주문을 받아 주는 시간(방송 특가 유예와 같음) */
-const LIVE_ORDER_GRACE_MS = 30 * 60_000;
+const LIVE_ORDER_GRACE_MS = LIVE_ONLY_SALE_AFTER_END_MS;
 
 /** K 라이브 박스 파트너 상품: 그 파트너 소속 셀러만 판매할 수 있다(lib/partnerProducts) */
 async function extraBlock(sellerId: string, product: AccessProduct): Promise<boolean> {
@@ -121,7 +121,7 @@ export async function orderProductProblem(
   //  (예전에는 방송에 한 번 올린 적만 있으면 승인이 취소돼도 계속 주문됐다)
   if (shop) return NOT_HANDLED_MSG;
 
-  // 샵 기록이 없는 옛 라이브 상품: 진행 중·예정 방송(또는 끝난 지 30분 안)에 노출 중일 때만 인정
+  // 샵 기록이 없는 옛 라이브 상품: 진행 중·예정 방송(또는 끝난 지 24시간 안)에 노출 중일 때만 인정
   const graceFrom = new Date(Date.now() - LIVE_ORDER_GRACE_MS);
   const inLive = await prisma.liveStreamProduct.findFirst({
     where: {

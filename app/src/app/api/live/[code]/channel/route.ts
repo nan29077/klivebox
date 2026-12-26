@@ -175,11 +175,10 @@ export async function GET(
     const paused = live.status === "LIVE" && live.isPaused;
     // 지난 방송 원본(녹화·유튜브 다시보기)은 셀러 본인·최고관리자만 (2026-11-22)
     const vodOpen = live.status !== "ENDED" || (await canViewOriginalVod(live.sellerId));
-    // 방송 특가(2026-12-02) — 방송 중이고 결제에 실제로 적용되는 값만 내려준다.
-    // 예정 방송은 upcomingLivePrice(방송 중 특가 예정)로만 알리고, 지난 방송은 셀러 본인·최고관리자에게만 보여 준다.
-    const viewerPrices = !live.id || live.status === "ENDED"
+    // 녹화 영상 공개 여부와 무관하게 구매 가능한 회차의 가격을 표시한다.
+    const viewerPrices = !live.id
       ? null
-      : await viewerLivePrices({ sellerId: live.sellerId, status: live.status }, live.products.map((p) => ({ productId: p.productId, livePrice: p.livePrice })));
+      : await viewerLivePrices({ sellerId: live.sellerId, status: live.status, endedAt:live.endedAt }, live.products.map((p) => ({ productId: p.productId, livePrice: p.livePrice })));
     // 판매 상태(품절·판매 종료) — 끝난 방송은 표시하지 않는다(2026-12-03)
     const saleStates = !live.id ? null : await liveViewSaleStates(live.sellerId, live.products.map((p) => p.productId), live.status);
     return NextResponse.json({

@@ -1,5 +1,8 @@
 "use client";
 
+import { QuantityStepper } from "./CartItemActions";
+import { PurchaseEstimate, type CartSession } from "./CartGroups";
+
 import { Icon } from '@/components/shared/Icon';
 import {usePurchaseStock} from "@/lib/usePurchaseStock";
 import {canSelect, stockMessage} from "@/lib/purchaseStock";
@@ -56,6 +59,7 @@ interface ProductBuySectionProps {
   productPrice?: number;
   /** 방송 특가가 적용된 화면이면 방송 ID·특가 — 결제 화면으로 넘긴다 */
   liveStreamId?: string | null;
+  sessionInfo?:CartSession|null;
   livePrice?: number | null;
   /** 결제 화면에 넘길 수량(기본 1개) */
   quantity?: number;
@@ -77,6 +81,7 @@ export default function ProductBuySection({
   productName,
   productPrice,
   liveStreamId = null,
+  sessionInfo,
   livePrice = null,
   quantity: initialQuantity = 1,
   saleClosed = false,
@@ -337,14 +342,15 @@ export default function ProductBuySection({
         {requireVariant && !ready && !blockedLabel && (
           <p className="px-4 pt-2 text-[11px] text-gray-500">옵션을 선택해 주세요.</p>
         )}
-        {effectiveVariant && (
-          <div className="mx-3 mt-3 bg-brand-50 border border-brand-200 rounded-lg p-3">
-            <p className="text-sm font-medium text-brand-800">
-              선택된 옵션: {effectiveVariant.name}
-            </p>
-            <p className="text-xs text-brand-700 mt-0.5">수량: {Math.max(1, Math.floor(quantity) || 1)}개</p>
+        {ready && !saleClosed && <div className="mx-3">
+          <div className="flex min-h-12 items-center justify-between gap-2 text-sm font-bold">
+            <span className="min-w-0 truncate">{effectiveVariant?.name || "수량"}</span>
+            <QuantityStepper name={productName || "상품"} quantity={quantity}
+              canIncrease={quantity<available} canDecrease={available>0} onChange={setQuantity}/>
           </div>
-        )}
+          {sellerId && !blockedLabel && <PurchaseEstimate line={{id:productId,productId,sellerId,
+            liveStreamId, session:sessionInfo, quantity,variantId:finalVariantId,price:appliedPrice}}/>}
+        </div>}
         <div className="flex items-center gap-2 p-3">
           {renderButtons("row")}
         </div>

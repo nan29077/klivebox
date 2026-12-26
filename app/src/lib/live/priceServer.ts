@@ -186,20 +186,21 @@ export async function liveUnitPrice(opts: {
  * 확인에 실패하면 특가 없이(정가) 내려준다.
  */
 export async function viewerLivePrices(
-  live: { sellerId: string; status: string },
+  live: { sellerId: string; status: string; endedAt?:Date|null },
   rows: { productId: string; livePrice: unknown }[],
 ): Promise<Map<string, { livePrice: number | null; upcomingLivePrice: number | null }>> {
   const out = new Map<string, { livePrice: number | null; upcomingLivePrice: number | null }>();
   for (const r of rows) out.set(r.productId, { livePrice: null, upcomingLivePrice: null });
   const priced = rows.filter((r) => r.livePrice != null && Number(r.livePrice) > 0);
-  if (priced.length === 0 || (live.status !== "LIVE" && live.status !== "SCHEDULED")) return out;
+  const active = livePriceWindowOpen(live,"order");
+  if (priced.length === 0 || (!active && live.status !== "SCHEDULED")) return out;
   try {
     const facts = await loadLivePriceFacts(live.sellerId, priced.map((r) => r.productId));
     for (const r of priced) {
       const f = facts.get(r.productId);
       const checked = checkWithFacts(Number(r.livePrice), f);
       if (!checked.ok || !f) continue;
-      if (live.status === "LIVE") out.set(r.productId, { livePrice: checked.price, upcomingLivePrice: null });
+      if (active) out.set(r.productId, { livePrice: checked.price, upcomingLivePrice: null });
       else out.set(r.productId, { livePrice: null, upcomingLivePrice: upcomingLivePrice(live.status, checked.price, f.basePrice) });
     }
   } catch (e) {

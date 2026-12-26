@@ -136,7 +136,7 @@ export default function SellerShopTabs({
     const state = product.saleState;
     const status = state === "SOLD_OUT" ? "품절" : state === "ENDED" ? "판매 종료"
       : state === "WAIT" ? "방송 시작 후 구매 가능" : state === "ON" ? undefined : "판매 준비 중";
-    // 셀러샵에서는 방송 특가인 경우에만 방송 주문으로 연결한다.
+    // 특가 유무와 관계없이 진입한 방송 회차를 유지한다.
     return (
       <ShopProductCard
         key={product.id}
@@ -148,7 +148,7 @@ export default function SellerShopTabs({
         liveId={liveId ?? "shop"}
         price={livePrice || product.basePrice}
         comparePrice={product.basePrice}
-        href={productLink(product, livePrice ? liveId : undefined)}
+        href={productLink(product, liveId)}
       />
     );
   }
@@ -357,8 +357,8 @@ export default function SellerShopTabs({
                               name={lp.product.name}
                               thumbnail={lp.product.thumbnail}
                               number={(lp.sortOrder ?? idx) + 1}
-                              price={lp.product.basePrice}
-                              href={productLink(lp.product)}
+                              price={lp.livePrice ?? lp.product.basePrice}
+                              href={productLink(lp.product,live.id)}
                             />
                           ))}
                         </div>

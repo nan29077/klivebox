@@ -6,6 +6,8 @@ import { useSession } from "next-auth/react";
 
 export interface LiveCartItem {
   liveStreamId?: string | null;
+  session?:import("@/components/shared/CartGroups").CartSession|null;
+  sellerName?:string|null;
   id: string; productId: string; sellerId: string; quantity: number;
   product: { id: string; name: string; thumbnail: string | null; basePrice: number; stock:number };
   variant: { id: string; name: string; price: number; stock: number } | null;
@@ -13,10 +15,10 @@ export interface LiveCartItem {
   livePrice?: number | null;
 }
 
-// 방송·셀러가 달라도 같은 상품의 같은 옵션은 재고를 공유한다.
+// 함께 결제하는 회차의 수량만 합산한다. 재고는 주문 시 확보한다.
 export function hasCartRoom(items: LiveCartItem[], row: LiveCartItem) {
   const count = items.reduce((sum, item) => sum + (
-    item.productId === row.productId && item.variant?.id === row.variant?.id ? item.quantity : 0
+    item.sellerId===row.sellerId && item.liveStreamId===row.liveStreamId && item.productId === row.productId && item.variant?.id === row.variant?.id ? item.quantity : 0
   ), 0);
   return count < (row.variant?.stock ?? row.product.stock);
 }

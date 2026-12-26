@@ -1,6 +1,7 @@
 import {lineStock} from "@/lib/purchaseStock";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
+import { cartSessions } from "@/lib/cartLive";
 import { closedLiveOnlyIds } from "@/lib/productAccess";
 import { prisma } from "@/lib/prisma";
 import { getShopAwareLoginPath } from "@/lib/shopLoginRedirect";
@@ -26,7 +27,7 @@ export default async function CartPage() {
   });
 
   // 판매 시간이 끝난 방송 전용 상품은 장바구니에서 미리 알려 준다
-  const closedIds = await closedLiveOnlyIds(cartItems);
+  const [closedIds, sessions] = await Promise.all([closedLiveOnlyIds(cartItems), cartSessions(cartItems)]);
 
   const baseItems = cartItems.map((item) => {
     const product = item.product;
@@ -43,7 +44,8 @@ export default async function CartPage() {
       price: Number(item.variant?.price || product?.basePrice || 0),
       quantity: item.quantity,
       liveStreamId: item.liveStreamId ?? null,
-      saleClosed: closedIds.has(item.productId),
+      session: sessions.get(item.id),
+      saleClosed: closedIds.has(item.productId) || !!sessions.get(item.id)?.closed,
       shippingFee: product ? Number(product.shippingFee) : 0,
       freeShipping: product ? product.freeShipping : false,
       freeShippingThreshold:

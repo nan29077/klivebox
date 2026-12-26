@@ -97,7 +97,7 @@ async function loadLiveDetail(code: string) {
   // 방송 특가(2026-12-02) — 시청자에게는 "방송 중이고 결제에도 실제로 적용되는 값"만 내려준다.
   // 예정 방송은 정가로 팔고 upcomingLivePrice(방송 중 특가 예정)로만 알린다.
   // 끝난 방송은 예전 그대로 둔다(아래 GET 에서 셀러 본인·최고관리자가 아니면 비운다).
-  // 2026-12-17: 끝난 지 30분 안(결제 유예 시간)이면 결제 화면과 같은 특가를 보여 준다 — 보이는 값 = 결제 값
+  // 2026-12-17: 끝난 지 24시간 안(결제 유예 시간)이면 결제 화면과 같은 특가를 보여 준다 — 보이는 값 = 결제 값
   const priceGraceUntil = live.status === "ENDED" && live.endedAt && livePriceWindowOpen({ status: live.status, endedAt: live.endedAt }, "order")
     ? new Date(live.endedAt.getTime() + LIVE_PRICE_GRACE_MINUTES * 60_000)
     : null;
@@ -303,7 +303,7 @@ export async function GET(req: NextRequest) {
           externalUrl: null,
           isVodSaved: false,
           vodPrivate: true,
-          // 끝난 지 30분 안이면 결제 화면과 같은 유예 특가는 보여 준다(2026-12-17)
+          // 끝난 지 24시간 안이면 결제 화면과 같은 유예 특가는 보여 준다(2026-12-17)
           products: result.products.map((p) => ({ ...p, livePrice: result.priceGraceUntil && result.priceGraceUntil.getTime() > Date.now() ? p.livePrice : null })),
         },
       });

@@ -317,7 +317,7 @@ export function planBundleShipping(
     alreadyPaid,
     leftover: refund - shippingAdjust,
     freeApplied,
-    remainForFree: shippingFee > own.separateFee && Number.isFinite(group.nextThreshold) ? Math.max(0, group.nextThreshold - amount) : 0,
+    remainForFree: bundle.fee > 0 && Number.isFinite(bundle.nextThreshold) ? Math.max(0, bundle.nextThreshold - amount) : 0,
     bundled: prev.length > 0,
   };
 }

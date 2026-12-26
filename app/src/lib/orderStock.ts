@@ -234,8 +234,39 @@ export async function cancelPaidOrderAndRestockInTx(
         select: { itemType: true, productId: true, variantId: true, quantity: true },
       });
       await releaseOrderStockInTx(tx, items);
+      await restorePaidCart(tx, orderId);
       return { restocked: true };
     }
     await tx.order.updateMany({ where: { id: orderId }, data: { ...data, status: "CANCELLED" } });
     return { restocked: false };
+}
+
+// 전체 취소로 처음 전환한 트랜잭션에서만 복원한다. 미승인 주문은 장바구니에 그대로 있다.
+async function restorePaidCart(tx: Prisma.TransactionClient, orderId: string) {
+  const order = await tx.order.findUnique({
+    where: { id: orderId },
+    select: { userId:true, sellerId:true, liveStreamId:true, items:{
+      where:{ sourceCartItemId:{ startsWith:"paid:" } },
+      select:{ productId:true, variantId:true, sourceCartItemId:true, quantity:true },
+    } },
+  });
+  if (!order?.userId || !order.items.length) return;
+  const { userId, sellerId, liveStreamId } = order;
+  await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+  for (const item of order.items) {
+    const { productId, variantId } = item;
+    const taken = Number(item.sourceCartItemId?.split(":")[1]);
+    if (!Number.isInteger(taken) || taken < 1 || taken > item.quantity) continue;
+    const product = await tx.product.findUnique({ where:{ id:productId }, select:{
+      totalStock:true, variants:{ where:{ id:variantId ?? "" }, select:{stock:true} },
+    } });
+    if (!product) continue;
+    const stock = variantId ? product.variants[0]?.stock : product.totalStock;
+    if (!stock) continue;
+    const where = { userId, sellerId, liveStreamId, productId, variantId };
+    const row = await tx.cartItem.findFirst({ where });
+    const quantity = Math.min(stock, 999, (row?.quantity ?? 0) + taken);
+    if (!row && quantity > 0) await tx.cartItem.create({ data:{ ...where, quantity } });
+    else if (row && row.quantity < quantity) await tx.cartItem.update({ where:{id:row.id}, data:{quantity} });
+  }
 }

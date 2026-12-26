@@ -35,6 +35,7 @@ export interface BundleQuery {
   now?: Date;
   /** 결제 뒤 안내용 — 그사이 발송된 앞 주문도 포함한다 */
   anyStage?: boolean;
+  address?: string;
 }
 
 /** 묶음이 시작되는 시각 — 오늘 0시, 지금 방송이 어제 시작됐으면 그 시작 시각 */
@@ -92,7 +93,7 @@ export async function loadShippingBundle(q: BundleQuery, db: Db = prisma): Promi
   const holding = { gte: new Date(now.getTime() - HOLD_MS) };
 
   // ★ 빈 값(NULL)인 행이 통째로 빠지지 않게 NOT·notIn 대신 OR null 로 묶는다.
-  const forms = await db.socialOrder.findMany({
+  const formCandidates = await db.socialOrder.findMany({
     where: {
       ...other,
       sellerId: q.sellerId,
@@ -115,12 +116,12 @@ export async function loadShippingBundle(q: BundleQuery, db: Db = prisma): Promi
       ],
     },
     orderBy: { createdAt: "asc" },
-    select: { quickProductItems: true, shippingFee: true, shippingAdjust: true, partialCancelledAmount: true, orderType: true, paymentStatus: true, status: true },
+    select: { address:true, quickProductItems: true, shippingFee: true, shippingAdjust: true, partialCancelledAmount: true, orderType: true, paymentStatus: true, status: true },
     // 하루에 수십 번 주문하는 경우는 없다. 혹시 몰라 상한만 둔다.
     take: 100,
   });
 
-  const orders = await db.order.findMany({
+  const orderCandidates = await db.order.findMany({
     where: {
       ...other,
       sellerId: q.sellerId,
@@ -139,12 +140,15 @@ export async function loadShippingBundle(q: BundleQuery, db: Db = prisma): Promi
     },
     orderBy: { createdAt: "asc" },
     select: {
-      paymentStatus: true, shippingFee: true, partialCancelAmount: true,
+      shippingAddress:true, paymentStatus: true, shippingFee: true, partialCancelAmount: true,
       items: { select: { itemType: true, productId: true, quantity: true, price: true } },
     },
     take: 100,
   });
 
+  const key = addressKey(q.address ?? null);
+  const forms = formCandidates.filter(r => !key || addressKey(r.address) === key);
+  const orders = orderCandidates.filter(r => !key || addressKey(r.shippingAddress) === key);
   if (!forms.length && !orders.length) return [];
   const seller = forms.length
     ? await db.sellerProfile.findUnique({ where: { id: q.sellerId }, select: { freeShippingThreshold: true } })

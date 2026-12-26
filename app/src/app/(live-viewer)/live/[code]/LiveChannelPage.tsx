@@ -34,8 +34,8 @@ import LiveBreakScreen from "@/components/live/LiveBreakScreen";
 import LiveEntrancePreview from "@/components/live/LiveEntrancePreview";
 import { useLiveScreenWakeLock } from "@/lib/live/useLiveScreenWakeLock";
 
-import LiveCartRow, { lineAmount } from "@/components/live/LiveCartRow";
-import { hasCartRoom, useLiveCart } from "@/lib/live/useLiveCart";
+import LiveCartGroups from "@/components/live/LiveCartGroups";
+import { useLiveCart } from "@/lib/live/useLiveCart";
 import { EntryPlayer, EntryYouTube, useLiveEntry, youtubeEmbedUrl } from "@/components/live/LiveEntry";
 
 // ─── 앱 테마 색상 ───
@@ -420,7 +420,7 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
   const roomName = (roomTitle ?? channel.roomTitle) || siteSettings.siteTitle || channel.seller.shopName;
   const THEME = siteSettings.themeColor || HONEY;
   const BTN_COLOR = siteSettings.buttonColor || HONEY;
-  const productUrl = (id: string) => `/products/${id}?sellerId=${channel.seller.id}${isLive ? `&from=live&live=${channel.id}` : ""}`;
+  const productUrl = (id: string) => `/products/${id}?sellerId=${channel.seller.id}${channel.id && (isLive || channel.status==="ENDED") ? `&from=live&live=${channel.id}` : ""}`;
   const specialProducts = channel.products.filter(
     p => p.livePrice !== null && p.livePrice < p.product.basePrice
   );
@@ -1200,21 +1200,10 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
           <SheetEmpty message="장바구니가 비어있습니다" sub="라이브 상품을 담아보세요!" />
         ) : (
           <>
-            <div>
-              {cartItems.map(item => (
-                <LiveCartRow key={item.id} item={item}
-                  canIncrease={hasCartRoom(cartItems, item)} pendingId={cartItemLoading}
-                  onChange={quantity => changeCartItem(item.id, quantity, showToast)}
-                />
-              ))}
-            </div>
+            <LiveCartGroups items={cartItems} pendingId={cartItemLoading}
+              onChange={(id,qty)=>changeCartItem(id,qty,showToast)}
+              onCheckout={url=>{setShowCart(false);router.push(url);}}/>
             <div className="pt-4">
-              <div className="flex justify-between mb-3 text-[13px]">
-                <span className="text-gray-500 font-medium">총 {cartCount}개</span>
-                <span className="font-extrabold" style={{ color: BROWN }}>
-                  {cartItems.reduce((sum, item) => sum + lineAmount(item), 0).toLocaleString()}원
-                </span>
-              </div>
               <Link
                 href="/cart"
                 onClick={() => setShowCart(false)}

@@ -2,7 +2,7 @@
 //
 // 결정(2026-12-02)
 //  · 특가는 "방송 중"에만 보이고 적용된다. 방송 전(예정)에는 정가로 팔고 "방송 중 특가 예정"으로만 알린다.
-//  · 결제 화면에 들어와 있던 구매자를 위해, 결제·주문 단계만 방송 종료 후 30분까지 특가를 인정한다.
+//  · 결제 화면에 들어와 있던 구매자를 위해, 결제·주문 단계만 방송 종료 후 24시간까지 특가를 인정한다.
 //  · 옵션마다 가격이 다른 상품은 특가를 넣을 수 없다(모든 옵션가 = 판매가인 상품만).
 //  · 하한선은 숏폼 할인과 같은 정산 기준(lib/shortform/pricing.ts, lib/settlement.ts)
 //      - 셀러 본인 상품: 판매가보다 낮으면 된다
@@ -18,7 +18,7 @@ import { feeMultiplier } from "@/lib/shortform/pricing";
 export const LIVE_CART_ENABLED = true;
 
 /** 방송 종료 후에도 결제·주문 단계에서 특가를 인정하는 시간(분) */
-export const LIVE_PRICE_GRACE_MINUTES = 30;
+export const LIVE_PRICE_GRACE_MINUTES = 24 * 60;
 
 /** display: 화면에 특가를 보여 줄 때 / order: 결제 화면·주문 생성 */
 export type LivePricePhase = "display" | "order";
@@ -43,7 +43,7 @@ export function livePriceWindowOpen(
   const ended = new Date(live.endedAt).getTime();
   if (!Number.isFinite(ended)) return false;
   const passed = now.getTime() - ended;
-  return passed >= 0 && passed <= LIVE_PRICE_GRACE_MINUTES * 60_000;
+  return passed >= 0 && passed < LIVE_PRICE_GRACE_MINUTES * 60_000;
 }
 
 /** 이 상품에 넣을 수 있는 가장 낮은 특가(원). reason 이 있으면 특가를 아예 넣을 수 없다. */

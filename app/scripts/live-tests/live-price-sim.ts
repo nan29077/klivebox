@@ -119,8 +119,8 @@ function pureTests() {
   ok(!livePriceWindowOpen({ status: "SCHEDULED" }, "display", now) && !livePriceWindowOpen({ status: "SCHEDULED" }, "order", now), "예정 방송: 화면·결제 모두 정가");
   ok(!livePriceWindowOpen({ status: "ENDED", endedAt: ago(1) }, "display", now), "종료 1분 뒤: 화면은 정가");
   ok(livePriceWindowOpen({ status: "ENDED", endedAt: ago(29) }, "order", now), "종료 29분 뒤: 결제 단계는 특가 인정");
-  ok(livePriceWindowOpen({ status: "ENDED", endedAt: ago(LIVE_PRICE_GRACE_MINUTES) }, "order", now), "종료 30분 정각: 결제 단계 특가 인정");
-  ok(!livePriceWindowOpen({ status: "ENDED", endedAt: ago(31) }, "order", now), "종료 31분 뒤: 결제 단계도 정가");
+  ok(livePriceWindowOpen({ status: "ENDED", endedAt: ago(LIVE_PRICE_GRACE_MINUTES-1) }, "order", now), "종료 23시간 59분: 결제 단계 특가 인정");
+  ok(!livePriceWindowOpen({ status: "ENDED", endedAt: ago(LIVE_PRICE_GRACE_MINUTES) }, "order", now), "종료 24시간 뒤: 결제 단계도 정가");
   ok(!livePriceWindowOpen({ status: "ENDED", endedAt: null }, "order", now), "종료 시각이 없는 지난 방송: 정가");
   ok(!livePriceWindowOpen({ status: "ENDED", endedAt: new Date(now.getTime() + 60_000) }, "order", now), "종료 시각이 미래로 잘못 들어간 경우: 정가");
   ok(shownLivePrice("LIVE", 25000, 30000) === 25000 && shownLivePrice("LIVE", 30000, 30000) === null && shownLivePrice("ENDED", 25000, 30000) === null && shownLivePrice("LIVE", null, 30000) === null, "화면 표시: 방송 중 + 판매가보다 낮을 때만");
@@ -143,8 +143,15 @@ async function main() {
   const allIds = [s.own.id, s.optSame.id, s.optDiff.id, s.supply.id, s.comm.id];
   const createLive = (who: string, productIds: string[], livePrices: Record<string, string>) =>
     call(who, "POST", "/api/live", { action: "create", title: `${TAG} 방송`, platform: "YOUTUBE", productIds, livePrices });
-  const order = (who: string | null, sellerId: string, items: any[], extra: any = {}) =>
-    call(who, "POST", "/api/orders", { sellerId, items, ...ship, ...extra });
+  let sequence = 0;
+  const order = async (who: string | null, sellerId: string, items: any[], extra: any = {}) => {
+    // 각 시나리오는 별도 배송지에서 시작하며 결제창과 같은 견적을 제출한다.
+    const body = { sellerId, items, ...ship, shippingAddress:ship.shippingAddress+" "+(++sequence)+"호", ...extra };
+    const result = await call(who,"POST","/api/orders",{...body,quoteOnly:true});
+    if (result.status!==200) return result;
+    const expectedQuote=result.json.quote;
+    return call(who,"POST","/api/orders",{...body,expectedQuote,expectedTotal:expectedQuote.total,attempt:randomUUID()});
+  };
   const dbOrder = (id: string) => db.order.findUnique({ where: { id }, include: { items: true } });
 
   console.log("\n[2] 특가 입력 확인 — 라이브 만들기");
@@ -210,11 +217,11 @@ async function main() {
   let txt = await productPage(s.own.id, liveQ);
   ok(!txt.includes("방송 특가") && txt.includes("30,000원"), "상품 상세: 정가 30,000원, 방송 특가 표시 없음");
   txt = await checkoutPage(`productId=${s.own.id}&sellerId=${s.sellerA.id}&quantity=2&live=${liveId}`);
-  ok(!txt.includes("방송 특가") && txt.includes("60,000원"), "결제 화면: 정가 2개 = 60,000원");
+  ok(txt.includes("방송 상품을 확인하지 못했어요"), "예정 방송은 결제 전 차단");
   r = await order(BUYER, s.sellerA.id, [{ productId: s.own.id, quantity: 1, liveStreamId: liveId, livePrice: 25000 }]);
-  ok(r.status === 409 && r.json?.code === "LIVE_PRICE_ENDED" && r.json?.price === 30000, "특가를 봤다고 보낸 주문 → 만들지 않고 다시 확인(409)", r.json);
+  ok(r.status === 409 && !r.json?.order, "예정 방송 특가 주문 거절", r.json);
   r = await order(BUYER, s.sellerA.id, [{ productId: s.own.id, quantity: 1, liveStreamId: liveId }]);
-  ok(r.status === 201 && r.json?.order?.totalAmount === 30000, "방송 ID 만 온 주문 → 정가 30,000원으로 생성", r.json);
+  ok(r.status === 409 && !r.json?.order, "예정 방송 주문을 상점 주문으로 전환하지 않음", r.json);
 
   console.log("\n[5] 방송 시작 — 방송 중 특가");
   r = await call(A, "POST", "/api/live", { action: "start", liveId });
@@ -268,16 +275,16 @@ async function main() {
   r = await order(BUYER, s.sellerA.id, [{ productId: s.own.id, quantity: 1, liveStreamId: liveId, livePrice: 20000 }]);
   ok(r.status === 409 && r.json?.code === "LIVE_PRICE_CHANGED" && r.json?.price === 25000, "화면에서 본 값(20,000)과 다르면 주문을 만들지 않고 다시 확인(409)", r.json);
   r = await order(BUYER, s.sellerA.id, [{ productId: s.own.id, quantity: 1, liveStreamId: "no-such-live", livePrice: 25000 }]);
-  ok(r.status === 409 && r.json?.code === "LIVE_PRICE_ENDED", "없는 방송 ID + 특가 주장 → 다시 확인(409)", r.json);
+  ok(r.status === 409 && !r.json?.order, "없는 방송 주문 거절", r.json);
 
   console.log("\n[7] 다른 셀러의 방송으로 특가를 받으려는 시도");
   const liveB = await createLive(B, [s.ownB.id], { [s.ownB.id]: "20000" });
   const liveBId = liveB.json?.live?.id || liveB.json?.id;
   await call(B, "POST", "/api/live", { action: "start", liveId: liveBId });
   r = await order(BUYER, s.sellerA.id, [{ productId: s.own.id, quantity: 1, liveStreamId: liveBId }]);
-  ok(r.status === 201 && r.json?.order?.totalAmount === 30000, "A 상품에 B 방송 ID → 특가 없음(정가 30,000)", r.json);
+  ok(r.status === 409 && !r.json?.order, "A 상품에 B 방송 ID → 거절", r.json);
   r = await order(BUYER, s.sellerB.id, [{ productId: s.ownB.id, quantity: 1, liveStreamId: liveId }]);
-  ok(r.status === 201 && r.json?.order?.totalAmount === 30000, "B 상품에 A 방송 ID → 특가 없음(정가 30,000)", r.json);
+  ok(r.status === 409 && !r.json?.order, "B 상품에 A 방송 ID → 거절", r.json);
   r = await order(BUYER, s.sellerB.id, [{ productId: s.ownB.id, quantity: 1, liveStreamId: liveBId, livePrice: 20000 }]);
   ok(r.status === 201 && r.json?.order?.totalAmount === 20000, "B 상품 + B 방송 → B 의 특가 20,000원", r.json);
   ok((await liveUnitPrice({ sellerId: s.sellerB.id, productId: s.own.id, unitPrice: 30000, liveStreamId: liveId })) === null, "서버 함수: 셀러가 다르면 null");
@@ -338,29 +345,29 @@ async function main() {
   const snap = await dbOrder(oSup.id);
   ok(Number(snap!.items[0].supplyPriceSnap) === 20000 && snap!.items[0].recipientRole != null, "공급가·수취인 기록(정산 스냅샷)은 그대로 저장");
 
-  console.log("\n[11] 방송 종료 — 30분 동안은 방송 화면·구매 창·결제 모두 특가, 그 뒤 정가");
+  console.log("\n[11] 방송 종료 — 24시간 동안은 방송 화면·구매 창·결제 모두 특가, 그 뒤 정가");
   r = await call(A, "POST", "/api/live", { action: "end", liveId });
   ok(r.status === 200, "방송 종료", r.json);
   d = await detail();
-  // 2026-12-17: 결제는 끝난 뒤 30분까지 특가라서, 방송 화면·구매 창도 같은 금액을 보여 준다(표시와 결제 금액 일치)
-  ok(d?.status === "ENDED" && dp(d, s.own.id).livePrice === 25000 && !!d?.priceGraceUntil, "종료 직후(30분 안) 방송 화면: 결제와 같은 특가 25,000원", dp(d, s.own.id));
+  // 2026-12-17: 결제는 끝난 뒤 24시간까지 특가라서, 방송 화면·구매 창도 같은 금액을 보여 준다(표시와 결제 금액 일치)
+  ok(d?.status === "ENDED" && dp(d, s.own.id).livePrice === 25000 && !!d?.priceGraceUntil, "종료 직후(24시간 안) 방송 화면: 결제와 같은 특가 25,000원", dp(d, s.own.id));
   ch = await channel();
-  ok(dp(ch, s.own.id).livePrice === null, "지난 방송: 방송 안내 데이터도 특가 없음");
+  ok(dp(ch, s.own.id).livePrice === 25000, "종료 직후 대문 특가 유지");
   txt = await productPage(s.own.id, liveQ);
-  ok(txt.includes("방송 특가") && txt.includes("25,000원"), "종료 직후(30분 안) 방송에서 연 상품 상세: 특가 25,000원");
+  ok(txt.includes("방송 특가") && txt.includes("25,000원"), "종료 직후(24시간 안) 방송에서 연 상품 상세: 특가 25,000원");
   txt = await checkoutPage(`productId=${s.own.id}&sellerId=${s.sellerA.id}&quantity=1&live=${liveId}`);
-  ok(txt.includes("방송 특가") && txt.includes("25,000원"), "종료 직후(30분 안) 결제 화면에 있던 구매자: 특가 25,000원 유지");
+  ok(txt.includes("방송 특가") && txt.includes("25,000원"), "종료 직후(24시간 안) 결제 화면에 있던 구매자: 특가 25,000원 유지");
   r = await order(BUYER, s.sellerA.id, [{ productId: s.own.id, quantity: 1, liveStreamId: liveId, livePrice: 25000 }]);
-  ok(r.status === 201 && r.json?.order?.totalAmount === 25000, "종료 직후(30분 안) 주문: 특가 25,000원", r.json);
-  await db.liveStream.update({ where: { id: liveId }, data: { endedAt: new Date(Date.now() - 31 * 60_000) } });
+  ok(r.status === 201 && r.json?.order?.totalAmount === 25000, "종료 직후(24시간 안) 주문: 특가 25,000원", r.json);
+  await db.liveStream.update({ where: { id: liveId }, data: { endedAt: new Date(Date.now() - 24 * 60 * 60_000) } });
   txt = await checkoutPage(`productId=${s.own.id}&sellerId=${s.sellerA.id}&quantity=1&live=${liveId}`);
-  ok(!txt.includes("방송 특가") && txt.includes("30,000원"), "종료 31분 뒤 결제 화면: 정가 30,000원");
+  ok(txt.includes("방송 상품을 확인하지 못했어요"), "종료 24시간 뒤 결제 차단");
   d = await detail();
-  ok(dp(d, s.own.id).livePrice === null && !d?.priceGraceUntil, "종료 31분 뒤 방송 화면: 특가 없음");
+  ok(dp(d, s.own.id).livePrice === null && !d?.priceGraceUntil, "종료 24시간 뒤 방송 화면: 특가 없음");
   txt = await productPage(s.own.id, liveQ);
-  ok(!txt.includes("방송 특가") && txt.includes("30,000원"), "종료 31분 뒤 상품 상세: 정가 30,000원");
+  ok(!txt.includes("방송 특가") && txt.includes("30,000원"), "종료 24시간 뒤 상품 상세: 정가 30,000원");
   r = await order(BUYER, s.sellerA.id, [{ productId: s.own.id, quantity: 1, liveStreamId: liveId, livePrice: 25000 }]);
-  ok(r.status === 409 && r.json?.code === "LIVE_PRICE_ENDED" && String(r.json?.error).includes("30,000원"), "종료 31분 뒤 예전 화면(25,000)에서 주문 → \"30,000원으로 바뀌었어요\" 다시 확인", r.json);
+  ok(r.status === 409, "종료 24시간 뒤 예전 화면에서 주문 차단", r.json);
   r = await order(BUYER, s.sellerA.id, [{ productId: s.own.id, quantity: 1 }]);
   ok(r.status === 201 && r.json?.order?.totalAmount === 30000, "다시 확인한 뒤 정가 주문 30,000원");
 

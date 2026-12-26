@@ -12,6 +12,7 @@ import ShareButton from "@/components/shared/ShareButton";
 import SafeImage from "@/components/shared/SafeImage";
 import ProductBuySection, {ChoicePrice,ChoiceStock} from "@/components/shared/ProductBuySection";
 import { liveUnitPrice } from "@/lib/live/priceServer";
+import { cartSessions } from "@/lib/cartLive";
 import { LIVE_PRICE_GRACE_MINUTES } from "@/lib/live/price";
 import ProductImageGallery from "@/components/shared/ProductImageGallery";
 import ProductDetailTabs from "@/components/shared/ProductDetailTabs";
@@ -134,7 +135,10 @@ export default async function ProductDetailPage({
     || null;
   // 방송 상품은 주문 시와 똑같이 판매 중지·판매 가능 시간 등을 확인한다.
   const checkSale = product.isLiveOnly || fromLive || embedded || !!liveIdFromUrl;
-  const saleClosed = !product.isActive || (checkSale && (
+  const sessionInfo = liveIdFromUrl && defaultSellerId ? (await cartSessions([{
+    id:product.id, sellerId:defaultSellerId, productId:product.id, liveStreamId:liveIdFromUrl,
+  }])).get(product.id) : null;
+  const saleClosed = !!sessionInfo?.closed || !product.isActive || (checkSale && (
     defaultSellerId ? (await orderProductProblem(defaultSellerId, product)) !== null : product.isLiveOnly
   ));
   const stock = availableProductStock(product);
@@ -185,9 +189,9 @@ export default async function ProductDetailPage({
   const myPrice = catalog ? (catalog.kind === "public" ? catalog.listPrice ?? 0 : catalog.salePrice) : displayPrice;
   // 방송 특가(2026-12-02) — 방송에서 들어온 경우만, 방송 중일 때만. 결제 화면·주문 API 와 같은 함수라 "보이는 가격 = 결제 가격".
   // 조건이 맞지 않으면 null(평소 가격 그대로). 브랜드 계정(공급가 화면)에는 적용하지 않는다.
-  // 2026-12-17: 방송 화면의 구매 창(from=live·끼워 넣은 창)은 결제 화면과 같이 방송 종료 후 30분까지 특가를 보여 준다
+  // 2026-12-17: 방송 화면의 구매 창(from=live·끼워 넣은 창)은 결제 화면과 같이 방송 종료 후 24시간까지 특가를 보여 준다
   //  (예전에는 창에는 정가, 결제 화면에는 특가가 보여 금액이 달랐다)
-  const livePricePhase = fromLive || embedded ? "order" as const : "display" as const;
+  const livePricePhase = liveIdFromUrl || fromLive || embedded ? "order" as const : "display" as const;
   const liveDeal = liveIdFromUrl && defaultSellerId && !isBrandAdmin
     ? await liveUnitPrice({ sellerId: defaultSellerId, productId: product.id, unitPrice: basePrice, liveStreamId: liveIdFromUrl, phase: livePricePhase })
     : null;
@@ -289,8 +293,8 @@ export default async function ProductDetailPage({
           </div>
           <p className="mt-1 text-[11px] text-gray-500">
             {liveDealUntil
-              ? `방송은 끝났지만 ${liveDealUntil.toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "numeric", minute: "2-digit" })}까지 이 가격으로 살 수 있어요. 그 뒤에는 ${formatPrice(liveDeal.listPrice)}으로 돌아가요.`
-              : `방송 중에만 이 가격으로 살 수 있어요. 방송이 끝나면 ${formatPrice(liveDeal.listPrice)}으로 돌아가요.`}
+              ? `방송은 끝났지만 ${liveDealUntil.toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "numeric", minute: "2-digit" })}까지 이 가격으로 살 수 있어요. `
+              : `방송 종료 후 24시간까지 이 가격으로 살 수 있어요.`}
           </p>
         </div>
       ) : (
@@ -332,7 +336,8 @@ export default async function ProductDetailPage({
       optionGroups={optionGroups}
       defaultSellerId={defaultSellerId}
       fromLive={fromLive}
-      liveStreamId={liveDeal?.liveStreamId ?? (fromLive ? liveIdFromUrl : null)}
+      liveStreamId={liveIdFromUrl}
+      sessionInfo={sessionInfo}
       livePrice={liveDeal?.price ?? null}
       quantity={qtyFromUrl}
       productName={product.name}

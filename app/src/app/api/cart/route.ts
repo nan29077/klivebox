@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 import {hasOptionGroups} from "@/lib/purchaseStock";
 import { prisma } from "@/lib/prisma";
 import { LIVE_ONLY_CLOSED_MSG, liveOnlyOpenIds } from "@/lib/productAccess";
-import { cartLiveOrigin, cartLineLivePrice } from "@/lib/cartLive";
+import { cartSessions, cartLiveOrigin, cartLineLivePrice } from "@/lib/cartLive";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +31,10 @@ export async function GET(request: Request) {
   });
 
   // 2026-12-09 방송에서 담은 상품은 지금 결제하면 적용되는 방송 특가도 함께 내려준다(표시용, 확정은 주문 API)
+  const sessions = await cartSessions(items);
+  const shops = await prisma.sellerProfile.findMany({
+    where: { id: { in: [...new Set(items.map(row => row.sellerId))] } }, select: { id:true, shopName:true },
+  });
   const livePrices = await Promise.all(
     items.map((item) =>
       cartLineLivePrice({
@@ -50,6 +54,8 @@ export async function GET(request: Request) {
       sellerId: item.sellerId,
       quantity: item.quantity,
       liveStreamId: item.liveStreamId ?? null,
+      session: sessions.get(item.id),
+      sellerName: shops.find(s => s.id === item.sellerId)?.shopName,
       livePrice: livePrices[idx],
       product: {
         id: item.product.id,
@@ -72,7 +78,7 @@ export async function GET(request: Request) {
 
 // 장바구니 추가
 // 회원 행을 잠근 뒤 검사한다. 판매처나 방송이 달라도 같은 상품·옵션의 재고를 공유한다.
-async function stockProblem(tx: Prisma.TransactionClient, userId: string, productId: string, variantId: string | null, quantity: number, skipId?: string, reducing = false) {
+async function stockProblem(tx: Prisma.TransactionClient, userId: string, group: { sellerId:string; liveStreamId:string|null }, productId: string, variantId: string | null, quantity: number, skipId?: string, reducing = false) {
   const product = await tx.product.findUnique({
     where: { id: productId },
     select: { isActive: true, totalStock: true, optionGroups:true, variants: { where: { isActive: true }, select: { id: true, stock: true } } },
@@ -85,7 +91,7 @@ async function stockProblem(tx: Prisma.TransactionClient, userId: string, produc
     return NextResponse.json({ code: "OPTION_REQUIRED", error: "옵션을 선택해 주세요." }, { status: 400 });
   }
   const other = await tx.cartItem.aggregate({
-    where: { userId, productId, variantId, ...(skipId ? { id: { not: skipId } } : {}) }, _sum: { quantity: true },
+    where: { userId, sellerId:group.sellerId, liveStreamId:group.liveStreamId, productId, variantId, ...(skipId ? { id: { not: skipId } } : {}) }, _sum: { quantity: true },
   });
   const available = variant?.stock ?? product.totalStock;
   // 같은 상품이 두 줄이고 재고가 합계보다 적어도, 품절이 아니면 수량을 줄이는 것은 막지 않는다.
@@ -110,6 +116,7 @@ export async function POST(request: Request) {
   // 2026-12-09 방송 화면에서 담으면 그 방송을 기억한다(그 셀러의 방송에 올린 상품일 때만)
   const liveOrigin = await cartLiveOrigin(liveStreamId, String(sellerId), String(productId));
 
+  if (liveStreamId != null && !liveOrigin) return NextResponse.json({ error:"이 방송에서는 더 이상 담을 수 없어요." }, { status:409 });
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 999) {
     return NextResponse.json({ error: "수량은 1~999개로 선택해 주세요." }, { status: 400 });
   }
@@ -126,7 +133,7 @@ export async function POST(request: Request) {
   return prisma.$transaction(async tx => {
     // 옵션이 없는 줄도 포함해 같은 회원의 동시 담기를 직렬화한다.
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
-    const problem = await stockProblem(tx, userId, productId, where.variantId, quantity);
+    const problem = await stockProblem(tx, userId, where, productId, where.variantId, quantity);
     if (problem) return problem;
     const existing = await tx.cartItem.findFirst({ where, orderBy: { createdAt: "asc" } });
     if (existing && existing.quantity + quantity > 999) {
@@ -155,7 +162,7 @@ export async function PATCH(request: Request) {
       if (!row) return NextResponse.json({ error: "항목을 찾을 수 없습니다." }, { status: 404 });
       const targetQty=quantity ?? row.quantity;
       if (!Number.isInteger(targetQty) || targetQty<1 || targetQty>999) return NextResponse.json({error:"수량을 확인해 주세요."},{status:400});
-      const problem = await stockProblem(tx, userId, row.productId, variantId, targetQty,row.id);
+      const problem = await stockProblem(tx, userId, row, row.productId, variantId, targetQty,row.id);
       if (problem) return problem;
       const other = await tx.cartItem.findFirst({ where: { id:{not:row.id},userId, productId: row.productId, sellerId: row.sellerId, liveStreamId: row.liveStreamId, variantId } });
       if (other) {
@@ -178,7 +185,7 @@ export async function PATCH(request: Request) {
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
     const row = await tx.cartItem.findFirst({ where: { id: itemId, userId } });
     if (!row) return NextResponse.json({ error: "항목을 찾을 수 없습니다." }, { status: 404 });
-    const problem = await stockProblem(tx, userId, row.productId, row.variantId, quantity, row.id, quantity < row.quantity);
+    const problem = await stockProblem(tx, userId, row, row.productId, row.variantId, quantity, row.id, quantity < row.quantity);
     if (problem) return problem;
     await tx.cartItem.update({ where: { id: row.id }, data: { quantity } });
     return NextResponse.json({ success: true });
