@@ -4,13 +4,13 @@ import { prisma } from "@/lib/prisma";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 import { invalidateHotCache } from "@/lib/hotCache";
 import { isFacebookMessage } from "@/lib/livePlatform";
-import { recentChatEffects, sendChatEffect } from "@/lib/live/productEvents";
+import { cancelCountdown, recentChatEffects, sendChatEffect } from "@/lib/live/productEvents";
 import { activeMute, readBannedWords, readChannel, readRoom, saveBannedWords, updateChannel, updateRoom } from "@/lib/live/chatControl";
 import { attachChatProfiles } from "@/lib/live/chatProfiles";
 import {
   BLOCK_MAX, FLOOD_OPTIONS, MUTE_OPTIONS, PIN_MAX, QUICK_MAX, QUICK_TEXT_MAX, SLOW_OPTIONS, chatIntent,
 } from "@/lib/live/chatShared";
-import { EFFECT_COOLDOWN_MS, effectInputProblem, isCountdownSeconds, nextEffectAt } from "@/lib/live/chatEffects";
+import { EFFECT_COOLDOWN_MS, countdownEnd, effectInputProblem, isCountdownSeconds, nextEffectAt } from "@/lib/live/chatEffects";
 
 export const dynamic = "force-dynamic";
 
@@ -87,6 +87,7 @@ export async function GET(req: NextRequest) {
     },
     serverTime: now,
     nextEffectAt: nextEffectAt(effects),
+    countdownEnd: effects.reduce((end, item) => Math.max(end, countdownEnd(item)), 0),
   }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
@@ -208,6 +209,11 @@ export async function POST(req: NextRequest) {
       if (!sent.effect) return bad(`효과가 진행 중이에요. ${Math.ceil(sent.waitMs / 1000)}초 뒤에 다시 보내 주세요.`, 429);
       const effect = sent.effect;
       return done({ effect, serverTime: Date.now() });
+    }
+    case "effect-cancel": {
+      const cancelled = await cancelCountdown(live.id);
+      if (!cancelled) return bad("진행 중인 카운트다운이 없어요.", 409);
+      return done({ effect: cancelled, serverTime: Date.now() });
     }
     default:
       return bad("알 수 없는 요청이에요.");

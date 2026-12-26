@@ -33,12 +33,13 @@ export function isDbBusy(error: unknown): boolean {
 export async function transactionWithRetry<T>(
   db: PrismaClient,
   run: (tx: Prisma.TransactionClient) => Promise<T>,
+  isolationLevel: Prisma.TransactionIsolationLevel = "ReadCommitted",
 ): Promise<T> {
   await warmTableChecks();
   for (let attempt = 1; ; attempt++) {
     try {
       // 재고·상태는 모두 조건부 UPDATE 로 지키므로, 잠금 범위가 좁고 항상 최신 값을 읽는 ReadCommitted 를 쓴다.
-      return await db.$transaction(run, { isolationLevel: "ReadCommitted", maxWait: 15_000, timeout: 20_000 });
+      return await db.$transaction(run, { isolationLevel, maxWait: 15_000, timeout: 20_000 });
     } catch (error) {
       if (attempt >= ATTEMPTS || !isTxConflict(error)) throw error;
       await new Promise((resolve) => setTimeout(resolve, 20 * attempt + Math.random() * 60 * attempt));

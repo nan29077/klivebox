@@ -23,6 +23,8 @@ type Msg = {
 };
 type AdminState = {
   coolUntil: number;
+  /** 진행 중인 카운트다운이 끝나는 시각(이 기기 시계 기준). 없으면 0 */
+  countdownUntil: number;
   live: { id: string; status: string };
   room: { pin: { text: string; at: number } | null; frozen: boolean; slowSeconds: number; mutes: { userId: string; nickname: string; until: number }[] };
   channel: { quickPhrases: string[]; floodSeconds: number; blocked: { userId: string; nickname: string; at: number }[] };
@@ -49,7 +51,8 @@ export default function LiveChatManager({ liveId, code }: { liveId: string; code
       const res = await roomFetch(`/api/live/chat-admin?liveId=${encodeURIComponent(liveId)}`, { cache: "no-store" });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setLoadError(data.error || "채팅을 불러오지 못했어요."); return; }
-      setState({ ...data, coolUntil: Date.now() + Math.max(0, data.nextEffectAt - data.serverTime || 0) });
+      const until = (at: number) => Date.now() + Math.max(0, at - data.serverTime || 0);
+      setState({ ...data, coolUntil: until(data.nextEffectAt), countdownUntil: data.countdownEnd > data.serverTime ? until(data.countdownEnd) : 0 });
       setLoadError("");
     } catch { setLoadError("채팅을 불러오지 못했어요. 연결을 확인해 주세요."); }
   }, [liveId]);
@@ -100,7 +103,7 @@ export default function LiveChatManager({ liveId, code }: { liveId: string; code
       {loadError && !state && <p role="alert" className="p-4 text-[13px] text-red-600">{loadError}</p>}
       {!state && !loadError && <div className="flex flex-1 items-center justify-center"><Loader2 className="animate-spin text-gray-300" /></div>}
       {state && tab === "chat" && <ChatTab liveId={liveId} state={state} busy={busy} call={call} confirm={appConfirm} reload={load} />}
-      {state && tab === "effect" && <EffectTab state={state} call={call} sending={busy === "effect"} />}
+      {state && tab === "effect" && <EffectTab state={state} call={call} sending={busy === "effect"} stopping={busy === "effect-cancel"} />}
       {state && tab === "settings" && <SettingsTab state={state} busy={busy} call={call} />}
       {state && tab === "stats" && <StatsTab state={state} />}
     </div>
@@ -282,10 +285,11 @@ const motionNames = {
   shake: "흔들림", glow: "빛 번짐", dash: "질주", float: "둥실둥실",
 };
 
-function EffectTab({ state, call, sending }: {
+function EffectTab({ state, call, sending, stopping }: {
   state: AdminState;
   call: (action: string, payload?: Record<string, unknown>, okText?: string) => Promise<any>;
   sending: boolean;
+  stopping: boolean;
 }) {
   const [def, setDef] = useState(CHAT_EFFECTS[0]);
   const [countdown, setCountdown] = useState(false);
@@ -299,6 +303,8 @@ function EffectTab({ state, call, sending }: {
   useEffect(() => {
     setCoolUntil(current => Math.max(current, state.coolUntil));
   }, [state.coolUntil]);
+  const [countdownUntil, setCountdownUntil] = useState(0);
+  useEffect(() => { setCountdownUntil(state.countdownUntil); }, [state.countdownUntil]);
   const [, tick] = useState(0);
   useEffect(() => {
     if (coolUntil <= Date.now()) return;
@@ -310,6 +316,7 @@ function EffectTab({ state, call, sending }: {
   }, [coolUntil]);
   const isLive = state.live.status === "LIVE";
   const coolLeft = Math.max(0, Math.ceil((coolUntil - Date.now()) / 1000));
+  const running = isLive && countdownUntil > Date.now();
   const message = countdown ? caption : text;
   const needText = !countdown && !!def.requiresText && !text.trim();
   const selection: Omit<PlayingEffect, "key" | "endAt"> = {
@@ -379,22 +386,40 @@ function EffectTab({ state, call, sending }: {
       </div>
       <div className="flex gap-2">
         <button onClick={showPreview} disabled={needText} className="h-11 flex-1 rounded-xl border border-gray-200 text-[13px] font-bold text-gray-700 disabled:opacity-40">미리보기</button>
+        {running ? (
+          <button type="button" disabled={stopping} data-testid="countdown-stop"
+            onClick={async () => {
+              const r = await call("effect-cancel", {}, "카운트다운을 멈췄어요.");
+              if (!r?.effect) return;
+              setCountdownUntil(0);
+              setPreviewEnd(undefined);
+              setCoolUntil(nextEffectAt([r.effect]) + Date.now() - (r.serverTime ?? r.effect.at));
+            }}
+            className="inline-flex h-11 flex-[1.5] items-center justify-center gap-1 rounded-xl border border-red-200 bg-red-50 text-[13px] font-bold text-red-600 disabled:opacity-40">
+            <Timer size={16} />
+            {stopping ? "멈추는 중…" : `카운트다운 멈추기 (${Math.ceil((countdownUntil - Date.now()) / 1000)}초)`}
+          </button>
+        ) : (
         <button disabled={sending || !isLive || needText || coolLeft > 0} data-testid="effect-send" data-strong
           onClick={async () => {
             const r = await call("effect", selection, countdown ? `${seconds}초 카운트다운을 시작했어요.` : "효과를 보냈어요.");
             if (!r?.effect) return;
             const offset = Date.now() - (r.serverTime ?? r.effect.at);
             setCoolUntil(nextEffectAt([r.effect]) + offset);
-            if (countdown) setPreviewEnd(r.effect.at + seconds * 1000 + offset);
+            if (countdown) {
+              setPreviewEnd(r.effect.at + seconds * 1000 + offset);
+              setCountdownUntil(r.effect.at + seconds * 1000 + offset);
+            }
           }}
           className="inline-flex h-11 flex-[1.5] items-center justify-center gap-1 rounded-xl bg-brand-600 text-[13px] font-bold text-white disabled:opacity-40">
           {countdown ? <Timer size={16} /> : <Sparkles size={14} />}
           {sending ? "보내는 중…" : coolLeft > 0 ? `${coolLeft}초 뒤 보내기` : countdown ? `${seconds}초 카운트다운 시작` : "시청 화면에 보내기"}
         </button>
+        )}
       </div>
       <p className="text-[11px] text-gray-500">
         {!isLive ? "효과는 방송 중에만 보낼 수 있어요." : countdown
-          ? "시청 화면에 남은 시간이 표시되고, 시간이 끝나면 자동으로 사라져요."
+          ? "시청 화면에 남은 시간이 표시되고, 시간이 끝나면 자동으로 사라져요. 진행 중에 멈출 수도 있어요."
           : "효과는 3.6초 동안 재생되고, 4초마다 한 번 보낼 수 있어요."}
       </p>
     </div>

@@ -60,6 +60,7 @@ export default function QuickLiveProductModal({
   const [livePrice, setLivePrice] = useState("");
   const [stock, setStock] = useState("");
   const [shippingDefaults, setShippingDefaults] = useState<LiveShipping | null>();
+  const [shippingFailed, setShippingFailed] = useState(false);
   const [shippingEdit, setShippingEdit] = useState<ShippingForm | null>(null);
   const [image, setImage] = useState("");
   const [error, setError] = useState("");
@@ -81,6 +82,7 @@ export default function QuickLiveProductModal({
     setStock("");
     setShippingEdit(null);
     setShippingDefaults(undefined);
+    setShippingFailed(false);
     setImage("");
     setError("");
     setSaving(false);
@@ -90,9 +92,9 @@ export default function QuickLiveProductModal({
 
     const controller = new AbortController();
     roomFetch("/api/seller/live/assistant/command", { cache: "no-store", signal: controller.signal })
-      .then(res => res.ok ? res.json() : null)
+      .then(res => { if (!res.ok) throw new Error(); return res.json(); })
       .then(data => { if (!controller.signal.aborted) setShippingDefaults(data?.shippingDefaults ?? null); })
-      .catch(() => { if (!controller.signal.aborted) setShippingDefaults(null); });
+      .catch(() => { if (!controller.signal.aborted) { setShippingDefaults(null); setShippingFailed(true); } });
     return () => controller.abort();
   }, [open, liveId]);
 
@@ -111,6 +113,7 @@ export default function QuickLiveProductModal({
     if (stock === "") return setError("재고를 입력해 주세요. 0이면 구매할 수 없어요.");
     if (Number(stock) < 1) return setError("재고가 0이면 구매할 수 없어요. 1 이상으로 입력해 주세요.");
     if (Number(stock) > 10_000_000) return setError("재고는 1,000만 개까지 입력할 수 있어요.");
+    if (!shippingEdit && shippingDefaults === undefined) return setError("기본 배송비를 불러오고 있어요. 잠시 뒤 다시 누르거나 배송 방식을 직접 골라 주세요.");
     const parsed = parseShipping(shipping);
     if (!parsed.ok) return setError(parsed.error);
     setError("");
@@ -254,7 +257,7 @@ export default function QuickLiveProductModal({
                 <p role="status" className="mt-1.5 text-xs leading-relaxed text-brand-700">
                   {shippingDefaults === undefined ? "기본 배송비를 불러오고 있어요." : shippingDefaults
                     ? "기본 배송 조건을 적용했어요. 여기서 바꾸면 이번 상품에만 적용돼요."
-                    : "이번 상품에 적용할 배송 방식을 선택해 주세요."}
+                    : shippingFailed ? "기본 배송비를 불러오지 못했어요. 배송 방식을 직접 골라 주세요." : "이번 상품에 적용할 배송 방식을 선택해 주세요."}
                 </p>
               )}
             </div>

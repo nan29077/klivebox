@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LiveChatEffectEvent } from "@/lib/live/productEvents";
-import { countdownEnd, EFFECT_DURATION_MS } from "@/lib/live/chatEffects";
+import { COUNTDOWN_CANCEL, countdownEnd, EFFECT_DURATION_MS } from "@/lib/live/chatEffects";
 import type { PlayingEffect } from "@/components/live/LiveChatEffect";
 
 /**
@@ -19,6 +19,7 @@ export function useLiveChatEffects(liveId: string | null, clockOffset = 0) {
   const baselined = useRef(false);
   const busy = useRef(false);
   const countdownUntil = useRef(0);
+  const countdownId = useRef("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -28,6 +29,7 @@ export function useLiveChatEffects(liveId: string | null, clockOffset = 0) {
     setPlaying(null);
     busy.current = false;
     countdownUntil.current = 0;
+    countdownId.current = "";
     return () => { if (timer.current) clearTimeout(timer.current); };
   }, [liveId]);
 
@@ -53,18 +55,32 @@ export function useLiveChatEffects(liveId: string | null, clockOffset = 0) {
     for (const item of items) {
       if (!item?.id || seen.current.has(item.id)) continue;
       seen.current.add(item.id);
+      if (item.effect === COUNTDOWN_CANCEL) {
+        // 시작보다 멈춤을 먼저 받아도 멈춘 카운트다운을 다시 띄우지 않는다.
+        if (item.cancels) seen.current.add(item.cancels);
+        if (item.cancels && item.cancels === countdownId.current) {
+          countdownId.current = "";
+          countdownUntil.current = 0;
+          if (timer.current) clearTimeout(timer.current);
+          busy.current = false;
+          setPlaying(null);
+        }
+        continue;
+      }
       if (item.at < countdownUntil.current) continue;
       if (item.effect === "countdown") {
         const end = countdownEnd(item);
         const remaining = Math.min(end - item.at, end - Date.now() - clockOffset);
         if (!end || remaining <= 0) continue;
         countdownUntil.current = end;
+        countdownId.current = item.id;
         queue.current = [];
         if (timer.current) clearTimeout(timer.current);
         busy.current = true;
         setPlaying({ key: item.id, effect: item.effect, seconds: item.seconds,
           text: item.text, intensity: item.intensity, endAt: Date.now() + remaining });
         timer.current = setTimeout(() => {
+          countdownId.current = "";
           busy.current = false;
           setPlaying(null);
           next();

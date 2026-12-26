@@ -53,14 +53,14 @@ export default async function CartPage() {
     };
   });
   // 2026-12-09 방송에서 담은 상품은 지금 결제하면 적용되는 방송 특가로 보여 준다(확정은 주문 API)
-  const sellerNames = new Map(
-    (await prisma.sellerProfile.findMany({ where: { id: { in: [...new Set(cartItems.map((i) => i.sellerId))] } }, select: { id: true, shopName: true } }))
-      .map((sp) => [sp.id, sp.shopName]),
+  const sellers = new Map(
+    (await prisma.sellerProfile.findMany({ where: { id: { in: [...new Set(cartItems.map((i) => i.sellerId))] } }, select: { id: true, shopName: true, slug: true } }))
+      .map((sp) => [sp.id, sp]),
   );
   const items = await Promise.all(
     baseItems.map(async (it) => {
       const lp = await cartLineLivePrice({ liveStreamId: it.liveStreamId, sellerId: it.sellerId, productId: it.productId, unitPrice: it.price });
-      return { ...it, sellerName: sellerNames.get(it.sellerId) ?? null, listPrice: lp != null ? it.price : null, price: lp ?? it.price };
+      return { ...it, sellerName: sellers.get(it.sellerId)?.shopName ?? null, sellerSlug: sellers.get(it.sellerId)?.slug ?? null, listPrice: lp != null ? it.price : null, price: lp ?? it.price };
     }),
   );
 

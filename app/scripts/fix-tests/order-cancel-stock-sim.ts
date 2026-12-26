@@ -81,8 +81,12 @@ async function main() {
     const b = await placeForm();
     await remove(b.json.id);
     ok((await stock()) === 10, "취소 없이 지우면 재고가 한 번 돌아온다", await stock());
-    const e = await placeForm();
-    await Promise.all([cancel(e.json.id), cancel(e.json.id), remove(e.json.id), cancel(e.json.id)]);
+    // 겹치는 순간이 매번 달라 여러 번 되풀이한다.
+    for (let i = 0; i < 25; i++) {
+      const e = await placeForm();
+      await Promise.all([cancel(e.json.id), cancel(e.json.id), remove(e.json.id), cancel(e.json.id)]);
+      if ((await stock()) !== 10) break;
+    }
     ok((await stock()) === 10, "취소·삭제를 동시에 눌러도 재고는 한 번만 돌아온다", await stock());
 
     console.log("\n── 입금 확인 뒤 취소 ──");

@@ -301,6 +301,8 @@ async function check(browser, data) {
     };
     for (const width of [320, 390, 768, 1280]) {
       await openShop(seller, width);
+      // 느린 개발 서버에서 화면이 준비되기 전에 누르지 않게 한다.
+      await new Promise((r) => setTimeout(r, 3000));
       await press(simple, "일반상품", tabs);
       await verifyList([deal.id, empty.id, regular.id, simple.id, sold.id]);
       assert.equal(await page.$$eval("p", (els) => els.find((p) => p.textContent === "상품")?.previousElementSibling?.textContent), "7",
@@ -378,6 +380,8 @@ async function check(browser, data) {
       await page.waitForSelector(card(voice));
       await switchTab("/seller/shop?tab=direct", "shop-exposure", "PUT", true);
       await openShop(seller, 390);
+      // 느린 개발 서버에서 화면이 준비되기 전에 누르지 않게 한다.
+      await new Promise((r) => setTimeout(r, 3000));
       await press(simple, "일반상품", tabs);
       await verifyList([deal.id, empty.id, regular.id, simple.id, sold.id]);
       console.log("통과 · 상품 관리에서 끄면 두 탭 유지, 샵 관리에서 켜면 두 종류 함께 진열");

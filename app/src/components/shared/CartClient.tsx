@@ -41,6 +41,8 @@ interface CartItem {
   listPrice?: number | null;
   /** 셀러 이름(여러 셀러 상품을 셀러별로 결제할 때 표시) */
   sellerName?: string | null;
+  /** 상품을 다시 열 때 담았던 셀러의 구매 화면으로 보낸다 */
+  sellerSlug?: string | null;
 }
 
 // 장바구니 할인 설정 (셀러별) — 소계가 threshold 이상이면 rate% 할인
@@ -52,6 +54,15 @@ interface CartDiscountInfo {
 
 interface CartClientProps {
   initialItems: CartItem[];
+}
+
+// 셀러 정보 없이 열면 구매 버튼이 없는 본사 상품 화면이 된다.
+function productHref(item: CartItem) {
+  const query = new URLSearchParams();
+  if (item.sellerSlug) query.set("ref", item.sellerSlug);
+  query.set("sellerId", item.sellerId);
+  if (item.liveStreamId) query.set("live", item.liveStreamId);
+  return `/products/${item.productId}?${query}`;
 }
 
 const formatPrice = (n: number) => n.toLocaleString("ko-KR") + "원";
@@ -351,7 +362,7 @@ export default function CartClient({ initialItems }: CartClientProps) {
                 >
                   <Icon name="Check" size={13} strokeWidth={3} />
                 </button>
-                <Link href={`/products/${item.productId}`} className="flex-shrink-0">
+                <Link href={productHref(item)} className="flex-shrink-0">
                   <div className="w-20 h-20 rounded-lg overflow-hidden bg-gray-100">
                     <SafeImage placeholder={NO_IMAGE}
                       src={item.thumbnail}
@@ -420,8 +431,8 @@ export default function CartClient({ initialItems }: CartClientProps) {
                   <div className="flex items-center justify-between mt-2">
                     <div className="flex items-center gap-2 bg-gray-50 rounded-lg">
                       <button
-                        onClick={() => updateQuantity(item.id, Math.min(limit,item.quantity - 1))}
-                        disabled={limit<1 || item.quantity <= 1 || loading[item.id]}
+                        onClick={() => updateQuantity(item.id, limit<1 ? item.quantity - 1 : Math.min(limit,item.quantity - 1))}
+                        disabled={left<1 || item.quantity <= 1 || loading[item.id]}
                         className="p-1.5 text-gray-400 hover:text-gray-600 disabled:opacity-30"
                       >
                         <Minus size={14} strokeWidth={1.5} />

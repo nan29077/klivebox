@@ -149,6 +149,11 @@
   font-weight: 650;
   line-height: 1.2;
 }
+/* 상품 상세의 상품명은 소개 화면 제목 크기를 따르지 않는다. */
+.hq-site[data-brand="hq"] .sub-main:not(.hq-my) [data-product-detail] h1 {
+  font-size: clamp(18px, 1.6vw, 22px);
+  line-height: 1.4;
+}
 .hq-site[data-brand="hq"] .sub-tile {
   padding: 10px;
   border-top-width: 1px;

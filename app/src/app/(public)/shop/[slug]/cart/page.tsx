@@ -83,6 +83,7 @@ export default async function ShopCartPage({
       productId: item.productId,
       sellerId: item.sellerId,
       sellerName: roomNames.get(item.sellerId),
+      sellerSlug: seller.slug,
       name: product?.name || "상품",
       thumbnail: product?.thumbnail || null,
       stock:lineStock(product,item.variantId),

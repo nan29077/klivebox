@@ -1,4 +1,4 @@
-import { checkProductName, parsePositivePrice, parseStock } from "../productInput";
+import { checkProductName, parsePositivePrice, parseStock, ProductInputError } from "../productInput";
 import { parseLiveShipping, type LiveShipping } from "./liveShipping";
 import {
   checkVoiceLabel,
@@ -7,10 +7,12 @@ import {
   hasMoney,
   optionNames,
   readGroups,
+  readNumberOptions,
   validateVoiceOptions,
   type OptionGroup,
   type VoiceVariant,
 } from "./voiceOptions";
+import { labelsBeforePrices, readOptionPrices, saysManyPrices } from "./voiceOptionPrices";
 import {
   emptyDraft,
   fillAnswer,
@@ -56,8 +58,13 @@ export function askText(p: Pending) {
       return "상품명을 말해 주세요.";
     case "options":
       return "옵션을 말해 주세요.";
-    case "price":
-      return "가격을 말해 주세요.";
+    case "price": {
+      // 일부 옵션의 가격만 들었으면 남은 옵션을 콕 집어 묻는다.
+      const left = p.variants.filter((v) => !v.price).map((v) => v.name);
+      return left.length && left.length < p.variants.length && left.length <= 3
+        ? left.join(", ") + " 가격을 말해 주세요."
+        : "가격을 말해 주세요.";
+    }
     case "stock":
       return p.variants.length > 1
         ? p.unallocated
@@ -208,7 +215,10 @@ function splitDescription(raw: string) {
     return { name: head.slice(0, explicit.index), groups: readGroups(head.slice(explicit.index)) };
   const parts = head.replace(/\s*(?:[한두세네다섯여섯일곱여덟아홉열]+|\d+)\s*가지$/, "").split(/[,·、\s]+/);
   let i = parts.length;
-  while (i > 1 && color.test(parts[i - 1].replace(/하고$/, ""))) i--;
+  while (i > 1 && color.test(parts[i - 1].replace(/(?:하고|이랑|랑)$/, "")) || (i > 1 && color.test(parts[i - 1]))) i--;
+  // “수분 화이트 크림”의 크림은 색이 아니라 상품이다. 색 이름 사이에 있을 때만 색으로 본다.
+  if (parts.at(-1) === "크림") i = parts.length;
+  while (parts[i] === "크림") i++;
   if (parts.length - i >= 2)
     return { name: parts.slice(0, i).join(" "), groups: readGroups("색상 " + parts.slice(i).join(" ")) };
   return { name: head, groups: null };
@@ -224,7 +234,7 @@ function optionAnswer(p: Pending, text: string, wakeWord: string) {
   if (/^(?:옵션(?:은|이)?\s*없이|단일\s*상품)$/.test(text)) return withGroups(p, []);
   if (none.test(text) || /^(?:추가\s*옵션|더|추가할\s*옵션)(?:은|이)?\s*(?:없.*|그만|끝)$/.test(text))
     return withGroups(p, p.optionGroups ?? []);
-  const groups = readGroups(text.replace(/^옵션\s*추가\s*/, "").replace(/\s*(?:[한두세네다섯여섯]+|\d+)\s*가지$/, ""));
+  const groups = readGroups(text.replace(/^옵션\s*추가\s*/, ""));
   for (const g of groups) for (const value of g.options) checkVoiceLabel(value, wakeWord, true);
   const existing = p.optionGroups ?? [];
   const combined = new Map(existing.map((group) => [group.groupName, group]));
@@ -236,6 +246,39 @@ function optionAnswer(p: Pending, text: string, wakeWord: string) {
     );
   }
   return withGroups(p, [...combined.values()]);
+}
+
+/** 옵션마다 다른 가격을 한 번에 답한 경우. 해당하지 않으면 null이고 기존 해석을 이어 간다. */
+function optionPriceAnswer(p: Pending, text: string, defaults?: LiveShipping | null): Pending | null {
+  const field = missing(p)[0];
+  if (field === "name" || (field !== "price" && !hasMoney(text))) return null;
+  const many = saysManyPrices(text);
+  let base = p;
+  if (field === "options" && many) {
+    // “5kg 이만 원, 10kg 삼만 원”을 옵션 질문에 바로 답하면 금액 앞의 말이 옵션이다.
+    const labels = labelsBeforePrices(text);
+    const words = labels.flatMap((s) => s.split(/[\s,]+/));
+    if (labels.length > 1) {
+      base =
+        words.length === labels.length || words.every((s) => color.test(s))
+          ? withGroups(p, readGroups(labels.join(", ")))
+          : withGroups(p, [{ groupName: "옵션", options: labels.map((s) => s.replace(/[,/]+/g, " ").replace(/\s+/g, " ")) }]);
+    }
+  }
+  if (base.variants.length < 2 || (!many && field && field !== "price")) return null;
+  // 배송비만 답한 말은 옵션 가격이 아니다. 가격 뒤에 이어 말한 배송비는 나머지 답변으로 처리한다.
+  const found = readOptionPrices(base.optionGroups ?? [], base.variants.map((v) => v.name), text, field === "price" || field === "options");
+  if (!found) return null;
+  const variants = base.variants.map((v, i) =>
+    found.prices[i] == null ? v : { ...v, price: found.prices[i]!, extra: undefined, fixedPrice: true },
+  );
+  const filled = variants.every((v) => v.price > 0);
+  const next = { ...base, variants, price: filled ? Math.min(...variants.map((v) => v.price)) : base.price, editing: undefined };
+  if (!found.rest) return next;
+  const rest = found.rest.replace(/재고\s*(?=각각|전체|총)/, "");
+  const more = interpret(next, rest, ruleParse(rest), defaults);
+  if (!more) throw new ProductInputError("옵션별 가격만 먼저 다시 말해 주세요.");
+  return more;
 }
 
 export function applyAnswer(
@@ -259,9 +302,19 @@ export function applyAnswer(
   const clean = text.replace(/^(?:아니(?:야|요)?|정정)[,\s]+/, "");
   const current = { ...p, editing: undefined };
   let next: Pending | null;
-  const priceAnswer = fillAnswer("price", clean.replace(/원(?:이요|이에요|입니다|요)?$/, ""));
+  if (field === "shippingFee" && /착불/.test(clean))
+    throw new ProductInputError("착불은 아직 지원하지 않아요. 배송비를 금액으로 말하거나 ‘무료배송’이라고 답해 주세요.");
+  if (field === "name" && saysManyPrices(clean))
+    throw new ProductInputError("가격이 여러 개로 들렸어요. 상품명을 먼저 말하면 옵션과 가격은 이어서 물어볼게요.");
+  const numbers = field === "options" ? readNumberOptions(clean) : null;
+  const priceAnswer = numbers ? ({ kind: "unknown" } as const) : fillAnswer("price", clean.replace(/원(?:이요|이에요|입니다|요)?$/, ""));
+  const optionPrices = optionPriceAnswer(p, clean, defaults);
   const explicitName = /^(?:상품\s*(?:명|이름)|이름은)/.test(clean);
-  if (
+  if (optionPrices) {
+    next = optionPrices;
+  } else if (numbers) {
+    next = optionAnswer(current, clean, wakeWord);
+  } else if (
     field === "options" &&
     !explicitName &&
     (command.kind === "register" || command.kind === "fill") &&
@@ -305,6 +358,9 @@ export function applyAnswer(
   if (next.name) checkVoiceLabel(next.name, wakeWord);
   if (next.optionGroups)
     for (const g of next.optionGroups) for (const v of g.options) checkVoiceLabel(v, wakeWord, true);
+  // 옵션마다 가격이 다르면 가장 낮은 가격을 대표 판매가로 쓴다.
+  if (p.price == null && next.price != null && next.variants.some((v) => v.fixedPrice) && next.variants.every((v) => v.price > 0))
+    next = { ...next, price: Math.min(...next.variants.map((v) => v.price)) };
   return { ...next, editing: undefined, last: field ?? p.last };
 }
 

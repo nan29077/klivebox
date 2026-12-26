@@ -11,6 +11,7 @@ import { forgetAccountState } from "@/lib/sessionGuard";
 import bcrypt from "bcryptjs";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { transactionWithRetry } from "@/lib/txRetry";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +38,7 @@ export async function POST(request: Request) {
     if (!ok) return NextResponse.json({ error: "비밀번호가 맞지 않아요." }, { status: 400 });
   }
 
-  const blocked = await prisma.$transaction(async (tx) => {
+  const blocked = await transactionWithRetry(prisma, async (tx) => {
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
     const current = await tx.user.findUnique({ where: { id: userId }, select: { role: true, isActive: true, password: true } });
     if (!current?.isActive || current.role !== "BUYER" || current.password !== user.password)
@@ -130,7 +131,7 @@ export async function POST(request: Request) {
       },
     });
     return null;
-  }, { isolationLevel: "Serializable" });
+  }, "Serializable");
   if (blocked) return blocked;
   forgetAccountState(userId);
   return NextResponse.json({ ok: true });

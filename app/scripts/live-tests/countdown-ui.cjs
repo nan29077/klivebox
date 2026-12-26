@@ -91,7 +91,11 @@ async function run() {
         if (!url.startsWith("/api/live/chat-admin")) throw Error("외부 통신 차단");
         const serverTime = Date.now() + 25000;
         if (init?.method === "POST") {
-          const effect = { ...JSON.parse(init.body), id: "effect-" + window.sent.length, at: serverTime };
+          const body = JSON.parse(init.body);
+          const effect =
+            body.action === "effect-cancel"
+              ? { id: window.sent.at(-1).id + "-cancel", effect: "countdown-cancel", cancels: window.sent.at(-1).id, at: serverTime, text: "", intensity: "normal" }
+              : { ...body, id: "effect-" + window.sent.length, at: serverTime };
           window.sent.push(effect);
           window.receive([effect], "live");
           window.receive([effect], "poll");
@@ -138,11 +142,27 @@ async function run() {
     await waitFor(3);
     assert.ok(await page.$eval(number, (el) => getComputedStyle(el).pointerEvents === "none"));
     assert.equal(await page.evaluate(() => window.sent[0].seconds), 3);
-    assert.ok(await page.$eval("[data-testid=effect-send]", (el) => el.disabled));
+    assert.equal(await page.$("[data-testid=effect-send]"), null);
+    assert.ok(await page.$("[data-testid=countdown-stop]"));
     await waitFor(2);
     await waitFor(1);
     await page.waitForSelector(number, { hidden: true });
     await page.evaluate(() => window.receive(window.sent, "poll"));
+    assert.equal(await page.$(number), null);
+    // 진행 중에 멈추면 시청 화면에서도 바로 사라지고, 늦게 도착한 시작 신호로 되살아나지 않는다.
+    await click("30초");
+    await page.waitForFunction(() => !document.querySelector("[data-testid=effect-send]")?.disabled, { timeout: 8000 });
+    await click("30초 카운트다운 시작");
+    await waitFor(30);
+    await page.click("[data-testid=countdown-stop]");
+    await page.waitForSelector(number, { hidden: true, timeout: 1000 });
+    await page.waitForSelector("[data-testid=effect-send]");
+    await page.evaluate(() => {
+      window.receive(window.sent, "poll");
+      const at = Date.now() + 25000;
+      window.receive([{ id: "x-cancel", effect: "countdown-cancel", cancels: "x", at, text: "", intensity: "normal" }], "live");
+      window.receive([{ id: "x", effect: "countdown", seconds: 30, at, text: "", intensity: "normal" }], "live");
+    });
     assert.equal(await page.$(number), null);
     await page.evaluate(() => {
       document.querySelector("#host").style.display = "none";
@@ -190,7 +210,7 @@ async function run() {
       assert.deepEqual(seen.late.values, [3, 2, 1]);
     }
     assert.deepEqual(errors, []);
-    console.log("시간 5종·미리보기·3초 실제 재생·중복 수신·자동 종료·30초 화면 복귀·기기 시차 통과");
+    console.log("시간 5종·미리보기·진행 중 멈추기·3초 실제 재생·중복 수신·자동 종료·30초 화면 복귀·기기 시차 통과");
   } finally {
     await browser.close();
   }

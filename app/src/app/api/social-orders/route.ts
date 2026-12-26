@@ -669,6 +669,8 @@ export async function DELETE(request: Request) {
           pgTid: null,
           OR: [{ paymentStatus: null }, { paymentStatus: { not: "PAID" } }],
         };
+        // 아래 두 삭제 사이에 취소가 끼어들면 재고가 두 번 돌아온다. 주문서를 먼저 잠가 취소와 한 건씩 처리한다.
+        await tx.$queryRaw`SELECT id FROM social_orders WHERE id = ${t.id} FOR UPDATE`;
         // 이미 취소한 주문서는 취소할 때 재고를 되돌렸다 — 지우기만 하고 재고는 다시 늘리지 않는다.
         const cancelled = await tx.socialOrder.deleteMany({
           where: { ...deletable, cancelStatus: CANCEL_STATUS.COMPLETED },

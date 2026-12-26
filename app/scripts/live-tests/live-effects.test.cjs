@@ -10,7 +10,7 @@ const {
   effectStickerSrc,
   effectInputProblem,
 } = require("../../src/lib/live/chatEffects.ts");
-const { COUNTDOWN_SECONDS, countdownEnd, nextEffectAt } = require("../../src/lib/live/chatEffects.ts");
+const { COUNTDOWN_CANCEL, COUNTDOWN_SECONDS, countdownEnd, nextEffectAt } = require("../../src/lib/live/chatEffects.ts");
 
 test("허용한 다섯 가지 시간만 송출하고 타이머가 끝나기 전에는 겹치지 않는다", () => {
   assert.deepEqual(COUNTDOWN_SECONDS, [3, 5, 10, 20, 30]);
@@ -81,6 +81,23 @@ test("채팅 관리 전송, 실시간 연결, 다른 서버의 진행 중인 효
     assert.equal((await send(3)).status, 429);
     settings.get("live.effects.test").value = JSON.stringify([{ ...other, at: Date.now() - 31000 }]);
     assert.equal((await send(3)).status, 200);
+    assert.match(await read(), /"seconds":3/);
+    // 진행 중인 카운트다운 멈추기: 시청 화면에 알리고, 4초 뒤에는 다시 보낼 수 있다.
+    const cancel = () => POST({ json: async () => ({ liveId: live.id, action: "effect-cancel" }) });
+    const stopped = await (await cancel()).json();
+    assert.equal(stopped.effect.effect, COUNTDOWN_CANCEL);
+    assert.match(await read(), /countdown-cancel.*"cancels":/);
+    assert.deepEqual((await recentChatEffects(live.id)).filter((e) => countdownEnd(e) > 0 && e.at > Date.now() - 5000), []);
+    assert.equal((await cancel()).status, 409);
+    assert.equal((await send(3)).status, 429);
+    // 다른 서버에서 시작한 카운트다운을 다른 서버에서 멈춘 경우도 전달한다.
+    const far = { ...sent.effect, id: "far", at: Date.now() };
+    settings.get("live.effects.test").value = JSON.stringify([far]);
+    assert.match(await read(), /"id":"far"/);
+    settings.get("live.effects.test").value = JSON.stringify([
+      { id: "far-cancel", effect: COUNTDOWN_CANCEL, cancels: "far", at: Date.now(), text: "", intensity: "normal" },
+    ]);
+    assert.match(await read(), /"cancels":"far"/);
   } finally {
     abort.abort();
     Module._load = original;
@@ -99,8 +116,8 @@ test("방송 효과 10개 분류에 서로 다른 투명 스티커가 5개씩 �
     const bytes = fs.readFileSync("public" + effectStickerSrc(def.id));
     assert.equal(bytes.toString("ascii", 8, 16), "WEBPVP8X", def.id);
     assert.ok(bytes[20] & 0x10, def.id + " 투명도 누락");
-    assert.equal(bytes.readUIntLE(24, 3) + 1, 384, def.id);
-    assert.equal(bytes.readUIntLE(27, 3) + 1, 384, def.id);
+    assert.equal(bytes.readUIntLE(24, 3) + 1, 320, def.id);
+    assert.equal(bytes.readUIntLE(27, 3) + 1, 320, def.id);
     hashes.add(createHash("sha256").update(bytes).digest("hex"));
   }
   assert.equal(hashes.size, 50);

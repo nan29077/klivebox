@@ -72,7 +72,7 @@ export async function GET(request: Request) {
 
 // 장바구니 추가
 // 회원 행을 잠근 뒤 검사한다. 판매처나 방송이 달라도 같은 상품·옵션의 재고를 공유한다.
-async function stockProblem(tx: Prisma.TransactionClient, userId: string, productId: string, variantId: string | null, quantity: number, skipId?: string) {
+async function stockProblem(tx: Prisma.TransactionClient, userId: string, productId: string, variantId: string | null, quantity: number, skipId?: string, reducing = false) {
   const product = await tx.product.findUnique({
     where: { id: productId },
     select: { isActive: true, totalStock: true, optionGroups:true, variants: { where: { isActive: true }, select: { id: true, stock: true } } },
@@ -88,6 +88,8 @@ async function stockProblem(tx: Prisma.TransactionClient, userId: string, produc
     where: { userId, productId, variantId, ...(skipId ? { id: { not: skipId } } : {}) }, _sum: { quantity: true },
   });
   const available = variant?.stock ?? product.totalStock;
+  // 같은 상품이 두 줄이고 재고가 합계보다 적어도, 품절이 아니면 수량을 줄이는 것은 막지 않는다.
+  if (reducing && available > 0) return null;
   if ((other._sum.quantity ?? 0) + quantity > available) {
     return NextResponse.json({ code: "STOCK_LIMIT", error: `남은 재고는 ${available}개입니다. 장바구니에 담긴 수량을 확인해 주세요.` }, { status: 409 });
   }
@@ -176,7 +178,7 @@ export async function PATCH(request: Request) {
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
     const row = await tx.cartItem.findFirst({ where: { id: itemId, userId } });
     if (!row) return NextResponse.json({ error: "항목을 찾을 수 없습니다." }, { status: 404 });
-    const problem = await stockProblem(tx, userId, row.productId, row.variantId, quantity, row.id);
+    const problem = await stockProblem(tx, userId, row.productId, row.variantId, quantity, row.id, quantity < row.quantity);
     if (problem) return problem;
     await tx.cartItem.update({ where: { id: row.id }, data: { quantity } });
     return NextResponse.json({ success: true });

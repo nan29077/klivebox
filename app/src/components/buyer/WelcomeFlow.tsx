@@ -282,5 +282,5 @@ function Row({ icon, label, value }: { icon: React.ReactNode; label: string; val
   );
 }
 function Field({ icon, children }: { icon: React.ReactNode; children: React.ReactNode }) {
-  return <div className="flex flex-1 items-center gap-2 rounded-2xl border border-gray-200 px-3.5 text-brand-400 focus-within:border-brand-400 [&_input]:text-gray-900">{icon}{children}</div>;
+  return <div className="flex min-w-0 flex-1 items-center gap-2 rounded-2xl border border-gray-200 px-3.5 text-brand-400 focus-within:border-brand-400 [&_input]:min-w-0 [&_input]:text-gray-900">{icon}{children}</div>;
 }

@@ -13,6 +13,9 @@ export function isCountdownSeconds(value: unknown): value is CountdownSeconds {
   return COUNTDOWN_SECONDS.some(seconds => seconds === value);
 }
 
+/** 카운트다운을 멈췄다는 기록. 화면에 재생하는 효과가 아니다. */
+export const COUNTDOWN_CANCEL = "countdown-cancel";
+
 type TimedEffect = { effect: string; seconds?: number; at: number };
 export function countdownEnd(item: TimedEffect): number {
   return item.effect === "countdown" && isCountdownSeconds(item.seconds) ? item.at + item.seconds * 1000 : 0;

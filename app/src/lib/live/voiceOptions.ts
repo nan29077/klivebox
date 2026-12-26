@@ -1,4 +1,5 @@
 import { parsePositivePrice, parseStock, ProductInputError } from "../productInput";
+import { dropPolite, ENDS_WITH_I, parseKoreanNumber } from "./voiceCommand";
 
 // 받아쓰기 원문, 화면에서 만든 초안, 서버 승인 및 저장에 같은 차단 기준을 적용한다.
 const compact = (s: string) =>
@@ -7,7 +8,7 @@ const compact = (s: string) =>
     .toLowerCase()
     .replace(/[\s,.!?·、，。~…'"“”]/g, "");
 export const hasMoney = (s: string) =>
-  /(?:\d|[영일이삼사오육칠팔구십백천만억])\s*원(?!피스)|\d\s*[천만억](?![가-힣])|^[일이삼사오육칠팔구십백천만억]+[천만억]$/.test(
+  /(?:\d|[영일이삼사오육칠팔구십백천만억])\s*원(?!피스|(?:의|대)(?:\s|$))|\d\s*[천만억](?![가-힣])|^[일이삼사오육칠팔구십백천만억]+[천만억]$/.test(
     s,
   );
 
@@ -122,25 +123,96 @@ export function validateVoiceOptions(
 export const color =
   /^(?:빨간|빨강|파란|파랑|노란|노랑|검정|검은|하얀|흰|초록|녹색|보라|주황|분홍|회색|하늘|남색|블랙|화이트|핑크|그린|레드|블루|옐로우|브라운|그레이|베이지|크림|네이비|아이보리|카키|차콜)(?:색)?$/;
 
+const HEADERS = "색상|컬러|색깔|사이즈|크기|종류|구성|중량|용량|맛|길이|디자인";
+const COUNT_WORD = "(?:[한두세네]|다섯|여섯|일곱|여덟|아홉|열|\\d+)\\s*(?:가지|종류)";
+
+/** “55 66 77”처럼 숫자만 이어 말한 사이즈. 금액 하나를 띄어 읽은 “2만 3천”은 null이다. */
+export function readNumberOptions(text: string): string[] | null {
+  const s = text.trim().replace(/[\s.!。]+$/, "").replace(/\s*(?:사이즈)?(?:이에요|예요|이요|입니다|요)?$/, "");
+  // 29,000은 금액이고 “90,95,100”은 옵션이다.
+  if (/^\d{1,3}(?:,\d{3})+$/.test(s) && Number(s.replace(/,/g, "")) <= 10_000_000) return null;
+  const parts = s.split(/[\s,，·、]+/);
+  if (parts.length < 2) return null;
+  if (parts.every((v) => /^\d{1,4}$/.test(v))) return parts;
+  // 받아쓰기가 “오십오 육십육”으로 적은 경우
+  if (parts.every((v) => /^[이삼사오육칠팔구]십[일이삼사오육칠팔구]?$|^백(?:[오]|십[오]?)?$/.test(v)))
+    return parts.map((v) => String(parseKoreanNumber(v)));
+  return null;
+}
+
+/** 한 옵션 값에 붙은 “~이랑·~하고”와 “~요”를 떼어 낸다. */
+function spokenOption(raw: string, joined: number) {
+  let s = raw;
+  const joint = /^(.+?)(하고|이랑|랑|와|과)(?:요)?$/.exec(s);
+  if (joined && joint && !color.test(s)) {
+    const [, body, word] = joint;
+    const last = (body.at(-1) ?? "").charCodeAt(0) - 0xac00;
+    const hangul = last >= 0 && last <= 11171;
+    const final = hangul && last % 28 > 0;
+    const known = color.test(body) || !hangul;
+    // “사과”, “명랑”처럼 이음말과 같은 글자로 끝나는 이름은 자르지 않는다.
+    const fits = word === "와" ? !final : word === "과" || word === "이랑" ? final : true;
+    if (word === "이랑" && ENDS_WITH_I.test(body + "이")) s = body + "이";
+    else if (known || word === "하고" || (fits && (body.length > 1 || (joined > 1 && word !== "과")))) s = body;
+  }
+  s = s.replace(/이고요?$/, "이요").replace(/^(.+)고요$/, (all, body) => (color.test(body) || body.length > 2 ? body : all));
+  // “배요”처럼 받침 없는 한 글자 값의 말투도 덜어 낸다. ‘담요’는 이름이다.
+  if (/^[가-힣]요$/.test(s) && (s.charCodeAt(0) - 0xac00) % 28 === 0) return s[0];
+  s = dropPolite(s);
+  return s.replace(/^(.*(?:색|강|랑|정|랙|린|[a-z0-9]))이$/i, (all, body) => (color.test(body) || /[a-z0-9]$/i.test(body) ? body : all));
+}
+
+/** 말로 답한 옵션에서 개수·맺음말·이음말을 걷어 낸다. */
+function spokenOptions(line: string): string[] {
+  const tokens = line
+    .replace(/\.(?!\d)/g, ",")
+    .split(/[\s,，·、]+/)
+    .filter((s) => s && !/^(?:그리고|또는|및|하고|이랑|랑|와|과|또|음+|이?요|예요|이에요|입니다|이렇게|요렇게|이런)$/.test(s));
+  const joinedCount = tokens.filter((s, i) => i < tokens.length - 1 && /(?:하고|랑|와|과)$/.test(s) && !color.test(s)).length;
+  return tokens.map((s, i) => spokenOption(s, joinedCount || Number(i < tokens.length - 1))).filter(Boolean);
+}
+
+/** 옵션 값이 아닌 앞뒤의 말을 지운다. */
+function trimSpeech(text: string) {
+  let s = text.trim().replace(/^(?:(?:네|예|응|음+|어+)[\s,.]+)+/, "");
+  s = s
+    .replace(new RegExp(`(^|[\\s,.])(?:(?:총|모두|전부)\\s*)?${COUNT_WORD}(?:로|가|이)?(?=$|[\\s,.]|이?(?:요|고요?|에요|예요)|입니다|있)`, "g"), "$1")
+    .replace(/\s*(?:으로|로)?\s*(?:해\s*줘요?|해\s*주세요|할게요?)$/, "")
+    .replace(/[\s,]*(?:이|가)?(?:^|\s+)(?:있어요?|있습니다|있고요|있구요|있음|팔아요|준비했어요|준비했습니다)$/, "")
+    .replace(/[\s,]+(?:이에요|예요|이요|입니다|요|이고요|고요)$/, "");
+  return s.replace(/^[\s,]+|[\s,.]+$/g, "");
+}
+
+/** “S M L 사이즈요”처럼 그룹 이름을 뒤에 붙인 말을 앞으로 옮긴다. */
+function headersFirst(text: string) {
+  const suffix = new RegExp(`\\s(${HEADERS}|색)(?:으로|로|이|가)?(?:이에요|예요|이요|입니다|요)?$`);
+  if (!suffix.test(text) || new RegExp(`^(?:${HEADERS})(?:은|는|이|가)?[\\s:]`).test(text)) return null;
+  const groups = new Map<string, string>();
+  const rest = text.replace(new RegExp(`(.+?)\\s(${HEADERS}|색)(?:으로|로|이|가|은|는)?(?:이에요|예요|이요|입니다|요)?(?=[\\s,]|$)`, "g"), (_, values, name) => {
+    const key = name === "색" ? "색상" : name;
+    groups.set(key, [groups.get(key), values].filter(Boolean).join(" "));
+    return "";
+  });
+  return rest.trim() ? null : [...groups].map(([name, values]) => `${name}:${values}`).join("\n");
+}
+
 // 음성은 알려진 그룹명과 띄어쓰기, 직접 입력은 임의의 그룹명과 쉼표도 지원한다.
 export function readGroups(text: string): OptionGroup[] {
-  const raw = text
+  const typed = text.includes(":");
+  const trimmed = text
     .trim()
     .replace(/[.!。]+$/, "")
     .replace(/^옵션(?!:)(?:은|는|을)?\s*/, "");
+  const raw = typed ? trimmed : trimSpeech(trimmed);
   if (
     /^(?:없음|없이|없어(?:요)?|없는데요|없네요|없고요?|안\s*해요|패스|단일\s*상품|없습니다|없다|생략)(?:이요|요)?$/.test(
       raw,
     )
   )
     return [];
-  const groups = (
-    raw.includes(":")
-      ? raw
-      : raw.replace(
-          /(?:^|[\s,]+)(색상|컬러|색깔|사이즈|크기|종류|구성|중량|용량|맛|길이|디자인)(?:은|는|이|가)?(?=[\s:])/g,
-          "\n$1:",
-        )
+  const groups = (typed
+    ? raw
+    : headersFirst(raw) ?? raw.replace(new RegExp(`(?:^|[\\s,]+)(${HEADERS})(?:은|는|이|가)?(?=[\\s:])`, "g"), "\n$1:")
   )
     .split(/[;\n]+/)
     .map((s) => s.trim())
@@ -148,18 +220,12 @@ export function readGroups(text: string): OptionGroup[] {
     .map((line) => {
       const i = line.indexOf(":");
       const groupName = i < 0 ? "옵션" : line.slice(0, i).trim();
-      const values = line
-        .slice(i + 1)
-        .trim()
-        .replace(/(?:으로|로)?\s*(?:해\s*줘|해주세요|입니다|이에요|예요|이요)$/, "");
-      const separated = raw.includes(":")
-        ? values
-        : values
-            .replace(/(?:하고|이랑)(?=\s|블랙|화이트|빨강|파랑|노랑)/g, ",")
-            .replace(/([가-힣]+)(와|과)(?=\s)/g, (all, before) => (color.test(before) ? before + "," : all))
-            .replace(/(?:^|\s)(?:그리고|또는|및)\s+/g, ",");
-      const options = separated
-        .split(raw.includes(":") && separated.includes(",") ? /[,，·]+/ : /[\s,，·、]+/)
+      const values = line.slice(i + 1).trim();
+      if (!typed && !spokenOptions(values).length) throw new ProductInputError("옵션 값을 하나씩 말해 주세요. 예: 블랙, 화이트");
+      if (!typed) return { groupName, options: readNumberOptions(values) ?? spokenOptions(values) };
+      const options = values
+        .replace(/(?:으로|로)?\s*(?:해\s*줘|해주세요|입니다|이에요|예요|이요)$/, "")
+        .split(values.includes(",") ? /[,，·]+/ : /[\s,，·、]+/)
         .map((o) => o.trim())
         .filter(Boolean);
       return { groupName, options };

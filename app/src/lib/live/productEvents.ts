@@ -1,7 +1,7 @@
 import { invalidateHotCache } from "@/lib/hotCache";
 import {notifyShow} from "@/lib/klive/events";
 import { prisma } from "@/lib/prisma";
-import { countdownEnd, nextEffectAt } from "./chatEffects";
+import { COUNTDOWN_CANCEL, countdownEnd, nextEffectAt } from "./chatEffects";
 
 // 같은 서버의 시청 화면에 방송 변경 사실을 바로 알린다(다른 서버의 시청 화면은 8초 주기 조회로 받는다). 상품·가격은 기존 공개 조회에서 다시 받는다.
 //  - data: products  → 상품·방송 정보가 바뀜(다시 읽기)
@@ -24,6 +24,8 @@ export type LiveChatEffectEvent = {
   intensity: "normal" | "soft";
   at: number;        // 보낸 시각(ms)
   seconds?: number;
+  /** effect가 countdown-cancel일 때 멈출 카운트다운의 id */
+  cancels?: string;
 };
 
 /** 연결이 끊긴 시청 화면도 주기 조회로 받을 수 있게 최근 효과를 잠시 들고 있는다 */
@@ -111,6 +113,30 @@ export async function sendChatEffect(
   return result;
 }
 
+/** 진행 중인 카운트다운을 멈춘다. 멈춘 기록을 남겨 다른 서버의 시청 화면에서도 사라지게 한다. */
+export async function cancelCountdown(liveId: string): Promise<LiveChatEffectEvent | null> {
+  const key = effectKey(liveId);
+  const cancelled = await prisma.$transaction(async tx => {
+    const [row] = await tx.$queryRaw<{ value: string }[]>`SELECT value FROM settings WHERE \`key\` = ${key} FOR UPDATE`;
+    const now = Date.now();
+    const list = parseEffects(row?.value, now);
+    const current = list.find(e => countdownEnd(e) > now);
+    if (!current) return null;
+    const item: LiveChatEffectEvent = { id: `${current.id}-cancel`, effect: COUNTDOWN_CANCEL, text: "", intensity: "normal", at: now, cancels: current.id };
+    await tx.setting.update({ where: { key }, data: { value: JSON.stringify([...list.filter(e => e.id !== current.id), item].slice(-RECENT_EFFECT_MAX)) } });
+    return item;
+  });
+  if (cancelled) relayCancel(liveId, cancelled);
+  return cancelled;
+}
+
+function relayCancel(liveId: string, item: LiveChatEffectEvent) {
+  const rest = (recentEffects.get(liveId) ?? []).filter(e => e.id !== item.cancels);
+  recentEffects.set(liveId, [...rest, item].slice(-RECENT_EFFECT_MAX));
+  effectReadCache.delete(liveId);
+  broadcast(liveId, `event: chat-effect\ndata: ${JSON.stringify(item)}\n\n`);
+}
+
 const effectReadCache = new Map<string, { at: number; list: LiveChatEffectEvent[] }>();
 
 // 3초 카운트다운은 8초 주기 상세 조회 사이에 끝날 수 있다. 다른 서버에서 보낸
@@ -131,7 +157,11 @@ async function syncCountdowns() {
     for (const row of rows) {
       const id = ids.get(row.key);
       if (!id || !relay.rooms.has(id)) continue;
-      const current = parseEffects(row.value, now).find(e => countdownEnd(e) > now);
+      const list = parseEffects(row.value, now);
+      const known = recentEffects.get(id) ?? [];
+      const stopped = list.find(e => e.effect === COUNTDOWN_CANCEL && known.some(k => k.id === e.cancels));
+      if (stopped) relayCancel(id, stopped);
+      const current = list.find(e => countdownEnd(e) > now);
       if (!current || recentEffects.get(id)?.some(e => e.id === current.id)) continue;
       recentEffects.set(id, [...(recentEffects.get(id) ?? []), current].slice(-RECENT_EFFECT_MAX));
       effectReadCache.delete(id);

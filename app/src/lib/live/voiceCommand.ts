@@ -118,6 +118,7 @@ const SINO: Record<string, number> = { 영: 0, 공: 0, 일: 1, 이: 2, 삼: 3, �
 const SMALL: Record<string, number> = { 십: 10, 백: 100, 천: 1000 };
 const BIG: Record<string, number> = { 만: 10_000, 억: 100_000_000 };
 const NUM_CHARS = "0-9영공일이삼사오육륙칠팔구십백천만억";
+export { NUM_CHARS as MONEY_CHARS };
 
 /** "2만 9천", "이만구천", "29,000", "3만5천" → 숫자. 숫자로 읽을 수 없으면 null */
 export function parseKoreanNumber(raw: string): number | null {
@@ -156,7 +157,8 @@ export function parseCount(raw: string): number | null {
   return parseKoreanNumber(s);
 }
 
-const PRICE_RE = new RegExp(`(^|[\\s,(])([${NUM_CHARS}][${NUM_CHARS},.\\s]*?)\\s*원(?!피스)`);
+// “천원의 행복 양말”, “백만원대 노트북”의 금액은 상품명의 일부다.
+const PRICE_RE = new RegExp(`(^|[\\s,(])([${NUM_CHARS}][${NUM_CHARS},.\\s]*?)\\s*원(?!피스|(?:의|대)(?:\\s|$))`);
 const COUNT_RE = /([0-9]+|[가-힣]{1,4})\s*개/;
 
 function findPrice(text: string): { price: number; start: number } | null {
@@ -241,7 +243,7 @@ const hasFinal = (ch: string | undefined) => {
   return code >= 0 && code <= 11171 && code % 28 > 0;
 };
 /** ‘이’까지가 이름인 말. “목걸이요”를 ‘목걸’로 자르지 않는다. */
-const ENDS_WITH_I = /(?:걸|받|꽂|놀|잡|맞|집|구|덮|깎|양|랑|숭|볶|절|막|손)이$/;
+export const ENDS_WITH_I = /(?:걸|받|꽂|놀|잡|맞|집|구|덮|깎|양|랑|숭|볶|절|막|손)이$/;
 
 /** “상품명은 …”, “이름은 …”. 조사 없는 “이름 스티커”는 상품명으로 남긴다. */
 const NAME_LABEL = /^(?:상품\s*(?:명|이름)\s*(?:은|는|을)?[\s,:]+|이름은[\s,:]+)/;
@@ -249,12 +251,17 @@ const NAME_LABEL = /^(?:상품\s*(?:명|이름)\s*(?:은|는|을)?[\s,:]+|이름
 /** 상품명을 물은 뒤의 대답에서 “음,”, “~이에요” 같은 말투만 덜어 낸다. */
 function spokenName(raw: string): string {
   const name = cleanName(tidy(raw).replace(/^(?:(?:음+|어+|저기)(?=[\s,.…])|자(?=,))[\s,.…]*/, "").replace(NAME_LABEL, ""))
-    .replace(/\s*(?:으로|로)\s*(?:해|할게|바꿔|변경|수정).*$/, "")
-    .replace(/(?:입니다|예요)$/, "");
+    .replace(/\s*(?:으로|로)\s*(?:해|할게|바꿔|변경|수정).*$/, "");
+  return dropPolite(name);
+}
+
+/** 대답 끝의 “~이에요”, “~요”를 덜어 낸다. 상품명과 옵션 값에 함께 쓴다. */
+export function dropPolite(raw: string): string {
+  const name = raw.replace(/(?:입니다|예요)$/, "");
   const polite = /^(.+?)(?:에요|요)$/.exec(name);
   if (!polite) return tidy(name);
   const body = polite[1];
-  if (body.endsWith("이") && hasFinal(body.at(-2)) && !ENDS_WITH_I.test(body)) return tidy(body.slice(0, -1));
+  if (body.endsWith("이") && (hasFinal(body.at(-2)) || /[a-z0-9]이$/i.test(body)) && !ENDS_WITH_I.test(body)) return tidy(body.slice(0, -1));
   // ‘담요’처럼 받침 바로 뒤의 ‘요’는 말투가 아니라 이름이다.
   return body.length < 2 || hasFinal(body.at(-1)) ? tidy(name) : tidy(body);
 }
@@ -265,7 +272,8 @@ const questionMark = /[?？⁇⁈⁉]/;
 export function isVoiceConfirmation(raw: string): boolean {
   if (!raw || questionMark.test(raw)) return false;
   const s = squash(raw.normalize("NFKC").replace(/[。、]/g, ""));
-  return /^(?:네|응|예)?(?:등록해(?:줘요?|주세요)|이대로등록(?:해(?:줘요?|주세요))?)$/.test(s);
+  return /^(?:네|넵|응|예|어|그래요?|좋아요?|오케이|ok|맞아요?)?(?:등록해(?:줘요?|주세요)|이대로등록(?:해(?:줘요?|주세요))?)$/.test(s) ||
+    /^(?:네|넵|응|예|어|그래요?|좋아요?|오케이|ok|맞아요?)등록해요?$/.test(s);
 }
 
 function isRetry(s: string): boolean {

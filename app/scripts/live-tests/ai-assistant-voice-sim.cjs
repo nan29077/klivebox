@@ -223,7 +223,7 @@ function stepByStep() {
 
 function shippingApprovals() {
   const { issueVoiceApproval, voiceApprovalId } = load("voiceApproval", {
-    "./voiceOptions": load("voiceOptions", { "../productInput": load("../productInput") }),
+    "./voiceOptions": load("voiceOptions", { "../productInput": load("../productInput"), "./voiceCommand": voice }),
     "node:crypto": require("node:crypto"),
     "@/lib/productInput": load("../productInput"),
     "@/lib/live/liveShipping": load("liveShipping", { "@/lib/productInput": load("../productInput"), "@/lib/quickProductShipping": shipping }),
@@ -300,6 +300,46 @@ function registrationConversation() {
   check(applyDefaults(partial,10,defaults).shippingFee,null,"별도 기준 입력 중 기본 배송비 자동 적용 방지");
   const single=applyDefaults(answer(blank(),"꽃무늬 원피스 옵션 없이 2만 3천 원"),10,defaults);
   check([registrationError(single),single.stock,single.shippingFee,single.freeShippingThreshold],["",10,3500,60000],"저장된 기본값 사용");
+}
+
+// 옵션별 가격, 말끝이 섞인 옵션 이름, 사이즈 숫자(2026-12-25 점검에서 나온 말)
+function spokenOptions() {
+  const {applyAnswer,askText,blank}=require("../../src/lib/live/voiceRegistration.ts");
+  const {readGroups}=require("../../src/lib/live/voiceOptions.ts");
+  const answer=(p,s)=>applyAnswer(p,s,voice.ruleParse(s),null,"박스야");
+  const product=answer(blank(),"티셔츠");
+  const values=(s)=>readGroups(s).map(g=>[g.groupName,...g.options]);
+  for(const [said,...groups] of [
+    ["블랙이랑 화이트요",["색상","블랙","화이트"]],["블루랑 레드",["색상","블루","레드"]],["파랑이랑 노랑이요",["색상","파랑","노랑"]],
+    ["화이트 블랙 두 가지요",["색상","화이트","블랙"]],["화이트 블랙 이렇게 두 가지 있어요",["색상","화이트","블랙"]],
+    ["빨강, 파랑 있어요",["색상","빨강","파랑"]],["S M L 사이즈요",["사이즈","S","M","L"]],
+    ["블랙 화이트 색상 S M 사이즈",["색상","블랙","화이트"],["사이즈","S","M"]],["55 66 77",["옵션","55","66","77"]],
+    ["오십오 육십육 칠십칠",["옵션","55","66","77"]],["사과랑 배랑 감이요",["옵션","사과","배","감"]],["사과 배",["옵션","사과","배"]],
+    ["한과랑 약과",["옵션","한과","약과"]],["담요 베개",["옵션","담요","베개"]],["목걸이랑 귀걸이요",["옵션","목걸이","귀걸이"]],
+    ["0.5kg 1kg",["옵션","0.5kg","1kg"]],["5kg과 10kg이요",["옵션","5kg","10kg"]],
+  ]) check(values(said),groups,"옵션 말 — "+said);
+  const priced=(options,said)=>{const p=answer(options?answer(product,options):product,said);return [p.price,...p.variants.map(v=>v.name+" "+v.price)]};
+  for(const [options,said,...rows] of [
+    ["5kg 10kg","5kg 이만 원 10kg 삼만 오천 원",20000,"5kg 20000","10kg 35000"],
+    ["5kg 10kg","오 킬로는 이만원이고요 십 킬로는 삼만오천원입니다",20000,"5kg 20000","10kg 35000"],
+    ["빨강 파랑","빨강은 만원 파랑은 만이천원",10000,"빨강 10000","파랑 12000"],
+    ["55 66","55 이만 원 66 이만 천 원",20000,"55 20000","66 21000"],
+    ["색상 블랙 화이트 사이즈 S M","블랙 S는 만 원, 블랙 M은 만 천 원, 화이트는 만 이천 원",10000,"블랙/S 10000","블랙/M 11000","화이트/S 12000","화이트/M 12000"],
+    [null,"5kg 이만 원 10kg 삼만 오천 원",20000,"5kg 20000","10kg 35000"],
+    ["5kg 10kg","이만 원",20000,"5kg 20000","10kg 20000"],
+  ]) check(priced(options,said),rows,"옵션별 가격 — "+said);
+  for(const said of ["이만 원 삼만 원","오케이글 이만원 십키로 삼만오천원"])
+    assert.throws(()=>answer(answer(product,"5kg 10kg"),said),/옵션별 가격/,"첫 가격만 넣지 않고 다시 물음 "+said);
+  check(askText(answer(answer(product,"5kg 10kg"),"5kg은 이만 원")),"10kg 가격을 말해 주세요.","가격을 못 들은 옵션만 다시 물음");
+  const done=answer(answer(product,"S M"),"S는 만 원 M은 만 이천 원 재고 각각 10개 배송비 3천 원에 5만 원 이상 무료배송");
+  check([done.stock,done.shippingFee,done.freeShippingThreshold,...done.variants.map(v=>v.price)],[20,3000,50000,10000,12000],"옵션별 가격 뒤의 재고와 배송비");
+  const later=answer(["이만 원","각각 열 개","삼천 원, 오만 원 이상 무료배송","10kg은 삼만 원"].reduce(answer,answer(product,"5kg 10kg")),"이름은 제주 참외");
+  check([later.shippingFee,later.freeShippingThreshold,...later.variants.map(v=>v.price)],[3000,50000,20000,30000],"배송비 답은 옵션 가격으로 읽지 않고, 나중에 한 옵션만 고침");
+  for(const name of ["수분 화이트 크림","천원의 행복 양말","백만원대 노트북"]) check([answer(blank(),name).name,answer(blank(),name).optionGroups],[name,null],"상품명 그대로 — "+name);
+  check(answer(blank(),"여름 티셔츠 블랙 화이트").variants.length,2,"상품명 뒤 색상 두 개는 옵션");
+  for(const s of ["좋아 등록해","그래 등록해줘","어 등록해 줘"]) check([voice.isVoiceConfirmation(s),voice.ruleParse(s).kind],[true,"confirm"],"등록 승인 — "+s);
+  for(const s of ["좋아 등록하지 마","등록해도 돼?","그래 다시"]) check(voice.isVoiceConfirmation(s),false,"승인 아님 — "+s);
+  assert.throws(()=>answer(["옵션 없어","만 원","열 개"].reduce(answer,product),"착불이요"),/착불/);
 }
 
 async function microphone() {
@@ -432,5 +472,6 @@ function checkCards() {
   stepByStep();
   shippingApprovals();
   registrationConversation();
+  spokenOptions();
   console.log(`음성 검사 모두 통과: ${count}건`);
 })().catch((e) => { console.error(e); process.exitCode = 1; });

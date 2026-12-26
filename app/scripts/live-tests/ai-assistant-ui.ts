@@ -166,8 +166,8 @@ async function main() {
     await page.$eval(toggle, (button: HTMLElement) => button.click());
     await page.waitForSelector('[data-testid="assistant-guide"] ol', { visible: true });
     ok("사용법 6단계 안내", (await page.$$('[data-testid="assistant-guide"] div > ol > li')).length === 6);
-    ok("한 번 펼치면 말하기 예시 9개와 방송 방식 3개·배송 안내·질문 8개 표시", await page.$eval('[data-testid="assistant-guide"]', (root: HTMLElement) =>
-      root.innerText.includes("배송비 설정과 변경") && ["dd","ul > li","summary"].every((q,i) => [...root.querySelectorAll(q)].filter(e => e.clientWidth).length === [9,3,8][i])));
+    ok("한 번 펼치면 말하기 예시 9개와 방송 방식 3개·배송 안내·질문 9개 표시", await page.$eval('[data-testid="assistant-guide"]', (root: HTMLElement) =>
+      root.innerText.includes("배송비 설정과 변경") && ["dd","ul > li","summary"].every((q,i) => [...root.querySelectorAll(q)].filter(e => e.clientWidth).length === [9,3,9][i])));
     await shot(page, "m1-안내", true);
     await page.$eval('[data-testid="assistant-guide-collapse"]', (el: HTMLElement) => el.click());
     await page.waitForFunction(t => document.activeElement === document.querySelector(t) && document.activeElement.getAttribute("aria-expanded") === "false", {}, toggle);
