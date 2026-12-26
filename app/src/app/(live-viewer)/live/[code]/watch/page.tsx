@@ -33,7 +33,8 @@ import MobileImmersiveComponent from "@/components/live/MobileImmersiveComponent
 import { GAME_CHANGED_EVENT } from "@/lib/live/gameEvent";
 import IvsPlayer, { noGestureYet, type IvsPlayerHandle } from "@/components/live/IvsPlayer";
 import { detailUrl, EntryPlayer, EntryYouTube, useLiveEntry, youtubeEmbedUrl as getYoutubeEmbedUrl } from "@/components/live/LiveEntry";
-import { useLiveCart } from "@/lib/live/useLiveCart";
+import LiveCartRow, { lineAmount } from "@/components/live/LiveCartRow";
+import { hasCartRoom, useLiveCart } from "@/lib/live/useLiveCart";
 import {usePurchaseStock} from "@/lib/usePurchaseStock";
 import { CART_CHECKOUT_LIMIT } from "@/lib/cartLimits";
 import { liveCartQuestion } from "@/lib/live/cartQuestion";
@@ -104,7 +105,7 @@ interface LiveData extends EffectSource {
 // 가격은 각 장바구니 줄에 적용된 특가·옵션가를 그대로 쓴다(결제 화면과 동일).
 function broadcastCart(live: LiveData, items: ReturnType<typeof useLiveCart>["cartItems"]) {
   const products = new Map(live.products.map(lp => [lp.product.id, lp]));
-  // 같은 옵션을 샵과 방송에서 따로 담은 경우도 재고는 함께 센다.
+  // 주문 가능 수량은 이번 방송분만, 추가로 담을 수량은 전체 장바구니 기준으로 확인한다.
   const variantCount = new Map<string, number>();
   for (const item of items) {
     if (item.sellerId === live.seller.id && item.liveStreamId === live.id && products.has(item.productId)) {
@@ -126,8 +127,8 @@ function broadcastCart(live: LiveData, items: ReturnType<typeof useLiveCart>["ca
         : quantity > left ? `남은 수량 ${left}개 · 수량 조정 필요`
         : null
       );
-    const amount = (item.livePrice ?? variant?.price ?? item.product.basePrice) * item.quantity;
-    const atLimit = !!excluded || item.quantity >= 999 || quantity >= left;
+    const amount = lineAmount(item);
+    const atLimit = !!excluded || !hasCartRoom(items, item);
     return { item, amount, excluded, atLimit };
   });
   const order = rows.filter(row => !row.excluded);
@@ -286,10 +287,9 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   // 구매 창을 연 순간의 방송 ID(방송 중일 때만) — 창이 열려 있는 동안 방송이 끝나도 주소가 바뀌지 않게 고정한다
   // (주소가 바뀌면 결제 중이던 창이 처음 화면으로 돌아가 버린다)
   const [buySheetLiveId, setBuySheetLiveId] = useState<string | null>(null);
-  const { cartItems, cartCount, cartFetching, fetchCart } = useLiveCart(showCart);
+  const { changeCartItem, cartItemLoading, cartItems, cartCount, cartFetching, fetchCart } = useLiveCart(showCart);
   // 장바구니 주문 창(2026-12-20): 방송을 보면서 장바구니 상품을 결제한다(방송 화면을 떠나지 않음)
   const [cartCheckoutUrl, setCartCheckoutUrl] = useState<string | null>(null);
-  const [cartItemLoading, setCartItemLoading] = useState<string | null>(null);
   // 공지사항
   const [showNotices, setShowNotices] = useState(false);
   const [notices, setNotices] = useState<Notice[] | null>(null);
@@ -843,24 +843,6 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
   }, [showToast, selectedProductId, live?.products, fetchCart]);
-
-  const handleCartQtyChange = async (itemId: string, quantity: number) => {
-    if (quantity < 1) return;
-    setCartItemLoading(itemId);
-    try {
-      const res = await fetch("/api/cart", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ itemId, quantity }) });
-      if (!res.ok) showToast((await res.json()).error || "수량 변경에 실패했습니다.");
-      await fetchCart(res.ok);
-    } catch { showToast("수량 변경에 실패했습니다."); } finally { setCartItemLoading(null); }
-  };
-
-  const handleCartDelete = async (itemId: string) => {
-    setCartItemLoading(itemId);
-    try {
-      const res = await fetch("/api/cart", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ itemId }) });
-      await fetchCart(res.ok);
-    } catch {} finally { setCartItemLoading(null); }
-  };
 
   const handleMuteToggle = useCallback(() => {
     const next = !muted;
@@ -1996,49 +1978,12 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
                   <p className="text-[14px]">장바구니가 비어있습니다</p>
                 </div>
               ) : (
-                <div className="divide-y divide-gray-100">
-                  {cart.rows.map(({ item, amount, excluded, atLimit }) => (
-                    <div key={item.id} className={`flex items-start gap-3 px-4 py-3.5 ${excluded ? "bg-slate-50" : ""}`}>
-                      <div className="flex-shrink-0 w-[60px] h-[60px] rounded-lg overflow-hidden bg-gray-100 border border-gray-100">
-                        {item.product.thumbnail
-                          ? <img src={nameCardDisplaySrc(item.product.thumbnail)} alt="" className="w-full h-full object-cover" />
-                          : <div className="w-full h-full flex items-center justify-center"><Package size={18} className="text-gray-300" /></div>
-                        }
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-[13px] text-gray-700 line-clamp-2 leading-snug font-medium">{item.product.name}</p>
-                        {item.variant && <p className="mt-0.5 text-xs text-gray-600">{item.variant.name}</p>}
-                        <p className="text-xs text-gray-600">남은 수량 {item.variant?.stock ?? item.product.stock}개</p>
-                        {excluded && item.variant && <a className="inline-block py-2 text-xs underline" href="/cart">장바구니에서 옵션 다시 선택</a>}
-                        <p className={`mt-1 text-sm font-bold ${excluded ? "text-slate-500" : "text-gray-900"}`}>
-                          {amount.toLocaleString("ko-KR")}원
-                        </p>
-                        {excluded && <p className="mt-1 text-xs font-semibold text-slate-600">{excluded} · 이번 주문 제외</p>}
-                        <div className="flex items-center gap-1.5 mt-1.5">
-                          <button onClick={() => handleCartQtyChange(item.id, Math.min(item.quantity - 1,item.variant?.stock ?? item.product.stock))}
-                            aria-label={`${item.product.name} 수량 줄이기`}
-                            disabled={item.quantity <= 1 || (item.variant?.stock ?? item.product.stock)<1 || !!cartItemLoading}
-                            className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center text-gray-600 hover:bg-gray-100 disabled:opacity-40">
-                            <Minus size={11} />
-                          </button>
-                          <span className="text-[13px] font-bold text-gray-800 min-w-[20px] text-center">
-                            {cartItemLoading === item.id ? <Loader2 size={11} className="animate-spin mx-auto" /> : item.quantity}
-                          </span>
-                          <button onClick={() => handleCartQtyChange(item.id, item.quantity + 1)}
-                            aria-label={`${item.product.name} 수량 늘리기`}
-                            disabled={atLimit || !!cartItemLoading}
-                            className="w-8 h-8 rounded-full border border-gray-200 flex items-center justify-center text-gray-600 hover:bg-gray-100 disabled:opacity-40">
-                            <Plus size={11} />
-                          </button>
-                          <button onClick={() => handleCartDelete(item.id)}
-                            aria-label={`${item.product.name} 장바구니에서 삭제`}
-                            disabled={!!cartItemLoading}
-                            className="ml-auto w-8 h-8 rounded-full flex items-center justify-center text-gray-500 hover:text-red-600 hover:bg-red-50 disabled:opacity-40">
-                            <X size={16} />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
+                <div className="divide-y divide-gray-100 px-4">
+                  {cart.rows.map(({ item, excluded, atLimit }) => (
+                    <LiveCartRow key={item.id} item={item} excluded={excluded}
+                      canIncrease={!atLimit} pendingId={cartItemLoading}
+                      onChange={quantity => changeCartItem(item.id, quantity, showToast)}
+                    />
                   ))}
                 </div>
               )}

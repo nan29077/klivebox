@@ -193,6 +193,9 @@ export async function DELETE(request: Request) {
   }
 
   const { itemId } = await request.json();
+  if (typeof itemId !== "string" || !itemId.trim()) {
+    return NextResponse.json({ error: "삭제할 상품을 선택해 주세요." }, { status: 400 });
+  }
 
   await prisma.cartItem.deleteMany({
     where: { id: itemId, userId: session.user!.id },

@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Minus, Plus, ShoppingBag, X } from "lucide-react";
+import CartItemActions from "@/components/shared/CartItemActions";
+import { ShoppingBag } from "lucide-react";
 import { clearMallBuyNow, useMallCart } from "@/lib/mall/cart";
 import { mallBuyGate, useMallViewer } from "./MallViewerContext";
 import { memberPrice, won } from "@/lib/mall/format";
@@ -139,7 +140,7 @@ export default function CartView({
                   })),
               )
             }
-            className="text-gray-500"
+            className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 font-semibold text-red-700"
           >
             선택 삭제
           </button>
@@ -148,7 +149,7 @@ export default function CartView({
           {rows.map((r) => (
             <li
               key={r.k}
-              className={`flex gap-3 py-4 ${r.unavailable ? "opacity-50" : ""}`}
+              className="flex flex-wrap gap-3 py-4"
             >
               <input
                 type="checkbox"
@@ -182,17 +183,6 @@ export default function CartView({
                   <p className="line-clamp-2 text-sm text-gray-900">
                     {r.p?.name ?? "판매가 끝난 상품"}
                   </p>
-                  <button
-                    onClick={() =>
-                      remove([
-                        { productId: r.productId, optionLabel: r.optionLabel },
-                      ])
-                    }
-                    className="text-gray-400"
-                    aria-label="삭제"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
                 </div>
                 {r.optionLabel && (
                   <p className="mt-0.5 text-xs text-gray-500">
@@ -204,34 +194,16 @@ export default function CartView({
                     지금은 구매할 수 없어요
                   </p>
                 )}
-                <div className="mt-2 flex items-center justify-between">
-                  <div className="flex items-center rounded-lg border border-gray-200">
-                    <button
-                      onClick={() =>
-                        update(r.productId, r.optionLabel, r.quantity - 1)
-                      }
-                      className="p-1.5 text-gray-600"
-                      aria-label="수량 빼기"
-                    >
-                      <Minus className="h-3.5 w-3.5" />
-                    </button>
-                    <span className="w-8 text-center text-sm font-semibold">
-                      {r.quantity}
-                    </span>
-                    <button
-                      onClick={() =>
-                        update(r.productId, r.optionLabel, r.quantity + 1)
-                      }
-                      className="p-1.5 text-gray-600"
-                      aria-label="수량 더하기"
-                    >
-                      <Plus className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                  <span className="text-sm font-bold">
-                    {won(r.unit * r.quantity)}
-                  </span>
-                </div>
+                <p className="mt-2 text-sm font-bold">{won(r.unit * r.quantity)}</p>
+              </div>
+              <div className="w-full -mt-3">
+                <CartItemActions
+                  name={r.p?.name ?? "판매가 끝난 상품"} quantity={r.quantity}
+                  canIncrease={!r.unavailable} canDecrease={!r.unavailable}
+                  onChange={next => next === null
+                    ? remove([{ productId: r.productId, optionLabel: r.optionLabel }])
+                    : update(r.productId, r.optionLabel, next)}
+                />
               </div>
             </li>
           ))}
@@ -269,7 +241,7 @@ export default function CartView({
             }}
             className="mt-4 h-12 w-full rounded-xl bg-[#0050c8] text-sm font-bold text-white disabled:bg-gray-300"
           >
-            {selected.length}개 상품 주문하기
+            선택 상품 {selected.reduce((sum, row) => sum + row.quantity, 0)}개 주문하기
           </button>
         </div>
       </aside>

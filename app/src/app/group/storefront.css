@@ -62,7 +62,16 @@
 .ks-cart-row { display:grid; grid-template-columns:85px 1fr; gap:13px; padding-block:12px; border-bottom:1px solid var(--line); }
 .ks-cart-row img { width:85px; height:85px; object-fit:cover; border-radius:8px; }
 .ks-cart-row p,.ks-my-order p { font-size:13px; overflow-wrap:anywhere; }
-.ks-row-actions { margin-top:7px; }.ks-row-actions input { width:72px; }
+.ks-row-actions { grid-column:1/-1; align-items:center; justify-content:space-between; }
+.ks-row-actions form { align-items:center; gap:3px; }
+.ks-row-actions form:last-child { margin-left:auto; }
+.ks-row-actions button { display:inline-flex; align-items:center; justify-content:center; gap:5px; min-width:40px; height:44px; padding:0 9px; font-size:13px; color:#174e9d; background:#edf4ff; border-color:#bed4f8; touch-action:manipulation; }
+.ks-row-actions button:disabled { opacity:.45; }
+.ks-store .ks-row-actions input[type=number] { width:46px; height:44px; padding:0 3px; text-align:center; font-size:16px; font-weight:700; appearance:textfield; }
+.ks-row-actions input::-webkit-inner-spin-button { appearance:none; }
+.ks-row-actions .ks-qty-save { order:1; background:transparent; color:inherit; border-color:var(--line); }
+.ks-row-actions .ks-cart-delete { color:#b91c1c; background:#fef2f2; border-color:#fca5a5; font-size:14px; font-weight:700; }
+.ks-row-actions .ks-cart-delete:hover { background:#fee2e2; }
 .ks-fields { display:grid; gap:10px; margin-top:12px; }.ks-fields .ks-button { justify-self:start; }
 .ks-profile { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; }
 .ks-mytabs { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-block:18px; }

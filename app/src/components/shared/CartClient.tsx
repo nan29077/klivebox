@@ -9,7 +9,8 @@ import { Icon } from '@/components/shared/Icon';
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import {Minus} from 'lucide-react';
+import CartItemActions from "@/components/shared/CartItemActions";
+import { notifyCartChange, saveCartItem } from "@/lib/cartItemClient";
 import { cn } from "@/lib/utils";
 import SafeImage from "@/components/shared/SafeImage";
 import { useAppDialog } from "@/components/shared/AppDialog";
@@ -72,7 +73,7 @@ export default function CartClient({ initialItems }: CartClientProps) {
   const shoppingHref = shop ? `/shop/${shop.slug}` : "/";
   const [items, setItems] = useState<CartItem[]>(initialItems);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set(initialItems.filter((i) => !i.saleClosed).map((i) => i.id)));
-  const [loading, setLoading] = useState<Record<string, boolean>>({});
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [ordering, setOrdering] = useState(false);
   // 장바구니 할인 설정 per seller
   const [cartDiscounts, setCartDiscounts] = useState<Record<string, CartDiscountInfo | null>>({});
@@ -154,54 +155,27 @@ export default function CartClient({ initialItems }: CartClientProps) {
 
   const finalTotal = totalPrice - totalDiscount;
 
-  const updateQuantity = async (itemId: string, newQuantity: number) => {
-    if (newQuantity < 1) return;
-    setLoading((prev) => ({ ...prev, [itemId]: true }));
+  const changeItem = async (itemId: string, quantity: number | null) => {
+    if (busyId || ordering) return;
+    setBusyId(itemId);
     try {
-      const res = await fetch("/api/cart", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ itemId, quantity: newQuantity }),
-      });
-      if (res.ok) {
-        setItems((prev) =>
-          prev.map((item) =>
-            item.id === itemId ? { ...item, quantity: newQuantity } : item
-          )
-        );
-        router.refresh();
-      } else {
-        window.dispatchEvent(new Event("klb:stock"));
-        void appAlert((await res.json()).error || "수량을 변경하지 못했어요.");
-      }
-    } catch {
-      void appAlert("수량을 변경하지 못했어요.");
-    } finally {
-      setLoading((prev) => ({ ...prev, [itemId]: false }));
-    }
-  };
-
-  const removeItem = async (itemId: string) => {
-    setLoading((prev) => ({ ...prev, [itemId]: true }));
-    try {
-      const res = await fetch("/api/cart", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ itemId }),
-      });
-      if (res.ok) {
-        setItems((prev) => prev.filter((item) => item.id !== itemId));
-        setSelectedIds((prev) => {
+      await saveCartItem(itemId, quantity);
+      if (quantity === null) {
+        setItems(prev => prev.filter(item => item.id !== itemId));
+        setSelectedIds(prev => {
           const next = new Set(prev);
           next.delete(itemId);
           return next;
         });
-        router.refresh();
+      } else {
+        setItems(prev => prev.map(item => item.id === itemId ? { ...item, quantity } : item));
       }
-    } catch {
-      // ignore
+      router.refresh();
+    } catch (error) {
+      window.dispatchEvent(new Event("klb:stock"));
+      void appAlert(error instanceof Error ? error.message : "장바구니를 변경하지 못했어요.");
     } finally {
-      setLoading((prev) => ({ ...prev, [itemId]: false }));
+      setBusyId(null);
     }
   };
 
@@ -235,6 +209,8 @@ export default function CartClient({ initialItems }: CartClientProps) {
     goCheckout(selectedItems);
   };
 
+  const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
+  const selectedQuantity = selectedItems.reduce((sum, item) => sum + item.quantity, 0);
   const cartHeader = (
     <div className="sticky top-12 z-30 bg-white border-b border-gray-100 px-4 py-3">
       <div className="flex items-center gap-3">
@@ -242,7 +218,7 @@ export default function CartClient({ initialItems }: CartClientProps) {
           <Icon name="ArrowRight" size={20} strokeWidth={1.5} className="rotate-180" />
         </button>
         <h1 className="text-base font-bold text-gray-900">장바구니</h1>
-        <span className="text-xs text-gray-400">{items.length}개</span>
+        <span className="text-xs text-gray-600" aria-live="polite">{items.length}종 · 총 {totalQuantity}개</span>
       </div>
     </div>
   );
@@ -329,7 +305,7 @@ export default function CartClient({ initialItems }: CartClientProps) {
           const left=available(item);
           const limit=room(item);
           return (
-            <div key={item.id} className={cn("bg-white rounded-xl border p-3 transition-all", loading[item.id] && "opacity-60", isSelected ? "border-brand-200" : "border-gray-100 opacity-70")}>
+            <div key={item.id} className={cn("bg-white rounded-xl border p-3 transition-all", isSelected ? "border-brand-200" : "border-gray-200")}>
               <div className="flex gap-3">
                 {/* 체크박스 */}
                 <button
@@ -367,20 +343,21 @@ export default function CartClient({ initialItems }: CartClientProps) {
                     {limit<item.quantity && left>0 && " · 수량 조정 필요"}
                   </p>
                   {options.length>0 && (
-                    <select className="my-1 min-h-10 w-full max-w-full rounded-lg border px-1 text-xs" aria-label={item.name + " 필수 옵션"} defaultValue="" onChange={async e => {
+                    <select disabled={!!busyId || ordering} className="my-1 min-h-10 w-full max-w-full rounded-lg border px-1 text-xs" aria-label={item.name + " 필수 옵션"} defaultValue="" onChange={async e => {
                       const select = e.currentTarget;
                       const v=options.find(o=>o.id===select.value);
                       if(!v) return;
                       const quantity=Math.min(item.quantity,room(item,v.id,v.stock));
-                      select.disabled = true;
+                      setBusyId(item.id);
                       try {
                         const res = await fetch("/api/cart", { method: "PATCH", headers: { "Content-Type": "application/json" },
                           body: JSON.stringify({ itemId: item.id, variantId: select.value,quantity }) });
                         if (!res.ok) throw new Error((await res.json()).error);
+                        notifyCartChange();
                         window.location.reload();
                       } catch (error) {
                         window.dispatchEvent(new Event("klb:stock"));
-                        select.disabled = false;
+                        setBusyId(null);
                         select.value = "";
                         void appAlert(error instanceof Error ? error.message : "옵션을 다시 선택해 주세요.");
                       }
@@ -398,7 +375,7 @@ export default function CartClient({ initialItems }: CartClientProps) {
                   {item.variantName && (
                     <p className="text-[11px] text-gray-400 mt-0.5">{item.variantName}</p>
                   )}
-                  <div className="flex items-center gap-1.5 mt-1">
+                  <div className="flex flex-wrap items-center gap-1.5 mt-1">
                     {item.listPrice != null && item.listPrice > item.price && (
                       <>
                         <span className="text-[11px] text-gray-400 line-through">{formatPrice(item.listPrice)}</span>
@@ -409,34 +386,17 @@ export default function CartClient({ initialItems }: CartClientProps) {
                       {formatPrice(item.price)}
                     </p>
                   </div>
-                  <div className="flex items-center justify-between mt-2">
-                    <div className="flex items-center gap-2 bg-gray-50 rounded-lg">
-                      <button
-                        onClick={() => updateQuantity(item.id, limit<1 ? item.quantity - 1 : Math.min(limit,item.quantity - 1))}
-                        disabled={left<1 || item.quantity <= 1 || loading[item.id]}
-                        className="p-1.5 text-gray-400 hover:text-gray-600 disabled:opacity-30"
-                      >
-                        <Minus size={14} strokeWidth={1.5} />
-                      </button>
-                      <span className="text-sm font-medium w-6 text-center">{item.quantity}</span>
-                      <button
-                        onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                        disabled={loading[item.id] || item.quantity>=Math.min(limit,999)}
-                        className="p-1.5 text-gray-400 hover:text-gray-600 disabled:opacity-30"
-                      >
-                        <Icon name="Plus" size={14} strokeWidth={1.5} />
-                      </button>
-                    </div>
-                    <button
-                      onClick={() => removeItem(item.id)}
-                      disabled={loading[item.id]}
-                      className="p-1.5 text-gray-300 hover:text-red-500 transition-colors disabled:opacity-30"
-                    >
-                      <Icon name="Delete" size={16} strokeWidth={1.5} />
-                    </button>
-                  </div>
+                  {item.quantity > 1 && (
+                    <p className="mt-1 text-xs font-semibold text-brand-700">합계 {formatPrice(item.price * item.quantity)}</p>
+                  )}
                 </div>
               </div>
+              <CartItemActions
+                name={item.name} quantity={item.quantity} canDecrease={left > 0}
+                canIncrease={!item.saleClosed && item.quantity < limit}
+                disabled={!!busyId || ordering} pending={busyId === item.id}
+                onChange={quantity => changeItem(item.id, quantity)}
+              />
             </div>
           );
         })}
@@ -455,8 +415,8 @@ export default function CartClient({ initialItems }: CartClientProps) {
                   <button
                     key={sid}
                     type="button"
+                    disabled={!!busyId || ordering}
                     onClick={() => goCheckout(group)}
-                    disabled={ordering}
                     className="w-full flex items-center justify-between rounded-lg border border-gray-200 px-3 py-2.5 text-left hover:border-brand-300 disabled:opacity-50"
                   >
                     <span className="text-[13px] font-medium text-gray-800 truncate">{group[0].sellerName || "셀러"} · {group[0].name} {group.length > 1 ? "외 " + (group.length - 1) + "개" : ""}</span>
@@ -512,7 +472,7 @@ export default function CartClient({ initialItems }: CartClientProps) {
       <div className="px-4 mt-4 pb-4">
         <button data-strong
           onClick={handleOrder}
-          disabled={ordering || selectedItems.length === 0}
+          disabled={ordering || !!busyId || selectedItems.length === 0}
           className="btn-primary w-full py-4 text-base disabled:opacity-50"
         >
           {ordering ? (
@@ -523,7 +483,7 @@ export default function CartClient({ initialItems }: CartClientProps) {
           ) : (
             <>
               <Icon name="Cart" size={18} strokeWidth={1.5} className="mr-2" />
-              {selectedItems.length > 0 ? `선택 상품 주문하기 (${selectedItems.length})` : "상품을 선택해주세요"}
+              {selectedItems.length > 0 ? `선택 상품 ${selectedQuantity}개 주문하기` : "상품을 선택해주세요"}
             </>
           )}
         </button>

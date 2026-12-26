@@ -21,7 +21,7 @@ export async function changeCart(slug:string, via:boolean, productId:string, mod
   if (mode==="remove") {
     await prisma.groupCartItem.deleteMany({where:key});
   } else {
-    const qty=Number(form.get("quantity"));
+    const qty=Number((mode === "set" ? form.get("targetQuantity") : null) ?? form.get("quantity"));
     const {products:[product]}=await loadGroupCatalog(store.sellerId,viewer.coupon,[productId]);
     if(!product?.available || !Number.isInteger(qty) || qty<1 || qty>Math.min(999,product.left) || !product.choices.some(x=>x.label===optionLabel)) {
       redirect(path+q+(q?"&":"?")+"error=stock");

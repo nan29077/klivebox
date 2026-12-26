@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { cartChangedKey, notifyCartChange, saveCartItem } from "@/lib/cartItemClient";
 import { useSession } from "next-auth/react";
 
-interface CartItem {
+export interface LiveCartItem {
   liveStreamId?: string | null;
   id: string; productId: string; sellerId: string; quantity: number;
   product: { id: string; name: string; thumbnail: string | null; basePrice: number; stock:number };
@@ -12,19 +13,24 @@ interface CartItem {
   livePrice?: number | null;
 }
 
-const changedKey = "klb:live-cart-changed";
+// 방송·셀러가 달라도 같은 상품의 같은 옵션은 재고를 공유한다.
+export function hasCartRoom(items: LiveCartItem[], row: LiveCartItem) {
+  const count = items.reduce((sum, item) => sum + (
+    item.productId === row.productId && item.variant?.id === row.variant?.id ? item.quantity : 0
+  ), 0);
+  return count < (row.variant?.stock ?? row.product.stock);
+}
 
 // 다른 탭에는 변경 시각만 알린다. 실제 수량과 상품은 각 탭의 로그인 세션으로 다시 확인한다.
 export function useLiveCart(open: boolean) {
   const user = useSession().data?.user?.id;
-  const [state, setState] = useState<{ user: string; count: number; items?: CartItem[] } | null>(null);
+  const [state, setState] = useState<{ user: string; count: number; items?: LiveCartItem[] } | null>(null);
   const [fetching, setFetching] = useState(false);
+  const [cartItemLoading, setCartItemLoading] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
   const request = useRef<AbortController | null>(null);
   const fetchCart = useCallback(async (changed = false) => {
-    if (changed) {
-      try { localStorage.setItem(changedKey, String(Date.now())); } catch {}
-    }
+    if (changed) notifyCartChange();
     if (!user) return;
     request.current?.abort();
     const current = new AbortController();
@@ -39,7 +45,7 @@ export function useLiveCart(open: boolean) {
       if (res.status === 401) { setState(null); setExpired(true); return; }
       if (!res.ok) return;
       setExpired(false);
-      const items: CartItem[] | undefined = data.items;
+      const items: LiveCartItem[] | undefined = data.items;
       const count = items?.reduce((total, item) => total + item.quantity, 0) ?? data.count ?? 0;
       setState({ user, count, items });
     } catch { /* 일시적 오류 시 현재 수량을 유지한다. */ }
@@ -56,7 +62,7 @@ export function useLiveCart(open: boolean) {
       clearTimeout(timer);
       timer = setTimeout(() => { void fetchCart(); }, 100);
     };
-    const changed = (event: StorageEvent) => { if (event.key === changedKey) refresh(); };
+    const changed = (event: StorageEvent) => { if (event.key === cartChangedKey) refresh(); };
     const visible = () => { if (!document.hidden) refresh(); };
     const poll = open ? window.setInterval(visible,10000) : undefined;
     window.addEventListener("storage", changed);
@@ -74,7 +80,25 @@ export function useLiveCart(open: boolean) {
       document.removeEventListener("visibilitychange", visible);
     };
   }, [fetchCart, user]);
+  async function changeCartItem(itemId: string, quantity: number | null, report: (message: string) => void) {
+    if (cartItemLoading) return;
+    setCartItemLoading(itemId);
+    try {
+      await saveCartItem(itemId, quantity);
+      setState(prev => {
+        if (!prev?.items || prev.user !== user) return prev;
+        const items = quantity === null ? prev.items.filter(row => row.id !== itemId)
+          : prev.items.map(row => row.id === itemId ? { ...row, quantity } : row);
+        return { ...prev, items, count: items.reduce((sum, row) => sum + row.quantity, 0) };
+      });
+    } catch (error) {
+      report(error instanceof Error ? error.message : "장바구니를 변경하지 못했어요.");
+    } finally {
+      setCartItemLoading(null);
+      void fetchCart();
+    }
+  }
   const current = state?.user === user ? state : null;
   return { fetchCart, cartCount: current?.count ?? 0, cartItems: current?.items ?? [],
-    cartFetching: fetching, cartNeedLogin: !user || expired };
+    changeCartItem, cartItemLoading, cartFetching: fetching && !current?.items, cartNeedLogin: !user || expired };
 }

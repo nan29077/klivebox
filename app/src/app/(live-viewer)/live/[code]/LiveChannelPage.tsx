@@ -34,7 +34,8 @@ import LiveBreakScreen from "@/components/live/LiveBreakScreen";
 import LiveEntrancePreview from "@/components/live/LiveEntrancePreview";
 import { useLiveScreenWakeLock } from "@/lib/live/useLiveScreenWakeLock";
 
-import { useLiveCart } from "@/lib/live/useLiveCart";
+import LiveCartRow, { lineAmount } from "@/components/live/LiveCartRow";
+import { hasCartRoom, useLiveCart } from "@/lib/live/useLiveCart";
 import { EntryPlayer, EntryYouTube, useLiveEntry, youtubeEmbedUrl } from "@/components/live/LiveEntry";
 
 // ─── 앱 테마 색상 ───
@@ -211,7 +212,7 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
 
   // 장바구니 바텀시트
   const [showCart, setShowCart] = useState(false);
-  const { cartItems, cartFetching, cartNeedLogin, cartCount } = useLiveCart(showCart);
+  const { changeCartItem, cartItemLoading, cartItems, cartFetching, cartNeedLogin, cartCount } = useLiveCart(showCart);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -1200,29 +1201,18 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
         ) : (
           <>
             <div>
-              {cartItems.map(item => {
-                const price = item.livePrice ?? item.variant?.price ?? item.product.basePrice;
-                return (
-                  <div key={item.id} className="flex items-center gap-3 p-3 border-b border-brand-50">
-                    <div className="w-14 h-14 rounded-xl overflow-hidden flex-shrink-0 bg-brand-50">
-                      <ProductImage src={item.product.thumbnail} alt="" className="w-full h-full object-cover" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-[12.5px] font-bold truncate" style={{ color: BROWN }}>{item.product.name}</p>
-                      {item.variant && <p className="text-[10px] text-gray-400 mt-0.5">{item.variant.name}</p>}
-                      <p className="text-xs">{(item.variant?.stock ?? item.product.stock)>0 ? "남은 수량 "+(item.variant?.stock ?? item.product.stock)+"개" : "품절"}</p>
-                      <p className="text-[13px] font-extrabold mt-0.5" style={{ color: GOLD }}>{price.toLocaleString()}원</p>
-                    </div>
-                    <span className="text-[12px] text-gray-400 flex-shrink-0">×{item.quantity}</span>
-                  </div>
-                );
-              })}
+              {cartItems.map(item => (
+                <LiveCartRow key={item.id} item={item}
+                  canIncrease={hasCartRoom(cartItems, item)} pendingId={cartItemLoading}
+                  onChange={quantity => changeCartItem(item.id, quantity, showToast)}
+                />
+              ))}
             </div>
             <div className="pt-4">
               <div className="flex justify-between mb-3 text-[13px]">
                 <span className="text-gray-500 font-medium">총 {cartCount}개</span>
                 <span className="font-extrabold" style={{ color: BROWN }}>
-                  {cartItems.reduce((s: number, i: any) => s + (i.livePrice ?? i.variant?.price ?? i.product.basePrice) * i.quantity, 0).toLocaleString()}원
+                  {cartItems.reduce((sum, item) => sum + lineAmount(item), 0).toLocaleString()}원
                 </span>
               </div>
               <Link
