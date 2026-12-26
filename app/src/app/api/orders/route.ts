@@ -1,10 +1,12 @@
+import { createHash } from "node:crypto";
 import { ORDER_BUSY_MESSAGE, isDbBusy, transactionWithRetry } from "@/lib/txRetry";
 import { SHOP_CLOSED_MESSAGE, isShopOpen } from "@/lib/shopOpen";
 import { liveCouponExpired } from "@/lib/live/couponExpiry";
 import { orderCardRate } from "@/lib/cardFee";
 import { orderAgencySnapshot } from "@/lib/agency";
 import { recordPartnerAgencyOrder } from "@/lib/partnerAgency";
-import { cartLiveOrigin } from "@/lib/cartLive";
+import { isDeepStrictEqual } from "node:util";
+import { livePriceWindowOpen } from "@/lib/live/price";
 import { CART_CHECKOUT_LIMIT, CART_LIMIT_MESSAGE } from "@/lib/cartLimits";
 import { orderAppearanceSnapshots } from "@/lib/liveChannel";
 import { NextResponse } from "next/server";
@@ -16,7 +18,7 @@ import { computeSellerMargin } from "@/lib/margin";
 import { computePartnerCommissions } from "@/lib/partnerCommission";
 import { toShippingItem } from "@/lib/shipping";
 import { planBundleShipping, type ShippingItem } from "@/lib/quickProductShipping";
-import { ShippingBundleChangedError, loadShippingBundle, lockShippingBundle } from "@/lib/shippingBundle";
+import { ShippingBundleChangedError, loadShippingBundle, lockShippingBundle, liveShippingBundle, PendingCheckoutError, addressKey } from "@/lib/shippingBundle";
 import { getPlatformFees, productSettlementRecipient } from "@/lib/settlement";
 import { recordShortformOrders, shortformUnitPrice, type ShortformLinePrice } from "@/lib/shortform/order";
 import { liveUnitPrice, recordLivePriceOrders, type LiveLinePrice } from "@/lib/live/priceServer";
@@ -26,7 +28,7 @@ import { parseQuickProductOptions, resolveSelectedOptions } from "@/lib/quickPro
 import { orderProductProblem } from "@/lib/productAccess";
 import { recordOrderCouponUse } from "@/lib/orderCoupon";
 import { recordOrderSplits } from "@/lib/partnerSplit";
-import { attachLiveOrigin, attachViewerKey, viewerKeyFromCookieHeader } from "@/lib/live/viewerLog";
+import { attachViewerKey, viewerKeyFromCookieHeader } from "@/lib/live/viewerLog";
 
 export const dynamic = "force-dynamic";
 
@@ -134,6 +136,25 @@ export async function POST(request: Request) {
     couponCode,
   } = body;
 
+  const quoteOnly = body.quoteOnly === true;
+  const address = typeof shippingAddress === "string" ? shippingAddress.trim() : "";
+  // 같은 결제 시도는 응답을 잃고 다시 보내도 같은 기본 키를 쓴다. 다른 회원 주문은 조회할 수 없다.
+  const attemptId = sessionUserId && typeof body.attempt === "string" && /^[a-z0-9-]{20,64}$/i.test(body.attempt)
+    ? "c" + createHash("sha256").update(sessionUserId + ":" + body.attempt).digest("hex").slice(0, 24)
+    : undefined;
+  async function replay() {
+    if (!attemptId || !sessionUserId) return null;
+    const prior = await prisma.order.findFirst({
+      where: { id: attemptId, userId: sessionUserId },
+      select: { id: true, paymentStatus: true, orderNumber: true },
+    });
+    return prior ? NextResponse.json({ code: "REPLAY", prior, error: "이미 접수한 주문이에요. 결제 상태를 확인해 주세요." }, { status: 409 }) : null;
+  }
+  if (attemptId && !quoteOnly) {
+    const response = await replay();
+    if (response) return response;
+  }
+
   // SNS 계정 (선택사항) — { platform, handle }[] 형태만 허용. 없으면 null 저장.
   let snsAccountsJson: string | null = null;
   if (Array.isArray(snsAccounts) && snsAccounts.length > 0) {
@@ -151,7 +172,7 @@ export async function POST(request: Request) {
   }
 
   // 비회원 주문은 주문자 식별·PG 결제자 정보·주문 조회가 전부 배송 정보에 의존한다.
-  if (isGuest && (!shippingName?.trim() || !shippingPhone?.trim())) {
+  if (!quoteOnly && isGuest && (!shippingName?.trim() || !shippingPhone?.trim())) {
     return NextResponse.json(
       { error: "비회원 주문은 수령인 이름과 연락처가 필요합니다." },
       { status: 400 },
@@ -204,7 +225,6 @@ export async function POST(request: Request) {
   const shortformLines: (ShortformLinePrice & { productId: string; itemType: string; listPrice: number; quantity: number })[] = [];
   // 방송 특가로 계산된 줄(2026-12-02) — 주문 생성 뒤 기록용
   const liveLines: (LiveLinePrice & { productId: string; variantId: string | null; quantity: number })[] = [];
-  let liveOrigin: string | null = null; // 2026-12-06 방송 화면에서 담은 상품이 있으면 그 방송 id
 
   const cartIds = items.flatMap((item) => typeof item.cartItemId === "string" ? [item.cartItemId] : []);
   if (cartIds.length > CART_CHECKOUT_LIMIT) return NextResponse.json({ error: CART_LIMIT_MESSAGE }, { status: 400 });
@@ -215,6 +235,31 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "장바구니가 변경됐어요. 다시 확인해 주세요." }, { status: 409 });
   }
   const basket = new Map(cartRows.map((row) => [row.id, row]));
+  const origins = new Set(items.map(i => (i.cartItemId ? basket.get(i.cartItemId)?.liveStreamId : i.liveStreamId) || null));
+  if (origins.size !== 1 || (!origins.has(null) && items.some(i => i.shortFormItemId || i.itemType === "DIRECT"))) {
+    return NextResponse.json({ error: "방송별로 나눠 결제해 주세요." }, { status: 400 });
+  }
+  const origin = [...origins][0];
+  if ((origin || quoteOnly) && !addressKey(address)) {
+    return NextResponse.json({ error: "배송지를 먼저 입력해 주세요." }, { status: 400 });
+  }
+  const liveOrigin = typeof origin === "string" && origin ? origin : null;
+  if (origin && !liveOrigin) return NextResponse.json({ error: "방송 정보를 확인해 주세요." }, { status: 400 });
+  const scope = sessionUserId && liveOrigin ? { sellerId, userId: sessionUserId, liveStreamId: liveOrigin, address } : null;
+  const bundle = scope ? await liveShippingBundle(scope) : null;
+  if (bundle?.pending) {
+    return NextResponse.json({ code: "PENDING", pending: bundle.pending, error: "같은 배송지에서 진행 중인 결제가 있어요." }, { status: 409 });
+  }
+  // 장바구니와 바로 구매 모두 실제 방송에 등록된 상품만 허용한다.
+  const ids = [...new Set(items.map(i => String(i.productId)))];
+  const liveProducts = liveOrigin ? await prisma.liveStreamProduct.findMany({
+    where: { liveStreamId: liveOrigin, liveStream: { sellerId }, productId: { in: ids }, isVisible: true },
+    select: { productId: true, livePrice: true },
+  }) : [];
+  if (liveOrigin && liveProducts.length !== ids.length) {
+    return NextResponse.json({ error: "방송 상품을 다시 확인해 주세요." }, { status: 409 });
+  }
+  const listPrices: number[] = [];
   for (const item of items) {
     if (item.cartItemId) {
       const row = basket.get(item.cartItemId);
@@ -393,12 +438,9 @@ export async function POST(request: Request) {
     // 방송 특가(2026-12-02) — 방송 화면에서 들어온 구매만(숏폼 할인과는 겹치지 않음). 가격은 서버가 다시 계산한다.
     // 결제 화면에서 본 특가(item.livePrice)와 지금 값이 다르면 주문을 만들지 않고 구매자에게 다시 확인받는다
     // — "보이는 가격 = 결제 가격"을 지키기 위해 조용히 정가로 바꾸지 않는다.
-    // 2026-12-06 방송 화면에서 담은 상품이면 그 방송을 기억(특가가 없어도) — 라방 구매 전환율용
-    if (item.liveStreamId && !item.shortFormItemId && !liveOrigin) {
-      liveOrigin = await cartLiveOrigin(item.liveStreamId, sellerId, product.id);
-    }
-    if (item.liveStreamId && !item.shortFormItemId) {
-      const lp = await liveUnitPrice({ sellerId, productId: product.id, unitPrice: price, liveStreamId: String(item.liveStreamId) });
+    if (liveOrigin) {
+      listPrices.push(price);
+      const lp = await liveUnitPrice({ sellerId, productId: product.id, unitPrice: price, liveStreamId: liveOrigin });
       const shown = item.livePrice != null && Number.isFinite(Number(item.livePrice)) ? Math.round(Number(item.livePrice)) : null;
       if (!lp && shown != null && shown !== Math.round(price)) {
         return NextResponse.json(
@@ -580,20 +622,26 @@ export async function POST(request: Request) {
   // 2026-12-26 같은 셀러에게서 나눠 결제하면 배송비는 처음 한 번만 받는다. 앞 주문과 합쳐 무료배송 기준을 넘으면
   // 앞서 낸 배송비를 이번 결제에서 뺀다 — 그때 shippingFee 는 음수로 저장된다(결제액 = 상품 − 할인 + shippingFee).
   // 비회원은 앞 주문을 확인할 수 없어 이번 주문만으로 계산한다.
-  const bundleQuery = sessionUserId ? { sellerId: seller.id, buyerUserId: sessionUserId, paidOnly: true } : null;
-  const previousOrders = bundleQuery ? await loadShippingBundle(bundleQuery) : [];
+  const bundleQuery = sessionUserId && !liveOrigin ? { sellerId: seller.id, buyerUserId: sessionUserId, paidOnly: true } : null;
+  const previousOrders = bundleQuery ? await loadShippingBundle(bundleQuery) : bundle?.previous ?? [];
   const shippingPlan = planBundleShipping(shippingItems, previousOrders, { discount: totalDiscountAmount + cartDiscountAmount });
   const shippingFee = shippingPlan.shippingFee - shippingPlan.shippingAdjust;
   const finalAmount = totalAmount - totalDiscountAmount - cartDiscountAmount + shippingFee;
-  if (body.expectedTotal != null && Math.round(finalAmount) !== Number(body.expectedTotal)) {
-    return NextResponse.json({ code: "TOTAL_CHANGED", error: "결제 금액이 변경됐어요. 새 금액을 확인한 뒤 주문해 주세요." }, { status: 409 });
-  }
+  const quote = { ...shippingPlan, otherAddress: !!bundle?.otherAddress, discount: totalDiscountAmount + cartDiscountAmount };
   // 결제할 금액이 없으면 결제창을 띄울 수 없다 — 주문·쿠폰 사용을 만들지 않고 돌려보낸다
   if (!(Math.round(finalAmount) > 0)) {
     return NextResponse.json(
       { error: "할인 후 결제 금액이 0원이라 주문할 수 없어요. 쿠폰을 빼고 다시 시도해 주세요.", code: "ZERO_AMOUNT" },
       { status: 400 },
     );
+  }
+
+  if (quoteOnly) return NextResponse.json({ quote }, { headers: { "Cache-Control": "private, no-store" } });
+
+  if ((scope && (!attemptId || !body.expectedQuote)) ||
+      (body.expectedQuote && !isDeepStrictEqual(body.expectedQuote, quote)) ||
+      (body.expectedTotal != null && Math.round(finalAmount) !== Number(body.expectedTotal))) {
+    return NextResponse.json({ code: "TOTAL_CHANGED", error: "결제 금액이 변경됐어요. 새 금액을 확인한 뒤 주문해 주세요." }, { status: 409 });
   }
 
   // 셀러의 멘토 정보 조회 (멘토-멘티 추천인 커미션)
@@ -723,7 +771,6 @@ export async function POST(request: Request) {
 
   // 이 주문이 쓴 쿠폰(결제 전 무효가 되면 되돌리기용, lib/orderCoupon.ts) — 트랜잭션 안에서 채운다
   type UsedCoupon = { liveCouponId: string | null; userCouponId: string | null; userGameCouponId: string | null; createdUserCoupon: boolean };
-  let usedCoupon = null as UsedCoupon | null;
 
   // ─── 주문 생성 + 캠페인 카운터 + 커미션 + 장바구니 정리를 원자적으로 ───
   const appearance = await orderAppearanceSnapshots(sellerId, items);
@@ -734,6 +781,61 @@ export async function POST(request: Request) {
     // 주문·결제가 아예 만들어지지 않는다.
     // (결제를 끝내지 않고 이탈하면 /api/orders/[id]/abort 가, PG 가 실패를 통보하면
     //  결제 콜백이 voidPendingOrder 로 재고를 복원한다)
+    if (scope) {
+      // 이 회원의 짧은 주문 생성 구간만 직렬화한다. PG 연결은 커밋 후에 시작한다.
+      await tx.$queryRaw`SELECT id FROM users WHERE id = ${scope.userId} FOR UPDATE`;
+      const fresh = await liveShippingBundle(scope, tx);
+      if (fresh.pending) throw new PendingCheckoutError(fresh.pending);
+      const source = await tx.liveStream.findFirst({
+        where: { id: scope.liveStreamId, sellerId },
+        select: {
+          status: true, endedAt: true,
+          seller: { select: { cartDiscountEnabled: true, cartDiscountRate: true, cartDiscountThreshold: true } },
+          products: {
+            where: { isVisible: true, productId: { in: ids } },
+            select: {
+              productId: true, livePrice: true,
+              product: { select: {
+                isActive: true, basePrice: true, freeShipping: true, shippingFee: true, freeShippingThreshold: true,
+                variants: { where: { isActive: true }, select: { id: true, price: true } },
+              } },
+            },
+          },
+        },
+      });
+      if (!source) throw new ShippingBundleChangedError();
+      if (cartIds.length) {
+        const count = await tx.cartItem.count({ where: {
+          userId: scope.userId, sellerId, liveStreamId: scope.liveStreamId,
+          OR: cartRows.map(({ id, productId, variantId, quantity }) => ({ id, productId, variantId, quantity })),
+        } });
+        if (count !== cartIds.length) throw new ShippingBundleChangedError();
+      }
+      const currentItems = stockOps.map(({ productId, variantId, quantity }, i) => {
+        const row = source.products.find(p => p.productId === productId);
+        const original = liveProducts.find(p => p.productId === productId);
+        if (!row || !row.product.isActive || String(row.livePrice) !== String(original?.livePrice)) throw new ShippingBundleChangedError();
+        const product = row.product;
+        const unit = Number(variantId ? product.variants.find(v => v.id === variantId)?.price : product.basePrice);
+        const special = liveLines.find(l => l.productId === productId && l.variantId === variantId);
+        if (unit !== listPrices[i] || (special && (!livePriceWindowOpen(source, "order") || Number(row.livePrice) !== special.price))) {
+          throw new ShippingBundleChangedError();
+        }
+        return toShippingItem({
+          quantity, price: special?.price ?? unit, freeShipping: product.freeShipping, shippingFee: Number(product.shippingFee),
+          freeShippingThreshold: product.freeShippingThreshold == null ? null : Number(product.freeShippingThreshold),
+        });
+      });
+      const settings = source.seller;
+      const threshold = Number(settings.cartDiscountThreshold);
+      const rate = Number(settings.cartDiscountRate);
+      const cart = settings.cartDiscountEnabled && rate > 0 && threshold > 0 && totalAmount >= threshold
+        ? Math.round(totalAmount * rate / 100) : 0;
+      if (cart !== cartDiscountAmount) throw new ShippingBundleChangedError();
+      const plan = planBundleShipping(currentItems, fresh.previous, { discount: totalDiscountAmount + cart });
+      if (!isDeepStrictEqual(plan, shippingPlan) || fresh.otherAddress !== quote.otherAddress ||
+          plan.total !== finalAmount) throw new ShippingBundleChangedError();
+    }
     // 앞서 낸 배송비를 빼 주는 주문이면 먼저 구매자 단위로 줄을 세운다(두 창에서 동시에 결제해도 한 번만 빠지게).
     if (bundleQuery && shippingPlan.shippingAdjust > 0) await lockShippingBundle(tx, bundleQuery, previousOrders);
     await reserveStockInTx(tx, stockOps);
@@ -742,6 +844,8 @@ export async function POST(request: Request) {
       data: {
         cardRateSnap: await orderCardRate(tx),
         ...(await orderAgencySnapshot(tx, sellerId, "KLIVEBOX")),
+        id: attemptId,
+        liveStreamId: liveOrigin,
         orderNumber,
         userId: sessionUserId,
         guestToken,
@@ -827,6 +931,7 @@ export async function POST(request: Request) {
       });
     }
 
+    let usedCoupon: UsedCoupon | null = null;
     // 쿠폰 사용 처리
     if (appliedCouponId) {
       if (existingUserCouponId) {
@@ -877,6 +982,7 @@ export async function POST(request: Request) {
     // 산 상품만 지운다. 예전에는 결제 전 주문 생성 때 그 셀러 장바구니를 통째로 지워, 결제를 그만두면
     // 장바구니가 사라지고 '바로 구매' 한 개에도 다른 담은 상품까지 지워졌다.
 
+    if (usedCoupon && sessionUserId) await recordOrderCouponUse({ orderId: created.id, userId: sessionUserId, ...usedCoupon }, tx);
     await recordOrderSplits(created.id, tx);
     return created;
   });
@@ -886,6 +992,13 @@ export async function POST(request: Request) {
   try {
     order = await runOrderTransaction();
   } catch (e) {
+    if (e instanceof PendingCheckoutError) {
+      return NextResponse.json({ code: "PENDING", pending: e.pending, error: e.message }, { status: 409 });
+    }
+    if (attemptId && (e as Prisma.PrismaClientKnownRequestError)?.code === "P2002") {
+      const response = await replay();
+      if (response) return response;
+    }
     if (e instanceof ShippingBundleChangedError) {
       return NextResponse.json({ code: "TOTAL_CHANGED", error: "배송비가 변경됐어요. 새 금액을 확인한 뒤 주문해 주세요." }, { status: 409 });
     }
@@ -905,16 +1018,12 @@ export async function POST(request: Request) {
     throw e;
   }
 
-  // 쿠폰 사용 기록(실패해도 주문에는 영향 없음 — 결제 전 무효가 될 때 쿠폰을 되돌리는 데 쓴다)
-  const couponUse = usedCoupon as UsedCoupon | null; // 트랜잭션 콜백 안에서 채워진 값
-  if (couponUse && sessionUserId) await recordOrderCouponUse({ orderId: order.id, userId: sessionUserId, ...couponUse });
   // 숏폼 구매 기록(실패해도 주문에는 영향 없음)
   if (shortformLines.length) await recordShortformOrders(order, shortformLines);
   // 방송 특가 구매 기록(실패해도 주문에는 영향 없음)
   if (liveLines.length) await recordLivePriceOrders(order, liveLines);
   // 2026-12-06 라이브 시청자 키 기록(핵심 지표 — 라방 구매 전환율). 실패해도 주문에는 영향 없음
   await attachViewerKey("order", order.id, viewerKeyFromCookieHeader(request.headers.get("cookie")));
-  await attachLiveOrigin(order.id, sellerId, liveOrigin);
 
   // guestToken 은 쿠키로만 전달 — 응답 본문에는 싣지 않는다.
   const res = NextResponse.json({

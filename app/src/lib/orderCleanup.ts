@@ -37,10 +37,13 @@ class PaymentCompletedDuringCleanup extends Error {
   }
 }
 
-/**
- * 생성된 지 STALE_MINUTES 이상 지난 미결제 PENDING 주문을 삭제한다.
- * @returns 삭제된 주문 수
- */
+/** 승인 전 대기 시간이 지난 방송 주문은 이력을 보존하면서 취소한다. */
+export async function expireUnstartedLiveOrder(order: { id: string; createdAt: Date }) {
+  if (Date.now() - order.createdAt.getTime() < STALE_MINUTES * 60_000) return false;
+  // 승인 시작과 동시에 경합해도 voidPendingOrder의 조건부 갱신으로 한쪽만 성공한다.
+  return await voidPendingOrder(order.id) === "VOIDED";
+}
+
 export async function cleanupStalePendingOrders(): Promise<number> {
   const cutoff = new Date(Date.now() - STALE_MINUTES * 60 * 1000);
 
@@ -50,18 +53,8 @@ export async function cleanupStalePendingOrders(): Promise<number> {
       paymentStatus: { not: "COMPLETED" }, // 결제 완료된 건은 절대 건드리지 않음
       paidAt: null,
       createdAt: { lt: cutoff },
-      // 온기(ONGI) 간편계좌는 구매자가 나중에 실제 이체하는 비동기 입금 방식이라
-      // 결제창을 연 뒤 30분을 넘겨 입금하는 것이 정상 범주다. 이 PENDING 을 정리하면
-      // 뒤늦게 도착한 입금 콜백이 ORDER_NOT_FOUND 가 되어(돈만 들어오고 주문 없음)
-      // 사고가 난다. 온기 prepare 라우트에서 결제창을 띄울 때 pgProvider="ongi" 로
-      // 미리 마킹하므로, 그 주문은 정리 대상에서 제외한다.
-      //
-      // NULL 주의: `NOT: { pgProvider: "ongi" }` 나 `pgProvider: { not: "ongi" }` 는
-      // SQL 로 `pgProvider <> 'ongi'` 가 되는데, pgProvider 가 NULL 이면 이 비교가
-      // NULL(=거짓 취급)이 되어 **결제창도 안 띄운 평범한 이탈 주문이 전부 제외**된다.
-      // 실제로 이 조건 때문에 정리 대상 20건 중 0건만 걸려 크론이 무의미했다.
-      // NULL 을 명시적으로 포함시켜야 한다.
-      OR: [{ pgProvider: null }, { pgProvider: { not: "ongi" } }],
+      // 승인 요청 중이거나 외부 결제 결과가 불확실한 주문은 시간만으로 해제하지 않는다.
+      pgProvider: null, pgTid: null,
     },
     include: { items: true, referralCommissions: true, middleAdminCommissions: true },
   });
@@ -70,6 +63,11 @@ export async function cleanupStalePendingOrders(): Promise<number> {
   const partnerReady = stale.length > 0 ? await partnerTablesReady() : false;
   for (const order of stale) {
     try {
+      // 방송 주문은 재시도 식별자를 보존해 지연 요청이 새 주문을 만들지 못하게 한다.
+      if (order.liveStreamId) {
+        if (await expireUnstartedLiveOrder(order)) deleted++;
+        continue;
+      }
       await prisma.$transaction(async (tx) => {
         // 선점 재고 복원 — 주문 생성 시 차감했던 일반상품·카탈로그 상품·옵션 재고를 되돌린다.
         // abort 라우트(api/orders/[id]/abort)와 동일한 로직. 이 복원이 없으면 결제 없이
@@ -122,7 +120,7 @@ export async function cleanupStalePendingOrders(): Promise<number> {
             id: order.id,
             status: "PENDING",
             paymentStatus: { not: "COMPLETED" },
-            paidAt: null,
+            paidAt: null, pgProvider: null, pgTid: null,
           },
         });
         if (del.count === 0) {
@@ -155,7 +153,7 @@ export async function expireStaleOngiOrders(): Promise<number> {
         status: "PENDING",
         paymentStatus: "PENDING",
         paidAt: null,
-        pgProvider: "ongi",
+        pgProvider: "ongi", pgTid: null,
         createdAt: { lt: cutoff },
       },
       select: { id: true, orderNumber: true },
@@ -165,7 +163,7 @@ export async function expireStaleOngiOrders(): Promise<number> {
   let n = 0;
   for (const o of stale) {
     try {
-      const r = await voidPendingOrder(o.id, { cancelReason: `간편계좌 입금 기한(${ONGI_EXPIRE_HOURS}시간) 지남 — 자동 취소` } as Prisma.OrderUpdateManyMutationInput);
+      const r = await voidPendingOrder(o.id, { cancelReason: `간편계좌 입금 기한(${ONGI_EXPIRE_HOURS}시간) 지남 — 자동 취소` } as Prisma.OrderUpdateManyMutationInput, "ongi");
       if (r === "VOIDED") n++;
     } catch (e) {
       console.error(`[orderCleanup] 간편계좌 미입금 주문 만료 실패: ${o.orderNumber}`, e);

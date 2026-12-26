@@ -14,9 +14,6 @@ import { cn } from "@/lib/utils";
 import SafeImage from "@/components/shared/SafeImage";
 import { useAppDialog } from "@/components/shared/AppDialog";
 import { useShopChrome } from "@/components/shared/ShopChromeProvider";
-import { toShippingItem } from "@/lib/shipping";
-import { planBundleShipping, type BundledOrder } from "@/lib/quickProductShipping";
-import ShippingNotice from "@/components/shared/ShippingNotice";
 
 interface CartItem {
   id: string;
@@ -80,9 +77,6 @@ export default function CartClient({ initialItems }: CartClientProps) {
   // 장바구니 할인 설정 per seller
   const [cartDiscounts, setCartDiscounts] = useState<Record<string, CartDiscountInfo | null>>({});
 
-  // 셀러별로 방금 결제한 발송 전 주문 — 배송비를 한 번만 받는 계산용
-  const [bundles, setBundles] = useState<Record<string, BundledOrder[]>>({});
-
   useEffect(()=>{setItems(initialItems)},[initialItems]);
   const inventory=usePurchaseStock(items.map(i=>i.productId));
   const available=(i:CartItem)=>{
@@ -114,10 +108,9 @@ export default function CartClient({ initialItems }: CartClientProps) {
     const sellerIds = [...new Set(items.map((i) => i.sellerId))];
     sellerIds.forEach(async (sellerId) => {
       try {
-        const res = await fetch(`/api/buyer/discount-info?sellerId=${sellerId}`);
+        const res = await fetch(`/api/buyer/discount-info?discountOnly=1&sellerId=${sellerId}`);
         const data = await res.json();
         setCartDiscounts((prev) => ({ ...prev, [sellerId]: data.cartDiscount || null }));
-        setBundles((prev) => ({ ...prev, [sellerId]: Array.isArray(data.shippingBundle) ? data.shippingBundle : [] }));
       } catch {
         // ignore
       }
@@ -128,20 +121,19 @@ export default function CartClient({ initialItems }: CartClientProps) {
 
   // Calculate total discount (selected items only)
   const sellerGroups = selectedItems.reduce((acc, item) => {
-    if (!acc[item.sellerId]) acc[item.sellerId] = [];
-    acc[item.sellerId].push(item);
+    const group = JSON.stringify([item.sellerId, item.liveStreamId ?? null]);
+    (acc[group] ??= []).push(item);
     return acc;
   }, {} as Record<string, CartItem[]>);
 
   let totalDiscount = 0;
-  const sellerDiscounts: Record<string, number> = {};
   const discountBreakdown: { label: string; amount: number; rate: number }[] = [];
   // 장바구니 할인 문턱 미달 넛지: "○○원 더 담으면 N% 할인"
   const cartDiscountNudges: { remaining: number; rate: number }[] = [];
 
-  Object.entries(sellerGroups).forEach(([sellerId, sellerItems]) => {
+  Object.values(sellerGroups).forEach((sellerItems) => {
     const sellerTotal = sellerItems.reduce((sum, i) => sum + i.price * i.quantity, 0);
-    const cartDiscount = cartDiscounts[sellerId];
+    const cartDiscount = cartDiscounts[sellerItems[0].sellerId];
     if (!cartDiscount) return;
 
     // 장바구니 할인 — 셀러별 소계가 기준금액 이상이면 적용 (확정 계산은 서버 api/orders)
@@ -149,7 +141,6 @@ export default function CartClient({ initialItems }: CartClientProps) {
       const cartAmount = Math.round(sellerTotal * cartDiscount.rate / 100);
       if (cartAmount > 0) {
         totalDiscount += cartAmount;
-        sellerDiscounts[sellerId] = cartAmount;
         discountBreakdown.push({
           label: cartDiscount.label,
           amount: cartAmount,
@@ -161,15 +152,7 @@ export default function CartClient({ initialItems }: CartClientProps) {
     }
   });
 
-  // 배송비: 셀러별로 주문이 생성되므로 셀러마다 계산해 더한다. 방금 결제한 주문이 있는 셀러는 배송비를 한 번만 받는다.
-  const shippingPlans = Object.entries(sellerGroups).map(([sellerId, group]) => ({
-    sellerId,
-    plan: planBundleShipping(group.map(toShippingItem), bundles[sellerId] ?? [], { discount: sellerDiscounts[sellerId] ?? 0 }),
-  }));
-  const shippingFee = shippingPlans.reduce((sum, { plan }) => sum + plan.shippingFee, 0);
-  const shippingRefund = shippingPlans.reduce((sum, { plan }) => sum + plan.shippingAdjust, 0);
-
-  const finalTotal = totalPrice - totalDiscount + shippingFee - shippingRefund;
+  const finalTotal = totalPrice - totalDiscount;
 
   const updateQuantity = async (itemId: string, newQuantity: number) => {
     if (newQuantity < 1) return;
@@ -223,9 +206,7 @@ export default function CartClient({ initialItems }: CartClientProps) {
   };
 
   // 2026-12-09 장바구니 결제 — 고른 상품을 결제 화면(/checkout?cart=…)으로 넘긴다.
-  // 결제 화면이 방송 특가·쿠폰·결제수단·배송지를 받고 실제 결제(PG)까지 이어진다. 주문은 셀러마다 하나라
-  // 여러 셀러 상품을 고르면 셀러를 골라 하나씩 결제한다. (예전에는 여기서 결제 없이 주문만 만들고
-  // '주문 완료'로 끝나 30분 뒤 주문이 지워졌다)
+  // 셀러와 방송이 같은 상품끼리 결제 화면으로 이동한다.
   const [sellerPick, setSellerPick] = useState(false);
   const goCheckout = (lines: CartItem[]) => {
     if (lines.length === 0) return;
@@ -461,12 +442,12 @@ export default function CartClient({ initialItems }: CartClientProps) {
         })}
       </div>
 
-      {/* 여러 셀러 상품을 골랐을 때 — 셀러마다 따로 결제 */}
+      {/* 셀러·방송별 결제 선택 */}
       {sellerPick && Object.keys(sellerGroups).length > 1 && (
         <div className="px-4 mt-4" data-testid="cart-seller-pick">
           <div className="bg-white rounded-xl border border-brand-200 p-4">
-            <p className="text-sm font-bold text-gray-900">셀러마다 따로 결제해요</p>
-            <p className="text-[11px] text-gray-500 mt-1">주문·배송이 셀러별로 나뉘어서, 한 번에 한 셀러 상품만 결제할 수 있어요. 결제할 셀러를 골라 주세요.</p>
+            <p className="text-sm font-bold text-gray-900">셀러·방송별로 결제해요</p>
+            <p className="text-[11px] text-gray-500 mt-1">같은 방송에서 담은 상품끼리 주문할 수 있어요. 결제할 상품을 골라 주세요.</p>
             <div className="mt-3 space-y-2">
               {Object.entries(sellerGroups).map(([sid, group]) => {
                 const sub = group.reduce((s, i) => s + i.price * i.quantity, 0);
@@ -478,7 +459,7 @@ export default function CartClient({ initialItems }: CartClientProps) {
                     disabled={ordering}
                     className="w-full flex items-center justify-between rounded-lg border border-gray-200 px-3 py-2.5 text-left hover:border-brand-300 disabled:opacity-50"
                   >
-                    <span className="text-[13px] font-medium text-gray-800 truncate">{group[0].sellerName || "셀러"} · {group.length}개</span>
+                    <span className="text-[13px] font-medium text-gray-800 truncate">{group[0].sellerName || "셀러"} · {group[0].name} {group.length > 1 ? "외 " + (group.length - 1) + "개" : ""}</span>
                     <span className="text-[13px] font-bold text-brand-600">{formatPrice(sub)} 결제</span>
                   </button>
                 );
@@ -508,27 +489,14 @@ export default function CartClient({ initialItems }: CartClientProps) {
             )}
             <div className="flex items-center justify-between text-sm">
               <span className="text-gray-500">배송비</span>
-              <span className="font-medium">
-                {shippingFee === 0 ? (
-                  <span className="text-brand-600">{shippingPlans.some(({ plan }) => plan.alreadyPaid > 0 && !plan.freeApplied) ? "0원" : "무료"}</span>
-                ) : (
-                  formatPrice(shippingFee)
-                )}
-              </span>
+              <span className="font-medium">배송지 입력 후 계산</span>
             </div>
-            {shippingRefund > 0 && (
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-brand-600">앞서 낸 배송비 빼기</span>
-                <span className="font-medium text-brand-600">-{formatPrice(shippingRefund)}</span>
-              </div>
-            )}
-            {shippingPlans.map(({ sellerId, plan }) => <ShippingNotice key={sellerId} plan={plan} />)}
             <div className="border-t border-gray-100 pt-2 mt-2">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-gray-900">총 결제금액</span>
+                <span className="text-sm font-bold text-gray-900">할인 적용 상품 금액</span>
                 <div className="text-right">
                   {totalDiscount > 0 && (
-                    <p className="text-[10px] text-gray-400 line-through">{formatPrice(totalPrice + shippingFee)}</p>
+                    <p className="text-[10px] text-gray-400 line-through">{formatPrice(totalPrice)}</p>
                   )}
                   <span className="text-lg font-bold text-brand-600">
                     {formatPrice(finalTotal)}

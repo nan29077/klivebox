@@ -118,10 +118,11 @@ export async function POST(request: Request) {
   // 2026-11-26: 서명 값 확인 대상임을 함께 남긴다(pgAuthData 표시 + 결제창을 연 구매자 접속 주소).
   //   이 표시가 저장되지 않으면 위조 통지를 막을 수 없으므로 결제창을 열지 않는다.
   try {
-    await prisma.order.update({
-      where: { id: order.id },
+    const claimed = await prisma.order.updateMany({
+      where: { id: order.id, status: "PENDING", paymentStatus: "PENDING", pgProvider: null, pgTid: null, paidAt: null },
       data: { pgProvider: "ongi", pgAuthData: buildOngiMarker(proxyClientIps(request)) },
     });
+    if (!claimed.count) return NextResponse.json({ error: "이미 처리 중이거나 종료된 주문이에요." }, { status: 409 });
   } catch {
     await logPayment({ orderId: order.id, provider: "ongi", stage: "prepare", status: "fail", message: "결제 표시 저장 실패" });
     return NextResponse.json({ error: "결제창을 여는 중 문제가 생겼어요. 잠시 후 다시 시도해 주세요." }, { status: 500 });

@@ -221,6 +221,7 @@ export interface BundledOrder {
 }
 
 export interface BundlePlan {
+  previousAmount: number;
   /** 이번 주문의 상품금액 */
   productAmount: number;
   /** 이번 주문에 청구할 배송비 */
@@ -307,6 +308,7 @@ export function planBundleShipping(
   const shippingAdjust = Math.min(refund, Math.max(0, payable - MIN_PAYABLE));
 
   return {
+    previousAmount,
     productAmount: own.productAmount,
     shippingFee,
     shippingAdjust,
@@ -327,7 +329,7 @@ export function refundNotice(refund: number, total: number, done = false): strin
   return `앞 주문과 합쳐서 무료배송 기준을 넘어, 앞서 낸 배송비 ${wonText(refund)}을 빼고 ${wonText(total)}만 결제${done ? "됐어요" : "돼요"}.`;
 }
 /** 앞에서 배송비를 이미 냈을 때 안내 */
-export const BUNDLED_NOTICE = "앞서 배송비를 결제해 함께 묶어 발송되며, 배송비는 처음 한 번만 받았어요.";
+export const BUNDLED_NOTICE = "앞서 배송비를 결제하셔서 이번 주문은 함께 발송돼요.";
 
 /** 결제 화면에 보여 줄 배송비 안내 — 앞 주문과 상관없으면 null */
 export function bundleNotice(plan: BundlePlan): string | null {

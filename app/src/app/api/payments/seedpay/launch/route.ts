@@ -78,6 +78,7 @@ export async function GET(request: Request) {
   });
   if (!order) return errorPage("주문을 찾을 수 없습니다.");
   if (!canAccessOrder(order, session?.user?.id)) return errorPage("본인 주문만 결제할 수 있습니다.");
+  if (order.paymentStatus === "PENDING" && (order.pgProvider || order.pgTid)) return errorPage("이미 진행 중인 결제입니다. 주문 상태를 확인해 주세요.");
   if (order.paymentStatus === "COMPLETED") return errorPage("이미 결제 완료된 주문입니다.");
   // 2026-12-03 결제 실패·이탈로 이미 취소된 주문은 다시 결제하지 않는다(재고·수수료 기록이 이미 되돌려져 있다). 새로 주문해야 한다.
   if (order.status === "CANCELLED" || order.paymentStatus === "FAILED") return errorPage("취소된 주문입니다. 다시 주문해 주세요.");

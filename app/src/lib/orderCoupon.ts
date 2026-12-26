@@ -8,9 +8,10 @@
  * 그래서 주문을 만들 때 어떤 쿠폰을 썼는지 order_coupon_uses 표에 남기고,
  * 결제 전에 무효가 된 주문(voidPendingOrder · 30분 방치 주문 정리)에서만 쿠폰을 다시 쓸 수 있게 돌린다.
  *  · 결제 완료 뒤 취소(환불)는 쿠폰을 돌리지 않는다(지금 규칙 그대로).
- *  · 표가 없는 DB(SQL 실행 전)에서는 기록·되돌리기를 조용히 건너뛴다 — 주문·결제에는 영향이 없다.
+ *  · 주문 트랜잭션 안에서 실패하면 주문·쿠폰을 함께 롤백한다.
  *  · 되돌리기는 restoredAt 을 조건부로 먼저 채운 호출만 진행하므로 두 번 불러도 한 번만 돌린다.
  */
+import type { Prisma } from "@/generated/prisma";
 import { prisma } from "@/lib/prisma";
 
 export type OrderCouponUseInput = {
@@ -22,11 +23,11 @@ export type OrderCouponUseInput = {
   createdUserCoupon?: boolean;
 };
 
-/** 주문 생성 직후 호출. 실패해도 주문에는 영향이 없다(쿠폰 되돌리기만 못 함). */
-export async function recordOrderCouponUse(input: OrderCouponUseInput): Promise<void> {
+/** 쿠폰 사용 기록도 주문과 함께 확정한다. */
+export async function recordOrderCouponUse(input: OrderCouponUseInput, tx?: Prisma.TransactionClient): Promise<void> {
   if (!input.userCouponId && !input.userGameCouponId) return;
   try {
-    await (prisma as any).orderCouponUse.create({
+    await (tx ?? prisma).orderCouponUse.create({
       data: {
         orderId: input.orderId,
         userId: input.userId,
@@ -37,6 +38,7 @@ export async function recordOrderCouponUse(input: OrderCouponUseInput): Promise<
       },
     });
   } catch (e) {
+    if (tx) throw e;
     console.error("[order-coupon] 쿠폰 사용 기록 실패", input.orderId, (e as Error)?.message);
   }
 }
@@ -45,8 +47,8 @@ export async function recordOrderCouponUse(input: OrderCouponUseInput): Promise<
  * 결제 전에 무효가 된 주문의 쿠폰을 다시 쓸 수 있게 돌린다.
  * @returns 실제로 돌린 쿠폰 수 (기록이 없거나 이미 돌렸으면 0)
  */
-export async function restoreOrderCoupons(orderId: string): Promise<number> {
-  const db = prisma as any;
+export async function restoreOrderCoupons(orderId: string, tx?: Prisma.TransactionClient): Promise<number> {
+  const db = tx ?? prisma;
   try {
     const row = await db.orderCouponUse.findUnique({ where: { orderId } });
     if (!row || row.restoredAt) return 0;
@@ -66,6 +68,7 @@ export async function restoreOrderCoupons(orderId: string): Promise<number> {
     }
     return restored;
   } catch (e) {
+    if (tx) throw e;
     console.error("[order-coupon] 쿠폰 되돌리기 실패", orderId, (e as Error)?.message);
     return 0;
   }

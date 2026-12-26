@@ -10,7 +10,6 @@ import { visiblePayMethods } from "@/lib/payMethods";
 import { getAronUsableRates } from "@/lib/aron";
 import { parseQuickProductOptions, resolveSelectedOptions } from "@/lib/quickProduct";
 import CheckoutClient from "./CheckoutClient";
-import { loadShippingBundle } from "@/lib/shippingBundle";
 import { shortformUnitPrice } from "@/lib/shortform/order";
 import { liveUnitPrice } from "@/lib/live/priceServer";
 
@@ -38,9 +37,6 @@ export default async function CheckoutPage({
   // 비회원 주문 지원 — 세션이 없어도 진행하고, 클라이언트에 isGuest 로 전달한다.
   const session = await auth();
   const isGuest = !session;
-  // 같은 셀러에게 방금 결제한 주문 — 배송비를 한 번만 받는 계산용. 주문 API 가 같은 함수로 다시 확인한다.
-  const previousOf = (seller: string) =>
-    session?.user?.id ? loadShippingBundle({ sellerId: seller, buyerUserId: session.user.id, paidOnly: true }) : [];
 
   const { type, productId, variantId, sellerId, quantity, options, sf, live, cart } = searchParams;
   // 알리·유니온 결제 가능한 통화별 환율 (키·SID·환율이 다 있는 통화만)
@@ -77,7 +73,7 @@ export default async function CheckoutPage({
     }
     const cartSellerId = rows[0].sellerId;
     // 여러 셀러 상품은 셀러마다 따로 결제한다(장바구니 화면이 셀러별로 나눠 보낸다)
-    if (rows.some((r) => r.sellerId !== cartSellerId)) redirect("/cart");
+    if (rows.some((r) => r.sellerId !== cartSellerId || r.liveStreamId !== rows[0].liveStreamId)) redirect("/cart");
     const cartSeller = await prisma.sellerProfile.findUnique({
       where: { id: cartSellerId },
       select: { id: true, shopName: true, enabledPayMethods: true },
@@ -114,7 +110,6 @@ export default async function CheckoutPage({
     return (
       <CheckoutClient
         items={cartLines}
-        previousOrders={await previousOf(cartSeller.id)}
         isGuest={false}
         payMethods={visiblePayMethods(cartSeller.enabledPayMethods, foreignReady)}
         foreignRates={foreignRates}
@@ -179,7 +174,6 @@ export default async function CheckoutPage({
           freeShipping: directShippingFee === 0,
           freeShippingThreshold: null,
         }}
-        previousOrders={await previousOf(directSeller.id)}
         isGuest={isGuest}
         payMethods={visiblePayMethods(directSeller.enabledPayMethods, foreignReady)}
         foreignRates={foreignRates}
@@ -230,6 +224,10 @@ export default async function CheckoutPage({
   const productLive = !productSf && live
     ? await liveUnitPrice({ sellerId: seller.id, productId: product.id, unitPrice, liveStreamId: live })
     : null;
+  const origin = productLive?.liveStreamId ?? (!productSf && live ? await cartLiveOrigin(live, seller.id, product.id) : null);
+  if (live && !productSf && !origin) {
+    return <div role="alert" className="mx-auto max-w-md px-5 py-20 text-center">방송 상품을 확인하지 못했어요. 방송에서 상품을 다시 선택해 주세요.</div>;
+  }
   const price = productSf ? productSf.price : productLive ? productLive.price : unitPrice;
 
   const item = {
@@ -245,7 +243,7 @@ export default async function CheckoutPage({
     shortFormItemId: productSf?.shortFormItemId ?? null,
     shortformRate: productSf?.rate ?? null,
     listPrice: productSf || productLive ? unitPrice : null,
-    liveStreamId: productLive?.liveStreamId ?? (!productSf && live ? await cartLiveOrigin(live, seller.id, product.id) : null),
+    liveStreamId: origin,
     livePrice: productLive?.price ?? null,
     quantity: qty,
     // 배송 설정 (상품 기준)
@@ -260,7 +258,6 @@ export default async function CheckoutPage({
   return (
     <CheckoutClient
       item={item}
-      previousOrders={await previousOf(seller.id)}
       isGuest={isGuest}
       payMethods={visiblePayMethods(seller.enabledPayMethods, foreignReady)}
       foreignRates={foreignRates}

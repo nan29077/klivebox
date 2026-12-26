@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { requestSmartropayApproval, isSmartropaySuccess } from "@/lib/smartropay";
 import { logPayment } from "@/lib/paymentLog";
-import { voidPendingOrder } from "@/lib/orderStock";
+import { claimApproval, voidPendingOrder } from "@/lib/orderStock";
 import { notifyOrderPlacedToSeller } from "@/lib/alimtalkTriggers";
 import { notifyOrderPaid } from "@/lib/notifications";
 import { clearPaidCartItems } from "@/lib/cartLive";
@@ -141,11 +141,17 @@ export async function POST(request: Request) {
     return htmlRedirect(failRedirect(order.id, "취소된 주문이라 결제하지 않았어요. 다시 주문해 주세요."));
   }
 
+  if (!await claimApproval(order.id, "smartropay", Tid)) {
+    const current = await prisma.order.findUnique({ where: { id: order.id }, select: { paymentStatus: true } });
+    return htmlRedirect(current?.paymentStatus === "COMPLETED" ? successRedirect(order.id)
+      : failRedirect(order.id, "이미 접수한 결제입니다. 주문 상태를 먼저 확인해 주세요."));
+  }
   try {
     const approval = await requestSmartropayApproval({ Tid, TrAuthKey });
 
+    if (!approval.ResultCode) throw new Error("승인 결과 누락");
     if (!isSmartropaySuccess(approval.ResultCode)) {
-      await markOrderFailed(order.id, `[${approval.ResultCode}] ${approval.ResultMsg}`);
+      await markOrderFailed(order.id, `[${approval.ResultCode}] ${approval.ResultMsg}`, true);
       await logPayment({
         orderId: order.id,
         provider: "smartropay",
@@ -160,7 +166,7 @@ export async function POST(request: Request) {
 
     // 승인 응답 금액 교차 검증 (변조 방지).
     if (approval.Amt && Math.round(Number(order.finalAmount)) !== Number(approval.Amt)) {
-      await markOrderFailed(order.id, "승인 금액 불일치");
+      // 승인 금액이 다르면 확인 전까지 재고를 유지한다.
       await logPayment({
         orderId: order.id,
         provider: "smartropay",
@@ -175,7 +181,7 @@ export async function POST(request: Request) {
 
     // 2026-12-03 조건부 저장 — 승인하는 사이 주문이 취소됐으면 결제 완료로 바꾸지 않는다
     const marked = await prisma.order.updateMany({
-      where: { id: order.id, status: { not: "CANCELLED" }, paymentStatus: { not: "COMPLETED" } },
+      where: { id: order.id, status: "PENDING", paymentStatus: "PENDING", pgProvider: "smartropay", pgTid: Tid },
       data: {
         status: "PAID",
         paymentStatus: "COMPLETED",
@@ -219,7 +225,6 @@ export async function POST(request: Request) {
 
     return htmlRedirect(successRedirect(order.id));
   } catch (e: any) {
-    await markOrderFailed(order.id, `승인 요청 오류: ${e?.message ?? "unknown"}`);
     await logPayment({
       orderId: order.id,
       provider: "smartropay",
@@ -249,10 +254,10 @@ export async function GET(request: Request) {
   );
 }
 
-async function markOrderFailed(orderId: string, reason: string) {
+async function markOrderFailed(orderId: string, reason: string, confirmed = false) {
   // 2026-12-03 시드페이와 같은 방식 — 주문 생성 때 선점한 재고·수수료 기록·쿠폰을 함께 되돌린다.
   // (예전에는 상태만 CANCELLED 로 바꿔 재고가 묶였다.) 이미 결제 완료된 주문은 voidPendingOrder 가 건드리지 않는다.
-  const result = await voidPendingOrder(orderId, { pgAuthData: JSON.stringify({ failed: true, reason }) });
+  const result = await voidPendingOrder(orderId, { pgAuthData: JSON.stringify({ failed: true, reason }) }, confirmed ? "smartropay" : null);
   if (result === "COMPLETED") {
     console.warn(`[smartropay/result] markOrderFailed 무시 — 이미 결제완료 (orderId=${orderId}, reason=${reason})`);
   }

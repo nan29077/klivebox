@@ -25,6 +25,9 @@ export async function POST(_request: Request, { params }: { params: { id: string
 
   const result = await voidPendingOrder(order.id);
 
+  if (result === "VERIFY") {
+    return NextResponse.json({ code: "VERIFY", error: "승인 여부를 확인 중이에요. 주문 상태를 먼저 확인해 주세요." }, { status: 409 });
+  }
   if (result === "COMPLETED") {
     return NextResponse.json({ error: "이미 결제 완료된 주문은 취소 API로 처리하세요." }, { status: 400 });
   }

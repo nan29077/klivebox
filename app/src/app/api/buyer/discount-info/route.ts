@@ -41,6 +41,10 @@ export async function GET(req: NextRequest) {
         }
       : null;
 
+  // 일반 장바구니와 결제 화면은 배송지 입력 후 주문 API에서 배송비를 조회한다.
+  if (searchParams.get("discountOnly") === "1") {
+    return NextResponse.json({ ...empty, cartDiscount }, { headers: { "Cache-Control": "private, no-store" } });
+  }
   const session = await auth();
   const shippingBundle = session?.user?.id
     ? await loadShippingBundle({ sellerId, buyerUserId: session.user.id, paidOnly: searchParams.get("account") !== "1" })

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSession } from "next-auth/react";
 
 interface CartItem {
+  liveStreamId?: string | null;
   id: string; productId: string; sellerId: string; quantity: number;
   product: { id: string; name: string; thumbnail: string | null; basePrice: number; stock:number };
   variant: { id: string; name: string; price: number; stock: number } | null;

@@ -86,8 +86,7 @@ export default function CheckoutCompleteClient({
     };
   }, [polling, initialOrder.id]);
 
-  const isFailQuery = initialStatusQuery === "fail";
-  const isSuccess = !isFailQuery && order.paymentStatus === "COMPLETED";
+  const isSuccess = order.paymentStatus === "COMPLETED";
   const isPending = polling;
 
   return (

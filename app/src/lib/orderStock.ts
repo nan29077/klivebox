@@ -114,7 +114,16 @@ export async function releaseOrderStockInTx(tx: Tx, items: OrderItemForRestore[]
   }
 }
 
-export type VoidOrderResult = "VOIDED" | "ALREADY" | "COMPLETED" | "NOT_FOUND";
+export type VoidOrderResult = "VOIDED" | "VERIFY" | "ALREADY" | "COMPLETED" | "NOT_FOUND";
+
+export async function claimApproval(orderId: string, pgProvider: string, pgTid: string) {
+  // 실제 승인 호출 전에 한 요청만 선점한다. 통신 중에는 트랜잭션을 유지하지 않는다.
+  const result = await prisma.order.updateMany({
+    where: { id: orderId, status: "PENDING", paymentStatus: "PENDING", pgProvider: null, pgTid: null, paidAt: null },
+    data: { pgProvider, pgTid },
+  });
+  return result.count === 1;
+}
 
 /**
  * 미결제 주문을 무효화한다 — 재고·캠페인 카운터·커미션을 모두 되돌리고 CANCELLED/FAILED 로 전이.
@@ -129,6 +138,7 @@ export type VoidOrderResult = "VOIDED" | "ALREADY" | "COMPLETED" | "NOT_FOUND";
 export async function voidPendingOrder(
   orderId: string,
   extraData: Prisma.OrderUpdateManyMutationInput = {},
+  confirmedProvider: string | null = null,
 ): Promise<VoidOrderResult> {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
@@ -140,7 +150,10 @@ export async function voidPendingOrder(
   const partnerReady = await partnerTablesReady();
   const result = await transactionWithRetry(prisma, async (tx) => {
     const flipped = await tx.order.updateMany({
-      where: { id: orderId, status: { not: "CANCELLED" }, paymentStatus: { not: "COMPLETED" } },
+      where: {
+        id: orderId, status: "PENDING", paymentStatus: "PENDING", paidAt: null,
+        pgProvider: confirmedProvider, ...(!confirmedProvider || confirmedProvider === "ongi" ? { pgTid: null } : {}),
+      },
       data: {
         status: "CANCELLED",
         paymentStatus: "FAILED",
@@ -149,7 +162,12 @@ export async function voidPendingOrder(
       },
     });
     // 다른 요청이 이미 무효화했다 — 재고·카운터는 그쪽에서 복원했으므로 여기선 아무것도 하지 않는다.
-    if (flipped.count !== 1) return "ALREADY" as const;
+    if (flipped.count !== 1) {
+      const current = await tx.order.findUnique({ where: { id: orderId }, select: { paymentStatus: true } });
+      if (current?.paymentStatus === "COMPLETED") return "COMPLETED" as const;
+      if (current?.paymentStatus === "PENDING") return "VERIFY" as const;
+      return "ALREADY" as const;
+    }
 
     await releaseOrderStockInTx(tx, order.items);
 
@@ -178,11 +196,9 @@ export async function voidPendingOrder(
       await (tx as any).partnerCommission.deleteMany({ where: { orderId, status: "PENDING" } });
     }
 
+    await restoreOrderCoupons(orderId, tx);
     return "VOIDED" as const;
   });
-  // 결제 전에 무효가 된 주문의 쿠폰을 다시 쓸 수 있게 돌린다(2026-12-03, 표가 없으면 건너뜀).
-  // 상태 전이에 성공한 호출만 여기에 오므로 중복 호출에도 한 번만 돌린다(restoreOrderCoupons 도 자체 방어).
-  if (result === "VOIDED") await restoreOrderCoupons(orderId);
   return result;
 }
 

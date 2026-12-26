@@ -71,7 +71,7 @@ export async function POST(request: Request) {
   const pgAuthData = JSON.stringify({ aron: charge, notify: p });
 
   if (p.respCode !== "00") {
-    await voidPendingOrder(order.id, { pgProvider: ARON_PROVIDER, pgTid: p.transID || null, pgAuthData });
+    await voidPendingOrder(order.id, { pgProvider: ARON_PROVIDER, pgTid: p.transID || null, pgAuthData }, "aron");
     await logPayment({
       orderId: order.id, provider: "aron", stage: "callback", status: "fail",
       message: `결제 실패 [${p.respCode}] ${p.respMsg}`, pgTid: p.transID, payload: p,
@@ -85,11 +85,7 @@ export async function POST(request: Request) {
     p.orderCurrency === charge.currency &&
     Math.round(Number(p.orderAmount) * 100) === Math.round(Number(charge.amount) * 100);
   if (!sameAmount) {
-    await voidPendingOrder(order.id, {
-      pgProvider: ARON_PROVIDER,
-      pgTid: p.transID || null,
-      pgAuthData: JSON.stringify({ aron: charge, notify: p, reason: "AMOUNT_MISMATCH" }),
-    });
+    // 입금액이 다르면 확인 전까지 재고와 쿠폰 선점을 유지한다.
     await logPayment({
       orderId: order.id, provider: "aron", stage: "callback", status: "fail",
       message: `AMOUNT_MISMATCH paid=${p.orderAmount} ${p.orderCurrency} expected=${charge?.amount ?? "?"} ${charge?.currency ?? "?"} — 수기 환불 필요`,
@@ -98,12 +94,14 @@ export async function POST(request: Request) {
     return ok();
   }
 
-  // 결제창에 머무는 사이 이탈 처리(abort)로 주문이 무효화됐을 수 있다.
-  // 돈은 이미 받았으므로 주문은 살리되, 재고가 이미 풀렸으니 확인하도록 경고를 남긴다.
-  const wasVoided = order.status === "CANCELLED";
+  if (order.status !== "PENDING" || order.paymentStatus !== "PENDING") {
+    await logPayment({ orderId: order.id, provider: "aron", stage: "callback", status: "warn",
+      message: "종료된 주문의 지연 승인 · 환불 확인 필요", pgTid: p.transID, payload: p });
+    return ok();
+  }
 
   const updated = await prisma.order.updateMany({
-    where: { id: order.id, paymentStatus: { not: "COMPLETED" } },
+    where: { id: order.id, status: "PENDING", paymentStatus: "PENDING", pgProvider: ARON_PROVIDER },
     data: {
       status: "PAID",
       paymentStatus: "COMPLETED",
@@ -121,9 +119,8 @@ export async function POST(request: Request) {
   await notifyOrderPlacedToSeller(order.id).catch((e) => console.error("[aron] 주문접수 알림톡 오류:", e));
   await logPayment({
     orderId: order.id, provider: "aron", stage: "callback",
-    status: wasVoided ? "warn" : "success",
-    message: `${charge!.method} 결제 완료 ${p.orderAmount} ${p.orderCurrency} (${charge!.krw}원)` +
-      (wasVoided ? " — 무효화된 주문에 결제 도착, 재고 확인 필요" : ""),
+    status: "success",
+    message: `${charge!.method} 결제 완료 ${p.orderAmount} ${p.orderCurrency} (${charge!.krw}원)`,
     pgTid: p.transID, payload: p,
   });
   // 2026-12-09 결제가 끝난 상품은 구매자 장바구니에서 지운다(실패해도 결제 처리는 그대로)

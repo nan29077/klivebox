@@ -29,6 +29,7 @@ export default async function CheckoutCompletePage({
       userId: true,
       guestToken: true,
       pgTid: true,
+      pgProvider: true,
     },
   });
   if (!order) redirect("/");
@@ -54,7 +55,7 @@ export default async function CheckoutCompletePage({
         pgTid: order.pgTid,
       }}
       shippingNotice={await orderShippingNotice(order.id)}
-      initialStatusQuery={status ?? null}
+      initialStatusQuery={order.paymentStatus === "PENDING" && order.pgProvider ? null : status ?? null}
       initialMsg={msg ?? null}
       isGuest={isGuestOrder}
     />

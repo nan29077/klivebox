@@ -5,7 +5,7 @@ import {RoomLayer, type EffectSource} from "@/components/live/RoomEffect";
 
 import { liveRoomPath, liveShareCard, liveSharePath, liveShareTitle } from "@/lib/live/share";
 
-import { shippingLabel, computeProductShipping } from "@/lib/shipping";
+import { shippingLabel } from "@/lib/shipping";
 import type { AppearSeller } from "@/components/live/AppearSellerChip";
 import LiveSellerAvatar from "@/components/live/LiveSellerAvatar";
 
@@ -107,7 +107,7 @@ function broadcastCart(live: LiveData, items: ReturnType<typeof useLiveCart>["ca
   // 같은 옵션을 샵과 방송에서 따로 담은 경우도 재고는 함께 센다.
   const variantCount = new Map<string, number>();
   for (const item of items) {
-    if (item.sellerId === live.seller.id && products.has(item.productId)) {
+    if (item.sellerId === live.seller.id && item.liveStreamId === live.id && products.has(item.productId)) {
       const id = item.variant?.id ?? "product:"+item.productId;
       variantCount.set(id, (variantCount.get(id) ?? 0) + item.quantity);
     }
@@ -118,6 +118,7 @@ function broadcastCart(live: LiveData, items: ReturnType<typeof useLiveCart>["ca
     const quantity = variantCount.get(variant?.id ?? "product:"+item.productId) ?? item.quantity;
     const left=variant?.stock ?? item.product.stock;
     const excluded = item.sellerId !== live.seller.id ? "다른 셀러 상품"
+      : item.liveStreamId !== live.id ? "이 방송에서 담은 상품만 함께 결제할 수 있어요"
       : !lp ? "이 방송에 없는 상품"
       : liveSaleLabel(lp.saleState) ?? (
         lp.product.hasVariants && !variant ? "옵션 선택 필요"
@@ -1052,9 +1053,8 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
     if (!live) return;
     if (saleBlocked(productId)) return;
     setBuySheetQty(Math.max(1, qty));
-    // 방송 중이거나, 끝난 지 30분 안(특가 유예)이면 방송 ID를 넘겨 창에도 같은 특가가 보이게 한다(2026-12-17)
-    const inGrace = live.status === "ENDED" && !!live.priceGraceUntil && new Date(live.priceGraceUntil).getTime() > Date.now();
-    setBuySheetLiveId(live.status === "LIVE" || inGrace ? live.id : null);
+    // 특가 유예와 배송비 합산은 기간이 다르므로 방송 출처는 유지한다.
+    setBuySheetLiveId(live.id);
     setSelectedProductId(productId);
   };
 
@@ -2234,9 +2234,9 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
                     </div>
                     {/* 예상 금액 */}
                     <div className="flex items-center justify-between gap-3 px-3 py-2.5 bg-white/5 rounded-xl">
-                      <span className="text-white/50 text-[13px] whitespace-nowrap">배송비 포함 예상 금액</span>
+                      <span className="text-white/50 text-[13px] whitespace-nowrap">상품 금액 (배송비 별도)</span>
                       <span className="text-brand-400 text-[18px] font-bold whitespace-nowrap">
-                        {(pcSubtotal + computeProductShipping(pcSelectedLp.product, pcSubtotal)).toLocaleString()}원
+                        {pcSubtotal.toLocaleString()}원
                       </span>
                     </div>
                     {/* 버튼 — 같은 높이(48px), 줄바꿈 없음 */}

@@ -9,7 +9,7 @@ import {
   resolvePaymentMethod,
 } from "@/lib/seedpay";
 import { logPayment } from "@/lib/paymentLog";
-import { voidPendingOrder } from "@/lib/orderStock";
+import { claimApproval, voidPendingOrder } from "@/lib/orderStock";
 import { notifyOrderPaid } from "@/lib/notifications";
 import { clearPaidCartItems } from "@/lib/cartLive";
 import { notifyOrderPlacedToSeller } from "@/lib/alimtalkTriggers";
@@ -73,6 +73,11 @@ export async function POST(request: Request) {
   }
 
   if (resultCd !== "0000") {
+    // 인증 결과가 검증된 경우에만 선점을 풀고 이미 승인 중인 거래는 건드리지 않는다.
+    if (order && resultCd && verifiedSeedpayResult(tid, mId, ediDate, amount, orderId, signData,
+      [order.orderNumber, order.orderNumber.replace(/[^A-Za-z0-9]/g, "")])) {
+      await markOrderFailed(order.id, "결제 인증 실패");
+    }
     await logPayment({
       orderId: order?.id ?? null,
       provider: "seedpay",
@@ -125,6 +130,11 @@ export async function POST(request: Request) {
   }
 
   const approvalHash = buildPayRequestHash(ediDate, amount);
+  if (!await claimApproval(order.id, "seedpay", tid)) {
+    const current = await prisma.order.findUnique({ where: { id: order.id }, select: { paymentStatus: true } });
+    return htmlRedirect(current?.paymentStatus === "COMPLETED" ? successRedirect(order.id)
+      : failRedirect(order.id, "이미 접수한 결제입니다. 주문 상태를 먼저 확인해 주세요."));
+  }
   try {
     const approval = await requestApproval(approvalUrl, {
       nonce,
@@ -136,8 +146,9 @@ export async function POST(request: Request) {
       hashString: approvalHash,
       payData,
     }, orderId);
+    if (!approval.resultCd) throw new Error("승인 결과 누락");
     if (approval.resultCd !== "0000") {
-      await markOrderFailed(order.id, `[${approval.resultCd}] ${approval.resultMsg}`);
+      await markOrderFailed(order.id, `[${approval.resultCd}] ${approval.resultMsg}`, true);
       await logPayment({
         orderId: order.id,
         provider: "seedpay",
@@ -152,7 +163,7 @@ export async function POST(request: Request) {
 
     // 2026-12-03 조건부 저장 — 승인하는 사이 주문이 취소(이탈 처리·30분 정리)됐으면 결제 완료로 바꾸지 않는다.
     const marked = await prisma.order.updateMany({
-      where: { id: order.id, status: { not: "CANCELLED" }, paymentStatus: { not: "COMPLETED" } },
+      where: { id: order.id, status: "PENDING", paymentStatus: "PENDING", pgProvider: "seedpay", pgTid: tid },
       data: {
         status: "PAID",
         paymentStatus: "COMPLETED",
@@ -204,10 +215,12 @@ export async function POST(request: Request) {
   } catch (e: any) {
     // 승인 요청이 깨진 건 카드사에는 승인이 잡혀 있을 수 있으므로 반드시 망취소한다.
     // 망취소까지 실패하면 수기 처리 대상이므로 결과를 로그에 남긴다.
+    const current = await prisma.order.findUnique({ where: { id: order.id }, select: { paymentStatus: true } });
+    if (current?.paymentStatus === "COMPLETED") return htmlRedirect(successRedirect(order.id));
     const netCancel = netCancelUrl
       ? await requestNetCancel(netCancelUrl, tid, mId, "승인 요청 오류 망취소")
       : null;
-    await markOrderFailed(order.id, `승인 요청 오류: ${e?.message ?? "unknown"}`);
+    if (netCancel?.ok) await markOrderFailed(order.id, "망취소 확인", true);
     await logPayment({
       orderId: order.id,
       provider: "seedpay",
@@ -219,17 +232,17 @@ export async function POST(request: Request) {
       pgTid: tid || null,
       payload: { netCancelTriggered: !!netCancelUrl, netCancel },
     });
-    return htmlRedirect(failRedirect(order.id, "승인 요청 실패"));
+    return htmlRedirect(failRedirect(order.id, netCancel?.ok ? "승인 취소 완료" : "승인 여부 확인 중입니다. 주문 상태를 확인해 주세요."));
   }
 }
 
-async function markOrderFailed(orderId: string, reason: string) {
+async function markOrderFailed(orderId: string, reason: string, confirmed = false) {
   // 주문 생성 시 선점했던 재고·캠페인 카운터·커미션을 함께 되돌린다.
   // 방어선 2(이미 결제완료된 주문은 실패로 덮어쓰지 않음)와 중복 호출 방어(/result 2회 호출 시
   // 재고가 두 번 복원되는 문제)는 voidPendingOrder 가 조건부 상태 전이로 처리한다.
   const result = await voidPendingOrder(orderId, {
     pgAuthData: JSON.stringify({ failed: true, reason }),
-  });
+  }, confirmed ? "seedpay" : null);
   if (result === "COMPLETED") {
     console.warn(`[seedpay/result] markOrderFailed 무시 — 이미 결제완료 (orderId=${orderId}, reason=${reason})`);
   }

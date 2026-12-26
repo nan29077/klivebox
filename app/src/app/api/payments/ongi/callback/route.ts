@@ -196,7 +196,7 @@ export async function POST(request: Request) {
       pgProvider: "ongi",
       pgTid: paymentCode,
       pgAuthData: JSON.stringify(payload),
-    });
+    }, "ongi");
     await logPayment({
       orderId: order.id,
       provider: "ongi",
@@ -230,10 +230,10 @@ export async function POST(request: Request) {
   const expected = Math.round(Number(order.finalAmount));
   if (!paid || paid !== expected) {
     console.warn("[ongi/callback] 금액 불일치", { orderId: order.id, paid, expected });
-    await voidPendingOrder(order.id, {
-      pgProvider: "ongi",
-      pgTid: paymentCode,
-      pgAuthData: JSON.stringify({ reason: "AMOUNT_MISMATCH", paid, expected, payload }),
+    // 입금액이 다르면 확인 전까지 재고와 쿠폰 선점을 유지한다.
+    await prisma.order.updateMany({
+      where: { id: order.id, status: "PENDING", paymentStatus: "PENDING", pgProvider: "ongi", pgTid: null },
+      data: { pgTid: paymentCode },
     });
     await logPayment({
       orderId: order.id,
@@ -249,7 +249,7 @@ export async function POST(request: Request) {
 
   // 5) 정상 완료 — 결제 대기 상태일 때만 바꾼다(동시에 온 통지·취소와 겹쳐도 한 번만 처리).
   const done = await prisma.order.updateMany({
-    where: { id: order.id, paymentStatus: "PENDING", status: { not: "CANCELLED" } },
+    where: { id: order.id, paymentStatus: "PENDING", status: "PENDING", pgProvider: "ongi" },
     data: {
       status: "PAID",
       paymentStatus: "COMPLETED",

@@ -11,8 +11,7 @@ import {ArrowLeft, Minus, CreditCard, Landmark, Globe, X} from 'lucide-react';
 import SafeImage from "@/components/shared/SafeImage";
 import { useAppDialog } from "@/components/shared/AppDialog";
 import ShippingForm from "@/components/shared/ShippingForm";
-import { toShippingItem } from "@/lib/shipping";
-import { planBundleShipping, type BundledOrder } from "@/lib/quickProductShipping";
+import { checkoutAttempt, useShippingQuote } from "./useShippingQuote";
 import ShippingNotice from "@/components/shared/ShippingNotice";
 import { PAY_METHOD_DEFS, DEFAULT_PAY_METHODS, type PayMethod } from "@/lib/payMethods";
 import {
@@ -180,7 +179,6 @@ export default function CheckoutClient({
   item: singleItem,
   items: cartItems,
   isGuest = false,
-  previousOrders = [],
   payMethods = DEFAULT_PAY_METHODS,
   foreignRates = {},
 }: {
@@ -190,8 +188,6 @@ export default function CheckoutClient({
   items?: CheckoutItem[];
   // 비회원 주문 — 쿠폰(회원 전용)·배송지 저장을 숨기고 비회원 안내를 노출한다.
   isGuest?: boolean;
-  /** 같은 셀러에게 방금 결제한 발송 전 주문 — 배송비를 처음 한 번만 받는 계산용 */
-  previousOrders?: BundledOrder[];
   // 셀러가 켜 둔 결제수단 (서버에서 parseEnabledPayMethods 로 정리된 값)
   payMethods?: PayMethod[];
   // 알리·유니온 결제 가능한 통화별 환율 (1 단위 당 원). 해외결제 미설정이면 빈 객체
@@ -242,64 +238,16 @@ export default function CheckoutClient({
   appliedCouponRef.current = appliedCouponCode;
 
   useEffect(() => {
-    fetch(`/api/buyer/discount-info?sellerId=${item.sellerId}`)
+    fetch(`/api/buyer/discount-info?discountOnly=1&sellerId=${item.sellerId}`)
       .then((r) => r.json())
       .then((d) => setCartDiscount(d.cartDiscount || null))
       .catch(() => {});
   }, [item.sellerId]);
 
-  // ONGI 결제창은 외부 도메인으로 same-window 이동하므로, 사용자가 결제를 끝내지 않고
-  // 닫거나 브라우저 뒤로 돌아오면 주문이 PENDING 으로 남는다. 결제 직전 sessionStorage
-  // 에 orderId 를 저장해두고, /checkout 재진입 시 자동으로 abort 한다.
-  // (이미 COMPLETED 면 abort 가 400 으로 no-op → 안전.)
-  useEffect(() => {
-    // ONGI(간편계좌)·SeedPay 모바일 카드결제는 외부/전체페이지로 이동하므로, 결제를 끝내지 않고
-    // 복귀하면 주문이 PENDING 으로 남는다. 재진입 시 자동 abort. (COMPLETED 면 abort 400 no-op → 안전.)
-    const STALE_KEYS = ["pendingOngiOrderId", "pendingSeedpayOrderId", "pendingAronOrderId"];
-    for (const key of STALE_KEYS) {
-      const stale = typeof window !== "undefined" ? sessionStorage.getItem(key) : null;
-      if (stale) {
-        sessionStorage.removeItem(key);
-        fetch(`/api/orders/${stale}/abort`, { method: "POST" }).catch(() => {});
-      }
-    }
-  }, []);
-
   useEffect(() => {
     loadSeedpayScript(SEEDPAY_PG_JS_URL).catch(() => {});
   }, []);
 
-  // SeedPay 결제창 콜백 — 함수명 변경 불가.
-  useEffect(() => {
-    const w = window as any;
-    w.pay_result_submit = function pay_result_submit() {
-      // 결제 성공 진행 → 이탈 abort 해제(완료될 주문을 취소하지 않도록).
-      exitAbortArmedRef.current = false;
-      pendingOrderIdRef.current = null;
-      try {
-        w.payResultSubmit?.();
-      } catch (e) {
-        console.error("[seedpay] payResultSubmit threw", e);
-      }
-    };
-    w.pay_result_close = function pay_result_close() {
-      exitAbortArmedRef.current = false;
-      const oid = pendingOrderIdRef.current;
-      pendingOrderIdRef.current = null;
-      setOrdering(false);
-      closePgModal();
-      if (oid) {
-        fetch(`/api/orders/${oid}/abort`, { method: "POST" }).catch(() => {});
-      }
-      appAlert("결제를 취소하였습니다.");
-    };
-    return () => {
-      try {
-        delete w.pay_result_submit;
-        delete w.pay_result_close;
-      } catch {}
-    };
-  }, [appAlert]);
 
   // 결제 미완료 상태로 페이지를 이탈(브라우저 뒤로가기·탭 닫기·SPA 라우팅 등)하면
   // 주문 생성 시 차감된 일반상품(DirectProduct) 재고가 PENDING 주문에 묶여 "품절"이 된다.
@@ -341,10 +289,83 @@ export default function CheckoutClient({
   const discountAmount =
     cartDiscount && cartDiscountEligible ? Math.round(totalPrice * cartDiscount.rate / 100) : 0;
   const appliedDiscount = Math.max(0, Math.min(couponDiscountAmount, totalPrice - discountAmount));
-  // 배송비: 상품 배송 설정 기준 (무료배송/기준금액 반영). 같은 셀러에게 방금 결제한 주문이 있으면 한 번만 받는다.
-  const shippingPlan = planBundleShipping(lines.map(toShippingItem), previousOrders, { discount: discountAmount + appliedDiscount });
-  const shippingFee = shippingPlan.shippingFee;
-  const finalTotal = shippingPlan.total;
+  const fullAddress = [shipping.address.trim(), shipping.addressDetail.trim()].filter(Boolean).join(" ");
+  const orderData = {
+    sellerId: item.sellerId,
+    items: lines.map((l) => ({
+      cartItemId: l.cartItemId,
+      itemType: l.itemType,
+      productId: l.productId,
+      variantId: l.variantId,
+      productName: l.name,
+      variantName: l.variantName,
+      selectedOptions: l.selectedOptions,
+      price: l.price,
+      quantity: l.quantity,
+      ...(l.shortFormItemId ? { shortFormItemId: l.shortFormItemId } : {}),
+      ...(l.liveStreamId ? { liveStreamId: l.liveStreamId, livePrice: l.livePrice } : {}),
+    })),
+    shippingAddress: fullAddress,
+    couponCode: appliedCouponCode || undefined,
+  };
+  const payload = shipping.address.trim() ? JSON.stringify({ ...orderData, quoteOnly: true }) : "";
+  const { quote: shippingPlan, pending, error: quoteError, retry } = useShippingQuote(payload, totalPrice, discountAmount + appliedDiscount);
+  const shippingFee = shippingPlan?.shippingFee ?? 0;
+  const finalTotal = shippingPlan?.total ?? 0;
+  const submitting = useRef(false);
+  const activePayload = useRef(payload);
+  activePayload.current = payload;
+
+  // 모바일 결제창에서 뒤로 돌아오면 브라우저가 이전 React 상태를 그대로 복구할 수 있다.
+  useEffect(() => {
+    const resume = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      setOrdering(false);
+      retry();
+    };
+    window.addEventListener("pageshow", resume);
+    return () => window.removeEventListener("pageshow", resume);
+  }, [retry]);
+
+  // SeedPay 결제창 콜백 — 함수명 변경 불가.
+  useEffect(() => {
+    const w = window as any;
+    w.pay_result_submit = function pay_result_submit() {
+      // 결제 성공 진행 → 이탈 abort 해제(완료될 주문을 취소하지 않도록).
+      exitAbortArmedRef.current = false;
+      pendingOrderIdRef.current = null;
+      try {
+        w.payResultSubmit?.();
+      } catch (e) {
+        console.error("[seedpay] payResultSubmit threw", e);
+      }
+    };
+    w.pay_result_close = function pay_result_close() {
+      exitAbortArmedRef.current = false;
+      const oid = pendingOrderIdRef.current;
+      pendingOrderIdRef.current = null;
+      setOrdering(false);
+      closePgModal();
+      if (oid) {
+        fetch(`/api/orders/${oid}/abort`, { method: "POST" }).catch(() => {}).finally(retry);
+      }
+    };
+    return () => {
+      try {
+        delete w.pay_result_submit;
+        delete w.pay_result_close;
+      } catch {}
+    };
+  }, [appAlert, retry]);
+
+  async function cancelPending() {
+    if (!pending?.canAbort || !await appConfirm("이 주문의 결제를 취소하고 배송비를 다시 계산할까요?")) return;
+    try {
+      const response = await fetch("/api/orders/" + pending.id + "/abort", { method: "POST" });
+      if (!response.ok) await appAlert((await response.json()).error || "주문 상태를 확인해 주세요.");
+    } catch { await appAlert("취소 여부를 확인하지 못했어요. 주문 상태를 다시 확인해 주세요."); }
+    retry();
+  }
 
   const handleApplyCoupon = async () => {
     if (!couponInput.trim()) return;
@@ -426,6 +447,7 @@ export default function CheckoutClient({
   };
 
   const handleOrder = async () => {
+    if (!shippingPlan || submitting.current || ordering) return;
     if (!shipping.name || !shipping.phone || !shipping.address) {
       appAlert("배송 정보를 모두 입력해주세요.");
       return;
@@ -440,6 +462,7 @@ export default function CheckoutClient({
       navigator.userAgent,
     );
 
+    submitting.current = true;
     setOrdering(true);
     try {
       // 배송지 자동 저장은 회원 전용 (/api/addresses 는 로그인 필요)
@@ -447,41 +470,30 @@ export default function CheckoutClient({
         await (window as any).__saveShippingAddress();
       }
 
-      const fullAddress = [shipping.address, shipping.addressDetail].filter(Boolean).join(" ");
+      const token = await checkoutAttempt(payload);
+      if (activePayload.current !== payload) { setOrdering(false); return; }
       const orderRes = await fetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          sellerId: item.sellerId,
-          items: lines.map((l) => ({
-            cartItemId: l.cartItemId,
-            itemType: l.itemType,
-            productId: l.productId,
-            variantId: l.variantId,
-            productName: l.name,
-            variantName: l.variantName,
-            selectedOptions: l.selectedOptions,
-            price: l.price,
-            quantity: l.quantity,
-            ...(l.shortFormItemId ? { shortFormItemId: l.shortFormItemId } : {}),
-            ...(l.liveStreamId ? { liveStreamId: l.liveStreamId, livePrice: l.livePrice } : {}),
-          })),
-          shippingName: shipping.name,
-          shippingPhone: shipping.phone,
-          shippingAddress: fullAddress,
-          shippingMemo: shipping.memo,
-          expectedTotal: finalTotal,
-          couponCode: appliedCouponCode || undefined,
+          ...orderData, shippingName: shipping.name, shippingPhone: shipping.phone, shippingMemo: shipping.memo,
+          expectedTotal: finalTotal, expectedQuote: shippingPlan, attempt: token.attempt,
         }),
       });
 
       if (!orderRes.ok) {
         const data = await orderRes.json().catch(() => ({}));
+        if (orderRes.status < 500) token.clear();
+        retry();
+        if (data.code === "REPLAY" && data.prior?.paymentStatus === "COMPLETED") {
+          router.replace("/checkout/complete?orderId=" + encodeURIComponent(data.prior.id));
+          return;
+        }
         // 방송 특가가 끝났거나 바뀐 경우 — 주문은 만들어지지 않았다. 바뀐 가격을 다시 보여 주고 구매자가 직접 다시 누르게 한다.
         if (data.code === "LIVE_PRICE_ENDED" || data.code === "LIVE_PRICE_CHANGED" || data.code === "COUPON_CHANGED" || data.code === "TOTAL_CHANGED") {
           await appAlert(data.error || "가격이 바뀌었어요. 다시 확인해 주세요.");
-          handleRemoveCoupon();
-          const discounts = await fetch("/api/buyer/discount-info?sellerId=" + encodeURIComponent(item.sellerId), { cache: "no-store" });
+          if (data.code === "COUPON_CHANGED") handleRemoveCoupon();
+          const discounts = await fetch("/api/buyer/discount-info?discountOnly=1&sellerId=" + encodeURIComponent(item.sellerId), { cache: "no-store" });
           if (discounts.ok) setCartDiscount((await discounts.json()).cartDiscount ?? null);
           router.refresh();
           setOrdering(false);
@@ -493,6 +505,7 @@ export default function CheckoutClient({
         return;
       }
       const { order } = await orderRes.json();
+      token.clear();
       const orderId: string = order.id;
       pendingOrderIdRef.current = orderId;
 
@@ -505,7 +518,7 @@ export default function CheckoutClient({
         });
         if (!prepRes.ok) {
           const data = await prepRes.json().catch(() => ({}));
-          await fetch(`/api/orders/${orderId}/abort`, { method: "POST" }).catch(() => {});
+          await fetch(`/api/orders/${orderId}/abort`, { method: "POST" }).catch(() => {}).finally(retry);
           pendingOrderIdRef.current = null;
           appAlert(data.error || "결제 준비에 실패했습니다.");
           setOrdering(false);
@@ -513,8 +526,6 @@ export default function CheckoutClient({
         }
         const { checkoutUrl } = (await prepRes.json()) as { checkoutUrl: string };
         // ONGI 결제창은 같은 창에서 이동(앱 웹뷰 호환). 완료 후 return_url 로 복귀한다.
-        // 사용자가 결제를 중단하고 뒤로가기로 복귀하면 mount 시 cleanup 이 PENDING 주문을 abort.
-        sessionStorage.setItem("pendingOngiOrderId", orderId);
         window.location.href = checkoutUrl;
         return;
       }
@@ -529,14 +540,13 @@ export default function CheckoutClient({
         });
         if (!prepRes.ok) {
           const data = await prepRes.json().catch(() => ({}));
-          await fetch(`/api/orders/${orderId}/abort`, { method: "POST" }).catch(() => {});
+          await fetch(`/api/orders/${orderId}/abort`, { method: "POST" }).catch(() => {}).finally(retry);
           pendingOrderIdRef.current = null;
           appAlert(data.error || "결제 준비에 실패했습니다.");
           setOrdering(false);
           return;
         }
         const { payUrl } = (await prepRes.json()) as { payUrl: string };
-        sessionStorage.setItem("pendingAronOrderId", orderId);
         window.location.href = payUrl;
         return;
       }
@@ -545,9 +555,7 @@ export default function CheckoutClient({
       // 모바일 SeedPay 결제창은 리다이렉트 기반(pgAsistant.js 모바일 분기)이라, iframe 으로 띄우면
       // 결제창 닫기 시 SeedPay 도메인 상대경로로 이동해 Whitelabel Error Page 가 뜬다.
       // → 모바일은 벤더 기본 동작과 동일하게 launch 엔드포인트로 전체 페이지 이동(top-level POST)한다.
-      // 완료/취소 후 SeedPay 가 절대 returnUrl(/result)로 복귀시키고, 중단 시 복귀하면 cleanup 이 abort.
       if (isMobile) {
-        sessionStorage.setItem("pendingSeedpayOrderId", orderId);
         window.location.href =
           `/api/payments/seedpay/launch?orderId=${encodeURIComponent(orderId)}` +
           `&payMethod=${encodeURIComponent(payMethod)}&full=1`;
@@ -561,7 +569,7 @@ export default function CheckoutClient({
       });
       if (!prepRes.ok) {
         const data = await prepRes.json().catch(() => ({}));
-        await fetch(`/api/orders/${orderId}/abort`, { method: "POST" }).catch(() => {});
+        await fetch(`/api/orders/${orderId}/abort`, { method: "POST" }).catch(() => {}).finally(retry);
         pendingOrderIdRef.current = null;
         appAlert(data.error || "결제 준비에 실패했습니다.");
         setOrdering(false);
@@ -572,7 +580,7 @@ export default function CheckoutClient({
       try {
         await loadSeedpayScript(SEEDPAY_PG_JS_URL);
       } catch (e: any) {
-        await fetch(`/api/orders/${orderId}/abort`, { method: "POST" }).catch(() => {});
+        await fetch(`/api/orders/${orderId}/abort`, { method: "POST" }).catch(() => {}).finally(retry);
         pendingOrderIdRef.current = null;
         appAlert(e?.message || "결제 모듈 로드 실패");
         setOrdering(false);
@@ -583,7 +591,7 @@ export default function CheckoutClient({
       // 활성 상태여야 SeedPay 결제 완료 후 콜백이 처리된다.
       if (typeof (window as any).payResultSubmit !== "function") {
         appAlert("결제 모듈이 초기화되지 않았습니다. 새로고침 후 다시 시도해주세요.");
-        await fetch(`/api/orders/${orderId}/abort`, { method: "POST" }).catch(() => {});
+        await fetch(`/api/orders/${orderId}/abort`, { method: "POST" }).catch(() => {}).finally(retry);
         pendingOrderIdRef.current = null;
         setOrdering(false);
         return;
@@ -602,7 +610,7 @@ export default function CheckoutClient({
         pendingOrderIdRef.current = null;
         setOrdering(false);
         if (oid) {
-          fetch(`/api/orders/${oid}/abort`, { method: "POST" }).catch(() => {});
+          fetch(`/api/orders/${oid}/abort`, { method: "POST" }).catch(() => {}).finally(retry);
         }
       };
       // 데스크톱 SeedPay 는 같은 페이지 위 모달(iframe)로 결제한다. 이 상태로 브라우저 뒤로가기
@@ -610,8 +618,11 @@ export default function CheckoutClient({
       exitAbortArmedRef.current = true;
       openSeedpayModal(orderId, payMethod, handleClose);
     } catch (err) {
+      retry();
       appAlert(`주문 처리 중 오류: ${(err as any)?.message || "알 수 없는 오류"}`);
       setOrdering(false);
+    } finally {
+      submitting.current = false;
     }
   };
 
@@ -827,8 +838,7 @@ export default function CheckoutClient({
               <p className="text-[11px] text-gray-500">
                 {ARON_CURRENCY_LABEL[foreignCurrency]}로 결제됩니다 · 약{" "}
                 <b className="text-gray-800">
-                  {ARON_CURRENCY_SYMBOL[foreignCurrency]}
-                  {krwToForeign(finalTotal, foreignRates[foreignCurrency]!)}
+                  {shippingPlan ? ARON_CURRENCY_SYMBOL[foreignCurrency] + krwToForeign(finalTotal, foreignRates[foreignCurrency]!) : "배송비 확인 후 표시"}
                 </b>
                 <span className="text-gray-400">
                   {" "}(1 {foreignCurrency} = {foreignRates[foreignCurrency]!.toLocaleString("ko-KR")}원)
@@ -864,6 +874,28 @@ export default function CheckoutClient({
                 {formatPrice(cartDiscount.threshold - totalPrice)} 더 구매하면 {cartDiscount.rate}% 장바구니 할인
               </p>
             )}
+            {!shippingPlan ? (
+              <div role="status" className="space-y-2 rounded-xl bg-gray-50 p-3 text-sm text-gray-700">
+                {pending ? <>
+                  <p>같은 배송지에서 진행 중인 결제가 있어요.</p>
+                  <a className="block break-all underline" href={"/my/orders/" + pending.id}>내 주문 확인 · {pending.orderNumber}</a>
+                  {pending.canAbort ?
+                    <button type="button" className="mr-3 py-2 font-semibold text-brand-700" onClick={cancelPending}>결제 취소 후 다시 시도</button>
+                    : <p>승인 여부를 확인하고 있어요. 결과가 확인되면 다시 계산합니다.</p>}
+                  <button type="button" className="py-2 underline" onClick={retry}>결제 상태 확인</button>
+                </> : !payload ? "배송지 입력 후 배송비와 결제 금액을 확인할 수 있어요." : quoteError ? <>
+                  <p>{quoteError}</p>
+                  <button type="button" className="py-2 font-semibold text-brand-700" onClick={() => {
+                    retry();
+                    router.refresh();
+                    if (appliedCouponCode && quoteError.includes("쿠폰")) handleRemoveCoupon();
+                    window.dispatchEvent(new Event("klb:stock"));
+                    fetch("/api/buyer/discount-info?discountOnly=1&sellerId=" + encodeURIComponent(item.sellerId), { cache: "no-store" })
+                      .then(r => r.json()).then(data => setCartDiscount(data.cartDiscount ?? null)).catch(() => {});
+                  }}>배송비 다시 조회</button>
+                </> : "배송비 조회 중…"}
+              </div>
+            ) : <>
             <div className="flex items-center justify-between text-sm">
               <span className="text-gray-500">배송비</span>
               <span className="font-medium">
@@ -879,7 +911,17 @@ export default function CheckoutClient({
             {shippingPlan.remainForFree > 0 && (
               <p className="text-[10px] text-gray-400">{formatPrice(shippingPlan.remainForFree)} 더 구매하면 무료 배송</p>
             )}
+            {shippingPlan.otherAddress && <p className="text-xs text-gray-600">이전 주문과 배송지가 달라 별도로 발송돼요.</p>}
             <ShippingNotice plan={shippingPlan} />
+            {shippingPlan.freeApplied && shippingPlan.bundled && (
+              <dl className="space-y-1 rounded-xl bg-brand-50 p-3 text-xs text-gray-700">
+                {([["이전 구매액", shippingPlan.previousAmount], ["이번 구매액", totalPrice],
+                  ["합계", shippingPlan.previousAmount + totalPrice], ["차감 배송비", shippingPlan.shippingAdjust],
+                  ["최종 결제액", finalTotal]] as const).map(([label, value]) => (
+                  <div key={label} className="flex justify-between"><dt>{label}</dt><dd>{formatPrice(value)}</dd></div>
+                ))}
+              </dl>
+            )}
             <div className="border-t border-gray-100 pt-2 mt-2">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-bold text-gray-900">총 결제금액</span>
@@ -891,6 +933,7 @@ export default function CheckoutClient({
                 </div>
               </div>
             </div>
+            </>}
           </div>
         </div>
       </div>
@@ -898,7 +941,7 @@ export default function CheckoutClient({
       <div className="px-4 mt-4 pb-4">
         <button data-strong
           onClick={handleOrder}
-          disabled={ordering || !payMethod || shortage}
+          disabled={ordering || !payMethod || shortage || !shippingPlan || couponLoading}
           className="btn-primary w-full py-4 text-base disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {ordering ? (
@@ -906,6 +949,8 @@ export default function CheckoutClient({
               <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
               결제창 호출 중...
             </span>
+          ) : !shippingPlan ? (
+            pending ? "결제 상태 확인 필요" : "배송비 확인 후 결제 가능"
           ) : !payMethod ? (
             <>결제 수단을 선택해주세요</>
           ) : (

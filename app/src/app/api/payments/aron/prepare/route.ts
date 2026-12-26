@@ -1,3 +1,4 @@
+import { voidPendingOrder } from "@/lib/orderStock";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -103,10 +104,11 @@ export async function POST(request: Request) {
   };
 
   // 결제창을 열기 전에 청구 정보를 남긴다 — 통지가 오면 이 금액과 대조한다.
-  await prisma.order.update({
-    where: { id: order.id },
+  const claimed = await prisma.order.updateMany({
+    where: { id: order.id, status: "PENDING", paymentStatus: "PENDING", pgProvider: null, pgTid: null, paidAt: null },
     data: { pgProvider: ARON_PROVIDER, pgAuthData: JSON.stringify({ aron: charge }) },
   });
+  if (!claimed.count) return NextResponse.json({ error: "이미 처리 중이거나 종료된 주문이에요." }, { status: 409 });
 
   let res;
   try {
@@ -134,6 +136,7 @@ export async function POST(request: Request) {
   }
 
   if (res.respCode !== "00" || !res.payUrl) {
+    if (res.respCode && res.respCode !== "00") await voidPendingOrder(order.id, {}, ARON_PROVIDER);
     await logPayment({
       orderId: order.id, provider: "aron", stage: "prepare", status: "fail",
       message: `create-order 실패 [${res.respCode}] ${res.respMsg}`,

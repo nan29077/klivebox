@@ -1,17 +1,4 @@
-/**
- * 배송비 묶음 조회 — "같은 셀러에게서 나눠 결제해도 배송비는 처음 한 번"
- *
- * 2026-12-26 규칙(예전의 '같은 방송' 조건을 뺐다). 한 묶음으로 보는 앞 주문:
- *
- *   1) 같은 구매자 · 같은 셀러의 주문. 셀러샵 주문서(SocialOrder)와 일반 상품 주문(Order)을 함께 본다.
- *   2) 한국시간 기준 오늘 것. 방송이 자정을 넘기면 그 방송이 시작된 뒤의 것까지.
- *      열어 두면 한 달 전 주문까지 끌려와 배송비가 계속 깎인다.
- *   3) 아직 발송 전 — 이미 나간 상자와는 함께 묶을 수 없다.
- *   4) 취소된 건과 금액이 정해지지 않은 대기 주문서는 뺀다.
- *   5) 카드로 결제하는 주문은 실제로 결제가 끝난 앞 주문만 본다. 내지 않은 배송비를 돌려주지 않기 위해서다.
- *      계좌 입금 주문서끼리는 입금 전이어도 함께 본다(입금할 금액을 한 번에 맞춘다).
- */
-
+// 방송 구매는 방송·배송지 단위, 일반 구매와 주문서는 기존 일자 단위로 분리한다.
 import type { Prisma } from "@/generated/prisma";
 import { prisma } from "@/lib/prisma";
 import { parseQuickProductItems } from "@/lib/quickProduct";
@@ -138,6 +125,7 @@ export async function loadShippingBundle(q: BundleQuery, db: Db = prisma): Promi
       ...other,
       sellerId: q.sellerId,
       userId: q.buyerUserId,
+      liveStreamId: null,
       createdAt,
       OR: [
         {
@@ -268,9 +256,17 @@ export async function orderShippingNotice(orderId: string): Promise<string | nul
   try {
     const o = await prisma.order.findUnique({
       where: { id: orderId },
-      select: { id: true, sellerId: true, userId: true, createdAt: true, shippingFee: true, finalAmount: true },
+      select: { id: true, sellerId: true, userId: true, createdAt: true, liveStreamId: true, shippingAddress: true, shippingFee: true, finalAmount: true },
     });
     if (!o || Number(o.shippingFee) > 0) return null;
+    if (o.liveStreamId) {
+      if (Number(o.shippingFee) < 0) return refundNotice(-Number(o.shippingFee), Number(o.finalAmount), true);
+      if (!o.userId || !o.shippingAddress) return null;
+      const { previous } = await liveShippingBundle({
+        sellerId: o.sellerId, userId: o.userId, liveStreamId: o.liveStreamId, address: o.shippingAddress,
+      }, prisma, o.createdAt);
+      return planBundleShipping([], previous).alreadyPaid > 0 ? BUNDLED_NOTICE : null;
+    }
     return await doneNotice({
       id: o.id, sellerId: o.sellerId, buyerUserId: o.userId, createdAt: o.createdAt, paidOnly: true,
       shippingFee: Math.max(0, Number(o.shippingFee)), shippingAdjust: Math.max(0, -Number(o.shippingFee)), total: Number(o.finalAmount),
@@ -299,4 +295,70 @@ export async function formShippingNotice(orderId: string): Promise<string | null
     console.error("[shippingBundle] 배송비 안내 확인 실패:", (e as Error)?.message ?? e);
     return null;
   }
+}
+
+export type LiveScope = { userId: string; sellerId: string; liveStreamId: string; address: string };
+export type PendingCheckout = { id: string; orderNumber: string; canAbort: boolean };
+export class PendingCheckoutError extends Error {
+  constructor(readonly pending: PendingCheckout) { super("같은 배송지에서 진행 중인 결제가 있어요."); }
+}
+
+// 기존 주문도 기본 주소와 상세 주소를 공백으로 이어 한 칸에 저장한다. 숫자·기호는 유지한다.
+export function addressKey(value: string | null) {
+  return (value ?? "").normalize("NFC").replace(/\s+/gu, "");
+}
+
+export function inLiveWindow(live: { status: string; startedAt: Date | null; endedAt: Date | null }, now: Date) {
+  if (!live.startedAt || live.startedAt > now) return false;
+  if (live.status === "LIVE" && !live.endedAt) return true;
+  return (live.status === "ENDED" || live.status === "LIVE") && !!live.endedAt &&
+    now.getTime() < live.endedAt.getTime() + 86_400_000;
+}
+
+export async function liveShippingBundle(scope: LiveScope, db: Db = prisma, before?: Date) {
+  const { userId, sellerId, liveStreamId } = scope;
+  const key = addressKey(scope.address);
+  const live = await db.liveStream.findFirst({
+    where: { id: liveStreamId, sellerId },
+    select: { status: true, startedAt: true, endedAt: true },
+  });
+  const active = !!live && inLiveWindow(live, before ?? new Date());
+  // 기간이 끝나면 완료 주문의 합산만 중단한다. 승인 결과가 불확실한 기존 요청은 재전송하지 않는다.
+  const empty = { previous: [] as BundledOrder[], otherAddress: false, pending: null as PendingCheckout | null };
+  if (!key || !userId || !live || (before && !active)) return empty;
+
+  // 한 번에 읽어 승인 직전과 직후 사이에 대기·완료 양쪽에서 빠지는 일을 막는다.
+  const rows = await db.order.findMany({
+    where: {
+      userId, sellerId, liveStreamId,
+      OR: [
+        ...(!before ? [{ status: "PENDING" as const, paymentStatus: "PENDING" as const }] : []),
+        ...(active ? [{
+          createdAt: { gte: live.startedAt!, ...(before ? { lt: before } : {}) },
+          status: { in: ["PAID" as const, "CONFIRMED" as const] }, paymentStatus: "COMPLETED" as const,
+          shippedAt: null, deliveredAt: null, cancelledAt: null, refundedAt: null, cancelStatus: null,
+          OR: [{ deliveryStatus: null }, { deliveryStatus: { in: ["PAYMENT_COMPLETED", "PREPARING"] } }],
+        }] : []),
+      ],
+    },
+    orderBy: { id: "asc" },
+    select: {
+      id: true, orderNumber: true, pgProvider: true, pgTid: true, paidAt: true,
+      shippingAddress: true, paymentStatus: true, shippingFee: true, partialCancelAmount: true,
+      items: { select: { itemType: true, productId: true, price: true, quantity: true } },
+    },
+  });
+  const paid = rows.filter(r => r.paymentStatus === "COMPLETED" && addressKey(r.shippingAddress));
+  const same = paid.filter(r => addressKey(r.shippingAddress) === key);
+  const pending = rows.find(r => r.paymentStatus === "PENDING" && addressKey(r.shippingAddress) === key);
+  const lines = same.length ? await orderShippingItems(db, same) : [];
+  return {
+    previous: same.map((r, i): BundledOrder => ({
+      items: lines[i], shippingFee: Math.max(0, Number(r.shippingFee)),
+      shippingAdjust: Math.max(0, -Number(r.shippingFee)), cancelledAmount: Number(r.partialCancelAmount),
+    })),
+    otherAddress: !same.length && paid.length > 0,
+    pending: pending ? { id: pending.id, orderNumber: pending.orderNumber,
+      canAbort: !pending.pgProvider && !pending.pgTid && !pending.paidAt } : null,
+  };
 }

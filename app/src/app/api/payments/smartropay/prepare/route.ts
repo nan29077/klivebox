@@ -47,6 +47,9 @@ export async function POST(request: Request) {
   if (!canAccessOrder(order, session?.user?.id)) {
     return NextResponse.json({ error: "본인 주문만 결제할 수 있습니다." }, { status: 403 });
   }
+  if (order.paymentStatus === "PENDING" && (order.pgProvider || order.pgTid)) {
+    return NextResponse.json({ error: "이미 진행 중인 결제입니다. 주문 상태를 확인해 주세요." }, { status: 409 });
+  }
   if (order.paymentStatus === "COMPLETED") {
     return NextResponse.json({ error: "이미 결제 완료된 주문입니다." }, { status: 400 });
   }
