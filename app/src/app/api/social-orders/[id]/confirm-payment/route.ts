@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { SHIPPING_STATUS_PAID, canAutoMarkShippingPaid } from "@/lib/shopOrderForm";
 import { BUYER_NOTICE, sendBuyerOrderNotice } from "@/lib/buyerOrderNotify";
+import { formShippingNotice } from "@/lib/shippingBundle";
 import { notifyDepositConfirmedToBuyer } from "@/lib/alimtalkTriggers";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 
@@ -121,6 +122,7 @@ export async function POST(
       .catch(() => null);
     await sendBuyerOrderNotice(prisma, {
       kind: BUYER_NOTICE.DEPOSIT_CONFIRMED,
+      shippingNotice: await formShippingNotice(orderId),
       orderId: orderId,
       buyerUserId: order.buyerUserId,
       shopName: shop?.shopName,

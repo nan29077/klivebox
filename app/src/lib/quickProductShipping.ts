@@ -30,6 +30,8 @@ export interface ShippingItem {
   quantity: number;
   shippingFee?: number | null;
   shipSeparately?: boolean | null;
+  /** 이 상품에만 적용할 무료배송 기준액. 값이 없으면(undefined) 계산할 때 넘긴 셀러 기준액을 쓴다 */
+  freeShippingThreshold?: number | null;
 }
 
 export interface ShippingPlan {
@@ -182,56 +184,62 @@ export function shippingText(plan: ShippingPlan): string {
 }
 
 /** "3,000원만 더 담으면 무료배송" — 기준액이 있고 아직 못 채웠을 때만 */
-export function freeShippingHint(plan: ShippingPlan): string | null {
+export function freeShippingHint(plan: { remainForFree: number }): string | null {
   if (plan.remainForFree <= 0) return null;
   return `${plan.remainForFree.toLocaleString("ko-KR")}원 더 담으면 배송비가 무료예요`;
 }
 
 /* ────────────────────────────────────────────────────────────
-   같은 방송 안에서 배송비를 한 번만 받기
+   나눠 결제해도 배송비는 처음 한 번만 (2026-12-26 규칙)
 
-   같은 사람이 방송 중에 주문서를 두 번 쓰면, 어차피 한 상자로 나가는데
-   배송비를 두 번 받게 된다. 그래서 '아직 발송 전인 같은 방송 주문서들' 을
-   하나의 묶음으로 보고 이렇게 계산한다.
+   같은 사람이 같은 셀러에게서 두 번 결제하면 어차피 함께 묶여 나간다.
+   어떤 앞 주문을 한 묶음으로 볼지는 lib/shippingBundle.ts 가 정하고, 여기서는 금액만 계산한다.
 
-     묶음이 내야 할 배송비 = 묶음 전체 상품으로 다시 계산한 배송비
-                             (함께 보냄은 가장 비싼 것 한 번, 무료 조건도 묶음 기준)
-     이번 주문서가 낼 배송비 = 묶음이 내야 할 배송비 − 앞에서 이미 낸 배송비
+     1) 앞에서 배송비를 이미 냈으면 이번 '함께 보냄' 배송비는 0원이다.
+        3,000원을 냈고 이번 상품이 4,000원이어도 차액을 받지 않는다.
+     2) 앞 주문과 합친 상품금액이 무료배송 기준을 넘으면 이번 배송비는 0원이고,
+        앞에서 낸 배송비를 이번 결제 금액에서 뺀다.
+     3) '따로 보냄' 상품은 상자가 따로 나가므로 위 두 규칙과 상관없이 각자 받는다.
 
-   결과가 음수면 돌려줘야 한다는 뜻이다. 앞 주문서는 이미 결제가 끝나
-   되돌리기 어려우므로, 이번 주문서 청구액에서 빼 주는 방식으로 돌려준다.
-   이번 주문서 금액보다 돌려줄 돈이 크면 0원까지만 깎고 남는 금액은 버린다
-   (이월하면 '남은 잔액' 이라는 개념이 생겨 셀러도 구매자도 헷갈린다).
+   앞 주문은 이미 결제가 끝나 되돌리기 어려우므로 이번 청구액에서 빼 주는 방식으로 돌려준다.
+   결제창은 0원 결제를 못 하므로 100원은 남기고, 다 빼지 못한 금액은 다음 주문에서 마저 빠진다.
    ──────────────────────────────────────────────────────────── */
 
-/** 묶음에 들어가는, 이미 만들어져 있는 주문서 하나 */
+/** 배송비를 빼 준 뒤에도 결제창에 남겨 둘 최소 금액 */
+export const MIN_PAYABLE = 100;
+
+/** 묶음에 들어가는, 이미 만들어져 있는 주문 하나 (셀러샵 주문서·일반 상품 주문 공용) */
 export interface BundledOrder {
-  /** 그 주문서에 담겼던 상품들 */
+  /** 그 주문에 담겼던 상품들 */
   items: ShippingItem[];
   /** 그때 청구한 배송비 */
   shippingFee?: number | null;
   /** 그때 깎아 준 배송비 */
   shippingAdjust?: number | null;
+  /** 부분취소로 돌려준 금액 — 무료배송 기준을 셀 때 상품금액에서 뺀다 */
+  cancelledAmount?: number | null;
 }
 
 export interface BundlePlan {
-  /** 이번 주문서의 상품금액 */
+  /** 이번 주문의 상품금액 */
   productAmount: number;
-  /** 이번 주문서에 청구할 배송비 */
+  /** 이번 주문에 청구할 배송비 */
   shippingFee: number;
-  /** 이번 주문서에서 깎아 줄 금액(양수) */
+  /** 이번 주문에서 빼 줄 앞 배송비(양수) */
   shippingAdjust: number;
-  /** 이번 주문서 청구 총액 */
+  /** 이번 주문 청구 총액(할인 반영 뒤) */
   total: number;
-  /** 묶음 전체가 내야 할 배송비 */
-  bundleShippingFee: number;
-  /** 앞 주문서들이 이미 낸 배송비 */
+  /** '따로 보냄' 상품 배송비 */
+  separateFee: number;
+  /** 앞 주문들이 이미 낸 '함께 보냄' 배송비 */
   alreadyPaid: number;
-  /** 돌려줄 돈이 남아서 버린 금액 */
-  discarded: number;
-  /** 묶음 기준으로 무료 조건을 채웠는가 */
+  /** 이번에 다 빼지 못해 남은 금액 */
+  leftover: number;
+  /** 합친 금액으로 무료배송 기준을 채웠는가 */
   freeApplied: boolean;
-  /** 묶음에 앞 주문서가 있었는가 */
+  /** 무료배송까지 남은 금액. 기준이 없거나 이미 배송비를 냈으면 0 */
+  remainForFree: number;
+  /** 앞 주문이 있었는가 */
   bundled: boolean;
 }
 
@@ -241,88 +249,91 @@ function num(v: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+/** 무리의 배송비 — 기준액을 넘긴 상품은 0원으로 보고 그중 가장 비싼 것 한 번 */
+function groupShipping(items: ShippingItem[], amount: number, fallback: number | null | undefined) {
+  let fee = 0;
+  let waived = false;
+  let nextThreshold = 0;
+  for (const it of items) {
+    if (it?.shipSeparately === true || num(it?.quantity) <= 0) continue;
+    const own = feeOf(it);
+    if (own <= 0) continue;
+    const threshold = cleanFreeShippingThreshold(it.freeShippingThreshold === undefined ? fallback : it.freeShippingThreshold);
+    if (threshold !== null && amount >= threshold) waived = true;
+    else {
+      fee = Math.max(fee, own);
+      nextThreshold = threshold === null ? Infinity : Math.max(nextThreshold, threshold);
+    }
+  }
+  return { fee, waived, nextThreshold };
+}
+
 /**
- * 이번 주문서의 배송비를 묶음 기준으로 계산한다.
+ * 이번 주문의 배송비를 앞 주문과 묶어 계산한다. 화면과 서버가 같은 함수를 쓴다.
  *
- * @param items     이번 주문서에 담은 상품
- * @param previous  같은 묶음의 앞 주문서들 (없으면 빈 배열)
- * @param opts      셀러의 조건부 무료 기준액
+ * @param items     이번 주문에 담은 상품
+ * @param previous  같은 묶음의 앞 주문들 (없으면 빈 배열)
+ * @param opts      셀러의 무료배송 기준액, 이번 주문의 할인액
  */
 export function planBundleShipping(
   items: ShippingItem[],
   previous: BundledOrder[],
-  opts: { freeShippingThreshold?: number | null } = {},
+  opts: { freeShippingThreshold?: number | null; discount?: number } = {},
 ): BundlePlan {
   const mine = Array.isArray(items) ? items : [];
   const prev = Array.isArray(previous) ? previous : [];
+  const own = planShipping(mine);
 
-  const own = planShipping(mine, opts);
-
-  // 앞 주문서가 없으면 지금까지와 똑같이 계산한다.
-  if (prev.length === 0) {
-    return {
-      productAmount: own.productAmount,
-      shippingFee: own.shippingFee,
-      shippingAdjust: 0,
-      total: own.total,
-      bundleShippingFee: own.shippingFee,
-      alreadyPaid: 0,
-      discarded: 0,
-      freeApplied: own.freeApplied,
-      bundled: false,
-    };
+  let previousAmount = 0;
+  let previousSeparate = 0;
+  let paid = 0;
+  for (const o of prev) {
+    const part = planShipping(o.items);
+    previousAmount += Math.max(0, part.productAmount - Math.max(0, num(o.cancelledAmount)));
+    previousSeparate += part.separateFee;
+    paid += num(o.shippingFee) - num(o.shippingAdjust);
   }
+  // 빼 준 금액은 배송비가 0원인 주문에 적히므로, 한 건씩 자르지 않고 묶음을 다 더한 뒤 한 번만 0 으로 막는다.
+  const alreadyPaid = Math.max(0, paid - previousSeparate);
 
-  // 묶음 전체를 한 주문서처럼 놓고 다시 계산한다.
-  const bundleItems: ShippingItem[] = [
-    ...prev.flatMap((o) => (Array.isArray(o.items) ? o.items : [])),
-    ...mine,
-  ];
-  const bundle = planShipping(bundleItems, opts);
+  const amount = own.productAmount + previousAmount;
+  const bundle = groupShipping([...prev.flatMap((o) => o.items), ...mine], amount, opts.freeShippingThreshold);
+  const group = groupShipping(mine, amount, opts.freeShippingThreshold);
+  const freeApplied = bundle.waived && bundle.fee === 0;
 
-  // 앞 주문서들이 실제로 낸 배송비 (돌려준 금액은 뺀다).
-  // ★ 주문서 하나씩 0 으로 자르면 안 된다. 돌려준 금액은 배송비가 0 인 주문서에
-  //   기록되므로(그 주문서는 배송비를 안 냈다), 한 건씩 자르면 환급분이 통째로
-  //   사라져 같은 배송비를 두 번 돌려주게 된다. 묶음 전체를 더한 뒤 한 번만 자른다.
-  const paidSum = prev.reduce((sum, o) => sum + num(o.shippingFee), 0);
-  const refundedSum = prev.reduce((sum, o) => sum + num(o.shippingAdjust), 0);
-  const alreadyPaid = Math.max(0, paidSum - refundedSum);
+  const shippingFee = (alreadyPaid > 0 || freeApplied ? 0 : group.fee) + own.separateFee;
+  const payable = Math.max(0, own.productAmount - Math.max(0, num(opts.discount)) + shippingFee);
+  const refund = freeApplied ? alreadyPaid : 0;
+  const shippingAdjust = Math.min(refund, Math.max(0, payable - MIN_PAYABLE));
 
-  // 이번에 받을 배송비. 음수면 돌려줘야 한다는 뜻이다.
-  const due = bundle.shippingFee - alreadyPaid;
-
-  if (due >= 0) {
-    return {
-      productAmount: own.productAmount,
-      shippingFee: due,
-      shippingAdjust: 0,
-      total: own.productAmount + due,
-      bundleShippingFee: bundle.shippingFee,
-      alreadyPaid,
-      discarded: 0,
-      freeApplied: bundle.freeApplied,
-      bundled: true,
-    };
-  }
-
-  // 돌려줄 금액. 이번 주문서 상품금액까지만 깎고(0원 밑으로 못 간다) 나머지는 버린다.
-  const refund = -due;
-  const adjust = Math.min(refund, own.productAmount);
   return {
     productAmount: own.productAmount,
-    shippingFee: 0,
-    shippingAdjust: adjust,
-    total: Math.max(0, own.productAmount - adjust),
-    bundleShippingFee: bundle.shippingFee,
+    shippingFee,
+    shippingAdjust,
+    total: payable - shippingAdjust,
+    separateFee: own.separateFee,
     alreadyPaid,
-    discarded: refund - adjust,
-    freeApplied: bundle.freeApplied,
-    bundled: true,
+    leftover: refund - shippingAdjust,
+    freeApplied,
+    remainForFree: shippingFee > own.separateFee && Number.isFinite(group.nextThreshold) ? Math.max(0, group.nextThreshold - amount) : 0,
+    bundled: prev.length > 0,
   };
 }
 
-/** 주문서 화면에 보여줄 조정 안내 — 깎아 준 게 없으면 null */
-export function adjustText(plan: BundlePlan): string | null {
-  if (plan.shippingAdjust <= 0) return null;
-  return `이전 주문 배송비 조정 -${plan.shippingAdjust.toLocaleString("ko-KR")}원`;
+const wonText = (n: number) => `${Math.round(n).toLocaleString("ko-KR")}원`;
+
+/** 앞서 낸 배송비를 빼고 결제할 때(결제 전 안내) / 결제가 끝난 뒤 안내 */
+export function refundNotice(refund: number, total: number, done = false): string {
+  return `앞 주문과 합쳐서 무료배송 기준을 넘어, 앞서 낸 배송비 ${wonText(refund)}을 빼고 ${wonText(total)}만 결제${done ? "됐어요" : "돼요"}.`;
+}
+/** 앞에서 배송비를 이미 냈을 때 안내 */
+export const BUNDLED_NOTICE = "앞서 배송비를 결제해 함께 묶어 발송되며, 배송비는 처음 한 번만 받았어요.";
+
+/** 결제 화면에 보여 줄 배송비 안내 — 앞 주문과 상관없으면 null */
+export function bundleNotice(plan: BundlePlan): string | null {
+  if (!plan.bundled) return null;
+  if (plan.shippingAdjust > 0) return refundNotice(plan.shippingAdjust, plan.total);
+  if (plan.alreadyPaid > 0) return BUNDLED_NOTICE;
+  if (plan.freeApplied) return "앞 주문과 합쳐서 무료배송 기준을 넘어 배송비가 없어요.";
+  return null;
 }

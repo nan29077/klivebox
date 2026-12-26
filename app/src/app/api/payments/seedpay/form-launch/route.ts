@@ -11,6 +11,7 @@ import {
 } from "@/lib/seedpay";
 import { ORDER_TYPE, normalizeOrderType } from "@/lib/shopOrderForm";
 import { getAppOrigin } from "@/lib/appOrigin";
+import { refreshFormShipping } from "@/lib/shippingBundle";
 
 export const dynamic = "force-dynamic";
 
@@ -88,7 +89,20 @@ export async function GET(request: Request) {
       .catch(() => {});
   }
 
-  const goodsAmt = Math.round(Number(order.amount ?? 0));
+  // 주문서를 쓴 뒤 다른 주문을 먼저 결제했을 수 있다 — 배송비를 지금 기준으로 맞춘 금액으로 결제한다
+  let payable: number | null;
+  try {
+    payable = await refreshFormShipping(order.id, { launching: true });
+  } catch (e) {
+    console.error("[form-launch] 배송비 확인 실패:", (e as Error)?.message ?? e);
+    return errorPage("결제 금액을 확인하지 못했어요. 잠시 후 다시 시도해 주세요.");
+  }
+  // 결제 화면에서 본 금액과 다르면 알리지 않은 금액을 결제하게 두지 않는다
+  const shown = url.searchParams.get("amount");
+  if (shown !== null && Number(shown) !== Math.round(payable ?? 0)) {
+    return errorPage("배송비가 바뀌어 결제 금액이 달라졌어요. 결제 화면을 새로고침한 뒤 다시 결제해 주세요.");
+  }
+  const goodsAmt = Math.round(payable ?? 0);
 
   const ediDate = getEdiDate();
   const hashString = buildPayRequestHash(ediDate, goodsAmt);

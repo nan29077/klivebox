@@ -2,10 +2,10 @@
 import { useEffect, useRef, useState } from "react";
 import PurchaseAlertContent from "@/components/shared/PurchaseAlertContent";
 import { getPurchaseSticker, GIFT_STICKER } from "@/lib/purchaseOverlayDesign";
-import type { Motion } from "@/lib/stickerMotion";
+import type { AlertShape, Motion } from "@/lib/stickerMotion";
 
 type Alert = { id: string; name: string };
-export type ViewerAlerts = Motion & { stickerId: string; items: Alert[] };
+export type ViewerAlerts = Motion & { stickerId: string; shape?: AlertShape; items: Alert[] };
 export default function ViewerPurchase({ alerts }: { alerts: ViewerAlerts }) {
   const seen = useRef<Set<string> | null>(null);
   const [queue, setQueue] = useState<Alert[]>([]);
@@ -29,11 +29,12 @@ export default function ViewerPurchase({ alerts }: { alerts: ViewerAlerts }) {
     <div
       key={current.id}
       data-viewer-purchase
-      className="pointer-events-none absolute top-[28%] inset-x-0 z-10 mx-auto w-fit max-w-[88%] rounded-2xl border border-white/30 bg-[#11234ceb] px-4 py-2 shadow-xl"
+      className="pointer-events-none absolute top-[28%] inset-x-0 z-10 mx-auto w-fit max-w-[88%]"
     >
       <PurchaseAlertContent
         sticker={(!alerts.stickerId && alternate ? GIFT_STICKER : getPurchaseSticker(alerts.stickerId)).src}
         settings={alerts}
+        shape={alerts.shape}
         purchase={{ name: current.name, product: null }}
         compact
       />

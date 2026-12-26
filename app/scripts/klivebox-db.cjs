@@ -79,7 +79,7 @@ async function main() {
       .flatMap(x => x.startsWith(liveAlter)
         ? x.slice(liveAlter.length).split(", ADD COLUMN ").map(column => liveAlter + column)
         : [x]);
-    const allowed = new Set(["klivebox-group-start.sql", "klivebox-live-tools.sql", "klivebox-live-commerce.sql", "klivebox-live-share.sql", "klivebox-studio.sql", "klivebox-studio-owner.sql", "klivebox-seller-reviews.sql", "klivebox-live-point-charges.sql", "klivebox-ai-assistant.sql"]
+    const allowed = new Set(["klivebox-group-start.sql", "klivebox-live-tools.sql", "klivebox-live-commerce.sql", "klivebox-live-share.sql", "klivebox-studio.sql", "klivebox-studio-owner.sql", "klivebox-seller-reviews.sql", "klivebox-live-point-charges.sql", "klivebox-ai-assistant.sql", "klivebox-live-likes.sql"]
       .flatMap(file => statements(fs.readFileSync(path.join(app, "prisma", file), "utf8"))));
     const diffStatements = statements(diff);
     const approved = diffStatements.length && diffStatements.every(x => allowed.has(x)) ? diff : null;

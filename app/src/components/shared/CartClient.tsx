@@ -14,7 +14,9 @@ import { cn } from "@/lib/utils";
 import SafeImage from "@/components/shared/SafeImage";
 import { useAppDialog } from "@/components/shared/AppDialog";
 import { useShopChrome } from "@/components/shared/ShopChromeProvider";
-import { computeOrderShipping } from "@/lib/shipping";
+import { toShippingItem } from "@/lib/shipping";
+import { planBundleShipping, type BundledOrder } from "@/lib/quickProductShipping";
+import ShippingNotice from "@/components/shared/ShippingNotice";
 
 interface CartItem {
   id: string;
@@ -67,6 +69,9 @@ export default function CartClient({ initialItems }: CartClientProps) {
   // 장바구니 할인 설정 per seller
   const [cartDiscounts, setCartDiscounts] = useState<Record<string, CartDiscountInfo | null>>({});
 
+  // 셀러별로 방금 결제한 발송 전 주문 — 배송비를 한 번만 받는 계산용
+  const [bundles, setBundles] = useState<Record<string, BundledOrder[]>>({});
+
   useEffect(()=>{setItems(initialItems)},[initialItems]);
   const inventory=usePurchaseStock(items.map(i=>i.productId));
   const available=(i:CartItem)=>{
@@ -101,6 +106,7 @@ export default function CartClient({ initialItems }: CartClientProps) {
         const res = await fetch(`/api/buyer/discount-info?sellerId=${sellerId}`);
         const data = await res.json();
         setCartDiscounts((prev) => ({ ...prev, [sellerId]: data.cartDiscount || null }));
+        setBundles((prev) => ({ ...prev, [sellerId]: Array.isArray(data.shippingBundle) ? data.shippingBundle : [] }));
       } catch {
         // ignore
       }
@@ -116,13 +122,8 @@ export default function CartClient({ initialItems }: CartClientProps) {
     return acc;
   }, {} as Record<string, CartItem[]>);
 
-  // 배송비: 셀러별로 주문이 생성되므로 그룹별 배송비(상품 설정 기준)의 합
-  const shippingFee = Object.values(sellerGroups).reduce((sum, group) => {
-    const groupSubtotal = group.reduce((s, i) => s + i.price * i.quantity, 0);
-    return sum + computeOrderShipping(group, groupSubtotal);
-  }, 0);
-
   let totalDiscount = 0;
+  const sellerDiscounts: Record<string, number> = {};
   const discountBreakdown: { label: string; amount: number; rate: number }[] = [];
   // 장바구니 할인 문턱 미달 넛지: "○○원 더 담으면 N% 할인"
   const cartDiscountNudges: { remaining: number; rate: number }[] = [];
@@ -137,6 +138,7 @@ export default function CartClient({ initialItems }: CartClientProps) {
       const cartAmount = Math.round(sellerTotal * cartDiscount.rate / 100);
       if (cartAmount > 0) {
         totalDiscount += cartAmount;
+        sellerDiscounts[sellerId] = cartAmount;
         discountBreakdown.push({
           label: cartDiscount.label,
           amount: cartAmount,
@@ -148,7 +150,15 @@ export default function CartClient({ initialItems }: CartClientProps) {
     }
   });
 
-  const finalTotal = totalPrice - totalDiscount + shippingFee;
+  // 배송비: 셀러별로 주문이 생성되므로 셀러마다 계산해 더한다. 방금 결제한 주문이 있는 셀러는 배송비를 한 번만 받는다.
+  const shippingPlans = Object.entries(sellerGroups).map(([sellerId, group]) => ({
+    sellerId,
+    plan: planBundleShipping(group.map(toShippingItem), bundles[sellerId] ?? [], { discount: sellerDiscounts[sellerId] ?? 0 }),
+  }));
+  const shippingFee = shippingPlans.reduce((sum, { plan }) => sum + plan.shippingFee, 0);
+  const shippingRefund = shippingPlans.reduce((sum, { plan }) => sum + plan.shippingAdjust, 0);
+
+  const finalTotal = totalPrice - totalDiscount + shippingFee - shippingRefund;
 
   const updateQuantity = async (itemId: string, newQuantity: number) => {
     if (newQuantity < 1) return;
@@ -489,12 +499,19 @@ export default function CartClient({ initialItems }: CartClientProps) {
               <span className="text-gray-500">배송비</span>
               <span className="font-medium">
                 {shippingFee === 0 ? (
-                  <span className="text-brand-600">무료</span>
+                  <span className="text-brand-600">{shippingPlans.some(({ plan }) => plan.alreadyPaid > 0 && !plan.freeApplied) ? "0원" : "무료"}</span>
                 ) : (
                   formatPrice(shippingFee)
                 )}
               </span>
             </div>
+            {shippingRefund > 0 && (
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-brand-600">앞서 낸 배송비 빼기</span>
+                <span className="font-medium text-brand-600">-{formatPrice(shippingRefund)}</span>
+              </div>
+            )}
+            {shippingPlans.map(({ sellerId, plan }) => <ShippingNotice key={sellerId} plan={plan} />)}
             <div className="border-t border-gray-100 pt-2 mt-2">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-bold text-gray-900">총 결제금액</span>

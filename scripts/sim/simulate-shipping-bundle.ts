@@ -1,5 +1,5 @@
 /**
- * 같은 방송 배송비 묶음 — 운영 DB 시뮬레이션
+ * 나눠 결제 배송비 묶음 — 운영 DB 시뮬레이션
  *
  *   cd app && npx tsx ../scripts/sim/simulate-shipping-bundle.ts
  *
@@ -70,7 +70,7 @@ async function main() {
     const found = await loadShippingBundle({
       sellerId: anyBuyer.sellerId,
       buyerUserId: anyBuyer.buyerUserId!,
-      liveStreamId: null,
+      paidOnly: false,
     });
     ok("묶음 조회가 오류 없이 돈다", Array.isArray(found));
     console.log(`  · 오늘 같은 조건의 앞 주문서 ${found.length}건`);
@@ -172,11 +172,11 @@ async function main() {
     ok("1번은 배송비 3,000 을 받았다", firstFee === 3000);
     ok("묶음 조회가 앞 주문서를 찾았다", bundleFound >= 1);
     ok("2번은 배송비를 받지 않는다", secondFee === 0);
-    ok("2번에서 2,000 을 깎아 준다(1,000 은 버림)", secondAdjust === 2000);
-    ok("2번 청구액은 0원", secondTotal === 0);
+    ok("2번에서 100원을 남기고 1,900 을 깎아 준다", secondAdjust === 1900);
+    ok("2번 청구액은 100원", secondTotal === 100);
 
     const paid = 31000 + secondTotal;
-    ok(`구매자가 낸 총액 ${won(paid)} — 상품금액 30,000 + 버려진 1,000`, paid === 31000);
+    ok(`구매자가 낸 총액 ${won(paid)} — 상품금액 30,000 + 다음 주문에서 뺄 1,100`, paid === 31100);
 
     const after = await prisma.socialOrder.count();
     ok(`되돌아갔다 (주문서 ${before}건 → ${after}건)`, before === after);

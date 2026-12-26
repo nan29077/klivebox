@@ -1,4 +1,4 @@
-import {motionKey,watchKey,photoKey,validMotion} from "@/lib/stickerMotion";
+import {motionKey,watchKey,photoKey,shapeKey,alertShapes,validMotion} from "@/lib/stickerMotion";
 import {allowedPhoto} from "@/lib/purchaseOverlay";
 import {invalidateHotCache} from "@/lib/hotCache";
 import { isSecondaryRoom, syncChannelOf } from "@/lib/liveChannel";
@@ -72,7 +72,7 @@ export async function GET() {
  * POST — { action: "reset" }      리스트 비우기 (지금부터 새 방송)
  *        { action: "regenerate" } 열쇠 재발급 (기존 OBS 주소는 더 이상 동작하지 않는다)
  *        { action: "sound", sound } 효과음 켜기/끄기
- *        { action: "sticker", stickerId } 감사 알림 디자인 저장
+ *        { action: "sticker", stickerId, motion, speed, shape } 감사 알림 디자인 저장
  */
 export async function POST(request: NextRequest) {
   try {
@@ -98,6 +98,10 @@ export async function POST(request: NextRequest) {
         if(body.motion!==undefined || body.speed!==undefined){
           if(!validMotion(body))return NextResponse.json({error:"움직임과 속도를 확인해 주세요."},{status:400});
           entries.push([motionKey(seller.id),JSON.stringify({motion:body.motion,speed:body.speed})]);
+        }
+        if (body.shape !== undefined) {
+          if (!alertShapes.some(([id]) => id === body.shape)) return NextResponse.json({ error: "알림 모양을 다시 선택해 주세요." }, { status: 400 });
+          entries.push([shapeKey(seller.id), body.shape]);
         }
         await prisma.$transaction(entries.map(([key,value])=>prisma.setting.upsert({where:{key},create:{key,value},update:{value}})));
         invalidateHotCache("live-purchases:");

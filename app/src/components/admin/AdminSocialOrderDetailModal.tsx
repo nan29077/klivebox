@@ -228,7 +228,7 @@ export default function AdminSocialOrderDetailModal({
               {data.productAmount != null && <Line label="상품금액" value={won(data.productAmount)} />}
               {data.shippingFee != null && data.shippingFee > 0 && <Line label="배송비" value={won(data.shippingFee)} />}
               {data.shippingAdjust != null && data.shippingAdjust > 0 && (
-                <Line label="이전 주문 배송비 조정" value={`-${won(data.shippingAdjust)}`} tone="green" />
+                <Line label="앞서 낸 배송비 빼기" value={`-${won(data.shippingAdjust)}`} tone="green" />
               )}
               <Line label="청구 총액" value={won(data.amount)} strong />
               {data.payEnabled && data.paymentAmount != null && data.paymentAmount !== data.amount && (

@@ -11,6 +11,7 @@ import { getAppOrigin } from "@/lib/appOrigin";
 import { isPaidAmountMatched, shouldIgnorePaymentCallback } from "@/lib/formPayGuard";
 import { SHIPPING_STATUS_AWAITING, SHIPPING_STATUS_PAID } from "@/lib/shopOrderForm";
 import { BUYER_NOTICE, sendBuyerOrderNotice } from "@/lib/buyerOrderNotify";
+import { formShippingNotice } from "@/lib/shippingBundle";
 
 export const dynamic = "force-dynamic";
 
@@ -222,6 +223,7 @@ export async function POST(request: Request) {
         .catch(() => null);
       await sendBuyerOrderNotice(prisma, {
         kind: BUYER_NOTICE.PAID,
+        shippingNotice: await formShippingNotice(order.id),
         orderId: order.id,
         buyerUserId: order.buyerUserId,
         shopName: shop?.shopName,

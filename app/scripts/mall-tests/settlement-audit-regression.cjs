@@ -181,7 +181,7 @@ async function run() {
       return [{ id: "o", items: [], guestToken: "fixture", agencyRateSnap: 2, agencyIdSnap: "A", agencyBaseSnap: "SALE" }];
     } } } },
     ...Object.fromEntries(["cardFee", "partnerAgency", "liveChannel", "live/viewerLog", "agency", "margin", "partnerCommission", "shipping", "settlement",
-      "shortform/order", "live/priceServer", "live/couponExpiry", "cartLive", "cartLimits", "orderStock", "guestOrder", "quickProduct", "productAccess", "partnerSplit", "orderCoupon", "shopOpen", "txRetry"].map(name => ["@/lib/" + name, {}])),
+      "shortform/order", "live/priceServer", "live/couponExpiry", "cartLive", "cartLimits", "orderStock", "guestOrder", "quickProduct", "productAccess", "partnerSplit", "orderCoupon", "shopOpen", "txRetry", "purchaseStock", "quickProductShipping", "shippingBundle"].map(name => ["@/lib/" + name, {}])),
   });
   const buyerList = await orderRoutes.GET();
   assert.deepEqual(requestedFilters[0], { userId: "buyer" });

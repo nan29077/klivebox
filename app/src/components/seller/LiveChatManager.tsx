@@ -213,7 +213,7 @@ function ChatTab({ liveId, state, busy, call, confirm, reload }: {
               : m.isSms ? <span className="mt-0.5 rounded bg-brand-600 px-1 text-[8px] font-bold text-white">문자</span>
               : (m.avatar || m.avatarFallback) ? <ChatAvatar avatar={m.avatar} fallback={m.avatarFallback} size={18} owner={m.isOwner} /> : null}
             <span className="min-w-0 flex-1">
-              <span className={`font-bold ${m.isOwner ? "text-amber-700" : "text-gray-800"}`}>{m.nickname}</span>
+              <span data-chat-nick title={m.nickname} className={`inline-block max-w-full truncate align-bottom font-bold ${m.isOwner ? "text-amber-700" : "text-gray-800"}`}>{m.nickname}</span>
               {m.intent && <span className={`ml-1 rounded px-1 text-[9px] font-bold ${m.intent === "purchase" ? "bg-rose-100 text-rose-700" : "bg-sky-100 text-sky-700"}`}>{m.intent === "purchase" ? "구매" : "질문"}</span>}
               {m.isHidden && <span className="ml-1 text-[10px] text-red-500">[가려짐]</span>}
               <span className="ml-1 break-words text-gray-700">{m.message}</span>
@@ -450,7 +450,8 @@ function SettingsTab({ state, busy, call }: { state: AdminState; busy: string | 
         <h3 className="font-bold text-gray-900">채팅 금지 중 <span className="text-[11px] font-normal text-gray-400">(이 방송)</span></h3>
         {state.room.mutes.length === 0 ? <p className="text-[12px] text-gray-400">없어요</p> : state.room.mutes.map(m => (
           <div key={m.userId} className="flex items-center gap-2 text-[12px]">
-            <span className="flex-1">{m.nickname} · {m.until === 0 ? "방송 끝까지" : `${Math.max(1, Math.ceil((m.until - now) / 60000))}분 남음`}</span>
+            <span className="min-w-0 flex-1 truncate" title={m.nickname}>{m.nickname}</span>
+            <span className="shrink-0 whitespace-nowrap text-gray-500">{m.until === 0 ? "방송 끝까지" : `${Math.max(1, Math.ceil((m.until - now) / 60000))}분 남음`}</span>
             <button onClick={() => call("unmute", { userId: m.userId }, "채팅 금지를 풀었어요.")} className="rounded bg-gray-100 px-2 py-0.5">풀기</button>
           </div>
         ))}
@@ -459,7 +460,7 @@ function SettingsTab({ state, busy, call }: { state: AdminState; busy: string | 
         <h3 className="font-bold text-gray-900">차단 목록 <span className="text-[11px] font-normal text-gray-400">({state.channel.blocked.length}/500, 모든 방송)</span></h3>
         {state.channel.blocked.length === 0 ? <p className="text-[12px] text-gray-400">없어요</p> : state.channel.blocked.map(b => (
           <div key={b.userId} className="flex items-center gap-2 text-[12px]">
-            <span className="flex-1">{b.nickname}</span>
+            <span className="min-w-0 flex-1 truncate" title={b.nickname}>{b.nickname}</span>
             <button onClick={() => call("unblock", { userId: b.userId }, "차단을 풀었어요.")} className="rounded bg-gray-100 px-2 py-0.5">풀기</button>
           </div>
         ))}

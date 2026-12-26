@@ -193,7 +193,9 @@ export async function recordPartnerAgencyOrder(db: Db, channel: "KLIVEBOX" | "MA
 
 /** K 라이브 박스 주문 1건의 에이전시 수수료 기준 금액 = 결제한 상품 금액(배송비·부분취소 제외) */
 export function mainOrderAgencyBase(o: { finalAmount?: unknown; shippingFee?: unknown; partialCancelAmount?: unknown }): number {
-  return Math.max(0, n(o.finalAmount) - Math.max(0, n(o.shippingFee)) - Math.max(0, n(o.partialCancelAmount)));
+  const cancelled = Math.max(0, n(o.partialCancelAmount));
+  if (cancelled > 0 && cancelled >= n(o.finalAmount)) return 0;
+  return Math.max(0, n(o.finalAmount) - n(o.shippingFee) - cancelled);
 }
 export function partnerAgencyFee(base: number, rate: number): number {
   return Math.max(0, Math.round((base * rate) / 100));

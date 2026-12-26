@@ -1,8 +1,8 @@
 "use client";
 
 import { ShoppingBag } from "lucide-react";
-import {defaultMotion,type Motion} from "@/lib/stickerMotion";
-import PurchaseAlertContent from "@/components/shared/PurchaseAlertContent";
+import { alertShape, DEFAULT_SHAPE, defaultMotion, type AlertShape, type Motion } from "@/lib/stickerMotion";
+import PurchaseAlertContent, { nameScale } from "@/components/shared/PurchaseAlertContent";
 import BrandLogo from "@/components/shared/BrandLogo";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DEFAULT_STICKER, findPurchaseSticker, getPurchaseSticker, GIFT_STICKER } from "@/lib/purchaseOverlayDesign";
@@ -45,7 +45,7 @@ const SPARKLES = [
 const DEMO: OverlayPurchase[] = [
   { id: "d1", name: "송이팬", product: "블랙 오버핏 티셔츠", at: "" },
   { id: "d2", name: "김*희", product: "데일리 니트 외 1건", at: "" },
-  { id: "d3", name: "라이브단골", product: "와이드 데님 팬츠", at: "" },
+  { id: "d3", name: "매일저녁라이브보는단골손님", product: "와이드 데님 팬츠", at: "" },
 ];
 
 /** 짧은 축하음 — 파일 없이 브라우저에서 바로 만든다 */
@@ -78,12 +78,12 @@ export default function PurchaseOverlayClient({
   mode,
   overlayKey,
   demo = false,
-  previewStickerId = "", previewMotion=defaultMotion,
+  previewStickerId = "", previewMotion=defaultMotion, previewShape = DEFAULT_SHAPE,
 }: {
   mode: "alert" | "list";
   overlayKey: string;
   demo?: boolean;
-  previewStickerId?: string; previewMotion?:Motion;
+  previewStickerId?: string; previewMotion?:Motion; previewShape?: AlertShape;
 }) {
   const [purchases, setPurchases] = useState<OverlayPurchase[]>(demo ? DEMO : []);
   const [current, setCurrent] = useState<OverlayPurchase | null>(null);
@@ -92,6 +92,7 @@ export default function PurchaseOverlayClient({
   const [leaving, setLeaving] = useState(false);
   const [stickerId, setStickerId] = useState("");
   const [settings,setSettings]=useState<Motion>(previewMotion);
+  const [shape, setShape] = useState<AlertShape>(previewShape);
   const [invalid, setInvalid] = useState(false);
 
   const seenRef = useRef<Set<string> | null>(null);
@@ -160,9 +161,10 @@ export default function PurchaseOverlayClient({
         return;
       }
       if (!res.ok) return;
-      const data: Motion & { sound: boolean; purchases: OverlayPurchase[]; stickerId?: string } = await res.json();
+      const data: Motion & { sound: boolean; purchases: OverlayPurchase[]; stickerId?: string; shape?: AlertShape } = await res.json();
       setInvalid(false);
       setSettings({motion:data.motion,speed:data.speed});
+      setShape(alertShape(data.shape));
       soundRef.current = data.sound !== false;
       setStickerId(getPurchaseSticker(data.stickerId).id);
       const list = Array.isArray(data.purchases) ? data.purchases : [];
@@ -237,12 +239,14 @@ export default function PurchaseOverlayClient({
               </svg>
             ))}
 
-            <div
+            {shape !== "card" ? (
+              <div className="relative"><PurchaseAlertContent settings={settings} sticker={sticker} purchase={current} shape={shape} /></div>
+            ) : <div
               className="po-surface relative rounded-[3.5vw] pl-[3vw] pr-[5vw] py-[2.6vw]"
               style={{ backgroundColor: PANEL_BG, border: `0.35vw solid ${VOLT}`, animation: "po-glow 2s ease-in-out infinite" }}
             >
               <PurchaseAlertContent settings={settings} sticker={sticker} purchase={current} />
-            </div>
+            </div>}
           </div>
         )}
       </div>
@@ -290,7 +294,7 @@ export default function PurchaseOverlayClient({
                 >
                   <ShoppingBag aria-hidden="true" className="flex-none w-[6vw] h-[6vw]" color={isNew ? BLUSH : SKY} strokeWidth={1.75} />
                   <div className="min-w-0 flex-1">
-                    <p className="font-display text-white text-[5vw] leading-tight truncate">
+                    <p className="font-display text-white leading-tight [overflow-wrap:anywhere]" style={{ fontSize: `${5 * Math.max(0.7, nameScale(p.name))}vw` }}>
                       {p.name}
                       <span style={{ color: BLUSH }}>님</span>
                     </p>

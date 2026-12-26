@@ -820,13 +820,13 @@ export async function partnerOrderShares(middleAdminId: string, fees: PlatformFe
     const shipper = partnerShipperOf({ paidAt: o.paidAt, createdAt: o.createdAt, sellerMiddleAdminId: o.seller?.middleAdminId ?? null }, shipStart);
     const shipping =
       shipper === middleAdminId && orderFullyShippedByPartner(o.items, (id) => pm.get(id) as any, middleAdminId, book.channelPartnerOf(o.sellerId) === middleAdminId ? o.sellerId : null)
-        ? Math.max(0, Math.round(Number((o as any).shippingFee ?? 0)))
+        ? Math.round(Number((o as any).shippingFee ?? 0)) // 음수면 앞 주문에서 받은 배송비를 이 주문에서 돌려준 금액
         : 0;
     const ap = appearRows.get(o.id);
     const appearFee = ap ? Math.min(Math.max(0, amount - agencyFee), ap.fee) : 0;
     const settle = Math.max(0, amount - agencyFee - appearFee) + shipping;
-    if (amount > 0 || shipping > 0) {
-      if (shipping > 0 && !names.length) for (const it of o.items) if (it.productName && !names.includes(it.productName)) names.push(it.productName);
+    if (amount > 0 || shipping !== 0) {
+      if (shipping !== 0 && !names.length) for (const it of o.items) if (it.productName && !names.includes(it.productName)) names.push(it.productName);
       out.push({
         gross: amount + shipping,
         settle,

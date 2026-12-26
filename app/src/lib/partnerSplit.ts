@@ -376,8 +376,9 @@ export type CalcOrderInput = {
 export function keepRatio(o: { finalAmount?: unknown; shippingFee?: unknown; partialCancelAmount?: unknown }): number {
   const pc = Math.max(0, Number(o.partialCancelAmount) || 0);
   if (pc <= 0 || o.finalAmount == null) return 1;
-  const productPaid = (Number(o.finalAmount) || 0) - Math.max(0, Number(o.shippingFee) || 0);
-  if (productPaid <= 0) return 0;
+  const productPaid = (Number(o.finalAmount) || 0) - (Number(o.shippingFee) || 0);
+  // 앞서 낸 배송비를 뺀 주문(배송비 음수)은 결제액을 모두 돌려줬으면 남은 몫이 없다
+  if (productPaid <= 0 || pc >= Number(o.finalAmount)) return 0;
   return Math.max(0, Math.min(1, (productPaid - pc) / productPaid));
 }
 

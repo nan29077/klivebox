@@ -2008,7 +2008,7 @@ export default function SellerLivePage() {
                 </div>
               ) : (
                 <p className="text-[13px] text-gray-500 leading-relaxed">
-                  라이브 방송을 시작하시겠습니까?<br />팔로워에게 시작 알림이 발송됩니다.
+                  라이브 방송을 시작하시겠습니까?<br />구독자·알림 받기·구매 고객·대문에서 로그인한 분께<br />시작 알림톡이 발송됩니다.
                 </p>
               )}
               {startPrompt.ivs && startSignal === "live" && (

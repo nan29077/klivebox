@@ -10,7 +10,7 @@ import { useToast } from "@/components/ui/Toast";
 
 /**
  * 라이브 알림톡 나눠 보내기 패널(2026-12-16, 인수인계 A6)
- *  · 방송 전: 알림톡 대상 수(신청·최근 구매·최근 시청·팔로워)와 잔액을 미리 보여 준다. 잔액이 모자라면 먼저 보낼 수와 남는 수를 알려 준다
+ *  · 방송 전: 알림톡 대상 수(신청·구매·대문 로그인·구독자와 알림 받기)와 잔액을 미리 보여 준다. 잔액이 모자라면 먼저 보낼 수와 남는 수를 알려 준다
  *  · 방송 중: 보낸 수 / 남은 수, 잔액 부족으로 멈춤 여부. [이어서 보내기]·[그만 보내기]
  *  · '충전하면 자동으로 이어 보내기' 스위치
  */
@@ -142,7 +142,7 @@ export default function LiveNoticePanel({ liveId, status }: { liveId: string; st
           </p>
           {expected && target > 0 && (
             <p className="text-gray-500">
-              보내는 순서: 방송 알림 신청 {n(expected.reminder)} → 최근 구매 {n(expected.buyer)} → 최근 시청 {n(expected.viewer)} → 팔로워 {n(expected.follower)}
+              보내는 순서: 방송 알림 신청 {n(expected.reminder)} → 구매한 사람 {n(expected.buyer)} → 라이브 대문 로그인 {n(expected.viewer)} → 구독자·알림 받기 {n(expected.follower)}
             </p>
           )}
           {target === 0 && <p className="text-gray-500">지금은 알림톡 수신에 동의한 대상이 없어요.</p>}

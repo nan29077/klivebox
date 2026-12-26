@@ -24,6 +24,7 @@ import {
 } from "@/lib/quickProduct";
 import {
   planShipping,
+  bundleNotice,
   planBundleShipping,
   clampQuantity,
   quantityCap,
@@ -34,7 +35,7 @@ import { PG_PROVIDER } from "@/lib/pgProvider";
 import { getShopSalesMode } from "@/lib/shopSalesModeServer";
 import { SHOP_SALES_MODE } from "@/lib/shopSalesMode";
 import { backfillSocialOrderQuotaMon, socialOrderInstallmentMonths } from "@/lib/socialOrderInstallment";
-import { loadShippingBundle } from "@/lib/shippingBundle";
+import { ShippingBundleChangedError, loadShippingBundle, lockShippingBundle } from "@/lib/shippingBundle";
 import {
   QuickStockShortageError,
   reserveQuickStockInTx,
@@ -143,6 +144,9 @@ export async function POST(request: Request) {
     let quickShipping: BundlePlan | null = null;
     // 주문 당시 진행 중이던 방송 — 배송비 묶음의 '같은 방송' 판정에 쓴다.
     let liveStreamId: string | null = null;
+    // 배송비를 한 묶음으로 볼 앞 주문 — 카드 주문서는 결제가 끝난 것만, 계좌 주문서는 입금 전 주문서까지 본다
+    const bundleQuery = { sellerId: seller.id, buyerUserId, paidOnly: orderType === ORDER_TYPE.CARD };
+    let previousOrders: BundledOrder[] = [];
 
     // 대기 신청 - 재고가 마감된 상품을 그래도 남겨 두겠다는 구매자의 선택.
     // 대기 주문서는 재고를 선점하지 않는다.
@@ -273,9 +277,7 @@ export async function POST(request: Request) {
           quickProductItemsJson = JSON.stringify(items);
           // 고른 상품의 합계를 주문 금액으로 미리 넣어 준다.
           // 셀러가 주문관리에서 배송비/사은품 등을 반영해 수정할 수 있다.
-          // ── 같은 방송 안에서는 배송비를 한 번만 받는다 ────────────────
-          // 진행 중인 방송을 찾고, 같은 구매자가 오늘 이 셀러에게 쓴
-          // '아직 발송 전' 주문서들을 모아 하나의 묶음으로 본다.
+          // 주문서를 쓴 때 진행 중이던 방송을 함께 남긴다(방송 매출 집계용).
           const live = await prisma.liveStream
             .findFirst({
               where: { sellerId: seller.id, status: "LIVE" },
@@ -285,18 +287,16 @@ export async function POST(request: Request) {
             .catch(() => null);
           liveStreamId = live?.id ?? null;
 
-          const previous = buyerUserId
-            ? await loadShippingBundle({
-                sellerId: seller.id,
-                buyerUserId,
-                liveStreamId,
-              }).catch(() => [] as BundledOrder[])
-            : [];
-
           // 상품금액과 배송비를 나눠 계산한다. 청구 총액은 둘을 더한 값이다.
-          quickShipping = planBundleShipping(items, previous, {
+          // 같은 셀러에게서 나눠 결제하면 배송비는 처음 한 번만 받는다(lib/shippingBundle.ts).
+          previousOrders = await loadShippingBundle(bundleQuery);
+          quickShipping = planBundleShipping(items, previousOrders, {
             freeShippingThreshold: seller.freeShippingThreshold,
           });
+          // 대기 주문서는 아직 확정된 주문이 아니므로 앞서 낸 배송비를 빼 가지 않는다
+          if (wantsWaiting && quickShipping.shippingAdjust > 0) {
+            quickShipping = { ...quickShipping, shippingAdjust: 0, total: quickShipping.total + quickShipping.shippingAdjust };
+          }
           quickAmount = quickShipping.productAmount;
         }
       }
@@ -330,6 +330,11 @@ export async function POST(request: Request) {
       // 재고 선점 - 조건부 update 로 경합을 막는다. 대기 주문서는 선점하지 않는다.
       // 마지막 1개를 두 구매자가 동시에 주문하면 나중 트랜잭션이 롤백되어
       // 주문서 자체가 만들어지지 않는다(409). 재고는 취소/삭제 시 복원된다.
+      // 계좌 주문서가 앞서 낸 배송비를 빼 갈 때는 구매자 단위로 줄을 세워 두 번 빠지지 않게 한다.
+      // (카드 주문서는 결제창을 띄울 때 refreshFormShipping 이 같은 확인을 한다)
+      if (orderType !== ORDER_TYPE.CARD && quickShipping && quickShipping.shippingAdjust > 0) {
+        await lockShippingBundle(tx, bundleQuery, previousOrders);
+      }
       if (!isWaiting && quickItems.length > 0) {
         await reserveQuickStockInTx(tx, toQuickStockOps(quickItems));
       }
@@ -410,6 +415,7 @@ export async function POST(request: Request) {
         freeShippingApplied: quickShipping ? quickShipping.freeApplied : false,
         // 앞 주문서와 묶여 배송비가 조정됐는지 — 완료 화면 안내에 쓴다
         shippingBundled: quickShipping ? quickShipping.bundled : false,
+        shippingNotice: quickShipping && !isWaiting ? bundleNotice(quickShipping) : null,
         // 즉시 결제 가능한 주문서면 결제 링크 토큰을 함께 내려 준다(구매자가 바로 결제).
         payEnabled: created.payEnabled === true,
         payToken: created.payToken ?? null,
@@ -430,7 +436,7 @@ export async function POST(request: Request) {
         { status: 409 },
       );
     }
-    if (isDbBusy(e)) return NextResponse.json({ error: ORDER_BUSY_MESSAGE, code: "BUSY" }, { status: 503 });
+    if (isDbBusy(e) || e instanceof ShippingBundleChangedError) return NextResponse.json({ error: ORDER_BUSY_MESSAGE, code: "BUSY" }, { status: 503 });
     console.error("[social-orders POST]", e?.message || e);
     return NextResponse.json({ error: "주문서 저장에 실패했습니다." }, { status: 500 });
   }

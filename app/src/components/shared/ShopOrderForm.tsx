@@ -15,6 +15,7 @@ import {
 } from "@/lib/shopOrderForm";
 import { parseMoLinkSegment } from "@/lib/moLink";
 import { quantityCap } from "@/lib/quickProductShipping";
+import { ShippingNoticeText } from "@/components/shared/ShippingNotice";
 import QuickProductOrderPicker, {
   isSoldOut,
   type PickableProduct,
@@ -113,6 +114,8 @@ export default function ShopOrderForm({
   const [doneTitle, setDoneTitle] = useState<string | null>(null);
   // 대기 주문서로 접수됐는지 — 완료 화면 문구가 달라진다
   const [doneWaiting, setDoneWaiting] = useState(false);
+  // 나눠 주문한 경우의 배송비 안내
+  const [doneShipping, setDoneShipping] = useState<string | null>(null);
   // 결제창 연동 주문서 — 값이 있으면 완료 화면에 즉시 결제 버튼을 띄운다.
   const [donePayToken, setDonePayToken] = useState<string | null>(null);
   // 제출 순간 서버가 "이건 방금 나갔다" 고 알려준 상품들.
@@ -498,6 +501,7 @@ export default function ShopOrderForm({
       }
 
       setDoneWaiting(data.isWaiting === true);
+      setDoneShipping(typeof data.shippingNotice === "string" ? data.shippingNotice : null);
       // (계좌 주문서·대기 건) 결제 토큰이 있으면 완료 화면에서 바로 결제하게 한다.
       setDonePayToken(payToken);
       setDoneTitle(data.title || "주문서");
@@ -614,6 +618,8 @@ export default function ShopOrderForm({
                   ? "셀러가 입금 금액을 안내해 드립니다."
                   : "셀러가 결제 링크를 문자로 보내드립니다."}
           </p>
+
+          {doneShipping && <ShippingNoticeText text={doneShipping} className="mt-4" />}
 
           {/* 결제창 연동 주문서 — 작성 직후 바로 결제 */}
           {donePayToken && !doneWaiting && (

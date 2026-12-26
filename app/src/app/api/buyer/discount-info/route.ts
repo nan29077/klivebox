@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { auth } from "@/lib/auth";
+import { loadShippingBundle } from "@/lib/shippingBundle";
 
 // GET: 특정 셀러에서 현재 구매자가 받을 수 있는 할인 정보
 // 추천인/픽(채널인증) 할인은 2026-07 폐지 — 장바구니 할인 설정만 반환한다.
 // - cartDiscount: 장바구니 할인 설정 (금액 조건은 클라이언트가 소계로 판정, 확정 계산은 api/orders)
+// - shippingBundle: 로그인한 본인이 이 셀러에게 방금 결제한(발송 전) 주문 — 배송비를 한 번만 받는 화면 계산용.
+//   계좌 입금 주문서 화면은 account=1 로 불러 입금 전 주문서까지 함께 본다.
 // - discount/potentialDiscount 키는 구버전 클라이언트 호환을 위해 null 로 유지.
 export async function GET(req: NextRequest) {
-  const empty = { discount: null, potentialDiscount: null, cartDiscount: null };
+  const empty = { discount: null, potentialDiscount: null, cartDiscount: null, shippingBundle: [] };
 
   // 장바구니 할인은 셀러 공개 설정이라 비회원에게도 반환한다.
   // (주문 생성(api/orders)이 세션 여부와 무관하게 동일하게 적용하므로,
@@ -37,5 +41,13 @@ export async function GET(req: NextRequest) {
         }
       : null;
 
-  return NextResponse.json({ discount: null, potentialDiscount: null, cartDiscount });
+  const session = await auth();
+  const shippingBundle = session?.user?.id
+    ? await loadShippingBundle({ sellerId, buyerUserId: session.user.id, paidOnly: searchParams.get("account") !== "1" })
+    : [];
+
+  return NextResponse.json(
+    { discount: null, potentialDiscount: null, cartDiscount, shippingBundle },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }

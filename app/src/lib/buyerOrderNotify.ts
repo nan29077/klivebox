@@ -39,6 +39,8 @@ export interface BuyerNoticeInput {
   amount?: number | null;
   /** 배송 상태 라벨 (SHIPPING_CHANGED 일 때) */
   stageLabel?: string | null;
+  /** 나눠 결제한 주문의 배송비 안내 (결제·입금 확인 때) */
+  shippingNotice?: string | null;
 }
 
 export interface BuyerNotice {
@@ -61,6 +63,7 @@ export function buildBuyerNotice(input: BuyerNoticeInput): BuyerNotice {
   const where = shop ? `${shop} ` : "";
   const money = won(input.amount);
   const base = { type: BUYER_NOTICE_TYPE };
+  const shipping = input.shippingNotice ? `\n${input.shippingNotice}` : "";
 
   switch (input.kind) {
     case BUYER_NOTICE.AMOUNT_SET:
@@ -80,14 +83,14 @@ export function buildBuyerNotice(input: BuyerNoticeInput): BuyerNotice {
       return {
         ...base,
         title: "입금이 확인되었습니다",
-        message: `${where}주문서${money ? ` · ${money}` : ""}\n셀러가 입금을 확인했습니다. 배송 준비가 시작됩니다.`,
+        message: `${where}주문서${money ? ` · ${money}` : ""}\n셀러가 입금을 확인했습니다. 배송 준비가 시작됩니다.${shipping}`,
       };
 
     case BUYER_NOTICE.PAID:
       return {
         ...base,
         title: "결제가 완료되었습니다",
-        message: `${where}주문서${money ? ` · ${money}` : ""}\n결제 내역은 마이페이지에서 확인하실 수 있습니다.`,
+        message: `${where}주문서${money ? ` · ${money}` : ""}\n결제 내역은 마이페이지에서 확인하실 수 있습니다.${shipping}`,
       };
 
     case BUYER_NOTICE.SHIPPING_CHANGED:

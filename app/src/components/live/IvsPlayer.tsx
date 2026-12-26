@@ -8,7 +8,7 @@
 //   · 다른 창·앱에 갔다 오면 브라우저가 멈춰 둔 영상을 알아채 [지금 방송 이어보기] 버튼을 띄운다.
 //     누르면 멈춘 장면이 아니라 지금 방송 중인 장면으로 다시 연결하고 소리도 함께 켠다.
 //   · 새로고침 직후 브라우저가 소리 자동 재생을 막으면(실제는 음소거) 부모에게 알려 소리 버튼 표시를 맞추고
-//     [눌러서 소리 켜기] 안내를 띄운다(한 번만 누르면 소리가 난다).
+//     [소리 켜기] 버튼을 띄운다(한 번만 누르면 소리가 난다).
 //   · 방송 중 돌려보기(timeshift): src 가 녹화 주소이고, 아래 막대로 원하는 지점을 고르고 [실시간 보기]로 돌아간다.
 
 import { useBrandAsset } from "@/components/shared/BrandProvider";
@@ -76,6 +76,15 @@ function fmtClock(sec: number): string {
 function isAutoplayBlocked(err: any): boolean {
   const text = `${err?.name ?? ""} ${err?.type ?? ""} ${err?.message ?? ""}`;
   return /NotAllowed|autoplay|user gesture|interact/i.test(text);
+}
+
+/**
+ * 이 화면을 연 뒤 시청자가 아직 아무것도 누르지 않았는지(2026-12-26).
+ * 새로고침 직후에는 브라우저가 소리 있는 재생을 막는다. 지원하지 않는 브라우저는 false.
+ */
+export function noGestureYet(): boolean {
+  const activation = typeof navigator === "undefined" ? undefined : (navigator as Navigator & { userActivation?: { hasBeenActive: boolean } }).userActivation;
+  return activation ? !activation.hasBeenActive : false;
 }
 
 /** 휴대폰 잠금화면·재생 알림에 보여 줄 정사각형 로고(2026-12-16) */
@@ -204,6 +213,7 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
 
     // 재생 SDK를 못 쓰는 브라우저도 끊김 안내와 자동 재연결을 받게 한다(2026-12-22)
     const nativeEvents = new AbortController();
+    let startCheck: ReturnType<typeof setInterval> | undefined;
     const startNativePlayback = () => {
       if (video.canPlayType("application/vnd.apple.mpegurl")) {
         const lost = () => { if (!disposed) { setBuffering(false); setOffline(true); onPlayingChange?.(false); } };
@@ -276,18 +286,26 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
           if (process.env.NODE_ENV !== "production") console.warn("[IvsPlayer]", err?.type, err?.code, err?.message);
         });
         player.addEventListener(PlayerEventType.TIME_UPDATE, (t: number) => onTimeUpdate?.(t));
+        // 소리 자동 재생이 막히면 SDK 가 알려 준다 — 소리를 끈 채 바로 재생하고 [소리 켜기]를 띄운다(2026-12-26)
+        for (const blocked of [PlayerEventType.AUDIO_BLOCKED, PlayerEventType.PLAYBACK_BLOCKED]) {
+          if (blocked) player.addEventListener(blocked, () => { if (!disposed && !pausedRef.current) fallBackToMuted(); });
+        }
         player.load(src);
         player.play();
         setMode("sdk");
-        // 자동 재생이 오류 없이 그냥 멈춰 있는 브라우저도 있어 잠시 뒤 확인한다
+        // 알림도 오류도 없이 그냥 멈춰 있는 브라우저도 있어 첫 15초 동안 확인한다(한 번이라도 재생됐으면 그만 본다 —
+        // 그 뒤의 멈춤은 다른 창에 다녀온 경우라 [지금 방송 이어보기]가 맡는다)
         if (watchModeRef.current) {
-          setTimeout(() => {
-            if (disposed || pausedRef.current) return;
+          let checks = 0;
+          startCheck = setInterval(() => {
             const v = videoRef.current;
+            if (disposed || !v || ++checks > 20 || v.played.length > 0) { clearInterval(startCheck); return; }
+            if (!v.paused || pausedRef.current || document.hidden) return;
             let state = "";
             try { state = String(player.getState?.() ?? ""); } catch {}
-            if (v && v.paused && state !== PlayerState.PLAYING && state !== PlayerState.BUFFERING && !v.muted) fallBackToMuted();
-          }, 4000);
+            if (state === PlayerState.PLAYING || state === PlayerState.BUFFERING || (v.readyState < 2 && checks < 5)) return;
+            if (v.muted) { try { player.play(); } catch {} } else fallBackToMuted();
+          }, 750);
         }
       })
       .catch(() => { if (!disposed) startNativePlayback(); });
@@ -296,6 +314,7 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
     setStalled(false);
     return () => {
       disposed = true;
+      clearInterval(startCheck);
       nativeEvents.abort();
       try { playerRef.current?.delete?.(); } catch {}
       playerRef.current = null;
@@ -457,7 +476,9 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
     if (!liveMode) return;
     const v = videoRef.current;
     const onPause = () => {
-      if (selfPauseRef.current || pausedRef.current || offline) return;
+      if (selfPauseRef.current || pausedRef.current || offline || v?.ended) return;
+      // 새로고침 직후 소리를 켜려다 브라우저가 멈춘 것이면, 멈춤 화면 대신 소리를 끄고 계속 재생한다(2026-12-26)
+      if (v && !v.muted && !document.hidden && noGestureYet()) { fallBackToMuted(); return; }
       // 화면을 보고 있는데 멈춘 경우(휴대폰 제어 센터 등)도, 숨은 화면에서 멈춘 경우도 이어보기 버튼 대상
       setStalled(true);
     };
@@ -468,6 +489,11 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
       if (document.hidden || pausedRef.current || offline) return;
       check = setTimeout(() => {
         if (document.hidden || pausedRef.current || !v) return;
+        // 숨은 탭에서 새로고침돼 아직 한 번도 재생하지 못한 화면은 이어보기 대신 바로 재생한다(2026-12-26)
+        if (v.paused && v.currentTime === 0 && v.readyState >= 2) {
+          v.play().catch(e => { if (isAutoplayBlocked(e)) fallBackToMuted(); });
+          return;
+        }
         if (v.paused) { setStalled(true); return; }
         let latency = 0;
         try { latency = Number(playerRef.current?.getLiveLatency?.() ?? 0); } catch {}
@@ -685,7 +711,7 @@ const IvsPlayer = forwardRef<IvsPlayerHandle, Props>(function IvsPlayer(
           className="absolute left-1/2 top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 inline-flex items-center gap-2 rounded-full bg-white/95 px-4 py-2.5 text-[13px] font-bold text-gray-900 shadow-xl"
         >
           <VolumeX size={17} className="text-[#dd2448]" />
-          눌러서 소리 켜기
+          소리 켜기
           <Volume2 size={17} className="text-gray-400" />
         </button>
       )}

@@ -14,7 +14,7 @@ import { channelRootId } from "@/lib/liveChannel";
 import {purchaseOutput} from "@/lib/klive/project";
 import { hotCached } from "@/lib/hotCache";
 import { createHash } from "node:crypto";
-import { defaultMotion, validMotion, motionKey, watchKey, photoKey, type PurchaseDesign } from "@/lib/stickerMotion";
+import { defaultMotion, validMotion, motionKey, watchKey, photoKey, shapeKey, alertShape, type PurchaseDesign } from "@/lib/stickerMotion";
 import { prisma } from "@/lib/prisma";
 import { readPreviewSellerDesign } from "@/lib/hq/seller-preview-design";
 import { getPurchaseSticker, purchaseStickerKey } from "@/lib/purchaseOverlayDesign";
@@ -29,22 +29,22 @@ export function allowedPhoto(id:unknown){
 
 export async function purchaseDesign(sellerId:string):Promise<PurchaseDesign>{
  const root=await channelRootId(sellerId);
- const keys=[purchaseStickerKey(root),motionKey(root),photoKey(root),watchKey(root)];
+ const keys=[purchaseStickerKey(root),motionKey(root),photoKey(root),watchKey(root),shapeKey(root)];
  const [preview,rows]=await Promise.all([readPreviewSellerDesign("purchase-sticker",root),prisma.setting.findMany({where:{key:{in:keys}},select:{key:true,value:true}})]);
  const values=new Map(rows.map(r=>[r.key,r.value]));
  let m;
  try{m=JSON.parse(values.get(keys[1])||"null")}catch{}
  const photo=values.get(keys[2]);
- return {stickerId:getPurchaseSticker(preview??values.get(keys[0])).id,photo:allowedPhoto(photo)?photo!:"",viewer:values.get(keys[3])==="true",...(validMotion(m)?{motion:m.motion,speed:m.speed}:defaultMotion)}
+ return {stickerId:getPurchaseSticker(preview??values.get(keys[0])).id,photo:allowedPhoto(photo)?photo!:"",viewer:values.get(keys[3])==="true",shape:alertShape(values.get(keys[4])),...(validMotion(m)?{motion:m.motion,speed:m.speed}:defaultMotion)}
 }
 
 export async function viewerPurchases(liveId:string,sellerId:string){
  return hotCached("live-purchases:"+liveId,1400,async()=>{
- const {viewer,stickerId,motion,speed}=await purchaseDesign(sellerId);
+ const {viewer,stickerId,motion,speed,shape}=await purchaseDesign(sellerId);
  if(!viewer)return null;
  if(await purchaseOutput(sellerId,liveId).catch(()=>"web")!=="web")return null;
  const rows=await getOverlayPurchases(sellerId,new Date(Date.now()-45000),liveId);
- return {stickerId,motion,speed,items:rows.slice(0,12).map(p=>({name:p.name,id:createHash("sha256").update(liveId+p.id).digest("hex").slice(0,20)}))};
+ return {stickerId,motion,speed,shape,items:rows.slice(0,12).map(p=>({name:p.name,id:createHash("sha256").update(liveId+p.id).digest("hex").slice(0,20)}))};
  })
 }
 
@@ -74,7 +74,7 @@ export function maskName(raw: string | null | undefined): string {
   return chars[0] + "*".repeat(chars.length - 2) + chars[chars.length - 1];
 }
 
-/** 방송에 띄울 이름은 너무 길면 자른다 */
+/** 방송에 띄울 상품 이름은 너무 길면 자른다 (구매자 닉네임은 자르지 않는다, 2026-12-26) */
 function clip(s: string, max: number): string {
   const chars = Array.from(s.trim());
   return chars.length > max ? chars.slice(0, max).join("") + "…" : chars.join("");
@@ -139,7 +139,7 @@ export async function getOverlayPurchases(sellerId: string, since: Date, liveStr
       const nickname = (o.snsNickname ?? "").trim();
       return {
         id: `s_${o.id}`,
-        name: nickname ? clip(nickname, 20) : maskName(o.name),
+        name: nickname || maskName(o.name),
         product,
         at: (o.createdAt ?? new Date()).toISOString(),
       };

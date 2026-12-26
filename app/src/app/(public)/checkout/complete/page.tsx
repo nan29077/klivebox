@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getShopAwareLoginPath } from "@/lib/shopLoginRedirect";
 import { verifyGuestOrderCookie } from "@/lib/guestOrder";
+import { orderShippingNotice } from "@/lib/shippingBundle";
 import CheckoutCompleteClient from "./CheckoutCompleteClient";
 
 export const dynamic = "force-dynamic";
@@ -52,6 +53,7 @@ export default async function CheckoutCompletePage({
         paymentStatus: order.paymentStatus,
         pgTid: order.pgTid,
       }}
+      shippingNotice={await orderShippingNotice(order.id)}
       initialStatusQuery={status ?? null}
       initialMsg={msg ?? null}
       isGuest={isGuestOrder}

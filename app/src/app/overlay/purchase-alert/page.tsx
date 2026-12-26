@@ -1,4 +1,4 @@
-import {validMotion,defaultMotion} from "@/lib/stickerMotion";
+import {validMotion,defaultMotion,alertShape} from "@/lib/stickerMotion";
 import {allowedPhoto} from "@/lib/purchaseOverlay";
 import PurchaseOverlayClient from "@/components/shared/PurchaseOverlayClient";
 
@@ -23,6 +23,7 @@ export default async function PurchaseAlertOverlayPage({
       mode="alert"
       overlayKey={first(sp.k)}
       demo={first(sp.demo) === "1"}
+      previewShape={alertShape(first(sp.shape))}
       previewMotion={validMotion(m)?m:defaultMotion}
       previewStickerId={id.startsWith("photo:")&&!allowedPhoto(id)?"":id}
     />

@@ -65,7 +65,8 @@ export default function ChatLine({ msg, tone }: { msg: any; tone: "overlay" | "p
     <div data-chat-line className="flex items-start gap-2 py-[3px] animate-fade-in">
       <Avatar msg={msg} size={size} />
       <p className={`min-w-0 flex-1 break-words [overflow-wrap:anywhere] ${overlay ? "text-[13.5px]" : "text-[13px]"} leading-[1.45] pt-[3px]`} style={shadow}>
-        <span className={`mr-1.5 font-semibold ${msg.isOwner ? "" : "text-white/65"}`} style={msg.isOwner ? { color: OWNER_NAME_COLOR } : undefined}>
+        {/* 내용이 길어도 닉네임은 중간에서 꺾이지 않고 항상 한 줄(2026-12-26). 칸보다 긴 이름만 …로 줄인다 */}
+        <span data-chat-nick title={msg.nickname} className={`mr-1.5 inline-block max-w-full truncate align-bottom font-semibold ${msg.isOwner ? "" : "text-white/65"}`} style={msg.isOwner ? { color: OWNER_NAME_COLOR } : undefined}>
           {msg.nickname}
         </span>
         {msg.isManager && !msg.isOwner && String(msg.nickname).trim() !== "매니저" && (

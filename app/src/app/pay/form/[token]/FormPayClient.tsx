@@ -33,6 +33,7 @@ export default function FormPayClient({
   sellerMemo,
   shopName,
   amount,
+  shippingNotice,
   alreadyPaid,
   viewerId,
   ownerId,
@@ -45,6 +46,8 @@ export default function FormPayClient({
   sellerMemo: string;
   shopName: string;
   amount: number;
+  /** 나눠 결제한 주문의 배송비 안내 (없으면 null) */
+  shippingNotice?: string | null;
   alreadyPaid: boolean;
   /** 지금 이 화면을 보고 있는 로그인 계정 (없으면 null) */
   viewerId: string | null;
@@ -109,7 +112,7 @@ export default function FormPayClient({
 
     // 모바일 SeedPay 결제창은 리다이렉트 기반이라 전체 페이지로 띄운다.
     if (isMobile) {
-      window.location.href = `/api/payments/seedpay/form-launch?token=${encodeURIComponent(token)}&full=1`;
+      window.location.href = `/api/payments/seedpay/form-launch?token=${encodeURIComponent(token)}&amount=${Math.round(amount)}&full=1`;
       return;
     }
     try {
@@ -119,7 +122,7 @@ export default function FormPayClient({
       setPayError("결제 모듈을 불러오지 못했습니다. 새로고침 후 다시 시도해 주세요.");
       return;
     }
-    openPayModal(`/api/payments/seedpay/form-launch?token=${encodeURIComponent(token)}`, () =>
+    openPayModal(`/api/payments/seedpay/form-launch?token=${encodeURIComponent(token)}&amount=${Math.round(amount)}`, () =>
       setStarting(false),
     );
   };
@@ -148,6 +151,11 @@ export default function FormPayClient({
                 {won(amount)}
                 <span className="text-[20px] font-bold ml-1">원</span>
               </p>
+              {shippingNotice && (
+                <p className="mt-3 rounded-xl bg-brand-50 px-4 py-3 text-[12.5px] font-semibold leading-relaxed text-brand-800 break-keep" data-shipping-notice>
+                  {shippingNotice}
+                </p>
+              )}
             </div>
 
             {/* 주문서 내용 — 제목 · 셀러 메모 · 주문자를 한 덩어리로 */}

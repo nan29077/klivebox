@@ -2,6 +2,7 @@
 
 import { Icon } from '@/components/shared/Icon';
 import { useEffect, useState } from "react";
+import { ShippingNoticeText } from "@/components/shared/ShippingNotice";
 import Link from "next/link";
 import {Loader2} from 'lucide-react';
 
@@ -18,6 +19,8 @@ interface Props {
   initialOrder: InitialOrder;
   initialStatusQuery: string | null;
   initialMsg: string | null;
+  /** 나눠 결제한 주문의 배송비 안내 */
+  shippingNotice?: string | null;
   // 비회원 주문 — 주문 내역 대신 비회원 주문 조회 안내를 노출한다.
   isGuest?: boolean;
 }
@@ -33,6 +36,7 @@ export default function CheckoutCompleteClient({
   initialOrder,
   initialStatusQuery,
   initialMsg,
+  shippingNotice = null,
   isGuest = false,
 }: Props) {
   const [order, setOrder] = useState(initialOrder);
@@ -124,6 +128,7 @@ export default function CheckoutCompleteClient({
               할인 혜택 {formatPrice(Number(order.discountAmount))}이 적용되었습니다!
             </p>
           )}
+          {shippingNotice && <ShippingNoticeText text={shippingNotice} className="mx-auto mb-4 mt-3 max-w-xs" />}
         </>
       ) : (
         <>

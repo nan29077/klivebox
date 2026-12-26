@@ -13,6 +13,7 @@ import SafeImage from "@/components/shared/SafeImage";
 import SeedDataButton from "@/components/admin/SeedDataButton";
 import { summarizeCardOrders, orderBreakdownText } from "@/lib/adminDashboardStats";
 import { productToRecent, cardToRecent, mergeRecentOrders, RECENT_STATE_BADGE, recentOrderHref } from "@/lib/recentOrders";
+import DashboardAutoRefresh from "@/components/shared/DashboardAutoRefresh";
 import SalesCalendar from "@/components/shared/SalesCalendar";
 import { integrationStatusList } from "@/lib/integrationStatus";
 import { Suspense } from "react";
@@ -212,6 +213,7 @@ export default async function AdminDashboard() {
   const notReadyIntegrations = (await integrationStatusList().catch(() => [])).filter((i) => !i.ready);
   return (
     <div className="animate-fade-in space-y-6">
+      <DashboardAutoRefresh />
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex items-center gap-2">

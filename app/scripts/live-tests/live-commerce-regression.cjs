@@ -86,15 +86,21 @@ async function run() {
     console.log("통과 · 예약 신청, 팔로워 해제, 전체 알림톡 동의, 중복·시작 이후 신청 차단");
 
     const like = require("@/app/api/live/[code]/like/route");
-    const sendHeart = () => like.POST(new Request(url, { method: "POST", body: JSON.stringify({ count: 2 }) }), { params: { code: shareCode } });
-    await Promise.all(Array.from({ length: 10 }, async (_, i) => {
-      await Promise.all([
-        sendHeart().then(async res => assert.equal(typeof (await res.json()).likeCount, "number")),
-        db.liveStream.updateMany({ where: { id }, data: { viewerCount: i } }),
-      ]);
-    }));
-    assert.equal((await db.liveStream.findUnique({ where: { id } })).likeCount, 20);
-    console.log("통과 · 시청자 수 동시 갱신 및 하트 20개 누적");
+    const sendHeart = () => like.POST(new Request(url, { method: "POST" }), { params: { code: shareCode } });
+    session = null;
+    assert.equal((await sendHeart()).status, 401);
+    for (const buyer of buyers) {
+      session = buyer;
+      const replies = await Promise.all(Array.from({ length: 5 }, async (_, i) => {
+        const [res] = await Promise.all([sendHeart(), db.liveStream.updateMany({ where: { id }, data: { viewerCount: i } })]);
+        return res.json();
+      }));
+      assert.equal(replies.filter(r => r.added).length, 1);
+      assert(replies.every(r => r.liked));
+    }
+    assert.equal((await db.liveStream.findUnique({ where: { id } })).likeCount, 3);
+    session = owner;
+    console.log("통과 · 좋아요는 로그인한 계정마다 한 번, 연속으로 눌러도 한 번만 집계");
     const key = randomUUID();
     const target = { liveId: id, feature: true };
     const retries = await Promise.all([register("정상가", target, key), register("정상가", target, key)]);

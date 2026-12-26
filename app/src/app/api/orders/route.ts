@@ -14,7 +14,9 @@ import {hasOptionGroups} from "@/lib/purchaseStock";
 import { prisma } from "@/lib/prisma";
 import { computeSellerMargin } from "@/lib/margin";
 import { computePartnerCommissions } from "@/lib/partnerCommission";
-import { computeOrderShipping } from "@/lib/shipping";
+import { toShippingItem } from "@/lib/shipping";
+import { planBundleShipping, type ShippingItem } from "@/lib/quickProductShipping";
+import { ShippingBundleChangedError, loadShippingBundle, lockShippingBundle } from "@/lib/shippingBundle";
 import { getPlatformFees, productSettlementRecipient } from "@/lib/settlement";
 import { recordShortformOrders, shortformUnitPrice, type ShortformLinePrice } from "@/lib/shortform/order";
 import { liveUnitPrice, recordLivePriceOrders, type LiveLinePrice } from "@/lib/live/priceServer";
@@ -193,7 +195,7 @@ export async function POST(request: Request) {
     saleAmount: number; // 판매가 × 수량
   }[] = [];
   // 배송비 계산용 — 주문에 포함된 상품들의 배송 설정
-  const shippingConfigs: { shippingFee: number; freeShipping: boolean; freeShippingThreshold: number | null }[] = [];
+  const shippingItems: ShippingItem[] = [];
   // 재고 선점 대상 — 주문 생성 트랜잭션 안에서 조건부 UPDATE 로 원자적으로 차감한다.
   // 일반상품(DirectProduct)·카탈로그 상품(Product)·옵션(ProductVariant)을 함께 담는다.
   // 아래 루프의 재고 비교는 "빠른 실패 + 남은 수량 안내"용일 뿐, 오버셀을 막는 건 이 선점이다.
@@ -293,11 +295,13 @@ export async function POST(request: Request) {
 
       // DirectProduct 에는 무료배송 기준금액 개념이 없다 — 배송비 0원이면 무료배송.
       const directShippingFee = Number(direct.shippingFee);
-      shippingConfigs.push({
+      shippingItems.push(toShippingItem({
+        price,
+        quantity,
         shippingFee: directShippingFee,
         freeShipping: directShippingFee === 0,
         freeShippingThreshold: null,
-      });
+      }));
 
       // 공급자·브랜드가 없으므로 파트너 브랜드 마진 적립 대상이 아니다.
       continue;
@@ -443,11 +447,13 @@ export async function POST(request: Request) {
     });
 
     // 배송 설정 누적 (묶음배송: 상품별 배송비 최댓값을 한 번만 부과)
-    shippingConfigs.push({
+    shippingItems.push(toShippingItem({
+      price,
+      quantity,
       shippingFee: Number(product.shippingFee),
       freeShipping: product.freeShipping,
       freeShippingThreshold: product.freeShippingThreshold != null ? Number(product.freeShippingThreshold) : null,
-    });
+    }));
 
     // 파트너 브랜드 마진 스냅샷 누적
     marginItems.push({
@@ -566,12 +572,18 @@ export async function POST(request: Request) {
     return NextResponse.json({ code: "COUPON_CHANGED", error: "쿠폰을 사용할 수 없어요. 할인과 결제 금액을 다시 확인해 주세요." }, { status: 409 });
   }
 
-  // 배송비: 상품 배송 설정 기준 (무료배송/기준금액 반영). 소계는 할인 전 금액 기준.
-  const shippingFee = computeOrderShipping(shippingConfigs, totalAmount);
   // 2026-12-03 할인 상한 — 쿠폰(%)과 장바구니 할인의 합이 상품 금액을 넘지 않게 쿠폰 할인을 줄인다.
   // (예전에는 합이 100%를 넘으면 결제 금액이 0원 이하인 주문이 만들어지고 쿠폰만 소진됐다)
   couponDiscountAmount = Math.max(0, Math.min(couponDiscountAmount, totalAmount - discountAmount - cartDiscountAmount));
   const totalDiscountAmount = discountAmount + couponDiscountAmount;
+  // 배송비: 상품 배송 설정 기준 (무료배송/기준금액 반영). 소계는 할인 전 금액 기준.
+  // 2026-12-26 같은 셀러에게서 나눠 결제하면 배송비는 처음 한 번만 받는다. 앞 주문과 합쳐 무료배송 기준을 넘으면
+  // 앞서 낸 배송비를 이번 결제에서 뺀다 — 그때 shippingFee 는 음수로 저장된다(결제액 = 상품 − 할인 + shippingFee).
+  // 비회원은 앞 주문을 확인할 수 없어 이번 주문만으로 계산한다.
+  const bundleQuery = sessionUserId ? { sellerId: seller.id, buyerUserId: sessionUserId, paidOnly: true } : null;
+  const previousOrders = bundleQuery ? await loadShippingBundle(bundleQuery) : [];
+  const shippingPlan = planBundleShipping(shippingItems, previousOrders, { discount: totalDiscountAmount + cartDiscountAmount });
+  const shippingFee = shippingPlan.shippingFee - shippingPlan.shippingAdjust;
   const finalAmount = totalAmount - totalDiscountAmount - cartDiscountAmount + shippingFee;
   if (body.expectedTotal != null && Math.round(finalAmount) !== Number(body.expectedTotal)) {
     return NextResponse.json({ code: "TOTAL_CHANGED", error: "결제 금액이 변경됐어요. 새 금액을 확인한 뒤 주문해 주세요." }, { status: 409 });
@@ -722,6 +734,8 @@ export async function POST(request: Request) {
     // 주문·결제가 아예 만들어지지 않는다.
     // (결제를 끝내지 않고 이탈하면 /api/orders/[id]/abort 가, PG 가 실패를 통보하면
     //  결제 콜백이 voidPendingOrder 로 재고를 복원한다)
+    // 앞서 낸 배송비를 빼 주는 주문이면 먼저 구매자 단위로 줄을 세운다(두 창에서 동시에 결제해도 한 번만 빠지게).
+    if (bundleQuery && shippingPlan.shippingAdjust > 0) await lockShippingBundle(tx, bundleQuery, previousOrders);
     await reserveStockInTx(tx, stockOps);
 
     const created = await tx.order.create({
@@ -872,6 +886,9 @@ export async function POST(request: Request) {
   try {
     order = await runOrderTransaction();
   } catch (e) {
+    if (e instanceof ShippingBundleChangedError) {
+      return NextResponse.json({ code: "TOTAL_CHANGED", error: "배송비가 변경됐어요. 새 금액을 확인한 뒤 주문해 주세요." }, { status: 409 });
+    }
     if (e instanceof CouponAlreadyUsedError) {
       return NextResponse.json({ code: "COUPON_CHANGED", error: "이미 사용한 쿠폰이에요. 쿠폰을 빼고 다시 주문해 주세요." }, { status: 409 });
     }

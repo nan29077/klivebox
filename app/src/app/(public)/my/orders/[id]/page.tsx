@@ -1,3 +1,6 @@
+import { ShippingNoticeText } from "@/components/shared/ShippingNotice";
+import { orderShippingNotice } from "@/lib/shippingBundle";
+import { orderShippingText } from "@/lib/shipping";
 import BackLink from "@/components/shared/BackLink";
 import { courierLabel } from "@/lib/courier";
 import { Icon } from "@/components/shared/Icon";
@@ -83,6 +86,7 @@ export default async function OrderDetailPage({
 
   // 본인 주문만 열람 가능
   if (!order || order.userId !== session.user!.id) notFound();
+  const shippingNotice = await orderShippingNotice(order.id);
 
   // OrderItem 에는 product 관계가 없어 productId 로 썸네일을 별도 조회.
   // itemType 에 따라 조회할 테이블이 다르다 — DIRECT 는 셀러 일반상품(DirectProduct).
@@ -413,11 +417,7 @@ export default async function OrderDetailPage({
             />
             <PayRow
               label="배송비"
-              value={
-                Number(order.shippingFee) > 0
-                  ? formatPrice(Number(order.shippingFee))
-                  : "무료"
-              }
+              value={orderShippingText(Number(order.shippingFee), shippingNotice ? "0원" : "무료")}
             />
             {Number(order.discountAmount) > 0 && (
               <PayRow
@@ -426,6 +426,7 @@ export default async function OrderDetailPage({
                 accent
               />
             )}
+            {shippingNotice && <ShippingNoticeText text={shippingNotice} />}
             <div className="flex items-center justify-between pt-2 mt-1 border-t border-gray-100">
               <span className="text-sm font-bold text-gray-900">
                 총 결제금액

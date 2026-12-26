@@ -1,5 +1,7 @@
 "use client";
 
+import ShippingNotice from "@/components/shared/ShippingNotice";
+import { ORDER_TYPE } from "@/lib/shopOrderForm";
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, Plus, Minus, Trash2, ShoppingBag } from "lucide-react";
 import {
@@ -8,7 +10,8 @@ import {
   type QuickProductOption,
 } from "@/lib/quickProduct";
 import {
-  planShipping,
+  planBundleShipping,
+  type BundledOrder,
   quantityCap,
   freeShippingHint,
   DEFAULT_MAX_QTY,
@@ -83,6 +86,8 @@ export default function QuickProductOrderPicker({
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [picked, setPicked] = useState("");
+  // 같은 셀러에게 방금 결제(계좌 주문서는 접수)한 발송 전 주문 — 배송비를 한 번만 받는 계산용
+  const [previousOrders, setPreviousOrders] = useState<BundledOrder[]>([]);
   // 옵션이 있는 상품을 고른 경우 — 옵션 선택 완료 후 담기
   const [pendingProductId, setPendingProductId] = useState<string | null>(null);
   // 다중 옵션 선택 상태: { optionIdx: valueIdx }
@@ -119,6 +124,20 @@ export default function QuickProductOrderPicker({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sellerId, orderType, viaMo]);
 
+  useEffect(() => {
+    if (!sellerId) return;
+    let alive = true;
+    fetch(`/api/buyer/discount-info?sellerId=${encodeURIComponent(sellerId)}${orderType === ORDER_TYPE.ACCOUNT ? "&account=1" : ""}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (alive) setPreviousOrders(Array.isArray(d?.shippingBundle) ? d.shippingBundle : []);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [sellerId, orderType]);
+
   // 구매링크로 들어온 옵션 상품 — 목록이 오면 옵션 선택 패널을 바로 열어 준다.
   // 구매자가 '취소'로 닫으면 다시 열지 않는다(의존성이 바뀌지 않으므로 한 번만 연다).
   useEffect(() => {
@@ -143,7 +162,7 @@ export default function QuickProductOrderPicker({
 
   /**
    * 배송비까지 포함한 금액 계산.
-   * ★ 서버(social-orders)와 같은 planShipping 을 쓴다.
+   * ★ 서버(social-orders)와 같은 planBundleShipping 을 쓴다.
    *   화면에 보인 금액과 실제 청구 금액이 어긋나면 안 되기 때문이다.
    * 고른 상품에 배송비 정보가 없으면(옛 응답) 상품 목록에서 다시 채워 넣는다.
    */
@@ -157,8 +176,8 @@ export default function QuickProductOrderPicker({
         shipSeparately: it.shipSeparately ?? p?.shipSeparately ?? false,
       };
     });
-    return planShipping(withFee, { freeShippingThreshold: freeThreshold });
-  }, [value, products, freeThreshold]);
+    return planBundleShipping(withFee, previousOrders, { freeShippingThreshold: freeThreshold });
+  }, [value, products, freeThreshold, previousOrders]);
 
   // 고른 상품이 하나도 없으면 무료배송 안내를 띄우지 않는다(아직 담지도 않았다).
   const hint = value.length > 0 ? freeShippingHint(plan) : null;
@@ -469,7 +488,7 @@ export default function QuickProductOrderPicker({
 
           {/* 합계 — 고른 즉시 자동 합산. 배송비가 있으면 줄을 나눠 보여 준다. */}
           <div className="px-3 py-2.5 bg-brand-100/70 border-t border-brand-200 space-y-1">
-            {plan.shippingFee > 0 || plan.freeApplied ? (
+            {plan.shippingFee > 0 || plan.freeApplied || plan.alreadyPaid > 0 ? (
               <>
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11.5px] text-brand-700">상품금액</span>
@@ -488,6 +507,12 @@ export default function QuickProductOrderPicker({
                     {plan.freeApplied && plan.shippingFee === 0 ? "무료" : won(plan.shippingFee)}
                   </span>
                 </div>
+                {plan.shippingAdjust > 0 ? (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11.5px] text-brand-700">앞서 낸 배송비 빼기</span>
+                    <span className="text-[12px] font-semibold text-brand-800 tabular-nums">-{won(plan.shippingAdjust)}</span>
+                  </div>
+                ) : null}
               </>
             ) : null}
             <div className="flex items-center justify-between gap-2 pt-0.5">
@@ -501,6 +526,8 @@ export default function QuickProductOrderPicker({
           </div>
         </div>
       )}
+
+      {value.length > 0 ? <ShippingNotice plan={plan} /> : null}
 
       {/* "3,000원 더 담으면 무료배송" — 기준액이 있고 아직 못 채웠을 때만 */}
       {hint ? (

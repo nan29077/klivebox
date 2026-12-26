@@ -11,7 +11,9 @@ import {ArrowLeft, Minus, CreditCard, Landmark, Globe, X} from 'lucide-react';
 import SafeImage from "@/components/shared/SafeImage";
 import { useAppDialog } from "@/components/shared/AppDialog";
 import ShippingForm from "@/components/shared/ShippingForm";
-import { computeProductShipping, computeOrderShipping } from "@/lib/shipping";
+import { toShippingItem } from "@/lib/shipping";
+import { planBundleShipping, type BundledOrder } from "@/lib/quickProductShipping";
+import ShippingNotice from "@/components/shared/ShippingNotice";
 import { PAY_METHOD_DEFS, DEFAULT_PAY_METHODS, type PayMethod } from "@/lib/payMethods";
 import {
   ARON_CURRENCIES,
@@ -178,6 +180,7 @@ export default function CheckoutClient({
   item: singleItem,
   items: cartItems,
   isGuest = false,
+  previousOrders = [],
   payMethods = DEFAULT_PAY_METHODS,
   foreignRates = {},
 }: {
@@ -187,6 +190,8 @@ export default function CheckoutClient({
   items?: CheckoutItem[];
   // 비회원 주문 — 쿠폰(회원 전용)·배송지 저장을 숨기고 비회원 안내를 노출한다.
   isGuest?: boolean;
+  /** 같은 셀러에게 방금 결제한 발송 전 주문 — 배송비를 처음 한 번만 받는 계산용 */
+  previousOrders?: BundledOrder[];
   // 셀러가 켜 둔 결제수단 (서버에서 parseEnabledPayMethods 로 정리된 값)
   payMethods?: PayMethod[];
   // 알리·유니온 결제 가능한 통화별 환율 (1 단위 당 원). 해외결제 미설정이면 빈 객체
@@ -335,18 +340,11 @@ export default function CheckoutClient({
   const cartDiscountEligible = !!cartDiscount && totalPrice >= cartDiscount.threshold;
   const discountAmount =
     cartDiscount && cartDiscountEligible ? Math.round(totalPrice * cartDiscount.rate / 100) : 0;
-  // 배송비: 상품 배송 설정 기준 (무료배송/기준금액 반영)
-  const shippingFee = isCart
-    ? computeOrderShipping(
-        lines.map((l) => ({ shippingFee: l.shippingFee, freeShipping: l.freeShipping, freeShippingThreshold: l.freeShippingThreshold })),
-        totalPrice,
-      )
-    : computeProductShipping(
-        { shippingFee: item.shippingFee, freeShipping: item.freeShipping, freeShippingThreshold: item.freeShippingThreshold },
-        totalPrice
-      );
   const appliedDiscount = Math.max(0, Math.min(couponDiscountAmount, totalPrice - discountAmount));
-  const finalTotal = totalPrice - discountAmount - appliedDiscount + shippingFee;
+  // 배송비: 상품 배송 설정 기준 (무료배송/기준금액 반영). 같은 셀러에게 방금 결제한 주문이 있으면 한 번만 받는다.
+  const shippingPlan = planBundleShipping(lines.map(toShippingItem), previousOrders, { discount: discountAmount + appliedDiscount });
+  const shippingFee = shippingPlan.shippingFee;
+  const finalTotal = shippingPlan.total;
 
   const handleApplyCoupon = async () => {
     if (!couponInput.trim()) return;
@@ -869,12 +867,19 @@ export default function CheckoutClient({
             <div className="flex items-center justify-between text-sm">
               <span className="text-gray-500">배송비</span>
               <span className="font-medium">
-                {shippingFee === 0 ? <span className="text-brand-600">무료</span> : formatPrice(shippingFee)}
+                {shippingFee === 0 ? <span className="text-brand-600">{shippingPlan.alreadyPaid > 0 && !shippingPlan.freeApplied ? "0원" : "무료"}</span> : formatPrice(shippingFee)}
               </span>
             </div>
-            {!isCart && shippingFee > 0 && item.freeShippingThreshold != null && totalPrice < item.freeShippingThreshold && (
-              <p className="text-[10px] text-gray-400">{formatPrice(item.freeShippingThreshold - totalPrice)} 더 구매하면 무료 배송</p>
+            {shippingPlan.shippingAdjust > 0 && (
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-brand-600">앞서 낸 배송비 빼기</span>
+                <span className="font-medium text-brand-600">-{formatPrice(shippingPlan.shippingAdjust)}</span>
+              </div>
             )}
+            {shippingPlan.remainForFree > 0 && (
+              <p className="text-[10px] text-gray-400">{formatPrice(shippingPlan.remainForFree)} 더 구매하면 무료 배송</p>
+            )}
+            <ShippingNotice plan={shippingPlan} />
             <div className="border-t border-gray-100 pt-2 mt-2">
               <div className="flex items-center justify-between">
                 <span className="text-sm font-bold text-gray-900">총 결제금액</span>

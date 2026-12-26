@@ -256,11 +256,11 @@ function main() {
 
   const picker = read("src/components/shared/QuickProductOrderPicker.tsx");
   const orderApi = read("src/app/api/social-orders/route.ts");
-  ok("구매자 화면이 planShipping 을 쓴다", picker.includes("planShipping("));
+  ok("구매자 화면이 서버와 같은 planBundleShipping 을 쓴다", picker.includes("planBundleShipping("));
   // 서버는 묶음 계산(planBundleShipping)을 쓰고, 그 안에서 planShipping 을 부른다.
   ok("서버가 같은 배송비 계산기를 쓴다",
     orderApi.includes("planBundleShipping(") &&
-    read("src/lib/quickProductShipping.ts").includes("planShipping(mine, opts)"));
+    read("src/lib/quickProductShipping.ts").includes("planShipping(mine)"));
   ok("구매자 화면이 자체 합산을 하지 않는다", !picker.includes("sumQuickProductItems"));
   ok("서버가 수량 상한을 다시 조인다", orderApi.includes("clampQuantity("));
   ok("서버가 배송비를 DB 에서 읽는다", /shippingFee: true/.test(orderApi));

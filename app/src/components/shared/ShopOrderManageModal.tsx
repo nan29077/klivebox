@@ -185,7 +185,7 @@ export default function ShopOrderManageModal({
   const quickShipFee = savedFee != null ? savedFee : quickPlan.shippingFee;
   const quickProductAmount =
     order.productAmount != null ? Number(order.productAmount) : quickPlan.productAmount;
-  // 같은 방송에서 앞 주문서의 배송비를 빼 준 금액(있으면)
+  // 앞 주문에서 이미 낸 배송비를 빼 준 금액(있으면)
   const quickAdjust = order.shippingAdjust != null ? Number(order.shippingAdjust) : 0;
   // '금액에 적용' 이 채워 넣을 값 — 배송비를 더하고 조정액을 뺀 청구 총액이다.
   const quickTotal = Math.max(0, quickProductAmount + quickShipFee - quickAdjust);
@@ -1183,7 +1183,7 @@ export default function ShopOrderManageModal({
                   {quickAdjust > 0 && (
                     <div className="flex items-center justify-between gap-2 px-3.5 py-1.5 bg-white/40">
                       <span className="text-[11.5px] text-gray-500">
-                        이전 주문 배송비 조정
+                        앞서 낸 배송비 빼기
                       </span>
                       <span className="text-[12px] font-semibold text-emerald-600 tabular-nums">
                         -{won(quickAdjust)}

@@ -27,12 +27,12 @@ export async function GET(request: Request) {
     }
 
     const since = overlaySince(seller.purchaseOverlayResetAt);
-    const [purchases, {stickerId,motion,speed}] = await Promise.all([getOverlayPurchases(seller.id, since), purchaseDesign(seller.id)]);
+    const [purchases, {stickerId,motion,speed,shape}] = await Promise.all([getOverlayPurchases(seller.id, since), purchaseDesign(seller.id)]);
 
     return NextResponse.json(
       {
         sound: seller.purchaseOverlaySound,
-        stickerId, motion, speed,
+        stickerId, motion, speed, shape,
         // 리스트를 비운 시각 — 바뀌면 오버레이가 화면의 리스트를 새로 그린다
         resetAt: since.toISOString(),
         purchases,

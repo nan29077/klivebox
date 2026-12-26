@@ -31,7 +31,7 @@ import { LIVE_CART_ENABLED } from "@/lib/live/price";
 import { useLiveProductEvents } from "@/lib/live/useLiveProductEvents";
 import MobileImmersiveComponent from "@/components/live/MobileImmersiveComponent";
 import { GAME_CHANGED_EVENT } from "@/lib/live/gameEvent";
-import IvsPlayer, { type IvsPlayerHandle } from "@/components/live/IvsPlayer";
+import IvsPlayer, { noGestureYet, type IvsPlayerHandle } from "@/components/live/IvsPlayer";
 import { detailUrl, EntryPlayer, EntryYouTube, useLiveEntry, youtubeEmbedUrl as getYoutubeEmbedUrl } from "@/components/live/LiveEntry";
 import { useLiveCart } from "@/lib/live/useLiveCart";
 import {usePurchaseStock} from "@/lib/usePurchaseStock";
@@ -243,6 +243,8 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   const [liked, setLiked] = useState(false);
   const [likeAnim, setLikeAnim] = useState<number[]>([]);
   const [muted, setMuted] = useState(false);
+  // 유튜브·페이스북 영상의 소리 자동 재생이 막혀 소리를 끄고 재생 중(2026-12-26) → 영상 가운데 [소리 켜기]
+  const [soundBlocked, setSoundBlocked] = useState(false);
   const [isPip, setIsPip] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   // 유튜브 플레이어가 "영상 없음/비공개/퍼가기 금지" 오류를 보고함 (서버 확인을 빠져나간 경우 대비)
@@ -593,6 +595,41 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
 
+  // 새로고침 직후 소리 있는 재생이 막히면 소리를 끄고 재생한다(2026-12-26). 영상마다 한 번만 바꿔 준다.
+  const liveNowRef = useRef(false);
+  liveNowRef.current = live?.status === "LIVE" && !live.isPaused;
+  const isPausedRef = useRef(isPaused);
+  isPausedRef.current = isPaused;
+  const ytStart = useRef<{ frame: HTMLIFrameElement; state: number; fellBack: boolean; timer?: ReturnType<typeof setTimeout> } | null>(null);
+  const playMuted = useCallback((frame: HTMLIFrameElement) => {
+    mutedRef.current = true;
+    setMuted(true);
+    setSoundBlocked(true);
+    setIsPaused(false);
+    postYouTubeCommand(frame, "mute");
+    postYouTubeCommand(frame, "playVideo");
+  }, []);
+  const watchYouTubeStart = useCallback((frame: HTMLIFrameElement) => {
+    if (ytStart.current?.frame === frame) return ytStart.current;
+    clearTimeout(ytStart.current?.timer);
+    const start: NonNullable<typeof ytStart.current> = { frame, state: -1, fellBack: false };
+    let checks = 0;
+    const check = () => {
+      if (ytStart.current !== start || !frame.isConnected || start.state === 1 || isPausedRef.current || ++checks > 10) return;
+      // 3: 불러오는 중 — 조금 더 기다린다
+      if (start.state !== 3 && !document.hidden && !start.fellBack) {
+        start.fellBack = true;
+        if (mutedRef.current) postYouTubeCommand(frame, "playVideo");
+        else playMuted(frame);
+      }
+      start.timer = setTimeout(check, 1000);
+    };
+    start.timer = setTimeout(check, 1500);
+    ytStart.current = start;
+    return start;
+  }, [playMuted]);
+  useEffect(() => () => { clearTimeout(ytStart.current?.timer); ytStart.current = null; }, []);
+
   // YouTube 플레이어 상태 변화 리스너: 영상 내부 클릭으로 정지해도 소리 멈춤
   useEffect(() => {
     const handleYTMessage = (event: MessageEvent) => {
@@ -604,6 +641,9 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
           f => f?.contentWindow && f.contentWindow === event.source
         );
         if (!source || source.getClientRects().length === 0) return;
+
+        // 방송 중 영상만 자동 재생을 확인한다(지난 방송·예정 방송은 직접 재생)
+        const start = source === pipIframeRef.current || !liveNowRef.current ? null : watchYouTubeStart(source);
 
         // 100: 영상 없음(삭제·비공개), 101/150: 소유자가 퍼가기를 막음
         if (data.event === "onError" && [100, 101, 150].includes(Number(data.info))) {
@@ -641,6 +681,15 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
         }
         if (playerState === null) return;
         setPlayerReady(true);
+        if (start) {
+          start.state = playerState;
+          // 소리를 켜는 순간 브라우저가 멈춘 경우(아직 아무것도 누르지 않음) — 일시정지로 보지 않는다
+          if (playerState === 2 && !start.fellBack && !mutedRef.current && !isPausedRef.current && noGestureYet()) {
+            start.fellBack = true;
+            playMuted(source);
+            return;
+          }
+        }
         if (playerState === 2 || playerState === 0) {
           // 일시정지 / 종료 → 소리 확실히 끔
           setIsPaused(true);
@@ -654,7 +703,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
     };
     window.addEventListener("message", handleYTMessage);
     return () => window.removeEventListener("message", handleYTMessage);
-  }, []);
+  }, [playMuted, watchYouTubeStart]);
 
   // 현재 보이는 플레이어에 이벤트 구독(listening) 요청 → 재생 위치(infoDelivery)·onReady 수신
   useEffect(() => {
@@ -909,38 +958,37 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
     };
   }, [isLiveNow, code]);
 
-  // ── 좋아요: 연타한 하트를 1.5초 모아서 한 번에 저장 ──
-  const pendingLikesRef = useRef(0);
-  const likeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const flushLikes = useCallback(() => {
-    likeTimerRef.current = null;
-    const count = pendingLikesRef.current;
-    if (count <= 0) return;
-    pendingLikesRef.current = 0;
-    const failed = () => {
-      setLive(prev => prev?.shareCode === code ? { ...prev, likeCount: Math.max(0, prev.likeCount - count) } : prev);
-      showToast("좋아요 반영 결과를 확인하지 못했어요.");
-    };
-    fetch(`/api/live/${code}/like`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ count }), keepalive: true })
+  // ── 좋아요: 계정마다 방송당 한 번(2026-12-26) ──
+  const likeBusy = useRef(false);
+  useEffect(() => {
+    setLiked(false);
+    if (!buyerId) return;
+    const request = new AbortController();
+    fetch(`/api/live/${code}/like`, { signal: request.signal, cache: "no-store" })
       .then(r => r.json())
-      .then(d => {
-        if (typeof d?.likeCount !== "number") return failed();
-        setLive(prev => prev?.shareCode === code ? { ...prev, likeCount: Math.max(prev.likeCount, d.likeCount) } : prev);
-      })
-      .catch(failed);
-  }, [code, showToast]);
-  useEffect(() => () => { if (likeTimerRef.current) { clearTimeout(likeTimerRef.current); flushLikes(); } }, [flushLikes]);
+      .then(d => { if (!request.signal.aborted && d?.liked) setLiked(true); })
+      .catch(() => {});
+    return () => request.abort();
+  }, [code, buyerId]);
 
   const handleLike = () => {
-    if (live?.status === "LIVE") {
-      setLive((prev) => prev && { ...prev, likeCount: prev.likeCount + 1 });
-      pendingLikesRef.current++;
-      if (pendingLikesRef.current >= 30) {
-        if (likeTimerRef.current) clearTimeout(likeTimerRef.current);
-        flushLikes();
-      }
-      if (pendingLikesRef.current && !likeTimerRef.current) likeTimerRef.current = setTimeout(flushLikes, 1500);
-    }
+    if (liked) { showToast("좋아요는 방송마다 한 번만 누를 수 있어요."); return; }
+    if (live?.status !== "LIVE" || likeBusy.current) return;
+    likeBusy.current = true;
+    setLive(prev => prev && { ...prev, likeCount: prev.likeCount + 1 });
+    fetch(`/api/live/${code}/like`, { method: "POST" })
+      .then(async r => {
+        const d = await r.json();
+        if (typeof d?.likeCount !== "number") throw new Error(d?.error);
+        // 다른 기기에서 이미 누른 계정이면 방금 더한 하나를 되돌린다
+        setLive(prev => prev?.shareCode === code ? { ...prev, likeCount: d.added ? Math.max(prev.likeCount, d.likeCount) : d.likeCount } : prev);
+      })
+      .catch(() => {
+        setLiked(false);
+        setLive(prev => prev?.shareCode === code ? { ...prev, likeCount: Math.max(0, prev.likeCount - 1) } : prev);
+        showToast("좋아요를 저장하지 못했어요. 다시 눌러 주세요.");
+      })
+      .finally(() => { likeBusy.current = false; });
     setLiked(true);
     // 좋아요 하트: 화면 아래에서 피어오른다(동시에 최대 6개, 2.6초)
     const id = Date.now() + Math.random();
@@ -1125,7 +1173,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   const fbUrl = !ivsNode && live.platform === "FACEBOOK" && live.externalUrl && isFacebookUrl(live.externalUrl) ? live.externalUrl : null;
   const videoPlayerNode = livePaused
     ? <LiveBreakScreen />
-    : ivsNode ?? youtubeNode ?? (fbUrl ? <div className="absolute inset-0" data-mall-live-video><FacebookPlayer onControlReady={setPlayerReady} ref={ivsPlayerRef} url={fbUrl} muted={muted} title={live.title} /></div> : null);
+    : ivsNode ?? youtubeNode ?? (fbUrl ? <div className="absolute inset-0" data-mall-live-video><FacebookPlayer onControlReady={setPlayerReady} ref={ivsPlayerRef} url={fbUrl} muted={muted} onSoundBlocked={() => { setMuted(true); setSoundBlocked(true); }} title={live.title} /></div> : null);
   // 방송 효과·좋아요 하트 — 영상 위에 겹치고 화면 터치를 막지 않는다
   const stageOverlay = (
     <>
@@ -1133,6 +1181,12 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
       {isLive && !livePaused && live.purchaseAlerts && <ViewerPurchase key={live.id} alerts={live.purchaseAlerts} />}
       <LiveChatEffect play={isLive ? playingEffect : null} />
       <LikePlumeLayer plumes={likeAnim} />
+      {isLive && !livePaused && soundBlocked && muted && !isPaused && !ivsNode && (youtubeEmbedUrl || fbUrl) && (
+        <button type="button" data-testid="live-unmute" onClick={() => { setSoundBlocked(false); handleMuteToggle(); }}
+          className="pointer-events-auto absolute left-1/2 top-1/2 z-30 inline-flex -translate-x-1/2 -translate-y-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-white/95 px-4 py-2.5 text-[13px] font-bold text-gray-900 shadow-xl">
+          <VolumeX size={17} className="text-[#dd2448]" /> 소리 켜기
+        </button>
+      )}
     </>
   );
   const selectedLp = selectedProductId ? live.products.find(p => p.product.id === selectedProductId) : null;

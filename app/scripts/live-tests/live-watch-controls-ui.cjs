@@ -61,7 +61,7 @@ async function run() {
     }, "klb-dev-buyer");
     assert.equal(signedIn, "klb-dev-buyer", "전용 개발 서버의 테스트 계정 로그인을 확인해 주세요.");
     const go = () => page.goto(origin + "/live/" + tag + "/watch", { waitUntil: "domcontentloaded" });
-    const like = '[aria-label^="좋아요 보내기"]';
+    const like = '[aria-label^="좋아요"]';
     const group = '[aria-label="영상 재생 조작"]';
     const snap = name => page.screenshot({ path: "tmp/watch-" + name + ".png" });
     const profile = async selector => {
@@ -116,14 +116,20 @@ async function run() {
       for (const name of ["일시정지", "재생", "소리 끄기", "소리 켜기"]) await click('[aria-label="' + name + '"]');
       const frame = page.frames().find(f => f.url().includes("youtube-nocookie"));
       await frame.waitForFunction(() => ["pauseVideo", "playVideo", "mute", "unMute"].every(k => window.commands.includes(k)), { timeout: 10000 });
-      const sent = page.waitForResponse(r => r.url().endsWith("/" + tag + "/like"));
-      await click(like);
-      const res = await sent;
-      assert.equal(res.status(), 200);
-      assert.equal(typeof (await res.json()).likeCount, "number");
+      // 좋아요는 계정당 한 번(2026-12-26) — 처음 누를 때만 서버로 보내고, 다시 들어와도 눌린 상태다
+      if (width === 2560) {
+        const sent = page.waitForResponse(r => r.url().endsWith("/" + tag + "/like") && r.request().method() === "POST");
+        await click(like);
+        const res = await sent;
+        assert.equal(res.status(), 200);
+        assert.equal((await res.json()).likeCount, 1);
+      } else {
+        await page.waitForFunction(q => [...document.querySelectorAll(q)].some(b => b.offsetWidth && b.getAttribute("aria-pressed") === "true"), {}, like);
+        await click(like);
+      }
       console.log("통과 ·", width, "재생·음소거·좋아요, 상단 좌표", positions.map(p => p[1]));
     }
-    assert.equal((await db.liveStream.findUnique({ where: { id: live.id } })).likeCount, 6);
+    assert.equal((await db.liveStream.findUnique({ where: { id: live.id } })).likeCount, 1);
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

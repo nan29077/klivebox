@@ -1,5 +1,6 @@
 "use client";
 
+import { orderShippingText } from "@/lib/shipping";
 import NoImagePlaceholder from "@/components/shared/NoImagePlaceholder";
 import { Icon } from '@/components/shared/Icon';
 import { useEffect, useState } from "react";
@@ -146,7 +147,7 @@ function buildPrintHtml(po: PurchaseOrder): string {
     </table>
     <table class="totals">
       <tr><th>상품 합계</th><td>${won(po.payment.totalAmount)}</td></tr>
-      <tr><th>배송비</th><td>${won(po.payment.shippingFee)}</td></tr>
+      <tr><th>배송비</th><td>${orderShippingText(po.payment.shippingFee, won(0))}</td></tr>
       ${po.payment.discountAmount > 0 ? `<tr><th>할인</th><td>-${won(po.payment.discountAmount)}</td></tr>` : ""}
       <tr class="grand"><th>최종 결제금액</th><td>${won(po.payment.finalAmount)}</td></tr>
     </table>
@@ -340,7 +341,7 @@ export default function PurchaseOrderModal({
               </div>
               <div className="flex justify-between text-xs">
                 <span className="text-gray-600">배송비</span>
-                <span>{won(po.payment.shippingFee)}</span>
+                <span>{orderShippingText(po.payment.shippingFee, won(0))}</span>
               </div>
               {po.payment.discountAmount > 0 && (
                 <div className="flex justify-between text-xs">

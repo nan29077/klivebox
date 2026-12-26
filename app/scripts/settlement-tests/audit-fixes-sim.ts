@@ -124,6 +124,8 @@ async function seed() {
 
 const ship = { shippingName: "시험", shippingPhone: "01000000000", shippingAddress: "서울 시험로 1" };
 async function order(s: any, sellerId: string, productId: string, qty = 1, couponCode?: string) {
+  // 한 구매자로 여러 주문을 만든다 — 앞 주문을 지난 날짜로 옮겨 배송비가 묶이지 않게 한다(묶음은 shipping-tests/split-payment-sim.ts)
+  await db.order.updateMany({ where: { userId: s.uBuyer.id, paymentStatus: "COMPLETED" }, data: { createdAt: new Date(Date.now() - 2 * 86400000) } });
   as(s.uBuyer, "BUYER");
   return call(ordersRoute().POST(json({ sellerId, items: [{ productId, quantity: qty }], ...ship, couponCode })));
 }

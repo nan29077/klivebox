@@ -1,5 +1,6 @@
 "use client";
 
+import { orderShippingText } from "@/lib/shipping";
 import { roomFetch } from "@/lib/live/roomClient";
 import NoImagePlaceholder from "@/components/shared/NoImagePlaceholder";
 import { Icon } from '@/components/shared/Icon';
@@ -1017,7 +1018,7 @@ function buildOrderSheetsHtml(orders: Order[], opts?: { autoPrint?: boolean; ran
 
       <table class="totals">
         <tr><th>상품 합계</th><td>${formatPrice(o.totalAmount)}</td></tr>
-        <tr><th>배송비</th><td>${formatPrice(o.shippingFee)}</td></tr>
+        <tr><th>배송비</th><td>${orderShippingText(o.shippingFee, "0원")}</td></tr>
         ${o.discountAmount > 0 ? `<tr><th>할인</th><td>-${formatPrice(o.discountAmount)}</td></tr>` : ""}
         <tr class="grand"><th>최종 결제금액</th><td>${formatPrice(o.finalAmount)}</td></tr>
       </table>
@@ -2562,7 +2563,7 @@ export default function OrderManagementClient({
                 </div>
                 <div className="flex justify-between text-xs">
                   <span className="text-gray-600">배송비</span>
-                  <span>{formatPrice(detailOrder.shippingFee)}</span>
+                  <span>{orderShippingText(detailOrder.shippingFee, "0원")}</span>
                 </div>
                 {detailOrder.discountAmount > 0 && (
                   <div className="flex justify-between text-xs">

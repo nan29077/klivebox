@@ -9,6 +9,7 @@
 //  - partial_cancel_request : 부분취소 요청/승인/반려 (셀러 ↔ 최고관리자, 항상 발송)
 import { createHash } from "node:crypto";
 import type { Prisma } from "@/generated/prisma";
+import { orderShippingNotice } from "@/lib/shippingBundle";
 import { liveRecipients } from "@/lib/live/reminders";
 import { prisma } from "@/lib/prisma";
 
@@ -166,10 +167,11 @@ export async function notifyOrderPaid(orderId: string): Promise<void> {
     if (!order.userId) return;
     if (order.user?.buyerProfile && order.user.buyerProfile.notifyOrder === false) return;
 
+    const shippingNotice = await orderShippingNotice(order.id);
     await createNotification({
       userId: order.userId,
       title: "주문이 완료되었습니다",
-      message: `${order.seller.shopName} 주문(${order.orderNumber})이 정상 결제되었습니다. 배송이 시작되면 다시 알려드릴게요.`,
+      message: `${order.seller.shopName} 주문(${order.orderNumber})이 정상 결제되었습니다. ${shippingNotice ? shippingNotice + " " : ""}배송이 시작되면 다시 알려드릴게요.`,
       type: "order",
       linkUrl: `/my/orders/${encodeURIComponent(order.id)}`,
       eventKey: `order:${order.id}:paid`,

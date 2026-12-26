@@ -4,7 +4,7 @@ import { roomFetch } from "@/lib/live/roomClient";
 import { useCallback, useEffect, useState } from "react";
 import { Bell, Copy, ExternalLink, ListOrdered, RefreshCw, RotateCcw, Volume2 } from "lucide-react";
 import StickerStudio from "./StickerStudio";
-import type {Motion,PurchaseDesign} from "@/lib/stickerMotion";
+import type { AlertShape, Motion, PurchaseDesign } from "@/lib/stickerMotion";
 import PurchaseOverlayDesignPicker from "@/components/seller/PurchaseOverlayDesignPicker";
 import { useAppDialog } from "@/components/shared/AppDialog";
 import { copyText } from "@/lib/clipboard";
@@ -36,6 +36,7 @@ export default function PurchaseOverlayPanel() {
   const [data, setData] = useState<OverlaySettings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draftMotion,setDraftMotion]=useState<Motion|null>(null);
+  const [draftShape, setDraftShape] = useState<AlertShape | null>(null);
   const [draftSticker, setDraftSticker] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -67,8 +68,8 @@ export default function PurchaseOverlayPanel() {
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || "저장하지 못했습니다.");
       setData(d);
-      if (action === "sticker") {setDraftSticker(null);setDraftMotion(null);}
-      if (done) toast.success(d.preview && action === "sticker" ? "미리보기 서버에 스티커를 저장했습니다." : done);
+      if (action === "sticker") {setDraftSticker(null);setDraftMotion(null);setDraftShape(null);}
+      if (done) toast.success(d.preview && action === "sticker" ? "미리보기 서버에 디자인을 저장했습니다." : done);
       return true;
     } catch (e: any) {
       toast.error(e.message || "저장하지 못했습니다.");
@@ -111,7 +112,8 @@ export default function PurchaseOverlayPanel() {
   const alertUrl = data.token ? `${alertOrigin}?k=${encodeURIComponent(data.token)}` : null;
   const selectedSticker = draftSticker ?? data.stickerId ?? "";
   const motion=draftMotion??{motion:data.motion,speed:data.speed};
-  const saveDesign=(stickerId:string,m:Motion)=>act("sticker",{stickerId,motion:m.motion,speed:m.speed},"스티커를 저장했습니다");
+  const shape = draftShape ?? data.shape;
+  const saveDesign=(stickerId:string,m:Motion)=>act("sticker",{stickerId,motion:m.motion,speed:m.speed,shape},"구매 알림 디자인을 저장했습니다");
   const listUrl = data.token ? `${origin}/overlay/purchase-list?k=${encodeURIComponent(data.token)}` : null;
 
   const urlRow = (icon: React.ReactNode, title: string, desc: string, url: string, size: string, demoQuery = "") => (
@@ -155,7 +157,7 @@ export default function PurchaseOverlayPanel() {
         "새 구매가 들어오면 \"○○님 구매 감사합니다!\" 가 몇 초간 떴다가 사라집니다. 몰리면 한 건씩 차례로 나옵니다.",
         alertUrl,
         "800 × 450",
-        `&sticker=${encodeURIComponent(data.stickerId ?? "")}&motion=${data.motion}&speed=${data.speed}`,
+        `&sticker=${encodeURIComponent(data.stickerId ?? "")}&motion=${data.motion}&speed=${data.speed}&shape=${data.shape}`,
       )}
       {data.preview && (
         <p className="rounded-xl bg-brand-50 px-3 py-2 text-xs leading-relaxed text-gray-700">
@@ -167,16 +169,16 @@ export default function PurchaseOverlayPanel() {
       <div className="flex items-center gap-4 justify-between rounded-2xl border bg-white p-4"><div><h3 className="text-sm font-bold">시청 화면 구매 알림</h3><p className="text-xs text-gray-500 mt-1">방송 중 새 주문의 닉네임 또는 가린 이름을 영상 위에 보여 줘요. OBS에서도 알림을 송출하면 겹칠 수 있어요.</p></div>
       <Switch label="시청 화면 구매 알림" checked={data.viewer} disabled={busy!==null||data.preview} onChange={v=>void act("viewer",{viewer:v})}/></div>
       <PurchaseOverlayDesignPicker
-        motion={motion} changed={selectedSticker!==data.stickerId||motion.motion!==data.motion||motion.speed!==data.speed} photo={data.photo} setMotion={setDraftMotion}
+        motion={motion} shape={shape} setShape={setDraftShape} changed={shape!==data.shape||selectedSticker!==data.stickerId||motion.motion!==data.motion||motion.speed!==data.speed} photo={data.photo} setMotion={setDraftMotion}
         value={selectedSticker}
         saved={data.stickerId ?? ""}
         disabled={busy !== null}
         saving={busy === "sticker"}
-        previewUrl={`${alertOrigin}?demo=1&sticker=${encodeURIComponent(selectedSticker)}&motion=${motion.motion}&speed=${motion.speed}`}
+        previewUrl={`${alertOrigin}?demo=1&sticker=${encodeURIComponent(selectedSticker)}&motion=${motion.motion}&speed=${motion.speed}&shape=${shape}`}
         onChange={setDraftSticker}
         onSave={() => void saveDesign(selectedSticker,motion)}
       >
-        {!data.preview&&<StickerStudio key={data.sellerId} sellerId={data.sellerId} motion={motion} busy={!!busy} onSave={saveDesign}/>}
+        {!data.preview&&<StickerStudio key={data.sellerId} sellerId={data.sellerId} motion={motion} shape={shape} busy={!!busy} onSave={saveDesign}/>}
       </PurchaseOverlayDesignPicker>
       </>}
       {listUrl && urlRow(

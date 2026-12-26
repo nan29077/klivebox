@@ -70,7 +70,8 @@ export function isCommissionReleasable(
 // 2026-12-03: 배송비는 정산 대상이 아니므로 남은 비율도 상품 결제액(결제액 − 배송비) 기준으로 낸다
 // (정산의 remainingOrderRatio·K 라이브 박스 keepRatio 와 같은 식). 환불액이 상품 결제액을 넘는 부분은 배송비 환불.
 const ratioOf = (finalAmount: number, cancelled: number, shippingFee = 0) => {
-  const productPaid = finalAmount - Math.max(0, shippingFee);
+  const productPaid = finalAmount - shippingFee; // 음수 배송비 = 앞서 낸 배송비를 이번 결제에서 뺀 금액
+  if (cancelled > 0 && cancelled >= finalAmount) return 0;
   return productPaid > 0 ? Math.max(0, Math.min(1, (productPaid - Math.max(0, cancelled)) / productPaid)) : 0;
 };
 

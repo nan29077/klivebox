@@ -4,18 +4,22 @@ import { normalizePhone, type AligoRecipient } from "@/lib/aligo";
 import { sendTemplatedAlimtalk } from "@/lib/alimtalkEngine";
 import { liveRecipients } from "@/lib/live/reminders";
 import { createNotification } from "@/lib/notifications";
+import { roomVisitorsReady } from "@/lib/live/roomVisitors";
+import { subscriptionReady } from "@/lib/subscription";
 
 // 라이브 시작 알림톡 나눠 보내기(2026-12-16, 인수인계 A6)
 //  예전: 잔액이 대상 수보다 적으면 한 명에게도 보내지 않았다.
 //  지금: 잔액만큼 먼저 보내고, 나머지는 대기열(klivebox_live_notice_targets)에 두었다가 1분마다 100명씩 이어서 보낸다.
-//   · 순서: 방송 알림 신청자 → 최근 구매자(90일) → 최근 시청자(30일) → 나머지 수신 동의 팔로워
+//   · 대상(2026-12-26): 구독자, [알림 받기]를 켠 사람(이 방송 신청·팔로우), 한 번이라도 구매한 회원, 그 셀러의 라이브 대문에서 로그인한 회원
+//     단, 라이브 알림톡 수신을 끈 회원과 이 방송 알림을 직접 끈 회원에게는 보내지 않는다
+//   · 순서: 방송 알림 신청자 → 구매자(최근 구매 먼저) → 대문·시청 로그인 → 구독자·팔로워
 //   · 보내기 직전마다 방송이 아직 LIVE 인지, 받는 사람이 아직 수신 동의 상태인지 다시 확인한다
 //   · 잔액이 떨어지면 멈추고 셀러에게 알린다. '자동 이어 보내기'를 켜 두면 충전 후 다음 1분 안에 이어서 보낸다
 //  진행 상태는 설정 표(settings) live.notice.{liveId} 에 둔다.
 
 export const NOTICE_BATCH = 100;
 const RECENT_BUYER_DAYS = 90;
-const RECENT_VIEWER_DAYS = 30;
+const USER_CHUNK = 5000; // 대상 회원이 많아도 한 번에 묻는 수를 나눈다
 const STUCK_SENDING_MS = 10 * 60_000;
 
 export type NoticeState = "IDLE" | "RUNNING" | "WAITING_BALANCE" | "DONE" | "STOPPED" | "FAILED";
@@ -57,44 +61,90 @@ async function liveInfo(liveId: string) {
   });
 }
 
+/** 이 셀러들에게서 한 번이라도 산 회원과 마지막 구매 시각 */
+async function pastBuyers(sellerIds: string[]): Promise<Map<string, number>> {
+  const [orders, forms] = await Promise.all([
+    prisma.order.groupBy({
+      by: ["userId"],
+      where: { sellerId: { in: sellerIds }, paidAt: { not: null }, userId: { not: null } },
+      _max: { paidAt: true },
+    }),
+    // 주문서: 카드 결제 완료 또는 입금 확인된 것
+    prisma.socialOrder.groupBy({
+      by: ["buyerUserId"],
+      where: { sellerId: { in: sellerIds }, buyerUserId: { not: null }, isWaiting: false, OR: [{ paidAt: { not: null } }, { status: "CONFIRMED" }] },
+      _max: { createdAt: true },
+    }),
+  ]);
+  const last = new Map<string, number>();
+  const add = (id: string | null, at: Date | null) => { if (id) last.set(id, Math.max(last.get(id) ?? 0, at?.getTime() ?? 0)); };
+  for (const o of orders) add(o.userId, o._max.paidAt);
+  for (const f of forms) add(f.buyerUserId, f._max.createdAt);
+  return last;
+}
+
+/** 이 셀러들의 라이브 대문을 로그인한 상태로 열었거나 방송을 로그인해서 본 회원(기간 제한 없음) */
+async function roomMembers(sellerIds: string[]): Promise<Set<string>> {
+  const [visitors, viewers] = await Promise.all([
+    roomVisitorsReady().then((ok) => ok
+      ? prisma.liveRoomVisitor.findMany({ where: { sellerId: { in: sellerIds } }, select: { userId: true }, distinct: ["userId"] })
+      : []),
+    prisma.liveViewerLog.findMany({ where: { sellerId: { in: sellerIds }, userId: { not: null } }, select: { userId: true }, distinct: ["userId"] }),
+  ]);
+  return new Set([...visitors, ...viewers].map((v) => v.userId).filter((v): v is string => !!v));
+}
+
+/** 이 셀러를 구독한 회원 */
+async function subscribers(sellerIds: string[]): Promise<string[]> {
+  const ready = await subscriptionReady(prisma);
+  const rows = ready ? await prisma.sellerSubscription.findMany({ where: { sellerId: { in: sellerIds } }, select: { userId: true } }) : [];
+  return rows.map((r) => r.userId);
+}
+
 /** 지금 기준 알림톡 대상(수신 동의자만) — 우선순위 순서로 정렬, 전화번호 중복 제거 */
 export async function buildNoticeAudience(liveId: string, sellerId: string) {
   const { liveAudience } = await import("@/lib/liveChannel");
   const aud = await liveAudience(liveId, sellerId);
-  const buyers = await prisma.buyerProfile.findMany({
-    where: liveRecipients(liveId, aud.followerSellerIds, true),
-    select: {
-      userId: true,
-      user: { select: { name: true, phone: true } },
-      liveReminders: { where: { liveStreamId: liveId, enabled: true }, select: { buyerId: true } },
-    },
-  });
-  const userIds = buyers.map((b) => b.userId);
-  const now = Date.now();
-  const [bought, watched] = userIds.length
-    ? await Promise.all([
-        prisma.order.findMany({
-          where: { userId: { in: userIds }, sellerId: { in: aud.followerSellerIds }, paidAt: { gte: new Date(now - RECENT_BUYER_DAYS * 86_400_000) } },
-          select: { userId: true },
-          distinct: ["userId"],
-        }),
-        prisma.liveViewerLog.findMany({
-          where: { userId: { in: userIds }, sellerId: { in: aud.followerSellerIds }, firstSeenAt: { gte: new Date(now - RECENT_VIEWER_DAYS * 86_400_000) } },
-          select: { userId: true },
-          distinct: ["userId"],
-        }),
-      ])
-    : [[], []];
-  const buyerSet = new Set(bought.map((o) => o.userId));
-  const viewerSet = new Set(watched.map((v) => v.userId));
+  const select = {
+    userId: true,
+    user: { select: { name: true, phone: true } },
+    liveReminders: { where: { liveStreamId: liveId, enabled: true }, select: { buyerId: true } },
+  } as const;
+  const [asked, buyerAt, members, subscribed] = await Promise.all([
+    // [알림 받기]: 이 방송 신청 + 셀러 알림(팔로우) + 메인 셀러로 고른 회원
+    prisma.buyerProfile.findMany({
+      where: {
+        liveAlimtalkOptIn: true,
+        OR: [
+          liveRecipients(liveId, aud.followerSellerIds, true),
+          { primarySellerId: { in: aud.followerSellerIds }, liveReminders: { none: { liveStreamId: liveId } } },
+        ],
+      },
+      select,
+    }),
+    pastBuyers(aud.customerSellerIds),
+    roomMembers(aud.customerSellerIds),
+    subscribers(aud.followerSellerIds),
+  ]);
+  const buyers = [...asked];
+  const known = new Set(asked.map((b) => b.userId));
+  const others = [...new Set([...buyerAt.keys(), ...members, ...subscribed])].filter((id) => !known.has(id));
+  for (let i = 0; i < others.length; i += USER_CHUNK) {
+    buyers.push(...await prisma.buyerProfile.findMany({
+      where: { userId: { in: others.slice(i, i + USER_CHUNK) }, liveAlimtalkOptIn: true, liveReminders: { none: { liveStreamId: liveId } } },
+      select,
+    }));
+  }
+  const recentFrom = Date.now() - RECENT_BUYER_DAYS * 86_400_000;
   const rows: AudienceRow[] = [];
   const seen = new Set<string>();
   const ranked = buyers
     .map((b) => ({
       b,
-      priority: b.liveReminders.length ? 0 : buyerSet.has(b.userId) ? 1 : viewerSet.has(b.userId) ? 2 : 3,
+      priority: b.liveReminders.length ? 0 : buyerAt.has(b.userId) ? 1 : members.has(b.userId) ? 2 : 3,
+      recent: (buyerAt.get(b.userId) ?? 0) >= recentFrom ? 0 : 1,
     }))
-    .sort((x, y) => x.priority - y.priority);
+    .sort((x, y) => x.priority - y.priority || x.recent - y.recent);
   for (const { b, priority } of ranked) {
     const phone = normalizePhone(b.user.phone);
     if (!phone || seen.has(phone)) continue;

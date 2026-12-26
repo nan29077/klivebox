@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import PurchaseAlertContent from "@/components/shared/PurchaseAlertContent";
 import StickerMotion from "@/components/shared/StickerMotion";
-import { motions, speeds, type Motion } from "@/lib/stickerMotion";
+import { motions, speeds, type AlertShape, type Motion } from "@/lib/stickerMotion";
 import {
   defaultCrop,
   paintSticker,
@@ -83,7 +83,7 @@ export function MotionPicker({ value, onChange }: { value: Motion; onChange: (m:
   );
 }
 
-type Props = { sellerId: string; motion: Motion; busy: boolean; onSave: (id: string, m: Motion) => Promise<boolean> };
+type Props = { sellerId: string; motion: Motion; shape: AlertShape; busy: boolean; onSave: (id: string, m: Motion) => Promise<boolean> };
 export default function StickerStudio(props: Props) {
   const [draft, setDraft] = useState<Draft>();
   const [opened, open] = useState<Draft>();
@@ -167,6 +167,7 @@ function Editor({
   close,
   store,
   motion,
+  shape,
   onSave,
 }: Props & {
   entry: Draft;
@@ -357,6 +358,7 @@ function Editor({
                   settings={m}
                   purchase={{ name: "송이팬", product: "소프트 니트 가디건" }}
                   sticker={preview}
+                  shape={shape}
                   preview
                 />
               </div>

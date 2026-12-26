@@ -26,6 +26,7 @@ import SellerNoticeSection from "@/components/seller/SellerNoticeSection";
 import { cardOrderNetAmount, orderNetAmount } from "@/lib/shopOrderSettlement";
 import { getSellerSettlementSummary, getPlatformFees } from "@/lib/settlement";
 import { productToRecent, cardToRecent, mergeRecentOrders, recentOrderHref } from "@/lib/recentOrders";
+import DashboardAutoRefresh from "@/components/shared/DashboardAutoRefresh";
 import SalesCalendar from "@/components/shared/SalesCalendar";
 import PointDebtBanner from "@/components/shared/PointDebtBanner";
 
@@ -244,6 +245,7 @@ export default async function SellerDashboard() {
       <PointDebtBanner liveHref="/seller/live" />
       {/* Header */}
       {/* 날짜는 한국 시간 기준(서버 UTC 라도 자정~오전 9시에 전날로 보이지 않게) */}
+      <DashboardAutoRefresh />
       <PageHeader
         className="mb-0"
         title="대시보드"

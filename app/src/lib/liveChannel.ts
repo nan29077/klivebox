@@ -1006,17 +1006,23 @@ export async function channelShopRedirectSlug(slug: string): Promise<string | nu
   return r?.slug && r.slug !== slug ? r.slug : null;
 }
 
-/** 라이브 시작 알림을 받을 셀러들(채널 방송 = 채널 대표 + 진행 셀러, 아니면 그 셀러)과 알림톡 비용을 낼 셀러 */
-export async function liveAudience(liveId: string, sellerId: string): Promise<{ followerSellerIds: string[]; billSellerId: string; channelName: string | null; appearName: string | null; rootSlug: string | null }> {
+/**
+ * 라이브 시작 알림을 받을 셀러들(채널 방송 = 채널 대표 + 진행 셀러, 아니면 그 셀러)과 알림톡 비용을 낼 셀러.
+ * customerSellerIds: 구매 이력·라이브 대문 로그인을 찾을 셀러들(위 셀러 + 채널의 모든 방송실)
+ */
+export async function liveAudience(liveId: string, sellerId: string): Promise<{ followerSellerIds: string[]; customerSellerIds: string[]; billSellerId: string; channelName: string | null; appearName: string | null; rootSlug: string | null }> {
   const s = await slotOf(sellerId);
-  if (!s) return { followerSellerIds: [sellerId], billSellerId: sellerId, channelName: null, appearName: null, rootSlug: null };
+  if (!s) return { followerSellerIds: [sellerId], customerSellerIds: [sellerId], billSellerId: sellerId, channelName: null, appearName: null, rootSlug: null };
   const rootId = await walletSellerId(sellerId);
   const app = await appearanceOfLive(liveId);
   const [root, ap] = await Promise.all([
     prisma.sellerProfile.findUnique({ where: { id: rootId }, select: { shopName: true, slug: true } }),
     app ? prisma.sellerProfile.findUnique({ where: { id: app }, select: { shopName: true } }) : null,
   ]);
-  return { followerSellerIds: [...new Set([rootId, ...(app ? [app] : [])])], billSellerId: rootId, channelName: root?.shopName ?? null, appearName: ap?.shopName ?? null, rootSlug: root?.slug ?? null };
+  // 알림톡 대상(구매·대문 로그인)은 채널의 다른 방송실에서 산 사람도 포함한다(2026-12-26)
+  const rooms = await db.kliveboxLiveChannelSlot.findMany({ where: { hostType: s.hostType, hostId: s.hostId }, select: { sellerId: true } });
+  const followerSellerIds = [...new Set([rootId, ...(app ? [app] : [])])];
+  return { followerSellerIds, customerSellerIds: [...new Set([...followerSellerIds, sellerId, ...rooms.map((r: any) => r.sellerId as string)])], billSellerId: rootId, channelName: root?.shopName ?? null, appearName: ap?.shopName ?? null, rootSlug: root?.slug ?? null };
 }
 
 export type ChannelOrderRow = {

@@ -1,5 +1,6 @@
 "use client";
 
+import { orderShippingText } from "@/lib/shipping";
 import { Icon } from "@/components/shared/Icon";
 import { courierLabel } from "@/lib/courier";
 import { useState } from "react";
@@ -199,7 +200,7 @@ export default function GuestOrderLookupClient() {
             )}
             <div className="flex justify-between text-gray-500">
               <span>배송비</span>
-              <span>{order.shippingFee === 0 ? "무료" : formatPrice(order.shippingFee)}</span>
+              <span>{orderShippingText(order.shippingFee)}</span>
             </div>
             <div className="flex justify-between font-bold text-gray-900 pt-1">
               <span>총 결제금액</span>

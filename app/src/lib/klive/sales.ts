@@ -2,7 +2,6 @@ import { prisma } from "@/lib/prisma";
 import {
   getOverlayPurchases,
   purchaseDesign,
-  maskName,
 } from "@/lib/purchaseOverlay";
 import { getPurchaseSticker } from "@/lib/purchaseOverlayDesign";
 import { viewerLivePrices } from "@/lib/live/priceServer";
@@ -99,7 +98,7 @@ export async function salesSnapshot(sellerId: string, id: string, start: Date) {
       motion: design.motion,
       items: rows.map((r) => ({
         id: digest(id + ":" + r.id).slice(0, 24),
-        name: maskName(r.name),
+        name: r.name, // 이미 닉네임이거나 가린 이름이다 — 닉네임을 다시 가리지 않는다(2026-12-26)
         receipt: r.id.startsWith("s_"),
         at: Date.parse(r.at),
       })),

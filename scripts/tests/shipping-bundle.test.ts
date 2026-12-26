@@ -1,12 +1,12 @@
 /**
- * 같은 방송 배송비 묶음 검사
+ * 나눠 결제 배송비 묶음 검사
  *
  *   cd app && npx tsx ../scripts/tests/shipping-bundle.test.ts
  *
- * "같은 사람이 방송 중에 여러 번 주문해도 배송비는 한 번" 이 규칙이다.
+ * "같은 사람이 같은 셀러에게서 나눠 결제해도 배송비는 처음 한 번" 이 규칙이다.
  * 앞 주문서는 이미 결제가 끝나 되돌리기 어려우므로,
  * 이번 주문서 청구액에서 빼 주는 방식으로 돌려준다.
- * 돌려줄 돈이 이번 주문서보다 크면 0원까지만 깎고 나머지는 버린다.
+ * 돌려줄 돈이 이번 주문서보다 크면 100원을 남기고, 나머지는 다음 주문에서 마저 뺀다.
  */
 
 import * as fs from "fs";
@@ -14,7 +14,7 @@ import * as path from "path";
 import {
   planShipping,
   planBundleShipping,
-  adjustText,
+  bundleNotice,
   type BundledOrder,
 } from "../../app/src/lib/quickProductShipping";
 import { PRE_SHIP_STATUSES, startOfTodayKST } from "../../app/src/lib/shippingBundle";
@@ -68,7 +68,6 @@ function main() {
 
     // 이번: 상품 5,000 (배송비 2,500 짜리 상품)
     const p = planBundleShipping([it(5000, 1, 2500)], prev, {});
-    eq("묶음 전체 배송비는 비싼 것 한 번", p.bundleShippingFee, 3000);
     eq("이미 낸 배송비", p.alreadyPaid, 3000);
     eq("이번엔 배송비 0", p.shippingFee, 0);
     eq("깎아 줄 것도 없다", p.shippingAdjust, 0);
@@ -76,13 +75,12 @@ function main() {
     ok("묶였다", p.bundled);
   }
   {
-    // 이번 상품의 배송비가 더 비싸면 그 차액만 더 받는다
+    // 이번 상품의 배송비가 더 비싸도 차액을 받지 않는다
     const prev = [prevOrder([it(10000, 1, 2500)])];
     const p = planBundleShipping([it(5000, 1, 4000)], prev, {});
-    eq("묶음 배송비 = 4,000", p.bundleShippingFee, 4000);
     eq("이미 낸 2,500", p.alreadyPaid, 2500);
-    eq("차액 1,500 만 더 받는다", p.shippingFee, 1500);
-    eq("총액", p.total, 6500);
+    eq("차액도 받지 않는다", p.shippingFee, 0);
+    eq("총액", p.total, 5000);
   }
 
   console.log("\n── 무료 조건을 나중에 채운 경우 ─────────────────");
@@ -96,13 +94,12 @@ function main() {
     // 이번: 2,000 → 합쳐서 30,000 → 무료 조건 충족
     const p = planBundleShipping([it(2000, 1, 0)], prev, { freeShippingThreshold: TH });
     ok("묶음 기준 무료 적용", p.freeApplied);
-    eq("묶음이 내야 할 배송비 0", p.bundleShippingFee, 0);
     eq("이미 낸 3,000", p.alreadyPaid, 3000);
     eq("이번 배송비 0", p.shippingFee, 0);
-    eq("2,000 까지만 깎는다", p.shippingAdjust, 2000);
-    eq("총액 0원", p.total, 0);
-    eq("남는 1,000 은 버린다", p.discarded, 1000);
-    ok("안내 문구가 나온다", (adjustText(p) ?? "").includes("2,000"));
+    eq("100원을 남기고 깎는다", p.shippingAdjust, 1900);
+    eq("총액 100원", p.total, 100);
+    eq("남는 1,100 은 다음 주문에서", p.leftover, 1100);
+    ok("안내 문구가 나온다", (bundleNotice(p) ?? "").includes("1,900원"));
   }
   {
     // 이번 주문서가 충분히 크면 3,000 전부 돌려준다
@@ -111,7 +108,7 @@ function main() {
     const p = planBundleShipping([it(10000, 1, 0)], prev, { freeShippingThreshold: TH });
     ok("무료 적용", p.freeApplied);
     eq("3,000 전부 돌려준다", p.shippingAdjust, 3000);
-    eq("버리는 금액 없음", p.discarded, 0);
+    eq("남는 금액 없음", p.leftover, 0);
     eq("총액 = 10,000 - 3,000", p.total, 7000);
   }
   {
@@ -131,7 +128,6 @@ function main() {
     const prev = [prevOrder([it(10000, 1, 5000, true)])];
     const p = planBundleShipping([it(10000, 1, 5000, true)], prev, {});
     eq("앞 주문서 배송비 5,000", prev[0].shippingFee, 5000);
-    eq("묶음 배송비는 5,000 + 5,000", p.bundleShippingFee, 10000);
     eq("이번에도 5,000 을 받는다", p.shippingFee, 5000);
     eq("깎지 않는다", p.shippingAdjust, 0);
   }
@@ -225,20 +221,19 @@ function main() {
   const bundleSrc = read("src/lib/shippingBundle.ts");
   ok("같은 구매자만 본다", bundleSrc.includes("buyerUserId: q.buyerUserId"));
   ok("같은 셀러만 본다", bundleSrc.includes("sellerId: q.sellerId"));
-  ok("오늘 것만 본다", bundleSrc.includes("createdAt: { gte: startOfTodayKST"));
-  ok("방송이 있으면 그 방송 건만 본다", bundleSrc.includes("q.liveStreamId ? { liveStreamId: q.liveStreamId } : {}"));
+  ok("오늘(방송이 자정을 넘기면 방송 시작) 뒤 것만 본다", bundleSrc.includes("const createdAt = { gte: since") && bundleSrc.includes("startOfTodayKST(now)"));
+  ok("일반 상품 주문도 함께 본다", bundleSrc.includes("db.order.findMany("));
   ok("대기 주문서는 묶지 않는다", bundleSrc.includes("isWaiting: false"));
-  ok("취소된 건은 묶지 않는다", bundleSrc.includes('NOT: { cancelStatus: "COMPLETED" }'));
+  ok("취소된 건은 묶지 않는다", bundleSrc.includes('OR: [{ cancelStatus: null }, { cancelStatus: { not: "COMPLETED" } }]'));
   ok("상태가 비어 있는 옛 주문서도 발송 전으로 본다 (NULL 함정 회피)",
     bundleSrc.includes("{ shippingStatus: null }"));
-  ok("간편상품이 담긴 건만 본다", bundleSrc.includes("NOT: { quickProductItems: null }"));
+  ok("간편상품이 담긴 건만 본다", bundleSrc.includes("quickProductItems: { not: null }"));
 
   const api = read("src/app/api/social-orders/route.ts");
   ok("주문 저장에서 묶음을 읽는다", api.includes("loadShippingBundle("));
   ok("묶음 계산을 쓴다", api.includes("planBundleShipping("));
   ok("진행 중인 방송을 찾는다", /status: "LIVE"/.test(api));
   ok("방송을 못 찾아도 넘어간다", /\.catch\(\(\) => null\)/.test(api));
-  ok("묶음 조회가 실패해도 주문은 저장된다", /catch\(\(\) => \[\] as BundledOrder\[\]\)/.test(api));
   ok("조정 금액을 저장한다", /shippingAdjust: quickShipping\.shippingAdjust/.test(api));
   ok("방송을 저장한다", /liveStreamId,/.test(api));
 
@@ -248,7 +243,7 @@ function main() {
   ok("총액을 지우면 조정액도 지운다", /data\.shippingAdjust = null/.test(patch));
 
   const modal = read("src/components/shared/ShopOrderManageModal.tsx");
-  ok("주문 관리에 조정 줄이 보인다", modal.includes("이전 주문 배송비 조정"));
+  ok("주문 관리에 조정 줄이 보인다", modal.includes("앞서 낸 배송비 빼기"));
   ok("청구 합계가 조정액을 뺀 값이다",
     /quickProductAmount \+ quickShipFee - quickAdjust/.test(modal));
 

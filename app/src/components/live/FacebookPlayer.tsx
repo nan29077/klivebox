@@ -7,12 +7,12 @@
 
 import { forwardRef, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { facebookEmbedUrl } from "@/lib/livePlatform";
-import type { IvsPlayerHandle } from "./IvsPlayer";
+import { noGestureYet, type IvsPlayerHandle } from "./IvsPlayer";
 
 const FB_SDK_VERSION = process.env.NEXT_PUBLIC_FACEBOOK_SDK_VERSION || "v24.0";
 const FB_SDK_SRC = `https://connect.facebook.net/ko_KR/sdk.js`;
 
-type Props = { onControlReady?: (ready: boolean) => void; url: string; muted?: boolean; title?: string; className?: string };
+type Props = { /** 소리 있는 자동 재생이 막혀 소리를 끄고 재생했을 때 */ onSoundBlocked?: () => void; onControlReady?: (ready: boolean) => void; url: string; muted?: boolean; title?: string; className?: string };
 
 let sdkPromise: Promise<any> | null = null;
 function loadFbSdk(): Promise<any> {
@@ -52,7 +52,7 @@ function loadFbSdk(): Promise<any> {
   return sdkPromise;
 }
 
-const FacebookPlayer = forwardRef<IvsPlayerHandle, Props>(function FacebookPlayer({ onControlReady, url, muted = false, title, className = "" }, ref) {
+const FacebookPlayer = forwardRef<IvsPlayerHandle, Props>(function FacebookPlayer({ onSoundBlocked, onControlReady, url, muted = false, title, className = "" }, ref) {
   const rawId = useId();
   const elId = `fbv-${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const boxRef = useRef<HTMLDivElement>(null);
@@ -60,6 +60,8 @@ const FacebookPlayer = forwardRef<IvsPlayerHandle, Props>(function FacebookPlaye
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
   const [fallback, setFallback] = useState(false);
+  const soundBlockedRef = useRef(onSoundBlocked);
+  soundBlockedRef.current = onSoundBlocked;
 
   useImperativeHandle(ref, () => ({
     setMuted: (m: boolean) => {
@@ -83,6 +85,7 @@ const FacebookPlayer = forwardRef<IvsPlayerHandle, Props>(function FacebookPlaye
   useEffect(() => {
     let cancelled = false;
     let unsub: (() => void) | null = null;
+    let startTimer: ReturnType<typeof setTimeout> | undefined;
     loadFbSdk()
       .then((FB) => {
         if (cancelled || !boxRef.current) return;
@@ -95,6 +98,19 @@ const FacebookPlayer = forwardRef<IvsPlayerHandle, Props>(function FacebookPlaye
             if (mutedRef.current) msg.instance.mute();
             else msg.instance.unmute();
           } catch {}
+          // 새로고침 직후 소리 있는 재생이 막히면 소리를 끄고 재생한다(2026-12-26)
+          let playing = false;
+          try { msg.instance.subscribe("startedPlaying", () => { playing = true; }); } catch {}
+          startTimer = setTimeout(() => {
+            if (cancelled || mutedRef.current || !noGestureYet()) return;
+            try {
+              const before = Number(msg.instance.getCurrentPosition?.() ?? 0);
+              if (playing && before > 0 && !msg.instance.isMuted?.()) return;
+              msg.instance.mute();
+              msg.instance.play();
+              soundBlockedRef.current?.();
+            } catch {}
+          }, 2500);
         };
         FB.Event.subscribe("xfbml.ready", onReady);
         unsub = () => {
@@ -109,6 +125,7 @@ const FacebookPlayer = forwardRef<IvsPlayerHandle, Props>(function FacebookPlaye
       });
     return () => {
       cancelled = true;
+      clearTimeout(startTimer);
       unsub?.();
       playerRef.current = null;
     };

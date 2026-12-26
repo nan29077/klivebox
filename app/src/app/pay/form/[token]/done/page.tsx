@@ -2,6 +2,7 @@ import { Icon } from "@/components/shared/Icon";
 import BrandLogo from "@/components/shared/BrandLogo";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { formShippingNotice } from "@/lib/shippingBundle";
 
 export const dynamic = "force-dynamic";
 
@@ -19,11 +20,12 @@ export default async function PayFormDonePage({
   const order = token
     ? await prisma.socialOrder.findUnique({
         where: { payToken: token },
-        select: { title: true, amount: true, paymentStatus: true },
+        select: { id: true, title: true, amount: true, paymentStatus: true },
       })
     : null;
 
   const paid = status === "success" || order?.paymentStatus === "PAID";
+  const shippingNotice = order && paid ? await formShippingNotice(order.id) : null;
   const amount = order?.amount != null ? Number(order.amount) : 0;
 
   return (
@@ -56,6 +58,12 @@ export default async function PayFormDonePage({
             <p className="text-[30px] leading-none font-extrabold text-[#0042a6] mt-3 tabular-nums">
               {amount.toLocaleString("ko-KR")}
               <span className="text-[17px] font-bold ml-1">원</span>
+            </p>
+          )}
+
+          {shippingNotice && (
+            <p className="mt-4 rounded-xl bg-brand-50 px-4 py-3 text-[12.5px] font-semibold leading-relaxed text-brand-800" data-shipping-notice>
+              {shippingNotice}
             </p>
           )}
 

@@ -11,6 +11,7 @@ import { countLiveViewers } from "@/lib/liveViewers";
 import { viewerLivePrices } from "@/lib/live/priceServer";
 import { liveViewSaleStates } from "@/lib/productAccess";
 import { channelLiveInfo } from "@/lib/liveChannel";
+import { recordRoomVisitor } from "@/lib/live/roomVisitors";
 
 const channelSeller = {
   id: true,
@@ -142,6 +143,7 @@ export async function GET(
     const alarms: Record<string, boolean> = {};
     const session = await auth();
     if (session?.user?.id) {
+      await recordRoomVisitor(live.sellerId, session.user.id);
       const buyer = await prisma.buyerProfile.findUnique({
         where: { userId: session.user.id },
         select: { id: true, liveAlimtalkOptIn: true },

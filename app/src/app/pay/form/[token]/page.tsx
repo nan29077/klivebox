@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { ORDER_TYPE, normalizeOrderType } from "@/lib/shopOrderForm";
 import { countryFromHeaders } from "@/lib/overseasAccess";
 import FormPayClient from "./FormPayClient";
+import { formShippingNotice, refreshFormShipping } from "@/lib/shippingBundle";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +59,17 @@ export default async function PayFormPage({
   const session = await auth();
   const viewerId = (session?.user?.id as string | undefined) ?? null;
 
+  // 주문서를 쓴 뒤 다른 주문을 먼저 결제했으면 배송비가 달라진다 — 작성한 본인이 열 때 지금 기준으로 맞춘다
+  const mine = viewerId !== null && viewerId === order.buyerUserId;
+  let amount = order.amount != null ? Number(order.amount) : 0;
+  if (mine && order.paymentStatus === "PENDING") {
+    amount = (await refreshFormShipping(order.id).catch((e) => {
+      console.error("[pay/form] 배송비 확인 실패:", (e as Error)?.message ?? e);
+      return null;
+    })) ?? amount;
+  }
+  const shippingNotice = mine ? await formShippingNotice(order.id) : null;
+
   // CDN·프록시가 국가 헤더를 붙여 주면 그것으로 해외 접속을 판단한다 (없으면 화면이 시간대로 판단)
   const serverCountry = countryFromHeaders(headers());
 
@@ -68,7 +80,8 @@ export default async function PayFormPage({
       buyerName={order.name || ""}
       sellerMemo={order.sellerMemo || ""}
       shopName={seller?.shopName || ""}
-      amount={order.amount != null ? Number(order.amount) : 0}
+      amount={amount}
+      shippingNotice={shippingNotice}
       alreadyPaid={order.paymentStatus === "PAID"}
       viewerId={viewerId}
       ownerId={order.buyerUserId}

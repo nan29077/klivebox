@@ -10,6 +10,7 @@ import { visiblePayMethods } from "@/lib/payMethods";
 import { getAronUsableRates } from "@/lib/aron";
 import { parseQuickProductOptions, resolveSelectedOptions } from "@/lib/quickProduct";
 import CheckoutClient from "./CheckoutClient";
+import { loadShippingBundle } from "@/lib/shippingBundle";
 import { shortformUnitPrice } from "@/lib/shortform/order";
 import { liveUnitPrice } from "@/lib/live/priceServer";
 
@@ -37,6 +38,9 @@ export default async function CheckoutPage({
   // 비회원 주문 지원 — 세션이 없어도 진행하고, 클라이언트에 isGuest 로 전달한다.
   const session = await auth();
   const isGuest = !session;
+  // 같은 셀러에게 방금 결제한 주문 — 배송비를 한 번만 받는 계산용. 주문 API 가 같은 함수로 다시 확인한다.
+  const previousOf = (seller: string) =>
+    session?.user?.id ? loadShippingBundle({ sellerId: seller, buyerUserId: session.user.id, paidOnly: true }) : [];
 
   const { type, productId, variantId, sellerId, quantity, options, sf, live, cart } = searchParams;
   // 알리·유니온 결제 가능한 통화별 환율 (키·SID·환율이 다 있는 통화만)
@@ -110,6 +114,7 @@ export default async function CheckoutPage({
     return (
       <CheckoutClient
         items={cartLines}
+        previousOrders={await previousOf(cartSeller.id)}
         isGuest={false}
         payMethods={visiblePayMethods(cartSeller.enabledPayMethods, foreignReady)}
         foreignRates={foreignRates}
@@ -174,6 +179,7 @@ export default async function CheckoutPage({
           freeShipping: directShippingFee === 0,
           freeShippingThreshold: null,
         }}
+        previousOrders={await previousOf(directSeller.id)}
         isGuest={isGuest}
         payMethods={visiblePayMethods(directSeller.enabledPayMethods, foreignReady)}
         foreignRates={foreignRates}
@@ -254,6 +260,7 @@ export default async function CheckoutPage({
   return (
     <CheckoutClient
       item={item}
+      previousOrders={await previousOf(seller.id)}
       isGuest={isGuest}
       payMethods={visiblePayMethods(seller.enabledPayMethods, foreignReady)}
       foreignRates={foreignRates}

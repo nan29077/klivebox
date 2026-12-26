@@ -129,6 +129,7 @@ function testEnvironment() {
     "@/lib/hq/readonly": { isReadonlyPreview: () => false },
     "@/lib/settlement": { getPlatformFees: noop, getSellerSettlementSummary: async () => summary, getRecipientSettlementSummary: async () => summary, getSupplierPaidAmounts: async () => ({ reserved: 0, inProgress: 0 }) },
     "@/lib/liveChannel": { slotOf: none, channelOrderEarnings: empty },
+    "@/lib/shippingBundle": { orderShippingNotice: none, formShippingNotice: none },
     "@/lib/agency": { AgencyError: Error, kstMonth: (date) => date?.toISOString().slice(0, 7) ?? "2026-12", agencyMonthlyFees: async (_db, _id, months) => new Map(months.map(month => [month, 10000])) },
     "@/lib/quickProduct": { parseQuickProductItems: () => [] },
     "@/lib/quickProductStock": { toQuickStockOps: () => [] },
