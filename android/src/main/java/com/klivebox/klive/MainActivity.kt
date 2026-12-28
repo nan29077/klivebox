@@ -374,7 +374,14 @@ class MainActivity:ComponentActivity(){
     var presenter by remember(data){mutableStateOf("")}
     var search by remember(data){mutableStateOf("")}
     val presenters=remember(data){data.getJSONArray("presenters").objects()}
-    val existing=remember(data){data.getJSONArray("selected").objects()}
+    val live=data.optBoolean("isLive")
+    var existing by remember(data){mutableStateOf(data.getJSONArray("selected").objects())}
+    var filter by remember(data){mutableStateOf("전체")}
+    var editing by remember(data){mutableStateOf<JSONObject?>(null)}
+    var price by remember(data){mutableStateOf("")}
+    var message by remember(data){mutableStateOf("")}
+    val listState=androidx.compose.foundation.lazy.rememberLazyListState()
+    LaunchedEffect(search,filter){listState.scrollToItem(0)}
     val chosen=remember(data){mutableStateListOf<String>().apply{addAll(existing.map{it.getString("id")})}}
     val products=remember(data){
         val all=data.getJSONArray("products").objects()
@@ -382,7 +389,61 @@ class MainActivity:ComponentActivity(){
         val missing=existing.filter{it.getString("id") !in ids}.map{it.copyJson().put("unavailable",true)}
         all+missing
     }
-    val results=remember(search,products){products.filter{it.getString("name").contains(search.trim(),ignoreCase=true)}}
+    val saved=remember(existing){existing.associateBy{it.getString("id")}}
+    val numbers=chosen.withIndex().associate{it.value to it.index+1}
+    val term=search.trim()
+    val number=Regex("""#?\s*(\d+)\s*번?""").matchEntire(term)?.groupValues?.get(1)
+    val results=products.filter{item->
+        val id=item.getString("id")
+        val row=saved[id]
+        val matches=if(number!=null) numbers[id]!=null && numbers[id]==number.toIntOrNull()
+            else item.getString("name").contains(term,ignoreCase=true)
+        matches && when(filter){
+            "소개 중" -> row?.optBoolean("active")==true
+            "지난 상품" -> row!=null && !row.optBoolean("active") && !row.isNull("pastRank")
+            else -> true
+        }
+    }.sortedBy{item->
+        val id=item.getString("id")
+        if(filter=="지난 상품") saved[id]?.optInt("pastRank") else numbers[id] ?: Int.MAX_VALUE
+    }
+    fun applyProduct(item:JSONObject,intent:String){
+        val id=item.getString("id")
+        val pricing=intent=="price" || intent=="priceAndFeature"
+        val amount=if(pricing)price.toLongOrNull() else null
+        if(pricing && price.isNotBlank() && (amount==null || amount<=0)){
+            m.setupError="특가를 해제하려면 입력값을 지워 주세요."
+            return
+        }
+        message=""
+        m.manageProduct(id,intent,amount){result->
+            val active=result.getString("current")
+            val updated=existing.map{it.copyJson()}.toMutableList()
+            if(id !in saved){
+                updated.add(payload("id" to id,"visible" to true,"name" to item.getString("name"),
+                    "number" to result.getInt("number"),"basePrice" to item.optLong("price")))
+                if(id !in chosen)chosen.add(id)
+            }
+            val switched=existing.firstOrNull{it.optBoolean("active")}?.getString("id").orEmpty()!=active
+            for(row in updated){
+                val key=row.getString("id")
+                if(switched){
+                    if(row.optBoolean("active"))row.put("pastRank",0)
+                    else if(!row.isNull("pastRank"))row.put("pastRank",row.getInt("pastRank")+1)
+                }
+                row.put("active",key==active)
+                if(key==id)row.put("price",result.opt("price")?:JSONObject.NULL)
+            }
+            data.put("selected",org.json.JSONArray(updated))
+            existing=updated
+            editing=null
+            message=when(intent){
+                "price" -> "방송 특가를 저장했어요."
+                "stop" -> "소개를 종료했어요."
+                else -> result.getInt("number").toString()+"번 상품을 소개하고 있어요."
+            }
+        }
+    }
     val room=m.account?.let{it.optString("roomTitle").ifBlank{it.optString("name")}}.orEmpty()
     var discard by remember(data){mutableStateOf(false)}
     val close={
@@ -392,6 +453,26 @@ class MainActivity:ComponentActivity(){
         }
     }
     Dialog(onDismissRequest=close,properties=DialogProperties(usePlatformDefaultWidth=false)){
+        editing?.let{item->
+            val row=saved[item.getString("id")]
+            val closePrice={if(!m.busy){editing=null;m.setupError=""}}
+            AlertDialog(onDismissRequest=closePrice,title={Text("가격 수정")},text={
+                Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
+                    Text(item.getString("name"),fontWeight=FontWeight.Bold)
+                    val base=row?.optLong("basePrice")?:item.optLong("price")
+                    Text("판매가 %,d원".format(base)+" · 현재 특가 "+if(row==null || row.isNull("price"))"없음" else "%,d원".format(row.getLong("price")),fontSize=13.sp)
+                    OutlinedTextField(price,{price=it.filter(Char::isDigit).take(10);m.setupError=""},enabled=!m.busy,
+                        label={Text("방송 특가 (원)")},singleLine=true,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Number))
+                    Text("판매가보다 낮게 입력하세요. 비워 두면 특가가 해제됩니다.",fontSize=13.sp)
+                    if(m.setupError.isNotEmpty())Text(m.setupError,color=Color(0xffaf1740))
+                }
+            },confirmButton={
+                if(row?.optBoolean("visible")!=false)Button(enabled=!m.busy,onClick={applyProduct(item,"priceAndFeature")}){
+                    Text(if(row==null)"저장하고 방송에 추가·소개" else "저장 후 바로 소개")
+                }
+                if(row!=null)OutlinedButton(enabled=!m.busy,onClick={applyProduct(item,"price")}){Text("가격 저장")}
+            },dismissButton={TextButton(enabled=!m.busy,onClick=closePrice){Text("취소")}})
+        }
         if(discard)AlertDialog(onDismissRequest={discard=false},title={Text("변경 내용을 버릴까요?")},
             text={Text("지금 나가면 작성 중인 내용은 저장되지 않아요.")},
             dismissButton={TextButton(onClick={discard=false}){Text("계속 작성")}},
@@ -406,7 +487,18 @@ class MainActivity:ComponentActivity(){
                     }
                     Text("${chosen.size}개 선택",color=blue,fontSize=13.sp,fontWeight=FontWeight.Bold)
                 }
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(),contentPadding=PaddingValues(horizontal=18.dp,vertical=6.dp),
+                Column(Modifier.padding(horizontal=16.dp),verticalArrangement=Arrangement.spacedBy(4.dp)){
+                    OutlinedTextField(search,{search=it},placeholder={Text("상품명 또는 상품번호 검색",fontSize=14.sp)},singleLine=true,
+                        leadingIcon={Icon(Icons.Outlined.Search,null)},trailingIcon={if(search.isNotEmpty())IconButton(onClick={search=""}){Icon(Icons.Outlined.Close,"검색어 지우기")}},
+                        shape=fieldShape,modifier=Modifier.fillMaxWidth())
+                    if(live)Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)){
+                        listOf("전체","소개 중","지난 상품").forEach{label->
+                            FilterChip(selected=filter==label,onClick={filter=label},label={Text(label)})
+                        }
+                    }
+                    if(message.isNotEmpty() && m.setupError.isBlank())Text(message,color=blue,fontSize=13.sp)
+                }
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(),state=listState,contentPadding=PaddingValues(horizontal=18.dp,vertical=6.dp),
                     verticalArrangement=Arrangement.spacedBy(10.dp)){
                     if(creating) item {
                         StudioCard {
@@ -436,28 +528,36 @@ class MainActivity:ComponentActivity(){
                             Text("방송을 시작해야 대문과 시청 화면이 바뀝니다.",fontSize=13.sp,color=mutedText)
                         }
                     }
-                    item {
-                        Column(verticalArrangement=Arrangement.spacedBy(10.dp)){
-                            Text("방송 상품  "+chosen.size+"개 선택",fontWeight=FontWeight.Bold,fontSize=17.sp)
-                            OutlinedTextField(search,{search=it},placeholder={Text("상품명으로 검색")},singleLine=true,
-                                leadingIcon={Icon(Icons.Outlined.Search,null)},trailingIcon={if(search.isNotEmpty())IconButton(onClick={search=""}){Icon(Icons.Outlined.Close,"검색어 지우기")}},
-                                shape=fieldShape,modifier=Modifier.fillMaxWidth())
-                            if(results.isEmpty())Text(if(search.isBlank()) "등록된 방송 상품이 없습니다." else "검색 결과가 없습니다.",color=mutedText)
-                        }
-                    }
+                    if(results.isEmpty())item{Text("검색 결과가 없습니다.",color=mutedText)}
                     items(results,key={it.getString("id")}){product->
                         val id=product.getString("id")
-                        val checked=id in chosen
-                        val toggle={if(checked)chosen.remove(id) else chosen.add(id)}
-                        Surface(color=Color.White,shape=fieldShape,border=BorderStroke(1.dp,if(checked)blue else edge)){
-                            Row(Modifier.fillMaxWidth().clickable(enabled=!m.busy){toggle()}.padding(12.dp),verticalAlignment=Alignment.CenterVertically){
-                                Checkbox(checked,onCheckedChange=null)
-                                Column(Modifier.padding(start=12.dp).weight(1f)){
-                                    Text(product.getString("name"),fontSize=15.sp,fontWeight=FontWeight.Bold,color=navy)
-                                    Text(if(product.optBoolean("unavailable"))"기존 상품 · 현재 판매 불가" else "%,d원".format(product.optLong("price")),
-                                        fontSize=13.sp,color=mutedText)
+                        val row=saved[id]
+                        val checked=id in numbers
+                        val active=live && row?.optBoolean("active")==true
+                        val shown=row?.optBoolean("visible")!=false
+                        Surface(color=if(active)soft else Color.White,shape=fieldShape,border=BorderStroke(1.dp,if(checked)blue else edge)){
+                            Column(Modifier.padding(10.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                                Row(Modifier.fillMaxWidth().clickable(enabled=!m.busy){if(checked)chosen.remove(id) else chosen.add(id)},verticalAlignment=Alignment.CenterVertically){
+                                    Checkbox(checked,onCheckedChange=null)
+                                    Column(Modifier.padding(start=10.dp).weight(1f)){
+                                        Text((numbers[id]?.let{"#"+it+"  "}?:"")+product.getString("name"),fontSize=15.sp,fontWeight=FontWeight.Bold,color=navy)
+                                        Text(if(product.optBoolean("unavailable"))"기존 상품 · 현재 판매 불가" else "판매가 %,d원".format(product.optLong("price")),
+                                            fontSize=13.sp,color=mutedText)
+                                        if(row!=null && !row.isNull("price"))Text("방송 특가 %,d원".format(row.getLong("price")),color=blue,fontSize=13.sp)
+                                        if(!shown)Text("노출 꺼짐",color=mutedText,fontSize=12.sp)
+                                    }
                                 }
-                                if(checked)Text((chosen.indexOf(id)+1).toString(),color=blue,fontWeight=FontWeight.Bold)
+                                if(live && (row==null || checked))Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                                    OutlinedButton(modifier=Modifier.weight(1f),enabled=!m.busy,shape=fieldShape,
+                                        contentPadding=PaddingValues(horizontal=6.dp),onClick={
+                                            price=if(row==null || row.isNull("price"))"" else row.getLong("price").toString()
+                                            editing=product;m.setupError=""
+                                        }){Text("가격 수정",fontSize=13.sp)}
+                                    Button(modifier=Modifier.weight(1f),enabled=!m.busy && shown,shape=fieldShape,
+                                        contentPadding=PaddingValues(horizontal=6.dp),onClick={applyProduct(product,if(active)"stop" else "feature")}){
+                                        Text(if(active)"소개 종료" else if(row==null)"추가 후 소개" else "지금 소개",fontSize=13.sp)
+                                    }
+                                }
                             }
                         }
                     }

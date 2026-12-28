@@ -53,7 +53,7 @@ import { formatPrice, fmtDateTime, fmtTime } from "@/lib/format";
 import { detectLivePlatform, PLATFORM_COLOR, PLATFORM_LABEL } from "@/lib/livePlatform";
 import ChannelLinkPanel from "@/components/seller/live/ChannelLinkPanel";
 import QuickLiveProductModal, { type QuickCreatedProduct } from "@/components/seller/live/QuickLiveProductModal";
-import LiveProductControls from "@/components/seller/live/LiveProductControls";
+import LiveProductControls, { BroadcastProducts } from "@/components/seller/live/LiveProductControls";
 import LivePauseControls from "@/components/seller/live/LivePauseControls";
 import LiveNoticePanel from "@/components/seller/live/LiveNoticePanel";
 import LiveInfoEditModal from "@/components/seller/live/LiveInfoEditModal";
@@ -254,9 +254,7 @@ export default function SellerLivePage() {
 
   const [quickCreate, setQuickCreate] = useState(false);
 
-  // Expose product (노출 상품 관리)
-  const [exposedProductId, setExposedProductId] = useState<string | null>(null);
-  const [exposingLoading, setExposingLoading] = useState(false);
+
 
   // SNS 라이브 연동 노출 여부 (관리자 사이트관리 토글, 기본값 true)
   const [enableSnsLive, setEnableSnsLive] = useState(true);
@@ -606,35 +604,6 @@ export default function SellerLivePage() {
     }
   };
 
-  // 라이브 데이터에서 현재 노출 중인 상품 동기화
-  useEffect(() => {
-    const activeLive = lives.find(l => l.status === "LIVE");
-    const activeP = activeLive?.products.find((p: any) => p.isActive);
-    setExposedProductId(activeP?.product?.id || activeP?.productId || null);
-  }, [lives]);
-
-  // 채팅 관리 창은 LiveChatManager 가 스스로 불러온다(2026-12-16)
-
-  // 노출 상품 전환
-  const handleExposeProduct = async (liveId: string, productId: string) => {
-    setExposingLoading(true);
-    const isAlreadyExposed = exposedProductId === productId;
-    try {
-      const res = await requestRoom("/api/live", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "switch_product", liveId, productId: isAlreadyExposed ? null : productId }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        toast.error(data.error || "소개 상품을 바꾸지 못했어요.");
-        return;
-      }
-      setExposedProductId(isAlreadyExposed ? null : productId);
-      fetchLives();
-    } catch { toast.error("소개 상품을 바꾸지 못했어요."); } finally { setExposingLoading(false); }
-  };
-
   // 셀러 노출 스위치 바로 바꾸기(방송 카드에서) — 2026-12-03
   const [visibleLoading, setVisibleLoading] = useState<string | null>(null);
   const handleToggleVisible = async (liveId: string, productId: string, visible: boolean) => {
@@ -650,7 +619,6 @@ export default function SellerLivePage() {
         appAlert({ message: data?.error || "노출을 바꾸지 못했어요.", type: "warning" });
         return;
       }
-      if (!visible && exposedProductId === productId) setExposedProductId(null);
       toast.success(visible ? "시청 화면에 보여요" : "시청 화면에서 숨겼어요");
       fetchLives();
     } catch {
@@ -1051,18 +1019,13 @@ export default function SellerLivePage() {
                       signal={live.id === selfLive?.id ? streamSignal : undefined}
                       onDetail={() => {
                         setShowDetail(live.id);
-                        // 현재 노출 중인 상품 찾기
-                        const activeP = live.products.find((p: any) => p.isActive);
-                        setExposedProductId(activeP ? (activeP.product?.id || activeP.productId) : null);
                       }}
                       productControls={<LiveProductControls liveId={live.id} isLive={live.status === "LIVE"} canRegister onChanged={onProductsChanged} />}
                       onPauseChanged={() => { void fetchLives(); }}
                       onChatManage={() => setShowChatManager(live.id)}
                       onGameManage={() => setActiveTab("games")}
                       onCouponManage={() => setShowCoupon(live.id)}
-                      onExposeProduct={handleExposeProduct}
-                      exposedProductId={exposedProductId}
-                      exposingLoading={exposingLoading}
+                      onProductChange={onProductsChanged}
                       onToggleVisible={handleToggleVisible}
                       visibleLoading={visibleLoading}
                       onUpdateExternalUrl={handleUpdateExternalUrl}
@@ -1079,7 +1042,6 @@ export default function SellerLivePage() {
                     <LiveCard key={live.id} live={live} onAction={handleAction} actionLoading={actionLoading}
                       onDetail={() => {
                         setShowDetail(live.id);
-                        setExposedProductId(null);
                       }}
                       productControls={<LiveProductControls liveId={live.id} isLive={live.status === "LIVE"} canRegister onChanged={onProductsChanged} />}
                       onStart={() => requestStart(live.id)}
@@ -1945,12 +1907,15 @@ export default function SellerLivePage() {
                   <Hash size={11} /> 라이브 상품 ({detailLive.products.length})
                 </p>
                 <div className="space-y-1.5">
-                  {detailLive.products
+                  {detailLive.status === "LIVE" ? (
+                    <BroadcastProducts liveId={detailLive.id} rows={detailLive.products}
+                      onToggle={handleToggleVisible} visibleLoading={visibleLoading}
+                      onApplied={(_, __, message) => onProductsChanged(message)} />
+                  ) : [...detailLive.products]
                     .sort((a: any, b: any) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
                     .map((lp: any, idx: number) => {
-                      const isExposed = exposedProductId === (lp.product?.id || lp.productId);
                       return (
-                        <div key={lp.id} className={`flex items-center gap-2.5 p-2.5 rounded-xl transition-all ${isExposed ? "bg-brand-50 border border-brand-200 ring-1 ring-brand-100" : "bg-gray-50"}`}>
+                        <div key={lp.id} className="flex items-center gap-2.5 rounded-xl bg-gray-50 p-2.5">
                           <HexNumBadge size={24} className="flex-shrink-0">
                             {idx + 1}
                           </HexNumBadge>
@@ -1963,25 +1928,6 @@ export default function SellerLivePage() {
                             </div>
                             {lp.livePriceIssue && <p className="text-[10px] font-medium text-amber-700 leading-snug">특가 미적용 · {lp.livePriceIssue}</p>}
                           </div>
-                          {detailLive.status === "LIVE" && (
-                            <button
-                              onClick={() => handleExposeProduct(detailLive.id, lp.product?.id || lp.productId)}
-                              disabled={exposingLoading}
-                              className={`text-[10px] font-bold px-3 py-1.5 rounded-lg flex items-center gap-1 transition-all flex-shrink-0 ${
-                                isExposed
-                                  ? "bg-brand-600 text-white shadow-sm hover:bg-brand-700 tone-on"
-                                  : "bg-white border border-gray-200 text-gray-600 hover:border-brand-300 hover:text-brand-600"
-                              }`}
-                            >
-                              {exposingLoading ? (
-                                <Loader2 size={10} className="animate-spin" />
-                              ) : isExposed ? (
-                                <><Icon name="Eye" size={10} /> 소개 중</>
-                              ) : (
-                                <><Icon name="Eye" size={10} /> 지금 소개</>
-                              )}
-                            </button>
-                          )}
                         </div>
                       );
                     })}
@@ -2237,13 +2183,13 @@ function Modal({ title, onClose, children, wide, escToClose = true }: { title: s
   );
 }
 
-function LiveCard({ live, onAction, actionLoading, onDetail, productControls, onPauseChanged, onChatManage, onGameManage, copyToClipboard, onExposeProduct, exposedProductId, exposingLoading, onUpdateExternalUrl, onTogglePastInShop, pastToggleLoading, onStart, onCouponManage, onStreamSetup, onToggleVisible, visibleLoading, onEditInfo, signal }: {
+function LiveCard({ live, onAction, actionLoading, onDetail, productControls, onPauseChanged, onChatManage, onGameManage, copyToClipboard, onProductChange, onUpdateExternalUrl, onTogglePastInShop, pastToggleLoading, onStart, onCouponManage, onStreamSetup, onToggleVisible, visibleLoading, onEditInfo, signal }: {
   signal?: StreamSignal;
   onEditInfo?: () => void;
   onToggleVisible?: (liveId: string, productId: string, visible: boolean) => void; visibleLoading?: string | null;
   live: LiveStream; onAction: any; actionLoading: string | null;
   onDetail: () => void; productControls?: React.ReactNode; onPauseChanged?: () => void; onChatManage?: () => void; onGameManage?: () => void; copyToClipboard: (t: string) => void;
-  onExposeProduct?: (liveId: string, productId: string) => void; exposedProductId?: string | null; exposingLoading?: boolean;
+  onProductChange?: (message: string) => void;
   onUpdateExternalUrl?: (liveId: string, url: string) => Promise<boolean | undefined>;
   onTogglePastInShop?: (liveId: string, show: boolean) => void; pastToggleLoading?: boolean;
   onStart?: () => void; onCouponManage?: () => void; onStreamSetup?: () => void;
@@ -2306,58 +2252,10 @@ function LiveCard({ live, onAction, actionLoading, onDetail, productControls, on
       </div>
 
       {/* ★ 상품 목록 (라이브 중일 때 노출 버튼 포함) */}
-      {live.products.length > 0 && live.status === "LIVE" && onExposeProduct ? (
-        <div className="mt-3 space-y-1.5" data-testid="broadcast-products">
-          {[...live.products]
-            .sort((a: any, b: any) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))
-            .map((lp: any, idx: number) => {
-              const pid = lp.product?.id || lp.productId;
-              const isExposed = exposedProductId === pid;
-              const hasDiscount = lp.livePrice && lp.livePrice < Number(lp.product?.basePrice) && !lp.livePriceIssue;
-              return (
-                <div key={lp.id} className={`flex flex-wrap items-center gap-2 p-2.5 rounded-xl transition-all ${isExposed ? "bg-brand-50 border border-brand-200 ring-1 ring-brand-100" : "bg-gray-50 border border-transparent"}`}>
-                  <HexNumBadge size={24} fontSize={11} className="flex-shrink-0">
-                    {idx + 1}
-                  </HexNumBadge>
-                  {lp.product?.thumbnail ? (
-                    <img src={lp.product.thumbnail} alt="" className="w-9 h-9 rounded-lg object-cover border border-gray-200 flex-shrink-0" />
-                  ) : (
-                    <NoImagePlaceholder className="w-9 h-9 rounded-lg border border-gray-200 flex-shrink-0" />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className="line-clamp-2 break-all text-[13px] font-semibold leading-snug text-gray-800">{lp.product?.name}</p>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 whitespace-nowrap text-xs tabular-nums">
-                      {hasDiscount && <span className="font-bold text-red-600">{formatPrice(Number(lp.livePrice))}</span>}
-                      <span className={hasDiscount ? "text-gray-500 line-through" : "text-gray-600"}>{formatPrice(Number(lp.product?.basePrice))}</span>
-                    </div>
-                    {lp.livePriceIssue && <p className="mt-0.5 text-[11px] font-medium leading-snug text-amber-700">특가 {formatPrice(Number(lp.livePrice))} 미적용 · {lp.livePriceIssue}</p>}
-                  </div>
-                  <div className="flex w-full gap-2 sm:w-auto">
-                    {onToggleVisible && (
-                      <button
-                        onClick={() => onToggleVisible(live.id, pid, lp.isVisible === false)}
-                        disabled={visibleLoading === pid}
-                        title="꺼지면 시청 화면에서 숨기고 이 방송 특가로 팔지 않아요"
-                        className={`h-9 flex-1 sm:flex-none text-xs font-bold px-2 rounded-lg border ${lp.isVisible === false ? "bg-gray-100 border-gray-200 text-gray-600" : "bg-green-50 border-green-200 text-green-700"}`}
-                      >
-                        {visibleLoading === pid ? <Loader2 size={9} className="animate-spin" /> : lp.isVisible === false ? "노출 꺼짐" : "노출 켜짐"}
-                      </button>
-                    )}
-                    <button
-                      onClick={() => onExposeProduct(live.id, pid)}
-                      disabled={exposingLoading || lp.isVisible === false}
-                      className={`h-9 flex-1 sm:flex-none text-xs font-bold px-2 rounded-lg flex items-center justify-center gap-1 transition-all disabled:opacity-40 ${
-                        isExposed
-                          ? "bg-brand-600 text-white shadow-sm hover:bg-brand-700 tone-on"
-                          : "bg-white border border-gray-200 text-gray-500 hover:border-brand-300 hover:text-brand-600"
-                      }`}
-                    >
-                      <Icon name="Eye" size={13} /> {isExposed ? "소개 중" : "지금 소개"}
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+      {live.products.length > 0 && live.status === "LIVE" && onProductChange ? (
+        <div className="mt-3 max-h-[52dvh] overflow-y-auto overscroll-contain">
+          <BroadcastProducts liveId={live.id} rows={live.products} onToggle={onToggleVisible} visibleLoading={visibleLoading}
+            onApplied={(_, __, message) => onProductChange(message)} />
         </div>
       ) : live.products.length > 0 ? (
         <div className="mt-2 flex items-center gap-2.5 overflow-x-auto scrollbar-hide pt-2 pb-1 pl-2 pr-1">

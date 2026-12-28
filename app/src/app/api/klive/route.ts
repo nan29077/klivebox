@@ -79,7 +79,7 @@ export async function GET(req: NextRequest) {
         throw new StudioError("연결된 기기만 사용할 수 있습니다.", 403);
       return json(await salesSnapshot(sellerId, live.id, live.startedAt));
     }
-    if (q.has("setup")) return json(await mobileSetup(a, live?.id));
+    if (q.has("setup")) return json(await mobileSetup(a, live?.id, live?.status === "LIVE"));
     const now = new Date();
     const [shows, devices, pairs, lease, scene, library] = await Promise.all([
       prisma.liveStream.findMany({
@@ -198,7 +198,7 @@ export async function POST(req: NextRequest) {
       { sellerId, deviceId } = a;
     if (action === "connectDirect") return json(await connectDirect(a, b));
     if (action === "switchRoom") return json(await switchRoom(a, b.roomId));
-    if (action === "createShow" || action === "saveProducts") return await saveMobileShow(a, b);
+    if (action === "createShow" || action === "saveProducts" || action === "manageProduct") return await saveMobileShow(a, b);
     if (action === "scene" || action === "library")
       return json(await saveProject(a, b));
     if (action === "take" || action === "resume")

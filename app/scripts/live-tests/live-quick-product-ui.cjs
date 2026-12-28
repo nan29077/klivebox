@@ -14,7 +14,7 @@ const controls = '[data-testid="live-product-controls"]';
 const quick = '[data-testid="quick-live-product"]';
 const shipping = quick + ' [data-testid="live-shipping-field"]';
 const review = quick + ' [data-testid="quick-live-review"]';
-const ordered = 'ol[aria-label="방송 상품 순서"]';
+const ordered = '[role="dialog"] ol[aria-label="방송 상품 순서"]';
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const goto = (page, path) => page.goto(origin + path, { waitUntil: "domcontentloaded", timeout: 120000 });
 
@@ -243,7 +243,11 @@ async function run() {
       }), width + "px 너비 초과");
     }
     await host.click('[aria-label="2번 위로 이동"]');
-    await host.type('[aria-label="2번 방송 특가"]', "79000");
+    await host.$eval(ordered + " li:nth-child(2)", row => [...row.querySelectorAll("button")].find(b => b.innerText.trim() === "가격 수정").click());
+    await host.waitForSelector('[aria-label="방송 특가"]');
+    await host.type('[aria-label="방송 특가"]', "79000");
+    await click(host, "가격 저장");
+    await host.waitForSelector('[aria-label="방송 특가"]', { hidden: true });
     await host.click('[data-testid="quick-product-manage"]');
     const thirdName = "방송 목록 추가 " + tag;
     await fill(host, thirdName, defaults);
@@ -252,12 +256,12 @@ async function run() {
     await click(host, "목록에만 추가");
     await preview(host, thirdName, ["목록에만 추가", "3,000원"]);
     const thirdId = await submit(host, "등록하고 방송에 추가", 3000);
-    assert.equal(await host.$eval('[aria-label="2번 방송 특가"]', el => el.value), "79000");
+    assert.match(await host.$eval(ordered + " li:nth-child(2)", el => el.innerText), /79,000원/);
     const saved = () => db.liveStreamProduct.findMany({ where: { liveStreamId: live.id }, orderBy: { sortOrder: "asc" } });
     let rows = await saved();
     assert.deepEqual(rows.map(r => r.productId), [firstId, secondId, thirdId]);
     assert.deepEqual(rows.filter(r => r.isActive).map(r => r.productId), [secondId]);
-    assert.equal(rows[0].livePrice, null);
+    assert.equal(Number(rows[0].livePrice), 79000);
     await host.click(ordered + ' li:nth-child(2) button[aria-pressed="true"]');
     await click(host, "상품 업데이트");
     await host.waitForSelector(ordered, { hidden: true });
@@ -277,7 +281,8 @@ async function run() {
     await snapshot(host, "watch");
     await host.click(controls + " button:first-child");
     await host.waitForSelector(ordered + " li:nth-child(3)");
-    await host.click(ordered + ' li:nth-child(3) button[aria-pressed="false"]');
+    await host.click(ordered + ' li:nth-child(3) button[title="지금 소개"]');
+    await host.waitForSelector(ordered + ' li:nth-child(3) button[title="소개 종료"]');
     await click(host, "상품 업데이트");
     await host.waitForSelector(ordered, { hidden: true });
     rows = await saved();
@@ -296,9 +301,9 @@ async function run() {
     const fifth = await add(host, { feature: false });
     assert.equal(fifth.status, 200);
     await studio.waitForFunction(tag => {
-      const list = document.querySelector('[data-testid="broadcast-products"]');
-      return list?.children.length === 5 && list.lastElementChild.innerText.includes("점검 상품 " + tag)
-        && list.lastElementChild.firstElementChild.innerText === "5";
+      const items = document.querySelectorAll('[data-testid="broadcast-products"] ol li');
+      return items.length === 5 && items[4].innerText.includes("점검 상품 " + tag)
+        && items[4].innerText.trim().startsWith("5");
     }, { polling: 100, timeout: 20000 }, tag);
     await studio.$eval(controls, el => el.scrollIntoView({ block: "end" }));
     await snapshot(studio, "fifth");
@@ -318,6 +323,7 @@ async function run() {
     throw e;
   } finally {
     await browser?.close();
+    if (live) await db.setting.deleteMany({ where: { key: "live.productHistory." + live.id } });
     if (live) await db.liveStream.deleteMany({ where: { id: live.id, sellerId: seller.id, title: { endsWith: tag } } });
     if (seller) await db.product.deleteMany({ where: { sellerId: seller.id, name: { endsWith: tag } } });
     await db.$disconnect();

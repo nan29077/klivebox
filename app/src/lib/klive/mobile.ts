@@ -7,6 +7,8 @@ import { prisma } from "@/lib/prisma";
 import { getHostSettings, listHostSellers, slotOf, syncChannelOf } from "@/lib/liveChannel";
 import { roomTitleKey } from "@/lib/live/room";
 import { sellerLiveProducts } from "@/lib/live/sellerProducts";
+import { manageProduct } from "@/lib/live/manageProduct";
+import { pastProductRanks } from "@/lib/live/productHistory";
 import { createSellerLive, updateSellerLiveProducts } from "@/lib/live/manage";
 import { invalidateHotCache } from "@/lib/hotCache";
 import { IVS_PLATFORM } from "@/lib/ivsRatesShared";
@@ -36,7 +38,7 @@ export async function mobileRooms(sellerId: string) {
 }
 
 // 전체 상품·소속 셀러는 편집 화면에서만 조회한다. 송출 상태 폴링에 포함하지 않는다.
-export async function mobileSetup(actor: Actor, liveId?: string) {
+export async function mobileSetup(actor: Actor, liveId?: string, isLive = false) {
   if (!actor.deviceId) throw new StudioError("앱에서 로그인해 주세요.", 403);
   const { sellerId } = actor;
   const slot = await slotOf(sellerId);
@@ -46,14 +48,16 @@ export async function mobileSetup(actor: Actor, liveId?: string) {
     sellerLiveProducts(sellerId),
     liveId ? prisma.liveStreamProduct.findMany({
       where: { liveStreamId: liveId, liveStream: { sellerId } }, orderBy: { sortOrder: "asc" },
-      select: { productId: true, isVisible: true, isActive: true, livePrice: true, product: { select: { name: true } } },
+      select: { productId: true, sortOrder: true, isVisible: true, isActive: true, livePrice: true, product: { select: { name: true, basePrice: true } } },
     }) : [],
   ]);
+  const past = liveId && isLive ? await pastProductRanks(prisma, liveId, selected.map(p => p.productId)) : null;
   return {
-    roomId: sellerId, channel: !!slot,
+    roomId: sellerId, isLive, channel: !!slot,
     presenters: presenters.map(p => ({ id: p.sellerId, name: p.shopName, busy: p.liveNow })),
     products: products.map(p => ({ id: p.id, name: p.name, price: p.basePrice })),
     selected: selected.map(p => ({
+      number: p.sortOrder + 1, pastRank: past?.get(p.productId), basePrice: Number(p.product.basePrice),
       id: p.productId, name: p.product.name, visible: p.isVisible, active: p.isActive,
       price: p.livePrice == null ? null : Number(p.livePrice),
     })),
@@ -68,6 +72,12 @@ const original = z.array(z.object({
 export async function saveMobileShow(a: Actor, data: Record<string, unknown>) {
   if (!a.deviceId || data.roomId !== a.sellerId)
     throw new StudioError("방송실을 다시 확인해 주세요.", 409);
+  if (data.action === "manageProduct") {
+    const live = await ownedShow(a.sellerId, data.liveId);
+    const result = await manageProduct(a.sellerId, live.id, data);
+    if (result.ok) notifyStudio(a.sellerId);
+    return result;
+  }
   const ids = productIds.parse(data.productIds);
   let response;
   if (data.action === "createShow") {

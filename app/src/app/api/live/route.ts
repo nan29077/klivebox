@@ -1,3 +1,4 @@
+import { manageProduct } from "@/lib/live/manageProduct";
 import { createSellerLive, updateSellerLiveProducts, parseKstDateTime, scheduledInPast, YOUTUBE_RTMP_URL } from "@/lib/live/manage";
 import {viewerPurchases} from "@/lib/purchaseOverlay";
 import { hasActiveLease } from "@/lib/klive/lease";
@@ -271,6 +272,7 @@ export async function GET(req: NextRequest) {
     if (!live) return NextResponse.json({ error: "라이브를 찾을 수 없습니다." }, { status: 404 });
     // 스트림 키는 송출용 비밀값 — 인증 없는 상세 조회 응답에서 제외
     const { streamKey: _sk1, ...liveSafe } = live;
+    const past = await pastProductRanks(prisma, live.id, live.products.map(p => p.productId));
     const saleStates = searchParams.get("saleStates") === "1"
       ? await liveViewSaleStates(live.sellerId, live.products.map(p => p.productId), live.status)
       : null;
@@ -279,7 +281,7 @@ export async function GET(req: NextRequest) {
         ...liveSafe,
         chatMessages: live.chatMessages.map((m) => ({ ...m, isFacebook: isFacebookMessage(m) })),
         products: live.products.map(p => ({
-          ...p, saleState: saleStates?.get(p.productId),
+          ...p, pastRank: past.get(p.productId), saleState: saleStates?.get(p.productId),
           product: { ...p.product, basePrice: Number(p.product.basePrice), comparePrice: p.product.comparePrice ? Number(p.product.comparePrice) : null },
           livePrice: p.livePrice ? Number(p.livePrice) : null,
         })),
@@ -396,6 +398,9 @@ export async function GET(req: NextRequest) {
   // 예정·진행 방송의 특가 중 지금 규칙에 안 맞아 결제 때 빠지는 것(예: 나중에 들어온 인터넷 최저가로 몰 회원가가 더 낮아짐)을 알려 준다
   const openRows = lives.filter((l) => l.status === "LIVE" || l.status === "SCHEDULED").flatMap((l) => l.products);
   const priceIssues = await livePriceIssues(seller.id, openRows);
+  const history = new Map(await Promise.all(lives.filter(l => l.status === "LIVE").map(async l =>
+    [l.id, await pastProductRanks(prisma, l.id, l.products.map(p => p.productId))] as const)));
+
   // YouTube 연동을 켠 자체 송출 방송: 채팅방과 이어졌는지 함께 알려 준다
   const ytLinkOn = lives.some((l) => l.platform === IVS_PLATFORM && l.status === "LIVE") && (await getSimulcastSetting(seller.id)).enabled;
   return NextResponse.json({
@@ -408,6 +413,7 @@ export async function GET(req: NextRequest) {
       ...(l.platform === IVS_PLATFORM && l.status === "LIVE" ? { ytLink: ytLinkOn, ytChatLinked: ytLinkOn && !!l.ytLiveChatId } : {}),
       products: l.products.map(p => ({
         ...p, product: { ...p.product, basePrice: Number(p.product.basePrice), comparePrice: p.product.comparePrice ? Number(p.product.comparePrice) : null }, livePrice: p.livePrice ? Number(p.livePrice) : null,
+        pastRank: history.get(l.id)?.get(p.productId),
         livePriceIssue: (l.status === "LIVE" || l.status === "SCHEDULED") && p.livePrice ? priceIssues.get(p.productId) ?? null : null,
       })),
     })),
@@ -544,12 +550,13 @@ async function handlePost(req: NextRequest) {
     return NextResponse.json({ live });
   }
 
-  if (action === "update_products") {
+  if (action === "update_products" || action === "manageProduct") {
     // 라이브 중 상품 교체
     const { liveId } = body;
     const owned = await requireLiveOwner(session.user!.id, session.user?.role, liveId);
     if (owned.error) return owned.error;
     { const blocked = await influencerApiBlock(session); if (blocked) return blocked; }
+    if (action === "manageProduct") return manageProduct(owned.sellerId!, liveId, body);
     return updateSellerLiveProducts(owned.sellerId!, body);
   }
 

@@ -29,7 +29,7 @@ async function fixtures() {
   await db.kliveboxAgencyAccount.create({ data: { agencyId: agency, userId: agency, status: "APPROVED" } });
   await db.sellerProfile.create({ data: { id: presenter, userId: presenter, slug: presenter, shopName: tag, isApproved: true, middleAdminId: partner } });
   await db.mallSellerTag.create({ data: { userId: presenter, agencyId: agency } });
-  await db.product.create({ data: { id: product, name: tag, slug: product, sellerId: presenter, basePrice: 13000, saleChannel: "LIVE", isActive: true, isApproved: true } });
+  await db.product.create({ data: { id: product, name: tag, slug: product, sellerId: presenter, basePrice: 13000, supplyPrice: 7000, priceModel: "SUPPLY", saleChannel: "LIVE", isActive: true, isApproved: true } });
 }
 
 async function test(id) {
@@ -87,7 +87,27 @@ async function test(id) {
     assert.equal(mobile.shows[0].externalUrl, undefined);
     assert.equal(mobile.shows[0].canConnect, false);
     assert.equal((await api(token)).shows.some(s => s.id === external.id), false);
-    await api(token, null, "?setup&liveId=" + external.id);
+    const setup = () => api(token, null, "?setup&liveId=" + external.id);
+    assert.equal((await setup()).isLive, true);
+    const add = { action: "manageProduct", roomId, liveId: external.id, productId: product,
+      number: 0, current: "", previousPrice: null, intent: "feature" };
+    await api(token, { ...add, roomId: "wrong" }, "", 409);
+    await api(token, { ...add, liveId }, "", 409);
+    const added = await api(token, add);
+    assert.equal(added.number, 1);
+    assert.equal(added.current, product);
+    await api(token, add, "", 409);
+    const price = { ...add, number: 1, current: product, intent: "price", price: 11000 };
+    await api(token, { ...price, price: 14000 }, "", 400);
+    if (host) await api(token, { ...price, price: 5000 }, "", 400);
+    assert.equal((await api(token, price)).price, 11000);
+    await api(token, price, "", 409);
+    const row = (await setup()).selected[0];
+    assert.deepEqual([row.active, row.number, row.basePrice, row.price], [true, 1, 13000, 11000]);
+    await api(token, { ...add, number: 1, current: product, previousPrice: 11000, intent: "stop" });
+    assert.equal((await setup()).selected[0].pastRank, 0);
+    await api(token, { ...price, intent: "priceAndFeature", current: "", previousPrice: 11000, price: null });
+    assert.equal((await setup()).selected[0].price, null);
     await api(token, { action: "take", liveId: external.id }, "", 404);
     await api(token, { action: "connectDirect", liveId: external.id, roomId }, "", 409);
     if(host) {
@@ -97,6 +117,7 @@ async function test(id) {
       await api(again.access, { action: "logout" });
     }
   } finally {
+    await db.setting.deleteMany({ where: { key: "live.productHistory." + external.id } });
     await db.liveStream.deleteMany({ where: { id: external.id, sellerId: roomId, title: tag } });
   }
   await api(token, { action: "logout" });

@@ -1,5 +1,5 @@
 const { databaseUrl } = require("../klivebox-sim-guard.cjs");
-// node --env-file=.env scripts/live-tests/watch-products-ui.cjs
+// node --env-file=.env scripts/live-tests/watch-products-ui.cjs (송출자 검증은 --host 추가)
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const puppeteer = require("puppeteer");
@@ -43,7 +43,6 @@ async function prepare(tx) {
   }
   const live = await tx.liveStream.create({data:{
     sellerId,shareCode:run,title:"오늘의 뷰티 라이브",status:"LIVE",startedAt:new Date(),
-    chatMessages:{create:{nickname:"진행자",message:"오늘 소개할 상품을 확인해 주세요."}},
     platform:"YOUTUBE",externalUrl:"https://youtu.be/localtest01",
     products:{create:products.slice(0,9).map((productId,sortOrder)=>({
       productId,sortOrder,isActive:sortOrder===0,isVisible:sortOrder!==4,livePrice:sortOrder===0?16500:null,
@@ -68,11 +67,102 @@ async function cleanup({owner,buyer,products,live,scheduled,sellerId}) {
   ]);
 }
 
+async function checkHost(page, {products, live, scheduled}) {
+  const row = n => '[data-host-product="'+products[n-1]+'"]';
+  const list = '[role="dialog"] [data-testid="broadcast-products"]';
+  const query = list + " input";
+  const field = '[aria-label="방송 특가"]';
+  const shot = async label => {
+    await pause(350);
+    await page.screenshot({path:output+"/host-"+label+".png"});
+  };
+  async function click(label, scope = "body") {
+    const button = await page.waitForFunction((scope,label) =>
+      [...document.querySelectorAll(scope+" button")].find(b=>b.offsetWidth && !b.disabled && b.innerText.trim()===label),
+      {}, scope,label);
+    await button.asElement().click();
+  }
+  async function type(selector,value) {
+    const input = await page.waitForSelector(selector,{visible:true});
+    await input.focus();
+    await input.evaluate(el=>el.select());
+    await page.keyboard.press("Backspace");
+    if(value) await page.keyboard.sendCharacter(value);
+  }
+  const search = text => type(query,text);
+  const active = n => page.waitForSelector(row(n)+' button[title="소개 종료"]:enabled');
+  const open = async (width,height) => {
+    await page.setViewport({width,height,isMobile:width<1024,hasTouch:width<1024});
+    await page.goto(base+"/live/"+run+"/watch",{waitUntil:"domcontentloaded",timeout:90000});
+    await click("상품번호 관리",'[data-testid="live-product-controls"]');
+    await page.waitForSelector(list+" "+row(1));
+  };
+  page.setDefaultTimeout(90000);
+  await open(390,844);
+  for(const width of [320,390,430]){
+    await page.setViewport({width,height:width===320?640:844,isMobile:true,hasTouch:true});
+    await shot(width);
+    assert(await page.$eval(list,el=>[el,...el.querySelectorAll("li,button")].every(e=>e.scrollWidth<=e.clientWidth+1)),width+"px 초과");
+  }
+  for(const term of ["7","#7","7번","틴트"]){
+    await search(term);
+    await page.waitForSelector(row(7));
+    assert.equal((await page.$$(list+" li")).length,1);
+  }
+  await click("지금 소개",row(7));
+  await active(7);
+  await search("");
+  await click("지난 상품",list);
+  await page.waitForSelector(row(1));
+  assert.equal((await page.$$(list+" li")).length,1);
+  await click("전체",list);
+  assert(await page.$eval(row(5)+' button[title="지금 소개"]',el=>el.disabled));
+  await search("1번");
+  await page.setViewport({width:320,height:640,isMobile:true,hasTouch:true});
+  await click("가격 수정",row(1));
+  await type(field,"30000");
+  await click("저장 후 바로 소개");
+  await page.waitForSelector('[role="dialog"] [role="alert"]');
+  await type(field,"15000");
+  await page.waitForFunction(()=>!document.body.innerText.includes("7번 상품을 소개하고 있어요."));
+  await shot("price");
+  assert(await page.$eval(field,el=>{const dlg=el.closest('[role="dialog"]');return dlg.scrollWidth<=dlg.clientWidth;}));
+  await click("저장 후 바로 소개");
+  await active(1);
+  assert.equal(await page.$eval(query,el=>el.value),"1번");
+  const read = async () => db.liveStreamProduct.findMany({where:{liveStreamId:live.id},orderBy:{sortOrder:"asc"}});
+  assert.equal(Number((await read())[0].livePrice),15000);
+  await click("가격 수정",row(1));
+  await type(field,"14000");
+  await click("가격 저장");
+  await page.waitForSelector(field,{hidden:true});
+  assert.equal(Number((await read())[0].livePrice),14000);
+  assert.equal(Number((await db.product.findUniqueOrThrow({where:{id:products[0]}})).basePrice),22000);
+  assert.equal((await db.liveStreamProduct.findFirstOrThrow({where:{liveStreamId:scheduled.id,productId:products[0]}})).livePrice,null);
+  await search("저그");
+  await click("추가 후 소개",list);
+  await active(10);
+  assert.deepEqual((await read()).map(r=>r.productId),products);
+  await open(1440,940);
+  await active(10);
+  await shot("pc");
+  await click("지난 상품",list);
+  assert.deepEqual(await page.$$eval(list+" li",els=>els.map(el=>el.dataset.hostProduct)),[products[0],products[6]]);
+  await click("지금 소개",row(7));
+  await page.waitForSelector(row(10));
+  await click("소개 중",list);
+  await active(7);
+  await click("소개 종료",row(7));
+  await page.waitForSelector(row(7),{hidden:true});
+  assert(!(await read()).some(r=>r.isActive));
+  console.log("송출자 검색·소개·이력·가격 변경·오류 차단·다른 회차 보호·보유 상품 추가 및 모바일·PC 통과");
+}
+
 async function check(page,{owner,buyer,products,live,scheduled}) {
   const {encode} = await import("next-auth/jwt");
   const name = "klivebox.session";
   const token = u => encode({secret:process.env.AUTH_SECRET,salt:name,token:{
-    sub:u.id,role:u.role,email:u.email,name:u.name,mfaVerified:true,
+    sub:u.id,role:u.role,email:u.email,name:u.name,mfaVerified:true,sellerSlug:u.role==="SELLER"?run:null,
   }});
   const cookie = name+"="+await token(owner);
   async function change(action,body) {
@@ -83,9 +173,8 @@ async function check(page,{owner,buyer,products,live,scheduled}) {
   const feature = n => change("switch_product",{productId:products[n-1]});
   const scheduledDetail = async () => (await (await fetch(base+"/api/live?mode=detail&code="+scheduled.shareCode)).json()).live;
   assert.equal((await scheduledDetail()).products.find(p=>p.productId===products[9]).saleState,"WAIT");
-  await feature(7);
-  await feature(1);
-  await page.setCookie({name,value:await token(buyer),url:base,httpOnly:true});
+  const host = process.argv.includes("--host");
+  await page.setCookie({name,value:await token(host ? owner : buyer),url:base,httpOnly:true});
   await page.setRequestInterception(true);
   let cartPosts = 0;
   const forbidden = [];
@@ -107,6 +196,15 @@ async function check(page,{owner,buyer,products,live,scheduled}) {
   });
   page.setDefaultTimeout(45000);
   page.on("pageerror",e=>console.error("화면 오류",e.message));
+  if (host) {
+    const access = await fetch(base+"/api/live?mode=product_access&liveId="+live.id,{headers:{cookie}});
+    assert.equal((await access.json()).canManage,true);
+    await checkHost(page,{products,live,scheduled});
+    assert.deepEqual(forbidden,[]);
+    return;
+  }
+  await feature(7);
+  await feature(1);
   const shot = async label => {console.log(label);await page.waitForFunction(()=>[...document.querySelectorAll("[data-product-id] img")].every(i=>i.naturalWidth>0));await pause(400);await page.screenshot({path:output+"/"+label+".png"});};
   const view = (width,height) => page.setViewport({width,height,isMobile:width<1024,hasTouch:width<1024});
   const row = n => '[data-product-id="'+products[n-1]+'"]';
@@ -133,6 +231,10 @@ async function check(page,{owner,buyer,products,live,scheduled}) {
   await page.goto(base+"/live/"+run+"/watch",{waitUntil:"domcontentloaded"});
   await open();
   await count(8);
+  // 시청자는 입장 이후 채팅만 본다. 개발 서버가 느릴 때도 실제 입장 뒤에 테스트 메시지를 넣는다.
+  await db.liveStream.update({where:{id:live.id},data:{
+    chatMessages:{create:{nickname:"진행자",message:"오늘 소개할 상품을 확인해 주세요."}},
+  }});
   assert.equal(await page.$(row(5)),null);
   for(const n of [2,6]) assert(await page.$(cart(n)+":disabled") && await page.$(buy(n)+":disabled"));
   await shot("390-list");

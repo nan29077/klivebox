@@ -168,6 +168,27 @@ class StudioController(private val app:Application):AndroidViewModel(app){
         setupError=""
         setup=data.put("liveId",liveId)
     }
+    fun manageProduct(productId:String, intent:String, price:Long?, applied:(JSONObject)->Unit)=task{
+        val data=setup?:return@task
+        val selected=data.getJSONArray("selected").objects()
+        val row=selected.firstOrNull{it.getString("id")==productId}
+        val current=selected.firstOrNull{it.optBoolean("active")}?.getString("id").orEmpty()
+        setupError=""
+        try {
+            val result=api.post("manageProduct",
+                "roomId" to data.getString("roomId"), "liveId" to data.getString("liveId"),
+                "intent" to intent, "current" to current, "productId" to productId,
+                "number" to (row?.optInt("number") ?: 0),
+                "previousPrice" to (row?.opt("price") ?: JSONObject.NULL),
+                "price" to if(intent=="price" || intent=="priceAndFeature") price ?: JSONObject.NULL else null)
+            if(setup===data)applied(result)
+        }catch(e:ApiFailure){
+            if(e.status==401){setup=null;throw e}
+            setupError=e.message?:"상품 변경에 실패했어요."
+        }catch(e:java.io.IOException){
+            setupError="연결을 확인하고 상품 관리를 다시 열어 주세요."
+        }
+    }
     fun saveShow(title:String,presenter:String,products:List<String>)=task{
         val data=setup?:return@task
         val liveId=data.getString("liveId")
