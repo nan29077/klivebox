@@ -229,6 +229,11 @@
   .inquiry[data-landing-inquiry]>button{padding:0;gap:0;font-size:0;border-radius:50%;width:44px;height:44px;justify-content:center}
   .inquiry[data-landing-inquiry]>button svg{width:21px;height:21px}
 }
+/* PC는 상단 메뉴로 충분하므로 하단 메뉴와 그 자리를 없앤다. 휴대폰·태블릿(터치)은 유지한다. */
+@media(min-width:1200px),(min-width:761px) and (min-aspect-ratio:4/5) and (hover:hover) and (pointer:fine){
+  .frame{--dock:0px}
+  .dock{display:none}
+}
 @media(prefers-reduced-motion:reduce){
   .frame .art,.frame .copy>div,.frame .cta,.frame .pager i{transition:none!important;animation:none;transform:none!important}
 }
