@@ -257,7 +257,7 @@ async function check(page,{owner,buyer,products,live,scheduled}) {
   await feature(1);
   await page.waitForFunction(s=>document.querySelector(s)?.innerText.includes("세럼"),{},featured);
   await page.$eval(results,e=>{e.scrollTop=0;});
-  for(const [w,h] of [[320,640],[430,932],[1440,950]]) {
+  for(const [w,h] of [[320,640],[390,844],[430,932],[1440,950]]) {
     await view(w,h);
     if(w>1000) await page.reload({waitUntil:"domcontentloaded"});
     await wait(buy(1));
@@ -265,10 +265,20 @@ async function check(page,{owner,buyer,products,live,scheduled}) {
     const rect = async s => page.$eval(s,el=>el.getBoundingClientRect().toJSON());
     const a = await rect(cart(1)), b = await rect(buy(1));
     assert(a.right<=b.left && b.right<=w && a.top===b.top);
-    await shot(w+"-list");
-    if(w===320){
+    if(w!==390) await shot(w+"-list");
+    if(w<1024){
+      await page.waitForFunction(()=>!document.body.innerText.includes("장바구니에 담았어요."));
       await page.click('[aria-label="상품 목록 닫기"]');
-      await shot("320-featured");
+      const account = 'header[aria-label="라이브 방송 메뉴"] a span[title]';
+      await wait(account);
+      await page.evaluate(()=>document.fonts.ready);
+      const oneLine = await page.$eval(account,el=>{
+        const css = getComputedStyle(el);
+        return el.textContent==="라이브 스튜디오" && el.clientWidth>0 && el.scrollWidth<=el.clientWidth &&
+          el.clientHeight<=Math.ceil(parseFloat(css.lineHeight)) && css.whiteSpace==="nowrap" && css.textOverflow==="ellipsis";
+      });
+      assert(oneLine,w+"px 계정 이름이 줄바꿈이나 잘림 없이 한 줄로 보여야 합니다.");
+      await shot(w+"-featured");
       await open();
     }
   }

@@ -216,21 +216,21 @@ export default function MobileImmersiveComponent({
           className={`relative shrink-0 [&_button]:pointer-events-auto [&_a]:pointer-events-auto px-3 pb-2 bg-gradient-to-b from-black/60 to-transparent text-white ${hideOverlay ? "hidden" : ""}`}
           style={{ paddingTop: "max(0.5rem, env(safe-area-inset-top))" }}
         >
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 max-[360px]:gap-1.5">
             <button type="button" onClick={onBack} aria-label="뒤로 가기" className={headerIconClass}>
               <ArrowLeft size={17} />
             </button>
             <Link href={`/shop/${seller?.slug}`} className="flex min-w-0 flex-1 items-center gap-1.5">
               <LiveSellerAvatar seller={seller} appear={presenter} className="h-9 w-9 shrink-0 ring-2 ring-white/60" />
               <div className="min-w-0 leading-tight drop-shadow">
-                <span className="line-clamp-2 break-words text-[13px] font-bold" title={roomName}>{roomName}</span>
+                <span className="block truncate text-[13px] font-bold" title={roomName}>{roomName}</span>
                 {presenter && <span className="block truncate text-[11px] font-medium text-blue-100" data-testid="appear-seller-chip">진행 {presenter.shopName}</span>}
                 {seller?.fanCount != null && (
                   <span className="block truncate text-[10px] tabular-nums text-white/85" aria-label={`전체 팬 ${seller.fanCount.toLocaleString("ko-KR")}명`}>전체 팬 {fmt(seller.fanCount)}명</span>
                 )}
               </div>
             </Link>
-            <div className="flex shrink-0 items-center gap-1 whitespace-nowrap [&>button]:h-8">
+            <div className="flex shrink-0 items-center gap-1 whitespace-nowrap [&>button]:h-8 max-[360px]:[&>button>svg]:hidden max-[360px]:[&>button]:!px-2">
               {subscribeSlot}
               <button
                 type="button"
