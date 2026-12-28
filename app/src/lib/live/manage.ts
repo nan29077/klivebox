@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { integrationNotReady } from "@/lib/integrations";
 import { liveProductProblemMessage } from "@/lib/productAccess";
 import { lockLiveProducts } from "@/lib/live/productLock";
+import { rememberFeatured } from "@/lib/live/productHistory";
 import { notifyLiveProducts } from "@/lib/live/productEvents";
 import { livePriceInputProblem, livePriceToSave, hasLivePriceInput } from "@/lib/live/priceServer";
 import { prisma } from "@/lib/prisma";
@@ -272,6 +273,10 @@ export async function updateSellerLiveProducts(sellerId: string, body: Record<st
       return NextResponse.json({ error: "노출을 켠 방송 상품만 소개할 수 있어요." }, { status: 400 });
     }
     const activeId = feature === undefined ? existing.find(row => row.isActive)?.productId : feature;
+    const current = existing.find(row => row.isActive && row.isVisible);
+    if (status === "LIVE" && current && (current.productId !== activeId || !ids.includes(current.productId) || !visibleOf(current.productId))) {
+      await rememberFeatured(tx, liveId);
+    }
     await tx.liveStreamProduct.deleteMany({ where: { liveStreamId: liveId, productId: { notIn: ids } } });
     await Promise.all(ids.map((pid, idx) => {
       const vis = visibleOf(pid);

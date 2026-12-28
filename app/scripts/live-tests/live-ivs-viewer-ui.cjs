@@ -351,14 +351,14 @@ async function run() {
     ok("[m] 방송 상품 바 장바구니 담기 → 위쪽 장바구니 숫자 바로 1");
     // 상품 목록에서 상품을 누르면 구매 창 → 장바구니 버튼이 있어야 함
     await page.evaluate(() => [...document.querySelectorAll("p")].find(p => p.offsetWidth && p.textContent.includes("자체 송출 시험 상품")).click());
-    await page.waitForFunction(() => [...document.querySelectorAll('[role="button"]')].some(b => b.offsetWidth && b.textContent.includes("자체 송출 시험 상품")));
+    await visible('[data-testid="live-list-cart"]');
     await snap("m-5-product-list");
     // 목록에서 바로 [담기]
     await clickVisible('[data-testid="live-list-cart"]');
     await cartAnswer(page, true, "자체 송출 시험 상품");
     await page.waitForFunction(() => [...document.querySelectorAll('[aria-label="장바구니"] span')].some(s => s.offsetWidth && s.textContent.trim() === "2"));
     ok("[m] 라이브 상품 목록의 [담기] → 숫자 바로 2");
-    await page.evaluate(() => [...document.querySelectorAll('[role="button"]')].find(b => b.offsetWidth && b.textContent.includes("옵션 있는 시험 상품")).click());
+    await clickVisible(`[data-product-id="${variantProduct.id}"] [data-testid="live-list-buy"]`);
     const frameHandle = await page.waitForSelector('iframe[title="상품 상세"]');
     const frame = await frameHandle.contentFrame();
     await frame.waitForFunction(() => [...document.querySelectorAll("button")].some(b => b.offsetWidth && b.textContent.trim() === "장바구니"), { timeout: 120000 });
@@ -382,8 +382,8 @@ async function run() {
     await lobby.close();
     ok("상품 두 종류 총 세 개, 모바일 대문 실시간 반영과 PC 대문 재입장 수량 일치");
     ok("[m] 상품 목록 → 구매 창에 장바구니 버튼 있음 → 옵션 고르고 담으면 방송 화면 숫자 바로 3");
-    await page.evaluate(() => [...document.querySelectorAll("button")].find(b => b.offsetWidth && b.querySelector("svg") && b.parentElement?.textContent?.includes("옵션 있는 시험 상품") && b.className.includes("rounded-full bg-gray-100"))?.click());
-    await page.keyboard.press("Escape");
+    await page.waitForSelector('iframe[title="상품 상세"]', { hidden: true });
+    await visible('[data-testid="live-list-buy"]');
     await page.goto(origin + "/live/" + tag + "/watch", { waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => [...document.querySelectorAll('[aria-label="장바구니"] span')].some(s => s.offsetWidth && s.textContent.trim() === "3"));
     ok("[m] 다시 들어와도 장바구니 숫자 3 (들어오자마자 읽음)");
@@ -426,7 +426,7 @@ async function run() {
     await page.setViewport({ width: 1366, height: 860 });
     await page.goto(origin + "/live/" + tag + "/watch", { waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => [...document.querySelectorAll("*")].some(el => el.offsetWidth && el.children.length === 0 && el.textContent === "자체 송출 시험 상품"));
-    await page.evaluate(() => { const el = [...document.querySelectorAll("div[class*='cursor-pointer']")].find(d => d.offsetWidth && d.textContent.includes("자체 송출 시험 상품")); el.click(); });
+    await clickVisible(`[data-product-id="${product.id}"] [data-testid="live-list-buy"]`);
     await page.waitForFunction(() => [...document.querySelectorAll("button")].some(b => b.offsetWidth && b.textContent.trim() === "장바구니"));
     await snap("pc-4-product-modal");
     await page.evaluate(() => [...document.querySelectorAll("button")].find(b => b.offsetWidth && b.textContent.trim() === "장바구니").click());

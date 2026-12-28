@@ -16,7 +16,8 @@ import {
   ExternalLink, Clock, Gamepad2, Minimize2,
   EyeOff, Bell,
 } from "lucide-react";
-import { LiveProductActions, liveSaleLabel, type PCDirectorSuiteProps } from "./PCDirectorSuiteComponent";
+import type { PCDirectorSuiteProps } from "./PCDirectorSuiteComponent";
+import { LiveProductActions, liveSaleLabel } from "./LiveProductList";
 import { LiveHeart, PlaybackControls, WaitingForVideo } from "./WatchControls";
 import NoSignalScreen from "./NoSignalScreen";
 import { useChatAutoScroll } from "@/lib/useChatAutoScroll";
@@ -91,7 +92,7 @@ export default function MobileImmersiveComponent({
   stageOverlay,
 }: MobileImmersiveProps) {
   const [chatInput, setChatInput] = useState("");
-  const [productImgErr, setProductImgErr] = useState(false);
+  const [failedThumbnail, setFailedThumbnail] = useState<string | null>(null);
   const localIframeRef = useRef<HTMLIFrameElement>(null);
   const frameRef = iframeRef ?? localIframeRef;
   // 영상 위 채팅: 손가락으로 위아래로 끌어 지난 채팅을 볼 수 있고, 읽는 중에는 아래로 끌어내리지 않는다
@@ -366,12 +367,12 @@ export default function MobileImmersiveComponent({
             onClick={onOpenMobilePurchase}
           >
             <div className="flex-shrink-0 relative">
-              {(exposedProduct.product.thumbnail && !productImgErr)
+              {(exposedProduct.product.thumbnail && exposedProduct.product.thumbnail !== failedThumbnail)
                 ? <img
                     src={nameCardDisplaySrc(getImageUrl(exposedProduct.product.thumbnail))}
                     alt=""
                     className="w-11 h-11 rounded-lg object-cover border border-gray-100"
-                    onError={() => setProductImgErr(true)}
+                    onError={() => setFailedThumbnail(exposedProduct.product.thumbnail)}
                   />
                 : <div className="w-11 h-11 rounded-lg bg-gray-100 flex items-center justify-center"><Package size={14} className="text-gray-300" /></div>
               }

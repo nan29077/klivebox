@@ -316,6 +316,7 @@ export default async function ProductDetailPage({
     </div>
   );
 
+  const liveSheet = fromLive && embedded && !!liveIdFromUrl;
   const withPurchase = (detailBody: React.ReactNode, intro?:React.ReactNode) => catalogView ? (
     <>
       {intro}
@@ -329,6 +330,7 @@ export default async function ProductDetailPage({
     </>
   ) : (
     <ProductBuySection
+      liveSheet={liveSheet}
       intro={intro}
       productId={product.id}
       basePrice={displayPrice}
@@ -458,10 +460,10 @@ export default async function ProductDetailPage({
           </dl>
         </div>
     );
+    const gallery = photos.length > 0 && <ProductImageGallery images={photos} productName={product.name} />;
     return (
       <div className="bg-white text-slate-900 [overflow-wrap:anywhere]" data-product-detail data-testid="voice-product-detail" data-voice-product={hideChrome ? "embedded" : "page"}>
         {header}
-        {photos.length > 0 && <ProductImageGallery images={photos} productName={product.name} />}
         {withPurchase(
           <div className="divide-y divide-slate-100 bg-white px-4 sm:px-6">
             {(product.description?.trim() || product.detailContent?.trim()) && (
@@ -487,7 +489,8 @@ export default async function ProductDetailPage({
                 {refundPolicy && <RefundPolicyBlock text={refundPolicy} />}
               </details>
             )}
-          </div>,intro
+          </div>,
+          <>{gallery}{intro}</>
         )}
       </div>
     );
@@ -542,9 +545,8 @@ export default async function ProductDetailPage({
     </>
   );
 
-  return (
-    <div className="animate-fade-in bg-white" data-product-detail>
-      {header}
+  const overview = (
+    <>
 
       {/* ── Product Images Gallery (Client Component) ── */}
       <ProductImageGallery images={allImages} productName={product.name} />
@@ -604,7 +606,13 @@ export default async function ProductDetailPage({
 
       <div className="h-2 bg-gray-50" />
 
-      {withPurchase(detailBody)}
+    </>
+  );
+
+  return (
+    <div className="animate-fade-in bg-white" data-product-detail>
+      {header}
+      {withPurchase(detailBody, overview)}
     </div>
   );
 }

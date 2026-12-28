@@ -4,6 +4,7 @@ import { transactionWithRetry } from "@/lib/txRetry";
 import { invalidateHotCache } from "@/lib/hotCache";
 import { notifyLiveProducts } from "@/lib/live/productEvents";
 import { lockLiveProducts } from "@/lib/live/productLock";
+import { rememberFeatured } from "@/lib/live/productHistory";
 import { ProductInputError, checkProductName, parsePositivePrice, parseStock } from "@/lib/productInput";
 import { listLiveOnlyProducts } from "@/lib/live/liveOnlyProduct";
 import { lockManualLive, readManualState } from "@/lib/live/manualLive";
@@ -107,7 +108,10 @@ export async function POST(req: NextRequest) {
         });
       } else {
         const { _max } = await tx.liveStreamProduct.aggregate({ where: { liveStreamId: liveId }, _max: { sortOrder: true } });
-        if (featured) await tx.liveStreamProduct.updateMany({ where: { liveStreamId: liveId, isActive: true }, data: { isActive: false } });
+        if (featured) {
+          await rememberFeatured(tx, liveId);
+          await tx.liveStreamProduct.updateMany({ where: { liveStreamId: liveId, isActive: true }, data: { isActive: false } });
+        }
         await tx.liveStreamProduct.create({
           data: { liveStreamId: liveId, productId: created.id, sortOrder: (_max.sortOrder ?? -1) + 1, isVisible: true, isActive: featured },
         });

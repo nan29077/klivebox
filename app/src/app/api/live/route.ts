@@ -12,6 +12,7 @@ import { endManualLiveTx } from "@/lib/live/manualLive";
 import { parseLiveSiteSettings } from "@/lib/liveSiteSettings";
 import { LIVE_PRICE_GRACE_MINUTES, livePriceWindowOpen, shownLivePrice } from "@/lib/live/price";
 import { lockLiveProducts } from "@/lib/live/productLock";
+import { rememberFeatured, historyKey, pastProductRanks } from "@/lib/live/productHistory";
 import { liveProductEvents, notifyLiveProducts, publishLivePause, recentChatEffects } from "@/lib/live/productEvents";
 import { viewerLivePrices, livePriceIssues } from "@/lib/live/priceServer";
 import { getSimulcastSetting, startSimulcast } from "@/lib/simulcast";
@@ -102,13 +103,14 @@ async function loadLiveDetail(code: string) {
     ? new Date(live.endedAt.getTime() + LIVE_PRICE_GRACE_MINUTES * 60_000)
     : null;
   // 상품 가격·재고, 채널, 채팅 설정은 서로 기다리지 않고 읽는다.
-  const [viewerPrices, saleStates, channels, roomTitle, chatState] = await Promise.all([
+  const [viewerPrices, saleStates, channels, roomTitle, chatState, pastRanks] = await Promise.all([
     live.status === "ENDED" && !priceGraceUntil ? null
       : viewerLivePrices({ sellerId: live.sellerId, status: priceGraceUntil ? "LIVE" : live.status }, live.products.map(p => ({ productId: p.productId, livePrice: p.livePrice }))),
     liveViewSaleStates(live.sellerId, live.products.map(p => p.productId), live.status),
     channelLiveInfo([{ id: live.id, sellerId: live.sellerId }]).catch(() => new Map<string, ChannelLiveInfo>()),
     readRoomTitle(live.sellerId),
     live.status === "LIVE" ? publicChatState(live.id) : null,
+    pastProductRanks(prisma, live.id, live.products.map(p => p.productId)),
   ]);
   const chInfo = channels.get(live.id) ?? null;
   const chRoot = chInfo && chInfo.root.id !== live.sellerId
@@ -154,6 +156,8 @@ async function loadLiveDetail(code: string) {
     channelName: chInfo ? chInfo.root.shopName : null,
     products: live.products.map(p => ({
       ...p,
+      isActive: live.status === "LIVE" && p.isActive,
+      pastRank: live.status === "ENDED" && p.isActive ? -1 : pastRanks.get(p.productId),
       product: { ...p.product, hasVariants: p.product._count.variants > 0, shippingFee: Number(p.product.shippingFee), freeShippingThreshold: p.product.freeShippingThreshold == null ? null : Number(p.product.freeShippingThreshold), basePrice: Number(p.product.basePrice), comparePrice: p.product.comparePrice ? Number(p.product.comparePrice) : null },
       livePrice: viewerPrices ? (viewerPrices.get(p.productId)?.livePrice ?? null) : (p.livePrice ? Number(p.livePrice) : null),
       upcomingLivePrice: viewerPrices ? (viewerPrices.get(p.productId)?.upcomingLivePrice ?? null) : null,
@@ -558,6 +562,7 @@ async function handlePost(req: NextRequest) {
     const result = await prisma.$transaction(async tx => {
       const status = await lockLiveProducts(tx, body.liveId, owned.sellerId!);
       if (status !== "LIVE" && status !== "SCHEDULED") return null;
+      if (status === "LIVE" && !vis) await rememberFeatured(tx, body.liveId, String(body.productId ?? ""));
       return tx.liveStreamProduct.updateMany({
         where: { liveStreamId: body.liveId, productId: String(body.productId ?? "") },
         data: vis ? { isVisible: true } : { isVisible: false, isActive: false },
@@ -664,6 +669,7 @@ async function handlePost(req: NextRequest) {
       }) : null;
       if (body.productId && !target) return NextResponse.json({ error: "방송에 없는 상품이에요." }, { status: 404 });
       if (target && !target.isVisible) return NextResponse.json({ error: "노출이 꺼진 상품이에요. 노출을 먼저 켜 주세요." }, { status: 400 });
+      await rememberFeatured(tx, liveStreamId);
       await tx.liveStreamProduct.updateMany({ where: { liveStreamId, isActive: true }, data: { isActive: false } });
       if (target) await tx.liveStreamProduct.update({ where: { id: target.id }, data: { isActive: true } });
       return NextResponse.json({ success: true });
@@ -885,6 +891,7 @@ async function handlePost(req: NextRequest) {
     await prisma.liveChatMessage.deleteMany({ where: { liveStreamId: body.liveId } });
     await prisma.liveStreamProduct.deleteMany({ where: { liveStreamId: body.liveId } });
     await prisma.liveStream.delete({ where: { id: body.liveId } });
+    await prisma.setting.deleteMany({ where: { key: historyKey(body.liveId) } });
     return NextResponse.json({ success: true });
   }
 

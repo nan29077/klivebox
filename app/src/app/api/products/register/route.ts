@@ -11,6 +11,7 @@ import { ProductInputError, checkProductName, parseOptionGroups, parsePositivePr
 import { partnerPendingResponse } from "@/lib/partnerSignup";
 import { checkLivePrice } from "@/lib/live/price";
 import { lockLiveProducts } from "@/lib/live/productLock";
+import { rememberFeatured } from "@/lib/live/productHistory";
 import { notifyLiveProducts } from "@/lib/live/productEvents";
 import { sellerShippingDefaults } from "@/lib/live/liveOnlyProduct";
 import { liveShippingData, parseLiveShipping } from "@/lib/live/liveShipping";
@@ -393,6 +394,7 @@ export async function POST(req: NextRequest) {
           const liveStreamId = target.liveId;
           const { _max } = await tx.liveStreamProduct.aggregate({ where: { liveStreamId }, _max: { sortOrder: true } });
           if (target.feature) {
+            await rememberFeatured(tx, liveStreamId);
             await tx.liveStreamProduct.updateMany({ where: { liveStreamId, isActive: true }, data: { isActive: false } });
           }
           await tx.liveStreamProduct.create({

@@ -3,8 +3,7 @@ import { nameCardDisplaySrc } from "@/lib/live/nameCardShared";
 import WatchGame from "@/components/games/WatchGame";
 
 import { liveScheduleText } from "@/lib/live/scheduleText";
-import { shippingLabel } from "@/lib/shipping";
-import type { LiveSaleState } from "@/lib/productAccess";
+import LiveProductList, { LiveProductActions, liveSaleLabel } from "./LiveProductList";
 import LiveSellerAvatar from "@/components/live/LiveSellerAvatar";
 
 import NoImagePlaceholder from "@/components/shared/NoImagePlaceholder";
@@ -92,50 +91,6 @@ export interface PCDirectorSuiteProps {
 
 // "chat" 탭 제거
 type RailTab = "products" | "coupon" | "intro" | "benefits";
-
-/** 시청 화면의 소개 바, 상품 목록과 장바구니에 같은 판매 상태를 표시한다. */
-export function liveSaleLabel(state?: LiveSaleState) {
-  if (state === "SOLD_OUT") return "품절";
-  if (state === "WAIT") return "방송 시작 후 구매";
-  if (state === "ENDED") return "판매 종료";
-  return null;
-}
-
-export function LiveProductActions({
-  productId, saleState, onAddToCart, onBuyClick, cartLoading, list = false, dark = false,
-}: Pick<PCDirectorSuiteProps, "onAddToCart" | "onBuyClick" | "cartLoading"> & {
-  productId: string; saleState?: LiveSaleState; list?: boolean; dark?: boolean;
-}) {
-  const blocked = !!liveSaleLabel(saleState);
-  const size = list ? "h-10 px-3 text-xs" : "h-11 px-2.5 text-xs lg:px-4 lg:text-sm";
-  const button = `inline-flex items-center justify-center gap-1 whitespace-nowrap rounded-lg font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${size}`;
-  return (
-    <div className={`flex shrink-0 gap-1.5 ${list ? "flex-col" : "items-center"}`} onClick={e => e.stopPropagation()}>
-      {onAddToCart && (
-        <button
-          type="button"
-          title="장바구니 담기"
-          data-testid={list ? "live-list-cart" : undefined}
-          disabled={blocked || !!cartLoading}
-          onClick={() => onAddToCart(productId)}
-          className={`${button} ${dark ? "border border-brand-400/60 text-brand-200 enabled:hover:bg-brand-500/20" : "bg-brand-50 text-brand-700 enabled:hover:bg-brand-100"}`}
-        >
-          {cartLoading === productId ? <Loader2 size={15} className="animate-spin" /> : <ShoppingCart size={15} />}
-          담기
-        </button>
-      )}
-      <button
-        type="button"
-        data-testid={list ? "live-list-buy" : undefined}
-        disabled={blocked || !onBuyClick}
-        onClick={() => onBuyClick?.(productId)}
-        className={`${button} bg-brand-600 text-white enabled:hover:bg-brand-700`}
-      >
-        구매하기
-      </button>
-    </div>
-  );
-}
 
 export default function PCDirectorSuiteComponent({
   channel,
@@ -227,87 +182,6 @@ export default function PCDirectorSuiteComponent({
     { tab: "intro" as RailTab, icon: <Info size={20} />, label: "라이브 소개" },
     { tab: "benefits" as RailTab, icon: <Gift size={20} />, label: "혜택" },
   ];
-
-  // ── 상품 목록 렌더 ──────────────────────────────────────────────
-  const renderProducts = () => (
-    <div>
-      <div className="px-4 py-2.5 flex items-center justify-between border-b border-white/10">
-        <span className="text-[11px] font-bold text-white/60 tracking-wider uppercase">상품 목록</span>
-        <span className="text-[11px] font-bold text-brand-200">{products.length}개</span>
-      </div>
-      {products.map((lp: any) => {
-        const dp = lp.livePrice
-          ? Math.round(((lp.product.basePrice - Number(lp.livePrice)) / lp.product.basePrice) * 100)
-          : 0;
-        const price = Number(lp.livePrice) || lp.product.basePrice;
-        const unavailable = liveSaleLabel(lp.saleState);
-        return (
-          <div
-            key={lp.id}
-            className={`flex items-center gap-3 border-b border-white/[0.06] border-l-[3px] px-3 py-3 ${lp.isActive ? "border-l-brand-400 bg-brand-500/10" : "border-l-transparent"}`}
-          >
-            <div
-              role="button" tabIndex={unavailable ? -1 : 0} aria-disabled={!!unavailable}
-              onClick={() => { if (!unavailable) onBuyClick?.(lp.product.id); }}
-              onKeyDown={e => {
-                if (!unavailable && (e.key === "Enter" || e.key === " ")) {
-                  e.preventDefault();
-                  onBuyClick?.(lp.product.id);
-                }
-              }}
-              className={`flex min-w-0 flex-1 items-center gap-3 rounded-xl text-left focus-visible:outline-brand-300 ${unavailable ? "cursor-default" : "cursor-pointer hover:bg-white/[0.04]"}`}
-            >
-              <div className="relative flex-shrink-0">
-                {/* 썸네일 배경은 밝게 유지 — no-image.png 등 투명 PNG 는 어두운 회색 선화라
-                    어두운 배경 위에 올리면 거의 보이지 않는다 (불투명 사진은 영향 없음) */}
-                <div className="w-[68px] h-[68px] rounded-xl bg-gray-100 border border-white/10 overflow-hidden relative">
-                  {lp.product.thumbnail
-                    ? <img
-                        src={nameCardDisplaySrc(lp.product.thumbnail)}
-                        alt=""
-                        className="absolute inset-0 w-full h-full object-cover"
-                        loading="eager"
-                        onError={e => { e.currentTarget.src = '/no-image.png'; }}
-                      />
-                    : <NoImagePlaceholder className="absolute inset-0 w-full h-full" />
-                  }
-                </div>
-                {lp.isActive && isLive && (
-                  <span className="absolute -top-1.5 -left-1.5 text-white text-[8px] font-bold px-1.5 py-0.5 rounded-md leading-none" style={{ backgroundColor: "#ff3b5c" }}>LIVE</span>
-                )}
-                <span className="absolute -top-1.5 -right-1.5 text-white text-[9px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center leading-none" style={{ backgroundColor: AMBER }}>#{lp.sortOrder + 1}</span>
-              </div>
-              <div className="flex-1 min-w-0 flex flex-col justify-center">
-                <p className="text-[13px] text-white font-semibold line-clamp-2 leading-[1.45]">{lp.product.name}</p>
-                <div className="flex flex-wrap items-baseline gap-x-1.5 mt-1.5">
-                  {dp > 0 && <span className="text-[14px] font-bold" style={{ color: "#ff3b5c" }}>{dp}%</span>}
-                  <span className="text-[14px] font-bold text-white">{price.toLocaleString()}원</span>
-                </div>
-                {lp.livePrice && lp.product.basePrice !== Number(lp.livePrice) && (
-                  <span className="text-[11px] text-white/60 line-through mt-0.5">{lp.product.basePrice.toLocaleString()}원</span>
-                )}
-                <div className="mt-1.5">
-                  {unavailable ? (
-                    <span className="text-xs font-bold text-rose-200">{unavailable}</span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 rounded bg-emerald-900/30 px-1.5 py-0.5 text-[11px] font-medium text-emerald-300"><Truck size={12} className="shrink-0" />{shippingLabel(lp.product, price)}</span>
-                  )}
-                </div>
-              </div>
-            </div>
-            <LiveProductActions list dark productId={lp.product.id} saleState={lp.saleState}
-              onAddToCart={onAddToCart} onBuyClick={onBuyClick} cartLoading={cartLoading} />
-          </div>
-        );
-      })}
-      {products.length === 0 && (
-        <div className="flex flex-col items-center justify-center py-16 text-white/60">
-          <Package size={36} className="mb-3" />
-          <p className="text-[13px]">등록된 상품이 없습니다</p>
-        </div>
-      )}
-    </div>
-  );
 
   // ── 쿠폰 렌더 ──────────────────────────────────────────────────
   const renderCoupons = () => (
@@ -677,7 +551,8 @@ export default function PCDirectorSuiteComponent({
           className="flex-shrink-0 overflow-y-auto"
           style={{ height: "clamp(112px, 36dvh, 420px)", scrollbarWidth: "thin", scrollbarColor: "rgba(255,255,255,0.08) transparent" }}
         >
-          {rightTab === "products" && renderProducts()}
+          {rightTab === "products" && <LiveProductList key={liveStream.id} dark products={products}
+            onAddToCart={onAddToCart} onBuyClick={onBuyClick} cartLoading={cartLoading} />}
           {rightTab === "coupon" && renderCoupons()}
           {rightTab === "intro" && renderIntro()}
           {rightTab === "benefits" && renderBenefits()}

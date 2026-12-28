@@ -55,6 +55,7 @@ interface ProductBuySectionProps {
   defaultSellerId: string | null;
   children: React.ReactNode;
   fromLive?: boolean;
+  liveSheet?: boolean;
   productName?: string;
   productPrice?: number;
   /** 방송 특가가 적용된 화면이면 방송 ID·특가 — 결제 화면으로 넘긴다 */
@@ -78,6 +79,7 @@ export default function ProductBuySection({
   defaultSellerId,
   children,
   fromLive = false,
+  liveSheet = false,
   productName,
   productPrice,
   liveStreamId = null,
@@ -160,10 +162,10 @@ export default function ProductBuySection({
   const renderButtons = (layout: "row" | "col") => {
     const rowClass = layout === "row";
     const notReady = requireVariant && !ready;
-    const cartClass = isVoice
+    const cartClass = isVoice || liveSheet
       ? "flex h-12 flex-1 items-center justify-center rounded-xl border border-brand-200 bg-brand-50 text-[15px] font-bold text-brand-700 transition-colors hover:bg-brand-100"
       : `${rowClass ? "flex-1 h-12" : "w-full h-10"} border border-gray-900 text-gray-900 font-semibold text-sm rounded-lg hover:bg-gray-50 transition-colors flex items-center justify-center`;
-    const buyClass = isVoice
+    const buyClass = isVoice || liveSheet
       ? "flex h-12 flex-1 items-center justify-center rounded-xl bg-brand-600 text-[15px] font-bold text-white transition-colors hover:bg-brand-700"
       : `${rowClass ? "flex-1 h-12" : "w-full h-10"} bg-black text-white font-semibold text-sm rounded-lg hover:bg-gray-800 transition-colors flex items-center justify-center gap-1.5`;
     return (
@@ -177,11 +179,11 @@ export default function ProductBuySection({
           notReady ? (
             <>
               {showCart && (
-              <button type="button" onClick={notifySelectOption} className={cartClass}>
+              <button type="button" disabled={liveSheet} onClick={notifySelectOption} className={cartClass + " disabled:opacity-50"}>
                 장바구니
               </button>
               )}
-              <button data-strong type="button" onClick={notifySelectOption} className={buyClass}>
+              <button data-strong type="button" disabled={liveSheet} onClick={notifySelectOption} className={buyClass + " disabled:opacity-50"}>
                 구매하기
               </button>
             </>
@@ -252,11 +254,16 @@ export default function ProductBuySection({
     );
   };
 
+  const introduction = (
+    <Choice.Provider value={{stock:available,price:appliedPrice,name:effectiveVariant?.name,deal:appliedPrice!==listPrice}}>
+      {intro}
+    </Choice.Provider>
+  );
+  const optionsFirst = liveSheet && requireVariant;
+
   return (
     <>
-      <Choice.Provider value={{stock:available,price:appliedPrice,name:effectiveVariant?.name,deal:appliedPrice!==listPrice}}>
-        {intro}
-      </Choice.Provider>
+      {!optionsFirst && introduction}
       {variants.length > 0 && (
         <>
           <div className="px-4 py-4">
@@ -326,6 +333,7 @@ export default function ProductBuySection({
         </>
       )}
 
+      {optionsFirst && introduction}
       {children}
 
       <ProductActionBar className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[var(--app-w)] bg-white border-t border-gray-200 z-[65] safe-area-bottom">
@@ -348,6 +356,11 @@ export default function ProductBuySection({
             <QuantityStepper name={productName || "상품"} quantity={quantity}
               canIncrease={quantity<available} canDecrease={available>0} onChange={setQuantity}/>
           </div>
+          {liveSheet && !blockedLabel && (
+            <div aria-live="polite" className="mb-2 flex justify-between text-sm font-bold">
+              총 상품금액 <span>{formatPrice(appliedPrice * quantity)}</span>
+            </div>
+          )}
           {sellerId && !blockedLabel && <PurchaseEstimate line={{id:productId,productId,sellerId,
             liveStreamId, session:sessionInfo, quantity,variantId:finalVariantId,price:appliedPrice}}/>}
         </div>}

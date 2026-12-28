@@ -3,6 +3,7 @@ import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { sellerLiveProducts } from "@/lib/live/sellerProducts";
 import { lockLiveProducts } from "@/lib/live/productLock";
+import { rememberFeatured } from "@/lib/live/productHistory";
 import { notifyLiveProducts } from "@/lib/live/productEvents";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 
@@ -142,6 +143,7 @@ export async function POST(req: NextRequest) {
       if (!live || await lockLiveProducts(tx, liveId, live.sellerId) !== "LIVE") return null;
       const row = await tx.liveStreamProduct.findUnique({ where: { id: liveProductId } });
       if (!row?.isVisible) return null;
+      await rememberFeatured(tx, liveId);
       if (!row.isActive) await tx.liveStreamProduct.updateMany({ where: { liveStreamId: liveId, isActive: true }, data: { isActive: false } });
       return tx.liveStreamProduct.update({ where: { id: liveProductId }, data: { isActive: !row.isActive } });
     }, { isolationLevel: "ReadCommitted" });

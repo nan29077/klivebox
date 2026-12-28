@@ -26,7 +26,8 @@ import {
   ChevronUp, ExternalLink, Store, Pin,
   Play, Pause, Minimize2, Maximize2,
 } from "lucide-react";
-import PCDirectorSuiteComponent, { LiveProductActions, liveSaleLabel } from "@/components/live/PCDirectorSuiteComponent";
+import PCDirectorSuiteComponent from "@/components/live/PCDirectorSuiteComponent";
+import LiveProductList, { liveSaleLabel } from "@/components/live/LiveProductList";
 import { LIVE_CART_ENABLED } from "@/lib/live/price";
 import { useLiveProductEvents } from "@/lib/live/useLiveProductEvents";
 import MobileImmersiveComponent from "@/components/live/MobileImmersiveComponent";
@@ -91,7 +92,7 @@ interface LiveData extends EffectSource {
   playbackUrl?: string | null; // 자체 송출(IVS): 진행 중이면 채널 HLS, 종료면 녹화 다시보기 URL
   rewindUrl?: string | null; // 자체 송출 방송 중 돌려보기용 녹화 주소(2026-12-20, 녹화 공개 주소 설정 시만)
   seller: { id: string; shopName: string; shopLogo: string | null; slug: string; totalFans: number; fanCount?: number | null; _count: { followers: number; liveStreams: number } };
-  products: { id: string; product: { id: string; name: string; thumbnail: string | null; basePrice: number; comparePrice: number | null; badges: any; hasVariants: boolean; shippingFee: number; freeShipping: boolean; freeShippingThreshold: number | null; description?: string }; livePrice: number | null; upcomingLivePrice?: number | null; sortOrder: number; isActive: boolean; saleState?: "ON" | "SOLD_OUT" | "ENDED" | "WAIT" }[];
+  products: { id: string; product: { id: string; name: string; thumbnail: string | null; basePrice: number; comparePrice: number | null; badges: any; hasVariants: boolean; shippingFee: number; freeShipping: boolean; freeShippingThreshold: number | null; description?: string }; livePrice: number | null; upcomingLivePrice?: number | null; sortOrder: number; isActive: boolean; pastRank?: number; saleState?: "ON" | "SOLD_OUT" | "ENDED" | "WAIT" }[];
   chatMessages: { id: string; nickname: string; message: string; isManager: boolean; isSystem: boolean; isBot?: boolean; isYoutube?: boolean; isFacebook?: boolean; isSms?: boolean; createdAt: string; userId?: string | null; avatar?: string | null; avatarFallback?: string | null; isOwner?: boolean }[];
   coupons: LiveCoupon[];
   /** 일시정지 중(2026-12-16) — 영상 주소가 비어 오고 휴식 화면을 보여 준다 */
@@ -236,6 +237,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   const [selectedProductId, setSelectedProductId] = useState<string | null>(null);
   const liveRef = useRef(live);
   liveRef.current = live;
+  const addingToCart = useRef(false);
   const [cartLoading, setCartLoading] = useState<string | null>(null);
   const [mobileInfoSheet, setMobileInfoSheet] = useState<null | "coupon" | "intro" | "benefits">(null);
   const [showCart, setShowCart] = useState(false);
@@ -760,7 +762,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   };
 
   const handleAddToCart = async (productId: string, quantity = 1) => {
-    if (!live || cartLoading || saleBlocked(productId)) return;
+    if (!live || addingToCart.current || saleBlocked(productId)) return;
     const product = live.products.find(lp => lp.product.id === productId)?.product;
     if (!product) return;
     if (product?.hasVariants) {
@@ -768,6 +770,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
       openBuySheet(productId, quantity);
       return;
     }
+    addingToCart.current = true;
     setCartLoading(productId);
     try {
       if (!await appConfirm(liveCartQuestion(product.name, quantity))) return;
@@ -786,7 +789,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
       else if (res.status === 401) showToast("로그인이 필요합니다.");
       else { const d = await res.json().catch(() => ({})); showToast(d.error || "장바구니 추가에 실패했습니다."); }
     } catch { showToast("장바구니 추가 중 오류가 발생했습니다."); }
-    finally { setCartLoading(null); }
+    finally { addingToCart.current = false; setCartLoading(null); }
   };
 
   const openCart = () => {
@@ -799,6 +802,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
       if (e.origin !== window.location.origin || !purchaseFrame.current || e.source !== purchaseFrame.current.contentWindow ||
           e.data?.type !== "klb:cart-added" || e.data.productId !== selectedProductId) return;
       const added = live?.products.find(lp => lp.product.id === selectedProductId);
+      setSelectedProductId(null);
       showToast("장바구니에 담았어요.", added?.product.name ?? "");
       void fetchCart(true);
     };
@@ -1006,7 +1010,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
     if (!live) return;
     if (saleBlocked(productId)) return;
     const isMobile = typeof window !== "undefined" && window.innerWidth < 1024;
-    if (isMobile) openBuySheet(productId);
+    if (isMobile || live.products.find(lp => lp.product.id === productId)?.product.hasVariants) openBuySheet(productId);
     else { setPcPurchaseQty(1); setPcSelectedProductId(productId); }
   };
 
@@ -1045,11 +1049,6 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
   );
 
   // ── 파생 상태 ─────────────────────────────────────────────────
-  const exposedProduct = live.products.find(p => p.isActive) || null;
-  const currentProduct = exposedProduct;
-  const discountPercent = currentProduct?.livePrice && currentProduct?.product?.basePrice
-    ? Math.round(((currentProduct.product.basePrice - Number(currentProduct.livePrice)) / currentProduct.product.basePrice) * 100) : 0;
-  const displayPrice = currentProduct ? (Number(currentProduct.livePrice) || currentProduct.product.basePrice) : 0;
   const isLive = live.status === "LIVE";
   const productControls = isLive && productAccess?.liveId === live.id && productAccess.userId === sellerUserId ? (
     <LiveProductControls liveId={live.id} isLive canRegister={productAccess.canRegister} onChanged={message => {
@@ -1273,169 +1272,6 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
           ))}
         </div>
       </div>
-    </div>
-  );
-
-  // ── 공통 상품 목록 렌더 ───────────────────────────────────────
-  const renderProducts = () => (
-    <div>
-      <div className="px-4 py-2.5 bg-brand-50/80 border-b border-brand-100 flex items-center justify-between">
-        <span className="text-[12px] font-bold text-gray-600">
-          상품 <span style={{ color: PRIMARY }}>{live.products.length}</span>개
-        </span>
-        <button className="text-[11px] font-medium flex items-center gap-0.5" style={{ color: PRIMARY }}>
-          전체 보기 <ChevronRight size={12} />
-        </button>
-      </div>
-      {live.products.map(lp => {
-        const dp = lp.livePrice ? Math.round(((lp.product.basePrice - Number(lp.livePrice)) / lp.product.basePrice) * 100) : 0;
-        const price = Number(lp.livePrice) || lp.product.basePrice;
-        return (
-          <button key={lp.id} onClick={() => handleBuyClick(lp.product.id)}
-            className={`w-full text-left flex gap-3 px-4 py-3.5 border-b border-gray-50 cursor-pointer transition-all hover:bg-brand-50/40 ${lp.isActive ? "border-l-[3px] bg-brand-50/50" : "border-l-[3px] border-l-transparent"}`}
-            style={lp.isActive ? { borderLeftColor: PRIMARY } : {}}>
-            <div className="relative flex-shrink-0">
-              {lp.product.thumbnail
-                ? <img src={nameCardDisplaySrc(lp.product.thumbnail)} alt="" className="w-[72px] h-[72px] rounded-xl object-cover border border-gray-100" />
-                : <div className="w-[72px] h-[72px] rounded-xl bg-gray-100 flex items-center justify-center border border-gray-100"><Package size={22} className="text-gray-300" /></div>
-              }
-              {lp.isActive && isLive && (
-                <span className="absolute -top-1.5 -left-1.5 text-white text-[8px] font-bold px-1.5 py-0.5 rounded-md leading-none shadow-sm" style={{ backgroundColor: "#ff3b5c" }}>LIVE</span>
-              )}
-              <span className="absolute -top-1.5 -right-1.5 text-white text-[9px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center leading-none shadow-sm" style={{ backgroundColor: PRIMARY }}>#{lp.sortOrder + 1}</span>
-            </div>
-            <div className="flex-1 min-w-0 flex flex-col justify-center">
-              <p className="text-[13px] text-gray-700 line-clamp-2 leading-[1.45] font-medium">{lp.product.name}</p>
-              <div className="flex items-baseline gap-1.5 mt-1.5">
-                {dp > 0 && <span className="text-[15px] font-bold" style={{ color: "#ff3b5c" }}>{dp}%</span>}
-                <span className="text-[15px] font-bold text-gray-900">{price.toLocaleString()}원</span>
-              </div>
-              {lp.livePrice && lp.product.basePrice !== Number(lp.livePrice) && (
-                <span className="text-[11px] text-gray-300 line-through mt-0.5">{lp.product.basePrice.toLocaleString()}원</span>
-              )}
-              {lp.saleState && lp.saleState !== "ON" && (
-                <span className="block text-[10px] font-bold mt-0.5 text-gray-500">{lp.saleState === "SOLD_OUT" ? "품절" : lp.saleState === "WAIT" ? "방송 시작 후 구매" : "판매 종료"}</span>
-              )}
-              {lp.upcomingLivePrice != null && (
-                <span className="block text-[10px] font-bold mt-0.5" style={{ color: "#ff3b5c" }}>방송 중 특가 {lp.upcomingLivePrice.toLocaleString()}원 예정</span>
-              )}
-              <div className="flex items-center gap-2 mt-1.5">
-                <span className="text-[10px] text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded font-medium flex items-center gap-0.5"><Truck size={9} /> {shippingLabel(lp.product, Number(lp.livePrice ?? lp.product.basePrice))}</span>
-              </div>
-            </div>
-            <div className="self-center flex-shrink-0">
-              <div className="w-9 h-9 rounded-full flex items-center justify-center text-white shadow-md" style={{ backgroundColor: PRIMARY }}>
-                <ShoppingCart size={14} />
-              </div>
-            </div>
-          </button>
-        );
-      })}
-      {live.products.length === 0 && (
-        <div className="flex flex-col items-center justify-center py-16 text-gray-300">
-          <Package size={36} className="mb-3" />
-          <p className="text-[13px]">등록된 상품이 없습니다</p>
-        </div>
-      )}
-    </div>
-  );
-
-  // ── 방송 화면 하단 상품 바 (PC · 모바일 공통) ─────────────────
-  const ProductBar = ({ onCartClick, onBuyClick }: { onCartClick: () => void; onBuyClick: () => void }) => (
-    currentProduct ? (
-      <div className="bg-white px-3 py-2.5 flex items-center gap-2.5 border-t border-gray-100 shadow-[0_-4px_16px_rgba(0,0,0,0.18)]">
-        <div className="flex-shrink-0">
-          {currentProduct.product.thumbnail
-            ? <img src={nameCardDisplaySrc(currentProduct.product.thumbnail)} alt="" className="w-11 h-11 rounded-lg object-cover border border-gray-100" />
-            : <div className="w-11 h-11 rounded-lg bg-gray-100 flex items-center justify-center"><Package size={14} className="text-gray-300" /></div>
-          }
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="text-[11px] text-gray-600 truncate">{currentProduct.product.name}</p>
-          <div className="flex items-baseline gap-1.5 mt-0.5">
-            {discountPercent > 0 && <span className="text-[13px] font-bold" style={{ color: "#ff3b5c" }}>{discountPercent}%</span>}
-            <span className="text-[13px] font-bold text-gray-900">{displayPrice.toLocaleString()}원</span>
-          </div>
-        </div>
-        <div className="flex items-center gap-1.5 flex-shrink-0">
-          {LIVE_CART_ENABLED && (
-          <button onClick={onCartClick} disabled={cartLoading === currentProduct.product.id}
-            className="w-9 h-9 rounded-lg flex items-center justify-center disabled:opacity-60 transition-colors shadow-sm"
-            style={{ backgroundColor: HONEY_BG, color: PRIMARY }}>
-            {cartLoading === currentProduct.product.id ? <Loader2 size={15} className="animate-spin" /> : <ShoppingCart size={15} />}
-          </button>
-          )}
-          <button onClick={onBuyClick}
-            className="px-3.5 py-2 text-white text-[11px] font-bold rounded-lg shadow-sm"
-            style={{ backgroundColor: PRIMARY }}>
-            구매하기
-          </button>
-        </div>
-      </div>
-    ) : null
-  );
-
-  // ── PC 전용 다크 렌더 함수 ────────────────────────────────────
-  const renderProductsPC = () => (
-    <div>
-      <div className="px-4 py-2.5 bg-white/5 border-b border-white/10 flex items-center justify-between">
-        <span className="text-[12px] font-bold text-white/50">
-          상품 <span style={{ color: PRIMARY }}>{live.products.length}</span>개
-        </span>
-        <button className="text-[11px] font-medium flex items-center gap-0.5" style={{ color: PRIMARY }}>
-          전체 보기 <ChevronRight size={12} />
-        </button>
-      </div>
-      {live.products.map(lp => {
-        const dp = lp.livePrice ? Math.round(((lp.product.basePrice - Number(lp.livePrice)) / lp.product.basePrice) * 100) : 0;
-        const price = Number(lp.livePrice) || lp.product.basePrice;
-        return (
-          <button key={lp.id} onClick={() => handleBuyClick(lp.product.id)}
-            className={`w-full text-left flex gap-3 px-4 py-3.5 border-b border-white/10 cursor-pointer transition-all hover:bg-white/5 ${lp.isActive ? "border-l-[3px]" : "border-l-[3px] border-l-transparent"}`}
-            style={lp.isActive ? { borderLeftColor: PRIMARY } : {}}>
-            <div className="relative flex-shrink-0">
-              {lp.product.thumbnail
-                ? <img src={nameCardDisplaySrc(lp.product.thumbnail)} alt="" className="w-[72px] h-[72px] rounded-xl object-cover border border-white/10" />
-                : <div className="w-[72px] h-[72px] rounded-xl bg-white/10 flex items-center justify-center border border-white/10"><Package size={22} className="text-white/30" /></div>
-              }
-              {lp.isActive && isLive && (
-                <span className="absolute -top-1.5 -left-1.5 text-white text-[8px] font-bold px-1.5 py-0.5 rounded-md leading-none shadow-sm" style={{ backgroundColor: "#ff3b5c" }}>LIVE</span>
-              )}
-              <span className="absolute -top-1.5 -right-1.5 text-white text-[9px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center leading-none shadow-sm" style={{ backgroundColor: PRIMARY }}>#{lp.sortOrder + 1}</span>
-            </div>
-            <div className="flex-1 min-w-0 flex flex-col justify-center">
-              <p className="text-[13px] text-white/80 line-clamp-2 leading-[1.45] font-medium">{lp.product.name}</p>
-              <div className="flex items-baseline gap-1.5 mt-1.5">
-                {dp > 0 && <span className="text-[15px] font-bold" style={{ color: "#ff3b5c" }}>{dp}%</span>}
-                <span className="text-[15px] font-bold text-white">{price.toLocaleString()}원</span>
-              </div>
-              {lp.livePrice && lp.product.basePrice !== Number(lp.livePrice) && (
-                <span className="text-[11px] text-white/30 line-through mt-0.5">{lp.product.basePrice.toLocaleString()}원</span>
-              )}
-              {lp.saleState && lp.saleState !== "ON" && (
-                <span className="block text-[10px] font-bold mt-0.5 text-gray-500">{lp.saleState === "SOLD_OUT" ? "품절" : lp.saleState === "WAIT" ? "방송 시작 후 구매" : "판매 종료"}</span>
-              )}
-              {lp.upcomingLivePrice != null && (
-                <span className="block text-[10px] font-bold mt-0.5" style={{ color: "#ff3b5c" }}>방송 중 특가 {lp.upcomingLivePrice.toLocaleString()}원 예정</span>
-              )}
-              <div className="flex items-center gap-2 mt-1.5">
-                <span className="text-[10px] text-emerald-400 bg-emerald-900/30 px-1.5 py-0.5 rounded font-medium flex items-center gap-0.5"><Truck size={9} /> {shippingLabel(lp.product, Number(lp.livePrice ?? lp.product.basePrice))}</span>
-              </div>
-            </div>
-            <div className="self-center flex-shrink-0">
-              <div className="w-9 h-9 rounded-full flex items-center justify-center text-white shadow-md" style={{ backgroundColor: PRIMARY }}>
-                <ShoppingCart size={14} />
-              </div>
-            </div>
-          </button>
-        );
-      })}
-      {live.products.length === 0 && (
-        <div className="flex flex-col items-center justify-center py-16 text-white/20">
-          <Package size={36} className="mb-3" />
-          <p className="text-[13px]">등록된 상품이 없습니다</p>
-        </div>
-      )}
     </div>
   );
 
@@ -1790,58 +1626,16 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
       {showMobilePurchase && (
         <div className="lg:hidden fixed inset-0 z-[70]">
           <div className="absolute inset-0 bg-black/50" onClick={() => setShowMobilePurchase(false)} />
-          <div className="fixed bottom-0 left-0 right-0 bg-white rounded-t-2xl max-h-[75vh] flex flex-col">
+          <div className="fixed bottom-0 left-0 right-0 bg-white rounded-t-2xl h-[78dvh] flex flex-col" role="dialog" aria-label="라이브 상품">
             <div className="flex justify-center py-2"><div className="w-9 h-1 bg-gray-200 rounded-full" /></div>
             <div className="px-4 pb-2 flex items-center justify-between">
               <span className="text-[14px] font-bold text-gray-900">
-                라이브 상품 <span style={{ color: PRIMARY }}>{live.products.length}</span>
+                라이브 상품
               </span>
-              <button onClick={() => setShowMobilePurchase(false)}><X size={20} className="text-gray-400" /></button>
+              <button aria-label="상품 목록 닫기" onClick={() => setShowMobilePurchase(false)}><X size={20} className="text-gray-400" /></button>
             </div>
-            <div className="overflow-y-auto flex-1 border-t border-gray-100">
-              {live.products.map(lp => {
-                const dp = lp.livePrice ? Math.round(((lp.product.basePrice - Number(lp.livePrice)) / lp.product.basePrice) * 100) : 0;
-                const price = Number(lp.livePrice) || lp.product.basePrice;
-                const unavailable = liveSaleLabel(lp.saleState);
-                const buy = () => {
-                  if (unavailable) return;
-                  setShowMobilePurchase(false);
-                  openBuySheet(lp.product.id);
-                };
-                return (
-                  <div key={lp.id} className="flex items-center gap-3 border-b border-gray-100 px-4 py-3">
-                    <div role="button" tabIndex={unavailable ? -1 : 0} aria-disabled={!!unavailable} onClick={buy}
-                      onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); buy(); } }}
-                      className={`flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left ${unavailable ? "cursor-default" : "cursor-pointer hover:bg-gray-50"}`}>
-                      <div className="relative flex-shrink-0">
-                        {lp.product.thumbnail
-                          ? <img src={nameCardDisplaySrc(lp.product.thumbnail)} alt="" className="w-16 h-16 rounded-lg object-cover border border-gray-100" />
-                          : <div className="w-16 h-16 rounded-lg bg-gray-100 flex items-center justify-center"><Package size={20} className="text-gray-300" /></div>
-                        }
-                        <span className="absolute -top-1 -left-1 text-white text-[9px] font-bold min-w-[18px] h-[18px] px-1 rounded-full flex items-center justify-center leading-none shadow-sm" style={{ backgroundColor: PRIMARY }}>#{lp.sortOrder + 1}</span>
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-[13px] text-gray-600 line-clamp-2 leading-[1.4]">{lp.product.name}</p>
-                        <div className="flex flex-wrap items-baseline gap-x-1.5 mt-1.5">
-                          {dp > 0 && <span className="text-[14px] font-bold" style={{ color: "#ff3b5c" }}>{dp}%</span>}
-                          <span className="text-[14px] font-bold text-gray-900">{price.toLocaleString()}원</span>
-                        </div>
-                        {lp.livePrice && lp.product.basePrice !== Number(lp.livePrice) && (
-                          <span className="text-[11px] text-gray-500 line-through">{lp.product.basePrice.toLocaleString()}원</span>
-                        )}
-                        {unavailable && <span className="mt-1 block text-xs font-bold text-rose-700">{unavailable}</span>}
-                        {lp.upcomingLivePrice != null && (
-                          <span className="block text-[10px] font-bold mt-0.5" style={{ color: "#ff3b5c" }}>방송 중 특가 {lp.upcomingLivePrice.toLocaleString()}원 예정</span>
-                        )}
-                        <span className="mt-0.5 block text-[11px] text-gray-600">{shippingLabel(lp.product, price)}</span>
-                      </div>
-                    </div>
-                    <LiveProductActions list productId={lp.product.id} saleState={lp.saleState} cartLoading={cartLoading}
-                      onAddToCart={LIVE_CART_ENABLED ? handleAddToCart : undefined} onBuyClick={buy} />
-                  </div>
-                );
-              })}
-            </div>
+            <LiveProductList key={live.id} products={live.products} cartLoading={cartLoading}
+              onAddToCart={LIVE_CART_ENABLED ? handleAddToCart : undefined} onBuyClick={openBuySheet} />
           </div>
         </div>
       )}
@@ -2022,13 +1816,13 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
       {selectedLp && (
         <div className="fixed inset-0 z-[75] lg:z-[86]">
           <div className="absolute inset-0 bg-black/50" onClick={() => setSelectedProductId(null)} />
-          <div className="fixed bottom-0 left-0 right-0 bg-white rounded-t-2xl h-[75vh] flex flex-col lg:left-1/2 lg:right-auto lg:bottom-auto lg:top-1/2 lg:-translate-x-1/2 lg:-translate-y-1/2 lg:w-[480px] lg:h-[88vh] lg:rounded-2xl lg:overflow-hidden lg:shadow-2xl">
+          <div className="fixed bottom-0 left-0 right-0 bg-white rounded-t-2xl h-[82dvh] flex flex-col lg:left-1/2 lg:right-auto lg:bottom-auto lg:top-1/2 lg:-translate-x-1/2 lg:-translate-y-1/2 lg:w-[480px] lg:h-[88vh] lg:rounded-2xl lg:overflow-hidden lg:shadow-2xl">
             <div className="flex justify-center pt-2 pb-1 flex-shrink-0 lg:hidden">
               <div className="w-9 h-1 bg-gray-200 rounded-full" />
             </div>
             <div className="px-4 pb-2 lg:pt-3 flex items-center gap-2 flex-shrink-0">
               <p className="flex-1 text-[13px] font-bold text-gray-900 truncate pr-2">{selectedLp.product.name}</p>
-              <button onClick={() => setSelectedProductId(null)} className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0 text-gray-500">
+              <button aria-label="구매창 닫기" onClick={() => setSelectedProductId(null)} className="w-8 h-8 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0 text-gray-500">
                 <X size={18} />
               </button>
             </div>

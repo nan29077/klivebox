@@ -33,7 +33,9 @@ function useEstimates(groups:Line[][], direct=false) {
       liveStreamId:i.liveStreamId, quantity:i.quantity, price:i.price,
     })),
   })));
-  const key = version+requests;
+  // 방송 구매창에 처음 포커스가 들어올 때 견적 영역이 줄어들면 누르는 중인 수량 버튼이 이동한다.
+  // 동일 조건 재조회 동안만 직전 견적을 유지하고 수량·옵션·가격이 바뀌면 즉시 비운다.
+  const key = direct && groups[0]?.[0]?.liveStreamId ? requests : version + requests;
   useEffect(()=>{
     const refresh = () => retry(v=>v+1);
     window.addEventListener("focus",refresh);
@@ -56,7 +58,7 @@ function useEstimates(groups:Line[][], direct=false) {
       if (!controller.signal.aborted) setResult({key,data});
     },150);
     return ()=>{clearTimeout(timer);controller.abort();};
-  },[requests,key]);
+  },[requests,key,version]);
   return {data:result?.key===key ? result.data : undefined,retry:()=>retry(v=>v+1)};
 }
 
