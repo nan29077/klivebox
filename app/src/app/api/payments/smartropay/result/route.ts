@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { requestSmartropayApproval, isSmartropaySuccess } from "@/lib/smartropay";
 import { logPayment } from "@/lib/paymentLog";
-import { flagPaymentReview } from "@/lib/paymentReview";
+import { flagCardRefund, flagPaymentReview } from "@/lib/paymentReview";
 import { claimApproval, voidPendingOrder } from "@/lib/orderStock";
 import { notifyOrderPlacedToSeller } from "@/lib/alimtalkTriggers";
 import { notifyOrderPaid } from "@/lib/notifications";
@@ -208,6 +208,7 @@ export async function POST(request: Request) {
         pgTid: approval.Tid ?? Tid,
         payload: approval,
       });
+      await flagCardRefund({ what: `취소된 주문 ${order.orderNumber}`, tid: approval.Tid ?? Tid, linkUrl: "/admin/orders" });
       return htmlRedirect(failRedirect(order.id, "주문이 이미 취소됐어요. 결제 취소는 고객센터에서 도와드릴게요."));
     }
     // 결제 완료 → 해당 샵 셀러에게 주문접수 알림톡 (실패해도 결제 처리에 영향 없음)

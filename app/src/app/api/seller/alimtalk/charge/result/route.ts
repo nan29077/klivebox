@@ -7,6 +7,7 @@ import {
   requestNetCancel,
 } from "@/lib/seedpay";
 import { logPayment } from "@/lib/paymentLog";
+import { flagCardRefund } from "@/lib/paymentReview";
 import { notifyAdmins } from "@/lib/notifications";
 
 export const dynamic = "force-dynamic";
@@ -178,6 +179,7 @@ export async function POST(request: Request) {
       pgTid: tid || null,
       payload: { netCancelTriggered: !!netCancelUrl, netCancel },
     });
+    if (!netCancel?.ok) await flagCardRefund({ what: "알림톡 충전", tid, linkUrl: "/admin/alimtalk?tab=charges", unknown: true });
     return htmlRedirect(failRedirect("승인 요청 실패"));
   }
 }

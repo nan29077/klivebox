@@ -2,6 +2,7 @@
 // 실행: node --env-file=.env --require=./scripts/klivebox-local-network.cjs --import tsx scripts/live-point-charge-tests.cjs
 // 시드페이 승인 서버·AWS·알림은 프로세스 안에서만 대체하고, 잔액·원장·충전 기록은 실제 로컬 DB로 검사한다(끝나면 임시 데이터 삭제).
 require("./klivebox-sim-guard.cjs");
+require("./mall-tests/react-cache-for-sim.cjs");
 // 결제 서명 검증을 실제 코드로 돌리기 위한 점검용 가맹점 값(이 프로세스 안에서만)
 process.env.SEEDPAY_MID = "testmid001";
 process.env.SEEDPAY_MERCHANT_KEY = "test-merchant-key";

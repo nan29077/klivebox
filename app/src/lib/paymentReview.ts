@@ -43,6 +43,22 @@ export async function flagLatePayment(order: { id: string; orderNumber: string }
   });
 }
 
+/**
+ * 돈이 빠져나갔을 수 있는데 자동으로 되돌리지 못한 카드 결제 — 결제사 화면에서 사람이 확인해야 한다(2026-12-30).
+ * 거래번호마다 한 번만 알린다.
+ */
+export async function flagCardRefund(input: { what: string; tid: string; linkUrl: string; unknown?: boolean }): Promise<void> {
+  await notifyAdmins({
+    title: input.unknown ? "카드 결제 결과 확인 필요" : "카드 결제 환불 필요",
+    message: input.unknown
+      ? `${input.what}의 카드 결제가 됐는지 확인하지 못했어요. 결제사 화면에서 거래번호 ${input.tid}을 확인하고, 결제됐다면 환불하거나 처리해 주세요.`
+      : `${input.what}에 카드 결제가 승인됐지만 자동으로 취소하지 못했어요. 결제사 화면에서 거래번호 ${input.tid}을 확인하고 환불해 주세요.`,
+    type: "system",
+    linkUrl: input.linkUrl,
+    eventKey: `card-refund:${input.tid}`,
+  });
+}
+
 /** 처리 도중 서버가 멈춘 주문까지 찾아 알린다(미결제 주문 정리와 함께 돈다). */
 export async function notifyPaymentReviews(): Promise<number> {
   const rows = await prisma.order.findMany({

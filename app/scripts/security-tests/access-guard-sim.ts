@@ -16,8 +16,10 @@ if (!["127.0.0.1", "localhost"].includes(dbUrl.hostname)) throw new Error("시�
 
 // ── 가짜 모듈 ─────────────────────────────────────────
 let SESSION: any = null;
-const pg = { approvals: 0, cancels: [] as any[], approvalHook: null as null | (() => Promise<void>), cancelResult: "0000" };
-const noopProxy = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? true : k === "BUYER_NOTICE" ? {} : async () => undefined) });
+const pg = { approvals: 0, cancels: [] as any[], approvalHook: null as null | (() => Promise<void>), cancelResult: "0000", lastTid: "", netCancels: 0, netOk: true };
+let failNotice = false;
+const alerts: any[] = [];
+const noopProxy = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? true : k === "BUYER_NOTICE" ? {} : async () => { if (failNotice && k === "sendBuyerOrderNotice") throw new Error("모의 알림 오류"); }) });
 {
   const Module = require("node:module");
   const origLoad = Module._load;
@@ -25,7 +27,8 @@ const noopProxy = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? true : k
   Module._load = function (request: string, ...rest: unknown[]) {
     if (request === "server-only") return {};
     if (request === "@/lib/auth") return { auth: async () => SESSION, signIn: async () => {}, signOut: async () => {}, handlers: {} };
-    if (request === "@/lib/alimtalkTriggers" || request === "@/lib/notifications" || request === "@/lib/buyerOrderNotify") return noopProxy;
+    if (request === "@/lib/notifications") return new Proxy({}, { get: (_t, k) => (k === "__esModule" ? true : async (x: any) => { if (k === "notifyAdmins") alerts.push(x); }) });
+    if (request === "@/lib/alimtalkTriggers" || request === "@/lib/buyerOrderNotify") return noopProxy;
     if (request === "@/lib/seedpay") {
       if (!cache.has(request)) {
         const real = origLoad.call(this, request, ...rest);
@@ -33,7 +36,7 @@ const noopProxy = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? true : k
           ...real,
           ensureSeedpayConfigured: () => {},
           requestApproval: async (_url: string, p: any) => {
-            pg.approvals++;
+            pg.approvals++; pg.lastTid = p.tid;
             if (pg.approvalHook) await pg.approvalHook();
             return { resultCd: "0000", resultMsg: "OK", tid: p.tid, method: "CARD", quotaMon: "00" };
           },
@@ -42,7 +45,7 @@ const noopProxy = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? true : k
             if (pg.cancelResult === "THROW") throw new Error("network down");
             return { resultCd: pg.cancelResult, resultMsg: pg.cancelResult === "0000" ? "취소 성공" : "실패" };
           },
-          requestNetCancel: async () => ({ ok: true }),
+          requestNetCancel: async () => { pg.netCancels++; return { ok: pg.netOk }; },
         });
       }
       return cache.get(request);
@@ -232,7 +235,7 @@ async function main() {
     return form({ resultCd: "0000", resultMsg: "OK", nonce: "n", tid, mId: "testmid0001", orderId: `SF${o.id}`, amount, ediDate, payData: "p", signData: seedpay.buildSignVerifyHash(tid, "testmid0001", ediDate, amount, `SF${o.id}`), approvalUrl: "https://pay.seedpayments.co.kr/x", netCancelUrl: "", mbsReserved: o.id, ...over });
   };
   const run = async (o: any, over?: Record<string, string>) => { const r = await call(formResult().POST(cb(o, over))); const row = await db.socialOrder.findUnique({ where: { id: o.id } }); return { ...r, row }; };
-  const reset = () => { pg.approvals = 0; pg.cancels = []; pg.approvalHook = null; pg.cancelResult = "0000"; };
+  const reset = () => { pg.approvals = 0; pg.cancels = []; pg.approvalHook = null; pg.cancelResult = "0000"; alerts.length = 0; pg.netCancels = 0; pg.netOk = true; };
 
   { reset(); const o = await mkOrder(); const r = await run(o);
     ok(r.row.paymentStatus === "PAID" && r.row.status === "CONFIRMED" && !!r.row.pgTid && !!r.row.paidAt && pg.approvals === 1 && pg.cancels.length === 0 && /status=success/.test(r.text), "정상 결제 → 결제 완료(승인 1회, 취소 0회)", { row: r.row, pg }); }
@@ -262,7 +265,22 @@ async function main() {
   { reset(); const o = await mkOrder();
     pg.approvalHook = async () => { await db.socialOrder.update({ where: { id: o.id }, data: { paymentStatus: "PAID", status: "CONFIRMED", paidAt: new Date(), pgTid: "OTHER" } }); };
     const r = await run(o);
-    ok(r.row.paymentStatus === "PAID" && r.row.pgTid === "OTHER" && pg.cancels.length === 0 && /status=success/.test(r.text), "다른 통지가 먼저 결제 완료로 저장한 경우 → 예전처럼 성공, 자동 취소 없음", { row: r.row, pg }); }
+    ok(r.row.paymentStatus === "PAID" && r.row.pgTid === "OTHER" && pg.cancels.length === 1 && pg.cancels[0].tid !== "OTHER" && alerts.length === 0 && /status=success/.test(r.text), "결제창 두 개로 두 번 결제 → 먼저 결제한 건은 유지, 나중 결제는 자동 취소", { row: r.row, pg }); }
+  { reset(); const o = await mkOrder(); pg.cancelResult = "9999";
+    pg.approvalHook = async () => { await db.socialOrder.update({ where: { id: o.id }, data: { paymentStatus: "PAID", status: "CONFIRMED", paidAt: new Date(), pgTid: "OTHER" } }); };
+    const r = await run(o);
+    ok(r.row.pgTid === "OTHER" && alerts.length === 1 && alerts[0].message.includes("환불"), "중복 결제 자동 취소가 실패하면 본사에 환불 알림", alerts); }
+  { reset(); const o = await mkOrder();
+    pg.approvalHook = async () => { await db.socialOrder.update({ where: { id: o.id }, data: { paymentStatus: "PAID", status: "CONFIRMED", paidAt: new Date(), pgTid: pg.lastTid } }); };
+    const r = await run(o);
+    ok(r.row.paymentStatus === "PAID" && pg.cancels.length === 0 && /status=success/.test(r.text), "같은 거래의 통지가 먼저 저장한 경우 → 예전처럼 성공, 자동 취소 없음", { row: r.row, pg }); }
+  { reset(); const o = await mkOrder(); failNotice = true;
+    const r = await run(o, { netCancelUrl: "https://pay.seedpayments.co.kr/n" }); failNotice = false;
+    ok(r.row.paymentStatus === "PAID" && pg.netCancels === 0 && /status=success/.test(r.text), "결제 저장 뒤 알림에서 오류가 나도 카드 결제를 되돌리지 않음", { row: r.row, pg }); }
+  { reset(); const o = await mkOrder(); pg.netOk = false;
+    pg.approvalHook = async () => { throw new Error("모의 통신 끊김"); };
+    const r = await run(o, { netCancelUrl: "https://pay.seedpayments.co.kr/n" });
+    ok(r.row.paymentStatus !== "PAID" && pg.netCancels === 1 && alerts.length === 1 && alerts[0].message.includes("확인하지 못했어요"), "결제 결과를 끝내 확인하지 못하면 본사에 알림", { alerts, pg }); }
   { reset(); const o = await mkOrder({ paymentStatus: "PAID", status: "CONFIRMED" }); const r = await run(o, { resultCd: "9999" });
     ok(r.row.paymentStatus === "PAID" && pg.approvals === 0 && /status=success/.test(r.text), "이미 결제 완료된 주문서의 중복 통지 → 예전처럼 무시", r.row); }
   { reset(); const o = await mkOrder(); const r = await run(o, { amount: "1000" });

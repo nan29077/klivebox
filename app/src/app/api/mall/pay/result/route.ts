@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { buildPayRequestHash, verifiedSeedpayResult, requestApproval, requestCancel, requestNetCancel } from "@/lib/seedpay";
 import { logPayment } from "@/lib/paymentLog";
+import { flagCardRefund } from "@/lib/paymentReview";
 import { cancelOrder, markOrderPaid } from "@/lib/mall/core";
 
 export const dynamic = "force-dynamic";
@@ -90,6 +91,7 @@ export async function POST(request: Request) {
     if (paid.status === "CANCELLED" || paid.status === "RETURNED" || paid.pgTid !== tid) {
       const c = await requestCancel({ tid: approval.tid ?? tid, ccAmt: amount, ccMsg: "취소된 주문 결제 자동 취소" }).catch((err: any) => ({ resultCd: "ERR", resultMsg: String(err?.message ?? err) }));
       await logPayment({ provider: "seedpay", stage: "cancel", status: c.resultCd === "0000" ? "success" : "fail", message: `${tag} 승인 후 주문이 이미 취소돼 카드 자동 취소 [${c.resultCd}] ${c.resultMsg}${c.resultCd === "0000" ? "" : " — 수기 취소 필요"}`, pgTid: approval.tid ?? tid, payload: c });
+      if (c.resultCd !== "0000") await flagCardRefund({ what: `취소된 몰 주문 ${order.orderNumber}`, tid: approval.tid ?? tid, linkUrl: "/admin/mall?tab=orders" });
       return failed(c.resultCd === "0000" ? "주문이 이미 취소돼 결제를 취소했어요." : "주문이 이미 취소됐어요. 결제 취소는 고객센터에서 도와드릴게요.", order.id);
     }
     await logPayment({ provider: "seedpay", stage: "approval", status: "success", message: `${tag} 결제 완료 amount=${amount}`, pgTid: approval.tid ?? tid, payload: approval });
@@ -101,12 +103,14 @@ export async function POST(request: Request) {
       return current.status === "CANCELLED" || current.status === "RETURNED" ? detail(order.id) : done(order.id);
     if (!current) {
       await logPayment({ provider: "seedpay", stage: "approval", status: "fail", pgTid: tid, message: `${tag} 주문 반영 여부 조회 실패 — 대사 필요` });
+      await flagCardRefund({ what: `몰 주문 ${order.orderNumber}`, tid, linkUrl: "/admin/mall?tab=orders", unknown: true });
       return detail(order.id);
     }
     const net = approved
       ? await requestCancel({ tid, ccAmt: amount, ccMsg: "주문 반영 실패" }).then(r => ({ ok: r.resultCd === "0000" })).catch(() => ({ ok: false }))
       : netCancelUrl ? await requestNetCancel(netCancelUrl, tid, mId, "승인 요청 오류 망취소") : null;
     if (net?.ok) await giveBack();
+    else await flagCardRefund({ what: `몰 주문 ${order.orderNumber}`, tid, linkUrl: "/admin/mall?tab=orders", unknown: true });
     await logPayment({ provider: "seedpay", stage: "approval", status: "fail", message: `${tag} 승인 예외: ${e?.message ?? "unknown"} / 망취소 ${net ? (net.ok ? "성공" : "실패") : "URL 없음"}`, pgTid: tid || null, payload: { net } });
     return net?.ok ? failed("승인 요청에 실패해 결제를 취소했어요.", order.id) : detail(order.id);
   }

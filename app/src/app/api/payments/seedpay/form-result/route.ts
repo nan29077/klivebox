@@ -7,6 +7,7 @@ import {
   requestNetCancel,
 } from "@/lib/seedpay";
 import { logPayment } from "@/lib/paymentLog";
+import { flagCardRefund } from "@/lib/paymentReview";
 import { getAppOrigin } from "@/lib/appOrigin";
 import { isPaidAmountMatched, shouldIgnorePaymentCallback } from "@/lib/formPayGuard";
 import { SHIPPING_STATUS_AWAITING, SHIPPING_STATUS_PAID } from "@/lib/shopOrderForm";
@@ -123,6 +124,7 @@ export async function POST(request: Request) {
       hashString: approvalHash,
       payData,
     }, ordNo);
+    if (!approval.resultCd) throw new Error("승인 결과 누락");
     if (approval.resultCd !== "0000") {
       await logPayment({
         provider: "seedpay",
@@ -158,23 +160,30 @@ export async function POST(request: Request) {
     if (marked.count !== 1) {
       const current = await prisma.socialOrder.findUnique({
         where: { id: order.id },
-        select: { paymentStatus: true, cancelStatus: true },
+        select: { paymentStatus: true, cancelStatus: true, pgTid: true },
       });
       // 주문서가 그사이 취소됐다 — 방금 승인된 카드 결제를 바로 취소한다(일반 주문 결제와 같은 방식).
-      // (다른 콜백이 먼저 결제 완료로 저장한 경우는 예전처럼 아래로 그대로 진행한다)
-      if (current?.cancelStatus === "COMPLETED" && current.paymentStatus !== "PAID") {
-        const c = await requestCancel({ tid: approval.tid ?? tid, ccAmt: Number(amount), ccMsg: "취소된 주문서 결제 자동 취소", partCanFlg: "0" })
+      // 창을 두 개 열어 두 번 결제했으면(이미 다른 거래로 결제 완료) 나중 결제를 취소한다.
+      // (같은 거래의 콜백이 먼저 결제 완료로 저장한 경우는 예전처럼 아래로 그대로 진행한다)
+      const paidTwice = current?.paymentStatus === "PAID" && !!current.pgTid && current.pgTid !== (approval.tid ?? tid);
+      if (paidTwice || (current?.cancelStatus === "COMPLETED" && current.paymentStatus !== "PAID")) {
+        const c = await requestCancel({ tid: approval.tid ?? tid, ccAmt: Number(amount), ccMsg: paidTwice ? "중복 결제 자동 취소" : "취소된 주문서 결제 자동 취소", partCanFlg: "0" })
           .catch((err: any) => ({ resultCd: "ERR", resultMsg: String(err?.message ?? err) }));
         await logPayment({
           provider: "seedpay",
           stage: "cancel",
           status: c.resultCd === "0000" ? "success" : "fail",
           message:
-            `[주문서] 승인 뒤 주문서가 이미 취소돼 카드 자동 취소 [${c.resultCd}] ${c.resultMsg} socialOrderId=${order.id}` +
+            `[주문서] ${paidTwice ? "이미 결제된 주문서의 중복 결제" : "승인 뒤 주문서가 이미 취소돼"} 카드 자동 취소 [${c.resultCd}] ${c.resultMsg} socialOrderId=${order.id}` +
             (c.resultCd === "0000" ? "" : " — 수기 취소 필요"),
           pgTid: approval.tid ?? tid,
           payload: { approval, cancel: c },
         });
+        if (c.resultCd !== "0000") {
+          await flagCardRefund({ what: paidTwice ? "이미 결제된 셀러샵 주문서" : "취소된 셀러샵 주문서", tid: approval.tid ?? tid, linkUrl: "/admin/social-orders" });
+        }
+        // 먼저 결제한 건은 정상이므로 완료 화면을 보여 준다.
+        if (paidTwice) return htmlRedirect(doneUrl("success"));
         return htmlRedirect(
           doneUrl(
             "fail",
@@ -243,6 +252,9 @@ export async function POST(request: Request) {
 
     return htmlRedirect(doneUrl("success"));
   } catch (e: any) {
+    // 결제 완료로 저장한 뒤에 난 오류(알림 등)면 카드 결제를 되돌리지 않는다.
+    const current = await prisma.socialOrder.findUnique({ where: { id: order.id }, select: { paymentStatus: true, pgTid: true } }).catch(() => null);
+    if (current?.paymentStatus === "PAID" && current.pgTid === tid) return htmlRedirect(doneUrl("success"));
     // 승인 요청이 깨진 건 카드사에는 승인이 잡혀 있을 수 있으므로 반드시 망취소한다.
     // 망취소까지 실패하면 수기 처리 대상이므로 결과를 로그에 남긴다.
     const netCancel = netCancelUrl
@@ -258,6 +270,7 @@ export async function POST(request: Request) {
       pgTid: tid || null,
       payload: { netCancelTriggered: !!netCancelUrl, netCancel },
     });
+    if (!netCancel?.ok) await flagCardRefund({ what: "셀러샵 주문서", tid, linkUrl: "/admin/social-orders", unknown: true });
     return htmlRedirect(doneUrl("fail", "승인 요청 실패"));
   }
 }

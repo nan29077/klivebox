@@ -16,6 +16,7 @@ const NO_TABLE = process.env.SIM_NO_TABLE === "1";
 // ── 가짜 모듈 ─────────────────────────────────────────
 let SESSION: any = null;
 const pg = { approvals: 0, cancels: [] as any[], approvalHook: null as null | (() => Promise<void>), cancelResult: "0000" };
+const alerts: any[] = [];
 const noopProxy = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? true : async () => undefined) });
 {
   const Module = require("node:module");
@@ -25,7 +26,8 @@ const noopProxy = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? true : a
     if (request === "server-only") return {};
     if (request === "next/headers") return { headers: () => new Headers(), cookies: () => ({ get: () => undefined }) };
     if (request === "@/lib/auth") return { auth: async () => SESSION, signIn: async () => {}, signOut: async () => {}, handlers: {} };
-    if (request === "@/lib/alimtalkTriggers" || request === "@/lib/notifications" || request === "@/lib/buyerOrderNotify") return noopProxy;
+    if (request === "@/lib/notifications") return new Proxy({}, { get: (_t, k) => (k === "__esModule" ? true : async (x: any) => { if (k === "notifyAdmins") alerts.push(x); }) });
+    if (request === "@/lib/alimtalkTriggers" || request === "@/lib/buyerOrderNotify") return noopProxy;
     if (request === "@/lib/seedpay") {
       if (!cache.has(request)) {
         const real = origLoad.call(this, request, ...rest);
@@ -284,19 +286,36 @@ async function main() {
     ok(pg.approvals === 0 && a1.status === "CANCELLED" && a1.paymentStatus !== "COMPLETED", "취소된 주문에 결제 통지 → 승인 안 함, 주문 취소 그대로", { approvals: pg.approvals, status: a1.status });
     ok(/status=fail/.test(rs.text), "구매자에게 실패 화면");
 
-    // 승인하는 사이 취소된 경우 → 카드 자동 취소
-    const o2 = await order(s, s.sellerA.id, s.pA.id, 1);
-    const ord2 = await db.order.findUnique({ where: { id: o2.body.order.id } });
+    const pay = (ord: any, tid: string) => call(resultRoute().POST(form({ resultCd: "0000", tid, mid: "m", orderId: ord.orderNumber, amount: String(n(ord.finalAmount)), mbsReserved: ord.id, approvalUrl: "https://pay.seedpayments.co.kr/a" })));
+    const fresh = async () => { const o = await order(s, s.sellerA.id, s.pA.id, 1); return db.order.findUnique({ where: { id: o.body.order.id } }); };
+
+    // 승인하는 사이 구매자가 취소를 눌러도, 승인 요청 전에 주문을 잡아 두므로 취소는 미뤄지고 결제가 완료된다
+    const ord2 = await fresh();
     const stockBefore = await stockOf(s.pA.id);
     pg.cancels = [];
-    pg.approvalHook = async () => { await voidPendingOrder(ord2.id); };
-    const rs2 = await call(resultRoute().POST(form({ resultCd: "0000", tid: "T2", mid: "m", orderId: ord2.orderNumber, amount: String(n(ord2.finalAmount)), mbsReserved: ord2.id, approvalUrl: "https://pay.seedpayments.co.kr/a" })));
+    let during: any;
+    pg.approvalHook = async () => { during = await voidPendingOrder(ord2.id); };
+    const rs2 = await pay(ord2, "T2");
     pg.approvalHook = null;
     const a2 = await db.order.findUnique({ where: { id: ord2.id } });
-    ok(a2.status === "CANCELLED" && a2.paymentStatus !== "COMPLETED", "승인 중 취소된 주문은 결제 완료로 바뀌지 않음", a2.status);
-    ok(pg.cancels.length === 1 && n(pg.cancels[0].ccAmt) === n(ord2.finalAmount), "방금 승인된 카드 결제를 자동 취소", pg.cancels);
-    ok(await stockOf(s.pA.id) === stockBefore + 1, "재고는 무효 처리 때 한 번만 복원");
-    ok(/status=fail/.test(rs2.text), "구매자에게 실패 화면");
+    ok(during === "VERIFY", "승인 중에는 취소하지 않고 확인 중으로 답함", during);
+    ok(a2.status === "PAID" && a2.paymentStatus === "COMPLETED" && !/status=fail/.test(rs2.text), "승인된 결제는 정상 주문으로 완료", a2.status);
+    ok(pg.cancels.length === 0 && await stockOf(s.pA.id) === stockBefore, "카드 취소 없음, 재고는 팔린 상태 그대로", pg.cancels);
+
+    // 그래도 승인 도중 주문이 취소된 상태가 되면(본사가 직접 정리 등) 카드를 자동 취소하고, 실패하면 본사에 알린다
+    for (const [code, tid] of [["0000", "T2A"], ["9999", "T2B"]]) {
+      const ordX = await fresh();
+      const before = await stockOf(s.pA.id);
+      pg.cancels = []; alerts.length = 0; pg.cancelResult = code;
+      pg.approvalHook = async () => { await voidPendingOrder(ordX.id, {}, "seedpay", true); };
+      const rsX = await pay(ordX, tid);
+      pg.approvalHook = null; pg.cancelResult = "0000";
+      const aX = await db.order.findUnique({ where: { id: ordX.id } });
+      const name = code === "0000" ? "자동 취소 성공" : "자동 취소 실패";
+      ok(aX.status === "CANCELLED" && aX.paymentStatus !== "COMPLETED" && /status=fail/.test(rsX.text), `${name}: 취소된 주문은 결제 완료로 바뀌지 않음`, aX.status);
+      ok(pg.cancels.length === 1 && n(pg.cancels[0].ccAmt) === n(ordX.finalAmount) && await stockOf(s.pA.id) === before + 1, `${name}: 카드 전액 취소 요청 1회, 재고 한 번만 복원`, pg.cancels);
+      ok(alerts.length === (code === "0000" ? 0 : 1) && alerts.every((x) => x.message.includes(tid) && x.message.includes("환불")), `${name}: 본사 환불 알림 ${code === "0000" ? "없음" : "1건"}`, alerts);
+    }
 
     // 정상 결제
     const o3 = await order(s, s.sellerA.id, s.pA.id, 1);

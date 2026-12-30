@@ -2,6 +2,7 @@
 // 실행: node --env-file=.env --require=./scripts/klivebox-local-network.cjs --import tsx scripts/alimtalk-charge-tests.cjs
 // 시드페이 승인 서버와 로그인만 프로세스 안에서 대체하고, 충전 건·잔액·알림은 실제 로컬 DB로 검사한다(끝나면 임시 데이터 삭제).
 require("./klivebox-sim-guard.cjs");
+require("./mall-tests/react-cache-for-sim.cjs");
 process.env.SEEDPAY_MID = "testmid001";
 process.env.SEEDPAY_MERCHANT_KEY = "test-merchant-key";
 process.env.NEXT_PUBLIC_APP_URL = "http://127.0.0.1:3099";

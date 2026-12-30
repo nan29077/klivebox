@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { buildPayRequestHash, verifiedSeedpayResult, requestApproval, requestNetCancel } from "@/lib/seedpay";
 import { logPayment } from "@/lib/paymentLog";
+import { flagCardRefund } from "@/lib/paymentReview";
 import { CHARGE_KIND, CHARGE_STATUS, completeCardCharge, failCardCharge } from "@/lib/live/pointCharge";
 
 export const dynamic = "force-dynamic";
@@ -84,6 +85,7 @@ export async function POST(request: Request) {
       message: `[송출포인트충전 ${charge.id}] 승인 요청 예외: ${e?.message ?? "unknown"}` + (netCancel ? ` / 망취소 ${netCancel.ok ? "성공" : "실패"}` : " / 망취소 URL 없음"),
       pgTid: tid || null, payload: { netCancelTriggered: !!netCancelUrl, netCancel },
     });
+    if (!netCancel?.ok) await flagCardRefund({ what: "자체 송출 포인트 충전", tid, linkUrl: "/admin/live-costs", unknown: true });
     return htmlRedirect(fail("승인 요청 실패"));
   }
 }
