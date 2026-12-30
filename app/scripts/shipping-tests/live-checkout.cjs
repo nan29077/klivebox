@@ -4,12 +4,12 @@ const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const Module = require("node:module");
 if (new URL(process.env.KLIVEBOX_DATABASE_URL).pathname !== "/klivebox_sim") throw Error("격리 DB 전용");
-let userId, approvals = 0, mode = "ok", notices = 0;
+let userId, approvals = 0, mode = "ok", notices = 0, adminAlerts = 0;
 const load = Module._load;
 Module._load = function(name, ...args) {
   if (name === "server-only") return {};
   if (name === "@/lib/auth") return { auth: async () => ({ user: { id: userId, role: "BUYER" } }) };
-  if (name === "@/lib/notifications") return { notifyOrderPaid: async () => { notices++; } };
+  if (name === "@/lib/notifications") return { notifyOrderPaid: async () => { notices++; }, notifyAdmins: async () => { adminAlerts++; return 1; } };
   if (name === "@/lib/alimtalkTriggers") return { notifyOrderPlacedToSeller: async () => {} };
   if (name === "@/lib/seedpay") return {
     verifiedSeedpayResult: () => true, buildPayRequestHash: () => "", resolvePaymentMethod: () => "CARD",
@@ -135,6 +135,7 @@ async function main() {
   mode = "unknown";
   const delayed = await create(body("주소2",1),13000);
   await pay(delayed);
+  assert.equal(adminAlerts, 1, "결과를 알 수 없는 결제는 본사에 알린다");
   assert.equal((await cancel(delayed.id)).status,409);
   assert.equal((await submit({...body("주소2",1), quoteOnly:true})).pending.canAbort,false);
   await pay(delayed);
@@ -190,7 +191,8 @@ async function main() {
   assert.equal(inLiveWindow(ended,new Date(+end+86400000)),false);
   assert.equal(inLiveWindow(ended,new Date(+live.startedAt-1)),false);
   await db.liveStream.update({where:{id:live.id},data:ended});
-  assert.equal((await submit({...body(home,1), quoteOnly:true})).status,409);
+  const plain = await submit({...body("새 배송지",1), quoteOnly:true});
+  assert.deepEqual([plain.status,plain.quote.total],[200,13000],"방송 판매가 끝나면 평소 상품으로 판다");
   const item = {price:10000, quantity:1, shippingFee:3000,freeShippingThreshold:50000};
   const limited = planBundleShipping([item],[{items:[{...item,quantity:4}],shippingFee:3000}],{discount:9500});
   assert.equal(limited.total,MIN_PAYABLE);
@@ -261,7 +263,7 @@ async function main() {
   assert.equal((await rows()).find(i=>i.liveStreamId===morning.id).quantity,4);
   await db.liveStream.update({where:{id:morning.id},data:{endedAt:end}});
   assert.equal((await rows()).find(i=>i.liveStreamId===morning.id).session.closed,true);
-  assert.equal((await put(morning.id,1)).status,409);
+  assert.equal((await put(morning.id,1)).item.liveStreamId,null,"판매가 끝난 방송에서 담으면 평소 상품으로 담긴다");
   assert.equal((await estimate(afternoonBody)).quote.total,23000);
   console.log("오전 33,000원·오후 23,000원, 상점 분리·혼합 거절·취소 중복 복원 방지·만료 회차 보존 통과");
   console.log("⑧ 장바구니, 방송 변경, 부분 환불, 금액 재확인, 발송, 24시간 경계, 최저 결제액, 쿠폰 복원 통과");

@@ -5,6 +5,8 @@ import { prisma } from "@/lib/prisma";
 import { cleanupStalePendingOrders, VISIBLE_ORDER_FILTER } from "@/lib/orderCleanup";
 import { parseSnsAccounts } from "@/lib/utils";
 import { buildOrderFeeInfoMap } from "@/lib/orderFee";
+import PaymentReviewPanel from "@/components/admin/PaymentReviewPanel";
+import { paymentReviewWhere } from "@/lib/paymentReview";
 import OrderManagementClient from "@/components/shared/OrderManagementClient";
 import { cardOrderNetAmount } from "@/lib/shopOrderSettlement";
 import { installmentMonthsFromAuthData } from "@/lib/seedpayCancelHint";
@@ -37,6 +39,19 @@ export default async function AdminOrdersPage({
     orderBy: { createdAt: "desc" },
     take: 200,
   });
+
+  // 결제가 됐는지 확인하지 못한 주문 — 아래 목록(미결제 제외)에는 나오지 않으므로 맨 위에 따로 보여 준다
+  const reviews = await prisma.order.findMany({
+    where: paymentReviewWhere(), orderBy: { createdAt: "desc" }, take: 50,
+    select: {
+      id: true, orderNumber: true, finalAmount: true, pgProvider: true, pgTid: true, createdAt: true, shippingName: true,
+      user: { select: { name: true } }, seller: { select: { shopName: true } },
+    },
+  });
+  const reviewLogs = reviews.length ? await prisma.paymentLog.findMany({
+    where: { orderId: { in: reviews.map((r) => r.id) }, status: "fail" },
+    orderBy: { createdAt: "desc" }, select: { orderId: true, message: true },
+  }) : [];
 
   // Get product → brand mapping
   const productIds = [...new Set(orders.flatMap(o => o.items.map(i => i.productId)))];
@@ -213,6 +228,11 @@ export default async function AdminOrdersPage({
 
   return (
     <div className="animate-fade-in">
+      <PaymentReviewPanel rows={reviews.map((r) => ({
+        id: r.id, orderNumber: r.orderNumber, buyer: r.user?.name || r.shippingName || "비회원", seller: r.seller.shopName,
+        amount: Number(r.finalAmount), provider: r.pgProvider, pgTid: r.pgTid, createdAt: r.createdAt.toISOString(),
+        reason: reviewLogs.find((l) => l.orderId === r.id)?.message.slice(0, 200) ?? null,
+      }))} />
       <OrderManagementClient
         orders={serialized}
         sellers={serializedSellers}

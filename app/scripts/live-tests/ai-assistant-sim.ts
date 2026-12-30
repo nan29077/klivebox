@@ -383,7 +383,8 @@ async function optionOrders() {
   ROOM = "";
   const { blank, applyAnswer, changeVariant } = require("@/lib/live/voiceRegistration");
   const cart = require("@/app/api/cart/route");
-  const orders = require("@/app/api/orders/route");
+  const ordersReal = require("@/app/api/orders/route");
+  const orders = { ...ordersReal, POST: async (r:any) => { const b = await r.json(); const mk=(x:any)=>jreq("/api/orders","POST",x); const q=(await out(await ordersReal.POST(mk({...b,quoteOnly:true})))).data; return ordersReal.POST(mk({...b,expectedQuote:q.quote,attempt:randomUUID()})); } };
   const { voidPendingOrder } = require("@/lib/orderStock");
   const seller = await mkSeller("옵션 주문 격리 검증");
   SESSION = session(seller.user);

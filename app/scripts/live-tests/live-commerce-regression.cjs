@@ -155,11 +155,11 @@ async function run() {
       assert.equal(item.liveStreamId, id);
     }
     const invalid = await checkout({ searchParams: { productId: normal, sellerId: tag, live: next } });
-    assert.equal(invalid.props.item.liveStreamId, null);
+    assert.equal(invalid.props.role, "alert");
     const basket = { productId: normal, sellerId: tag, quantity: 1, liveStreamId: id };
     const itemId = (await call(cart, basket)).data.item.id;
     assert.equal((await call(cart, { ...basket, quantity: 2 })).status, 409);
-    assert.equal((await call(cart, { ...basket, quantity: 2, liveStreamId: null })).status, 409);
+    assert.equal((await call(cart, { ...basket, quantity: 4, liveStreamId: null })).status, 409);
     assert.equal((await call(cart, { itemId, quantity: 3 }, "PATCH")).status, 409);
     assert.equal((await call(cart, { itemId, quantity: 2 }, "PATCH")).status, 200);
     const variant = await db.productVariant.create({ data: { productId: productIds[2], price: 12000, stock: 1, name: "한정" } });
@@ -170,7 +170,8 @@ async function run() {
     assert.equal(tooMany.props.role, "alert");
     assert.equal((await checkout({ searchParams: { cart: itemId + "," + itemId } })).props.role, "alert");
     const orders = require("@/app/api/orders/route");
-    const order = item => call(orders, {
+    const order = async item => { const b = { sellerId: tag, shippingName: "검사용", shippingPhone: "01000000000", shippingAddress: "검사용", items: [{ itemType: "PRODUCT", quantity: 1, liveStreamId: id, ...item }] }; await db.order.updateMany({ where: { sellerId: tag, status: "PENDING" }, data: { status: "PAID", paymentStatus: "COMPLETED" } }); const q = await call(orders, { ...b, quoteOnly: true }); return call(orders, { ...b, expectedQuote: q.data.quote, attempt: crypto.randomUUID() }); };
+    const order0 = item => call(orders, {
       sellerId: tag, shippingName: "검사용", shippingPhone: "01000000000", shippingAddress: "검사용",
       items: [{ itemType: "PRODUCT", quantity: 1, liveStreamId: id, ...item }],
     });

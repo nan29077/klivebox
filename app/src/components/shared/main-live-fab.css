@@ -49,6 +49,8 @@
   /* PC: 위로가기 버튼(2rem + 3rem, 높이 40px) 바로 위 */
   .main-live-fab.legacy, .main-live-fab.legacy.detail { right: calc(50% - var(--app-half, 240px)); bottom: calc(5rem + 50px); }
 }
+/* 휴대폰 장바구니·결제 화면에서는 삭제 버튼과 금액을 가리지 않게 숨긴다 */
+@media (max-width: 640px) { .main-live-fab.legacy.clear { display: none; } }
 .main-live-fab.compact svg { width: 18px; height: 18px; }
 @media (max-width: 767px) {
   .main-live-fab:not(.legacy) { right: 13px; bottom: calc(80px + env(safe-area-inset-bottom)); width: 44px; height: 44px; border-radius: 15px; }

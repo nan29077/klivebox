@@ -4,7 +4,7 @@ import { auth } from "@/lib/auth";
 import {hasOptionGroups} from "@/lib/purchaseStock";
 import { prisma } from "@/lib/prisma";
 import { LIVE_ONLY_CLOSED_MSG, liveOnlyOpenIds } from "@/lib/productAccess";
-import { cartSessions, cartLiveOrigin, cartLineLivePrice } from "@/lib/cartLive";
+import { cartSessions, cartLiveOrigin, cartLineLivePrice, outsideLiveWindow } from "@/lib/cartLive";
 
 export const dynamic = "force-dynamic";
 
@@ -116,7 +116,8 @@ export async function POST(request: Request) {
   // 2026-12-09 방송 화면에서 담으면 그 방송을 기억한다(그 셀러의 방송에 올린 상품일 때만)
   const liveOrigin = await cartLiveOrigin(liveStreamId, String(sellerId), String(productId));
 
-  if (liveStreamId != null && !liveOrigin) return NextResponse.json({ error:"이 방송에서는 더 이상 담을 수 없어요." }, { status:409 });
+  // 예정 방송·끝난 지 24시간이 지난 방송의 일반 상품은 평소 상품으로 담는다
+  if (liveStreamId != null && !liveOrigin && !(await outsideLiveWindow(liveStreamId, String(sellerId), [String(productId)]))) return NextResponse.json({ error:"이 방송에서는 더 이상 담을 수 없어요." }, { status:409 });
   if (!Number.isInteger(quantity) || quantity < 1 || quantity > 999) {
     return NextResponse.json({ error: "수량은 1~999개로 선택해 주세요." }, { status: 400 });
   }

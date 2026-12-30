@@ -1,6 +1,6 @@
 import {lineStock, requested} from "@/lib/purchaseStock";
 import Link from "next/link";
-import { cartSessions } from "@/lib/cartLive";
+import { cartSessions, outsideLiveWindow } from "@/lib/cartLive";
 import { CART_CHECKOUT_LIMIT, CART_LIMIT_MESSAGE } from "@/lib/cartLimits";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
@@ -38,7 +38,7 @@ export default async function CheckoutPage({
   const session = await auth();
   const isGuest = !session;
 
-  const { type, productId, variantId, sellerId, quantity, options, sf, live, cart } = searchParams;
+  const { type, productId, variantId, sellerId, quantity, options, sf, live: liveParam, cart } = searchParams;
   // 알리·유니온 결제 가능한 통화별 환율 (키·SID·환율이 다 있는 통화만)
   const foreignRates = await getAronUsableRates();
   const foreignReady = Object.keys(foreignRates).length > 0;
@@ -199,6 +199,8 @@ export default async function CheckoutPage({
   });
   if (!product) redirect("/");
 
+  // 예정 방송·끝난 지 24시간이 지난 방송 링크는 평소 상품으로 결제한다(2026-12-30)
+  const live = liveParam && !(await outsideLiveWindow(liveParam, sellerId, [product.id])) ? liveParam : null;
   const stock=lineStock(product,variantId);
   const selected=product.variants.find(v=>v.id===variantId);
   const variantInfo=selected && {...selected,price:Number(selected.price)};
@@ -213,7 +215,7 @@ export default async function CheckoutPage({
 
   const seller = await prisma.sellerProfile.findUnique({
     where: { id: sellerId },
-    select: { id: true, shopName: true, enabledPayMethods: true },
+    select: { id: true, slug: true, shopName: true, enabledPayMethods: true },
   });
   if (!seller) redirect("/");
 
@@ -232,7 +234,10 @@ export default async function CheckoutPage({
     id:product.id, sellerId:seller.id, productId:product.id, liveStreamId:origin,
   }])).get(product.id) : null;
   if (origin && (!sessionInfo || sessionInfo.closed)) {
-    return <div role="alert" className="mx-auto max-w-md px-5 py-20 text-center">방송 상품을 확인하지 못했어요. 방송에서 상품을 다시 선택해 주세요.</div>;
+    return <div role="alert" className="mx-auto max-w-md px-5 py-20 text-center">
+      <p className="mb-5 text-sm">이 방송의 판매 기간이 끝났거나 판매가 중지된 상품이에요.</p>
+      <Link href={seller.slug ? "/shop/"+encodeURIComponent(seller.slug) : "/"} className="font-semibold text-brand-700 underline">셀러샵에서 다른 상품 보기</Link>
+    </div>;
   }
   const price = productSf ? productSf.price : productLive ? productLive.price : unitPrice;
 

@@ -60,7 +60,7 @@ export default function MainLiveFab({ style, placement = "corner", className = "
     <div className="main-live-root">
       <button
         type="button"
-        className={"main-live-fab" + (compact ? " compact legacy" : "") + (compact && detail ? " detail" : "") + (open ? " active" : "")}
+        className={"main-live-fab" + (compact ? " compact legacy" : "") + (compact && detail ? " detail" : "") + (compact && /^\/(cart|checkout)$/.test(pathname) ? " clear" : "") + (open ? " active" : "")}
         style={style}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}

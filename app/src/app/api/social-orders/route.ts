@@ -145,7 +145,7 @@ export async function POST(request: Request) {
     // 주문 당시 진행 중이던 방송 — 배송비 묶음의 '같은 방송' 판정에 쓴다.
     let liveStreamId: string | null = null;
     // 배송비를 한 묶음으로 볼 앞 주문 — 카드 주문서는 결제가 끝난 것만, 계좌 주문서는 입금 전 주문서까지 본다
-    const bundleQuery = { sellerId: seller.id, buyerUserId, paidOnly: orderType === ORDER_TYPE.CARD };
+    const bundleQuery = { sellerId: seller.id, buyerUserId, paidOnly: orderType === ORDER_TYPE.CARD, address: String(address) };
     let previousOrders: BundledOrder[] = [];
 
     // 대기 신청 - 재고가 마감된 상품을 그래도 남겨 두겠다는 구매자의 선택.

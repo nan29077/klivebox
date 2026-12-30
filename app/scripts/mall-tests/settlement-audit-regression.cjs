@@ -175,7 +175,7 @@ async function run() {
   const requestedFilters = [];
   const orderRoutes = load("app/api/orders/route.ts", {
     "next/server": { NextResponse: { json: (body, init) => ({ body, status: init?.status ?? 200 }) } },
-    "@/lib/auth": { auth: async () => ({ user: { role, id: "buyer" } }) },
+    "node:crypto": require("node:crypto"), "node:util": require("node:util"), "@/lib/live/price": {}, "@/lib/auth": { auth: async () => ({ user: { role, id: "buyer" } }) },
     "@/lib/prisma": { prisma: { order: { findMany: async ({ where }) => {
       requestedFilters.push(where);
       return [{ id: "o", items: [], guestToken: "fixture", agencyRateSnap: 2, agencyIdSnap: "A", agencyBaseSnap: "SALE" }];

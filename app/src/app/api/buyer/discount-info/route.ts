@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { auth } from "@/lib/auth";
-import { loadShippingBundle } from "@/lib/shippingBundle";
+import { addressKey, loadShippingBundle } from "@/lib/shippingBundle";
 
 // GET: 특정 셀러에서 현재 구매자가 받을 수 있는 할인 정보
 // 추천인/픽(채널인증) 할인은 2026-07 폐지 — 장바구니 할인 설정만 반환한다.
@@ -54,4 +54,17 @@ export async function GET(req: NextRequest) {
     { discount: null, potentialDiscount: null, cartDiscount, shippingBundle },
     { headers: { "Cache-Control": "private, no-store" } },
   );
+}
+
+// POST: 셀러샵 주문서 화면용 — 지금 적은 배송지로 보낸 앞 주문만 돌려준다(배송지가 다르면 배송비를 따로 받는다).
+// 주소가 접속 기록(URL)에 남지 않도록 본문으로 받는다.
+export async function POST(req: NextRequest) {
+  const session = await auth();
+  const body = await req.json().catch(() => ({}));
+  const sellerId = typeof body?.sellerId === "string" ? body.sellerId : "";
+  const address = typeof body?.address === "string" ? body.address.slice(0, 500) : "";
+  const shippingBundle = session?.user?.id && sellerId && addressKey(address)
+    ? await loadShippingBundle({ sellerId, buyerUserId: session.user.id, paidOnly: body.account !== true, address })
+    : [];
+  return NextResponse.json({ shippingBundle }, { headers: { "Cache-Control": "private, no-store" } });
 }

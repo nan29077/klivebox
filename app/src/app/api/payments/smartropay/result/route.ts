@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { requestSmartropayApproval, isSmartropaySuccess } from "@/lib/smartropay";
 import { logPayment } from "@/lib/paymentLog";
+import { flagPaymentReview } from "@/lib/paymentReview";
 import { claimApproval, voidPendingOrder } from "@/lib/orderStock";
 import { notifyOrderPlacedToSeller } from "@/lib/alimtalkTriggers";
 import { notifyOrderPaid } from "@/lib/notifications";
@@ -167,6 +168,7 @@ export async function POST(request: Request) {
     // 승인 응답 금액 교차 검증 (변조 방지).
     if (approval.Amt && Math.round(Number(order.finalAmount)) !== Number(approval.Amt)) {
       // 승인 금액이 다르면 확인 전까지 재고를 유지한다.
+      await flagPaymentReview(order);
       await logPayment({
         orderId: order.id,
         provider: "smartropay",
@@ -225,6 +227,9 @@ export async function POST(request: Request) {
 
     return htmlRedirect(successRedirect(order.id));
   } catch (e: any) {
+    const current = await prisma.order.findUnique({ where: { id: order.id }, select: { paymentStatus: true } });
+    if (current?.paymentStatus === "COMPLETED") return htmlRedirect(successRedirect(order.id));
+    await flagPaymentReview(order);
     await logPayment({
       orderId: order.id,
       provider: "smartropay",

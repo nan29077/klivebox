@@ -4,6 +4,7 @@ import { Icon } from '@/components/shared/Icon';
 import { useEffect, useState } from "react";
 import { ShippingNoticeText } from "@/components/shared/ShippingNotice";
 import Link from "next/link";
+import { useAppDialog } from "@/components/shared/AppDialog";
 import {Loader2} from 'lucide-react';
 
 interface InitialOrder {
@@ -23,6 +24,8 @@ interface Props {
   shippingNotice?: string | null;
   // 비회원 주문 — 주문 내역 대신 비회원 주문 조회 안내를 노출한다.
   isGuest?: boolean;
+  /** 결제창만 열고 결제하지 않은 주문 — 구매자가 취소하고 다시 주문할 수 있다 */
+  canAbort?: boolean;
 }
 
 const formatPrice = (n: number) => n.toLocaleString("ko-KR") + "원";
@@ -38,7 +41,11 @@ export default function CheckoutCompleteClient({
   initialMsg,
   shippingNotice = null,
   isGuest = false,
+  canAbort = false,
 }: Props) {
+  const { appAlert, appConfirm } = useAppDialog();
+  const [cancelled, setCancelled] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [order, setOrder] = useState(initialOrder);
   const [polling, setPolling] = useState(
     initialStatusQuery !== "fail" && initialOrder.paymentStatus === "PENDING",
@@ -85,6 +92,26 @@ export default function CheckoutCompleteClient({
       stopped = true;
     };
   }, [polling, initialOrder.id]);
+
+  const abortOrder = async () => {
+    if (cancelling || !await appConfirm("이미 입금했거나 결제를 마쳤다면 취소하지 말고 기다려 주세요. 아직 결제하지 않았다면 이 주문을 취소할까요?")) return;
+    setCancelling(true);
+    try {
+      const response = await fetch(`/api/orders/${initialOrder.id}/abort`, { method: "POST" });
+      if (response.ok) {
+        setPolling(false);
+        setTimedOut(false);
+        setCancelled(true);
+        setOrder((prev) => ({ ...prev, paymentStatus: "FAILED" }));
+      } else {
+        await appAlert((await response.json().catch(() => ({}))).error || "주문 상태를 확인해 주세요.");
+        window.location.reload();
+      }
+    } catch {
+      await appAlert("취소 여부를 확인하지 못했어요. 잠시 후 다시 확인해 주세요.");
+    }
+    setCancelling(false);
+  };
 
   const isSuccess = order.paymentStatus === "COMPLETED";
   const isPending = polling;
@@ -134,10 +161,19 @@ export default function CheckoutCompleteClient({
           <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-red-50 flex items-center justify-center">
             <Icon name="Close" size={32} strokeWidth={1.5} className="text-red-500" />
           </div>
-          <h2 className="text-lg font-bold text-gray-900 mb-2">결제에 실패했습니다</h2>
+          <h2 className="text-lg font-bold text-gray-900 mb-2">{cancelled ? "결제를 취소했어요" : "결제에 실패했습니다"}</h2>
           <p className="text-sm text-gray-500 mb-1">주문번호: {order.orderNumber}</p>
-          {initialMsg && <p className="text-xs text-gray-500 mb-4">{initialMsg}</p>}
+          {cancelled ? <p className="text-sm text-gray-600 mb-4">상품을 다시 주문할 수 있어요.</p>
+            : initialMsg && <p className="text-xs text-gray-500 mb-4">{initialMsg}</p>}
         </>
+      )}
+
+      {canAbort && order.paymentStatus === "PENDING" && (
+        <div className="mx-auto mb-4 max-w-xs text-sm text-gray-600">
+          <p className="mb-2">{initialMsg || "결제하지 않고 돌아오셨나요?"}</p>
+          <button type="button" onClick={abortOrder} disabled={cancelling} data-testid="abort-payment"
+            className="min-h-11 w-full rounded-xl border border-gray-300 px-4 font-semibold text-gray-800 disabled:opacity-50">결제 취소하고 다시 주문하기</button>
+        </div>
       )}
 
       {isGuest && (

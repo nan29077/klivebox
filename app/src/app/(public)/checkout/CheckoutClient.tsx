@@ -362,7 +362,9 @@ export default function CheckoutClient({
   }, [appAlert, retry]);
 
   async function cancelPending() {
-    if (!pending?.canAbort || !await appConfirm("이 주문의 결제를 취소하고 배송비를 다시 계산할까요?")) return;
+    if (!pending?.canAbort || !await appConfirm(pending.opened
+      ? "이미 입금했거나 결제를 마쳤다면 취소하지 말고 기다려 주세요. 아직 결제하지 않았다면 취소하고 새로 주문할까요?"
+      : "이 주문의 결제를 취소하고 배송비를 다시 계산할까요?")) return;
     try {
       const response = await fetch("/api/orders/" + pending.id + "/abort", { method: "POST" });
       if (!response.ok) await appAlert((await response.json()).error || "주문 상태를 확인해 주세요.");
@@ -667,7 +669,7 @@ export default function CheckoutClient({
               {item.variantName && (
                 <p className="text-[11px] text-gray-400 mt-0.5">{item.variantName}</p>
               )}
-              <div className="flex items-center gap-1.5 mt-1">
+              <div className="flex flex-wrap items-center gap-1.5 mt-1 [&>*]:whitespace-nowrap">
                 {item.shortformRate && item.listPrice ? (
                   <>
                     <span className="text-[11px] text-gray-400 line-through">{formatPrice(item.listPrice)}</span>
@@ -747,7 +749,7 @@ export default function CheckoutClient({
                   onChange={e => { setCouponInput(e.target.value.toUpperCase()); setCouponError(null); }}
                   onKeyDown={e => e.key === "Enter" && handleApplyCoupon()}
                   placeholder="쿠폰 코드를 입력해주세요"
-                  className="flex-1 text-sm border border-gray-200 rounded-lg px-3 py-2.5 focus:outline-none focus:ring-1 focus:ring-brand-400"
+                  className="min-w-0 flex-1 text-sm border border-gray-200 rounded-lg px-3 py-2.5 focus:outline-none focus:ring-1 focus:ring-brand-400"
                 />
                 <button
                   onClick={handleApplyCoupon}

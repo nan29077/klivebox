@@ -1,8 +1,10 @@
-// 방송 구매는 방송·배송지 단위, 일반 구매와 주문서는 기존 일자 단위로 분리한다.
+// 방송 구매는 방송·배송지 단위, 일반 구매와 주문서는 일자·배송지 단위로 분리한다.
+// 2026-12-30 구영 님 결정: 주문서도 배송지가 다르면 배송비를 따로 받는다.
 import type { Prisma } from "@/generated/prisma";
 import { prisma } from "@/lib/prisma";
 import { parseQuickProductItems } from "@/lib/quickProduct";
 import { ORDER_TYPE, normalizeOrderType } from "@/lib/shopOrderForm";
+import { canAbandonPayment } from "@/lib/paymentAbandon";
 import { transactionWithRetry } from "@/lib/txRetry";
 import { BUNDLED_NOTICE, planBundleShipping, refundNotice, type BundledOrder, type ShippingItem } from "@/lib/quickProductShipping";
 
@@ -35,7 +37,8 @@ export interface BundleQuery {
   now?: Date;
   /** 결제 뒤 안내용 — 그사이 발송된 앞 주문도 포함한다 */
   anyStage?: boolean;
-  address?: string;
+  /** 받는 주소. 있으면 같은 주소의 주문만 묶는다(없으면 아직 주소를 모르는 화면용으로 모두 본다) */
+  address?: string | null;
 }
 
 /** 묶음이 시작되는 시각 — 오늘 0시, 지금 방송이 어제 시작됐으면 그 시작 시각 */
@@ -219,7 +222,7 @@ export async function refreshFormShipping(orderId: string, opts: { launching?: b
     // 상품 합계나 총액이 저장된 내역과 다르면 셀러가 직접 정한 금액이다
     if (Number(order.productAmount ?? -1) !== goods || amount !== saved) return amount;
     const seller = await tx.sellerProfile.findUnique({ where: { id: order.sellerId }, select: { freeShippingThreshold: true } });
-    const previous = await loadShippingBundle({ sellerId: order.sellerId, buyerUserId: order.buyerUserId, paidOnly: true, excludeId: order.id }, tx);
+    const previous = await loadShippingBundle({ sellerId: order.sellerId, buyerUserId: order.buyerUserId, paidOnly: true, excludeId: order.id, address: order.address }, tx);
     const plan = planBundleShipping(items, previous, { freeShippingThreshold: seller?.freeShippingThreshold == null ? null : Number(seller.freeShippingThreshold) });
     const changed = plan.shippingFee !== Number(order.shippingFee) || plan.shippingAdjust !== Number(order.shippingAdjust ?? 0);
     if (changed || opts.launching) {
@@ -241,7 +244,7 @@ export async function refreshFormShipping(orderId: string, opts: { launching?: b
 
 type NoticeOrder = {
   id: string; sellerId: string; buyerUserId: string | null; createdAt: Date | null;
-  shippingFee: number | null; shippingAdjust: number; total: number; paidOnly: boolean;
+  shippingFee: number | null; shippingAdjust: number; total: number; paidOnly: boolean; address: string | null;
 };
 
 /** 결제가 끝난 주문에 보여 줄 배송비 안내(완료 화면·주문 상세·종 알림). 앞 주문과 상관없으면 null */
@@ -249,7 +252,7 @@ async function doneNotice(o: NoticeOrder): Promise<string | null> {
   if (o.shippingAdjust > 0) return refundNotice(o.shippingAdjust, o.total, true);
   if (o.shippingFee === null || !o.buyerUserId || !o.createdAt) return null;
   const previous = await loadShippingBundle({
-    sellerId: o.sellerId, buyerUserId: o.buyerUserId, paidOnly: o.paidOnly, excludeId: o.id, now: o.createdAt, anyStage: true,
+    sellerId: o.sellerId, buyerUserId: o.buyerUserId, paidOnly: o.paidOnly, excludeId: o.id, now: o.createdAt, anyStage: true, address: o.address,
   });
   const plan = planBundleShipping([], previous);
   // 이번에 낸 '따로 보냄' 배송비가 있어도, 함께 보내는 배송비를 앞에서 냈으면 안내한다
@@ -272,7 +275,7 @@ export async function orderShippingNotice(orderId: string): Promise<string | nul
       return planBundleShipping([], previous).alreadyPaid > 0 ? BUNDLED_NOTICE : null;
     }
     return await doneNotice({
-      id: o.id, sellerId: o.sellerId, buyerUserId: o.userId, createdAt: o.createdAt, paidOnly: true,
+      id: o.id, sellerId: o.sellerId, buyerUserId: o.userId, createdAt: o.createdAt, paidOnly: true, address: o.shippingAddress,
       shippingFee: Math.max(0, Number(o.shippingFee)), shippingAdjust: Math.max(0, -Number(o.shippingFee)), total: Number(o.finalAmount),
     });
   } catch (e) {
@@ -285,13 +288,13 @@ export async function formShippingNotice(orderId: string): Promise<string | null
   try {
     const o = await prisma.socialOrder.findUnique({
       where: { id: orderId },
-      select: { id: true, sellerId: true, buyerUserId: true, createdAt: true, orderType: true, quickProductItems: true, shippingFee: true, shippingAdjust: true, amount: true },
+      select: { id: true, sellerId: true, buyerUserId: true, address: true, createdAt: true, orderType: true, quickProductItems: true, shippingFee: true, shippingAdjust: true, amount: true },
     });
     if (!o || o.shippingFee == null) return null;
     const separate = parseQuickProductItems(o.quickProductItems).reduce((sum, it) => sum + (it.shipSeparately ? it.shippingFee ?? 0 : 0), 0);
     if (Number(o.shippingFee) > separate) return null;
     return await doneNotice({
-      id: o.id, sellerId: o.sellerId, buyerUserId: o.buyerUserId, createdAt: o.createdAt,
+      id: o.id, sellerId: o.sellerId, buyerUserId: o.buyerUserId, createdAt: o.createdAt, address: o.address,
       paidOnly: normalizeOrderType(o.orderType) === ORDER_TYPE.CARD,
       shippingFee: Number(o.shippingFee), shippingAdjust: Number(o.shippingAdjust ?? 0), total: Number(o.amount ?? 0),
     });
@@ -302,14 +305,15 @@ export async function formShippingNotice(orderId: string): Promise<string | null
 }
 
 export type LiveScope = { userId: string; sellerId: string; liveStreamId: string; address: string };
-export type PendingCheckout = { id: string; orderNumber: string; canAbort: boolean };
+export type PendingCheckout = { id: string; orderNumber: string; canAbort: boolean; /** 간편계좌·해외 결제창을 이미 열었는지 */ opened?: boolean };
 export class PendingCheckoutError extends Error {
   constructor(readonly pending: PendingCheckout) { super("같은 배송지에서 진행 중인 결제가 있어요."); }
 }
 
-// 기존 주문도 기본 주소와 상세 주소를 공백으로 이어 한 칸에 저장한다. 숫자·기호는 유지한다.
+// 기존 주문도 기본 주소와 상세 주소를 공백으로 이어 한 칸에 저장한다. 숫자와 나머지 기호는 유지한다.
+// 셀러샵 주문서는 "(우편번호) 주소 (상세 주소)" 모양이라, 우편번호와 괄호를 빼야 결제 화면의 같은 주소와 맞는다.
 export function addressKey(value: string | null) {
-  return (value ?? "").normalize("NFC").replace(/\s+/gu, "");
+  return (value ?? "").normalize("NFC").replace(/^\s*\(\d{5}\)/u, "").replace(/[\s()]+/gu, "");
 }
 
 export function inLiveWindow(live: { status: string; startedAt: Date | null; endedAt: Date | null }, now: Date) {
@@ -363,6 +367,6 @@ export async function liveShippingBundle(scope: LiveScope, db: Db = prisma, befo
     })),
     otherAddress: !same.length && paid.length > 0,
     pending: pending ? { id: pending.id, orderNumber: pending.orderNumber,
-      canAbort: !pending.pgProvider && !pending.pgTid && !pending.paidAt } : null,
+      canAbort: canAbandonPayment(pending), opened: !!pending.pgProvider } : null,
   };
 }

@@ -12,7 +12,7 @@ import ShareButton from "@/components/shared/ShareButton";
 import SafeImage from "@/components/shared/SafeImage";
 import ProductBuySection, {ChoicePrice,ChoiceStock} from "@/components/shared/ProductBuySection";
 import { liveUnitPrice } from "@/lib/live/priceServer";
-import { cartSessions } from "@/lib/cartLive";
+import { cartSessions, outsideLiveWindow } from "@/lib/cartLive";
 import { LIVE_PRICE_GRACE_MINUTES } from "@/lib/live/price";
 import ProductImageGallery from "@/components/shared/ProductImageGallery";
 import ProductDetailTabs from "@/components/shared/ProductDetailTabs";
@@ -135,8 +135,11 @@ export default async function ProductDetailPage({
     || null;
   // 방송 상품은 주문 시와 똑같이 판매 중지·판매 가능 시간 등을 확인한다.
   const checkSale = product.isLiveOnly || fromLive || embedded || !!liveIdFromUrl;
-  const sessionInfo = liveIdFromUrl && defaultSellerId ? (await cartSessions([{
-    id:product.id, sellerId:defaultSellerId, productId:product.id, liveStreamId:liveIdFromUrl,
+  // 예정 방송·끝난 지 24시간이 지난 방송에서 열어도 일반 상품은 평소 가격으로 판다(2026-12-30)
+  const outside = liveIdFromUrl && defaultSellerId ? await outsideLiveWindow(liveIdFromUrl, defaultSellerId, [product.id]) : null;
+  const liveId = outside ? null : liveIdFromUrl;
+  const sessionInfo = liveId && defaultSellerId ? (await cartSessions([{
+    id:product.id, sellerId:defaultSellerId, productId:product.id, liveStreamId:liveId,
   }])).get(product.id) : null;
   const saleClosed = !!sessionInfo?.closed || !product.isActive || (checkSale && (
     defaultSellerId ? (await orderProductProblem(defaultSellerId, product)) !== null : product.isLiveOnly
@@ -192,8 +195,8 @@ export default async function ProductDetailPage({
   // 2026-12-17: 방송 화면의 구매 창(from=live·끼워 넣은 창)은 결제 화면과 같이 방송 종료 후 24시간까지 특가를 보여 준다
   //  (예전에는 창에는 정가, 결제 화면에는 특가가 보여 금액이 달랐다)
   const livePricePhase = liveIdFromUrl || fromLive || embedded ? "order" as const : "display" as const;
-  const liveDeal = liveIdFromUrl && defaultSellerId && !isBrandAdmin
-    ? await liveUnitPrice({ sellerId: defaultSellerId, productId: product.id, unitPrice: basePrice, liveStreamId: liveIdFromUrl, phase: livePricePhase })
+  const liveDeal = liveId && defaultSellerId && !isBrandAdmin
+    ? await liveUnitPrice({ sellerId: defaultSellerId, productId: product.id, unitPrice: basePrice, liveStreamId: liveId, phase: livePricePhase })
     : null;
   // 끝난 방송의 유예 특가면 언제까지인지 알려 준다
   const liveDealUntil = liveDeal && livePricePhase === "order"
@@ -312,6 +315,9 @@ export default async function ProductDetailPage({
           )}
         </div>
       )}
+      {outside?.priceEnded && !saleClosed && (
+        <p className="mt-1 text-xs text-gray-600" data-testid="live-price-ended">방송 특가 기간이 끝나 평소 가격으로 판매해요.</p>
+      )}
       <MarketPriceLine variant="detail" market={market} price={myPrice || undefined} />
     </div>
   );
@@ -338,7 +344,7 @@ export default async function ProductDetailPage({
       optionGroups={optionGroups}
       defaultSellerId={defaultSellerId}
       fromLive={fromLive}
-      liveStreamId={liveIdFromUrl}
+      liveStreamId={liveId}
       sessionInfo={sessionInfo}
       livePrice={liveDeal?.price ?? null}
       quantity={qtyFromUrl}

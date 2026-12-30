@@ -20,23 +20,23 @@ export const dynamic = "force-dynamic";
 
 const STATUS_MAP: Record<string, { label: string; color: string }> = {
   PENDING: { label: "결제대기", color: "bg-gray-100 text-gray-600" },
-  PAID: { label: "결제완료", color: "bg-blue-50 text-blue-600" },
-  CONFIRMED: { label: "확인됨", color: "bg-indigo-50 text-indigo-600" },
-  SHIPPING: { label: "배송중", color: "bg-cyan-50 text-cyan-600" },
-  DELIVERED: { label: "배송완료", color: "bg-green-50 text-green-600" },
-  CANCELLED: { label: "취소됨", color: "bg-red-50 text-red-600" },
+  PAID: { label: "결제완료", color: "bg-blue-50 text-blue-700" },
+  CONFIRMED: { label: "확인됨", color: "bg-indigo-50 text-indigo-700" },
+  SHIPPING: { label: "배송중", color: "bg-cyan-50 text-cyan-700" },
+  DELIVERED: { label: "배송완료", color: "bg-green-50 text-green-700" },
+  CANCELLED: { label: "취소됨", color: "bg-red-50 text-red-700" },
   REFUND_REQUESTED: {
     label: "환불요청",
-    color: "bg-orange-50 text-orange-600",
+    color: "bg-orange-50 text-orange-700",
   },
   REFUNDED: { label: "환불완료", color: "bg-gray-100 text-gray-500" },
 };
 
 const DELIVERY_STATUS_MAP: Record<string, { label: string; color: string }> = {
-  PAYMENT_COMPLETED: { label: "결제 완료", color: "bg-blue-50 text-blue-600" },
+  PAYMENT_COMPLETED: { label: "결제 완료", color: "bg-blue-50 text-blue-700" },
   PREPARING: { label: "배송 준비 중", color: "bg-brand-50 text-brand-600" },
-  SHIPPED: { label: "발송 완료", color: "bg-orange-50 text-orange-600" },
-  DELIVERING: { label: "배송 중", color: "bg-purple-50 text-purple-600" },
+  SHIPPED: { label: "발송 완료", color: "bg-orange-50 text-orange-700" },
+  DELIVERING: { label: "배송 중", color: "bg-purple-50 text-purple-700" },
   DELIVERED: { label: "배송 완료", color: "bg-green-50 text-green-700" },
   CANCEL_REQUESTED: {
     label: "결제취소 요청중",

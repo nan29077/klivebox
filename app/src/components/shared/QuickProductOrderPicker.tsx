@@ -62,6 +62,7 @@ export default function QuickProductOrderPicker({
   onProductsLoaded,
   viaMo = false,
   autoOpenOptionProductId = null,
+  address = "",
 }: {
   /** SellerProfile.id */
   sellerId: string;
@@ -79,6 +80,8 @@ export default function QuickProductOrderPicker({
    * (서버가 "모든 옵션을 선택해 주세요"로 거절) 부모가 여기로 넘겨 구매자가 바로 고르게 한다.
    */
   autoOpenOptionProductId?: string | null;
+  /** 지금 적은 배송지 — 같은 배송지로 보낸 앞 주문과만 배송비를 묶는다 */
+  address?: string;
 }) {
   const [products, setProducts] = useState<PickableProduct[]>([]);
   // 셀러가 정한 조건부 무료배송 기준액 (없으면 null)
@@ -125,18 +128,26 @@ export default function QuickProductOrderPicker({
   }, [sellerId, orderType, viaMo]);
 
   useEffect(() => {
-    if (!sellerId) return;
+    // 배송지가 바뀌면 앞 배송지 기준 금액을 보여 주지 않는다
+    setPreviousOrders([]);
+    if (!sellerId || !address.trim()) return;
     let alive = true;
-    fetch(`/api/buyer/discount-info?sellerId=${encodeURIComponent(sellerId)}${orderType === ORDER_TYPE.ACCOUNT ? "&account=1" : ""}`, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (alive) setPreviousOrders(Array.isArray(d?.shippingBundle) ? d.shippingBundle : []);
+    const timer = setTimeout(() => {
+      fetch("/api/buyer/discount-info", {
+        method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sellerId, address, account: orderType === ORDER_TYPE.ACCOUNT }),
       })
-      .catch(() => {});
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (alive) setPreviousOrders(Array.isArray(d?.shippingBundle) ? d.shippingBundle : []);
+        })
+        .catch(() => {});
+    }, 300);
     return () => {
       alive = false;
+      clearTimeout(timer);
     };
-  }, [sellerId, orderType]);
+  }, [sellerId, orderType, address]);
 
   // 구매링크로 들어온 옵션 상품 — 목록이 오면 옵션 선택 패널을 바로 열어 준다.
   // 구매자가 '취소'로 닫으면 다시 열지 않는다(의존성이 바뀌지 않으므로 한 번만 연다).

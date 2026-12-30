@@ -117,7 +117,7 @@ async function main() {
   ok(r.status === 200 && !r.json?.live?.products?.some((x) => x.productId === ap.id), "노출 끈 상품은 시청 화면에 없음");
   let row = await db.liveStreamProduct.findFirst({ where: { liveStreamId: live.id, productId: ap.id } });
   ok(row.isVisible === false && Number(row.livePrice) === 25000, "끈 뒤에도 방송 특가 유지", row && [row.isVisible, Number(row.livePrice)]);
-  r = await call(BUYER, "POST", "/api/orders", { sellerId: sellerA.id, items: [{ productId: ap.id, quantity: 1, liveStreamId: live.id, livePrice: 25000 }], ...ship });
+  { const b = { sellerId: sellerA.id, items: [{ productId: ap.id, quantity: 1, liveStreamId: live.id, livePrice: 25000 }], ...ship }; const q = await call(BUYER, "POST", "/api/orders", { ...b, quoteOnly: true }); r = await call(BUYER, "POST", "/api/orders", { ...b, expectedQuote: q.json?.quote, attempt: randomUUID() }); }
   ok(r.status !== 200 || Number(r.json?.order?.totalAmount) !== 25000, "노출 끈 상품에 특가 주문 불가(정가 안내 또는 거절)", { s: r.status, t: r.json?.order?.totalAmount, e: r.json?.error });
   r = await call(A, "POST", "/api/live", { action: "switch_product", liveId: live.id, productId: ap.id }); ok(r.status === 400, "노출 끈 상품은 '지금 소개' 불가", r.status);
   r = await call(A, "POST", "/api/live", { action: "update_products", liveId: live.id, productIds: [ap.id, opt.id] });
@@ -128,7 +128,7 @@ async function main() {
   const shown = r.json?.live?.products?.find((x) => x.productId === ap.id);
   ok(shown && Number(shown.livePrice) === 25000 && shown.saleState === "ON", "다시 켜면 특가 그대로 보임·판매 중", shown);
   r = await call(B, "POST", "/api/live", { action: "toggle_visible", liveId: live.id, productId: ap.id, visible: false }); ok(r.status === 403 || r.status === 404, "다른 셀러 스위치 조작 차단", r.status);
-  r = await call(BUYER, "POST", "/api/orders", { sellerId: sellerA.id, items: [{ productId: ap.id, quantity: 1, liveStreamId: live.id, livePrice: 25000 }], ...ship });
+  { const b = { sellerId: sellerA.id, items: [{ productId: ap.id, quantity: 1, liveStreamId: live.id, livePrice: 25000 }], ...ship }; const q = await call(BUYER, "POST", "/api/orders", { ...b, quoteOnly: true }); r = await call(BUYER, "POST", "/api/orders", { ...b, expectedQuote: q.json?.quote, attempt: randomUUID() }); }
   ok(r.status < 300 && Number(r.json?.order?.totalAmount) === 25000, "노출 켠 상품 특가 주문", { s: r.status, t: r.json?.order?.totalAmount, e: r.json?.error });
   // 2026-12-17 재점검: 방송을 만든 뒤 본사가 인터넷 최저가를 넣어 몰 회원가가 특가보다 낮아지면 셀러 목록에 "특가 미적용"을 알린다
   const issueOf = async () => (await call(A, "GET", "/api/live")).json?.lives?.find((l) => l.id === live.id)?.products?.find((p) => p.productId === ap.id)?.livePriceIssue;
@@ -136,7 +136,7 @@ async function main() {
   await db.mallProductMarketPrice.upsert({ where: { productId: ap.id }, create: { productId: ap.id, coupangPrice: 20000, coupangSource: "MANUAL", naverPrice: 20000, naverSource: "MANUAL" }, update: { coupangPrice: 20000, naverPrice: 20000 } });
   const issue = await issueOf();
   ok(typeof issue === "string" && issue.length > 0, "최저가가 나중에 들어와 회원가 < 특가 → 셀러 목록에 '특가 미적용' 이유", issue);
-  r = await call(BUYER, "POST", "/api/orders", { sellerId: sellerA.id, items: [{ productId: ap.id, quantity: 1, liveStreamId: live.id, livePrice: 25000 }], ...ship });
+  { const b = { sellerId: sellerA.id, items: [{ productId: ap.id, quantity: 1, liveStreamId: live.id, livePrice: 25000 }], ...ship }; const q = await call(BUYER, "POST", "/api/orders", { ...b, quoteOnly: true }); r = await call(BUYER, "POST", "/api/orders", { ...b, expectedQuote: q.json?.quote, attempt: randomUUID() }); }
   ok(!(r.status < 300 && Number(r.json?.order?.totalAmount) === 25000), "그때 특가 주문은 안 됨(정가 안내 또는 거절)", { s: r.status, t: r.json?.order?.totalAmount });
   await db.mallProductMarketPrice.deleteMany({ where: { productId: ap.id } });
 
@@ -157,7 +157,7 @@ async function main() {
 
   sec("C 판매 중지·종료");
   r = await call(ADMIN, "POST", "/api/seller-products/review", { shopProductId: sp.id, action: "reject", rejectionReason: "상품 주인이 판매를 중지했어요" }); ok(r.status === 200, "상품 주인 판매 중지", r.json);
-  r = await call(BUYER, "POST", "/api/orders", { sellerId: sellerA.id, items: [{ productId: ap.id, quantity: 1, liveStreamId: live.id, livePrice: 25000 }], ...ship });
+  { const b = { sellerId: sellerA.id, items: [{ productId: ap.id, quantity: 1, liveStreamId: live.id, livePrice: 25000 }], ...ship }; const q = await call(BUYER, "POST", "/api/orders", { ...b, quoteOnly: true }); r = await call(BUYER, "POST", "/api/orders", { ...b, expectedQuote: q.json?.quote, attempt: randomUUID() }); }
   ok(r.status >= 400, "판매 중지 뒤 방송 주문 차단", { s: r.status, e: r.json?.error });
   r = await call(A, "POST", "/api/live", { action: "end", liveId: live.id }); ok(r.status === 200, "방송 종료");
   const ended = await db.liveStream.findUnique({ where: { id: live.id } });

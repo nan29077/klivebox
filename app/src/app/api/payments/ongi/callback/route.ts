@@ -9,6 +9,7 @@ import {
   type OngiCallbackPayload,
 } from "@/lib/ongi";
 import { logPayment } from "@/lib/paymentLog";
+import { flagPaymentReview } from "@/lib/paymentReview";
 import { voidPendingOrder } from "@/lib/orderStock";
 import { notifyAdmins, notifyOrderPaid } from "@/lib/notifications";
 import { clearPaidCartItems } from "@/lib/cartLive";
@@ -212,7 +213,16 @@ export async function POST(request: Request) {
   // 3-1) 실서버에서 온기 서버 주소 제한(ONGI_CALLBACK_IPS)이 없으면 '성공' 통지로 결제 완료 처리하지 않는다(2026-12-07).
   //   서명 값은 구매자에게 보이는 결제창 주소에 들어 있어, 주소 제한 없이는 구매자가 직접 '성공' 통지를 보낼 수 있다.
   //   (결제창 열기도 같은 조건으로 막혀 있어, 여기 오는 건 배포 직전에 결제창을 연 주문뿐이다 — 입금됐다면 관리자 확인)
+  // 입금됐을 수 있는 주문은 거래번호를 남겨 24시간 자동 취소에서 빼고 최고관리자가 확인하게 한다.
+  const holdForReview = async () => {
+    await prisma.order.updateMany({
+      where: { id: order.id, status: "PENDING", paymentStatus: "PENDING", pgProvider: "ongi", pgTid: null },
+      data: { pgTid: paymentCode },
+    });
+    await flagPaymentReview(order);
+  };
   if (!ongiCallbackGuardReady()) {
+    await holdForReview();
     await logPayment({
       orderId: order.id,
       provider: "ongi",
@@ -231,10 +241,7 @@ export async function POST(request: Request) {
   if (!paid || paid !== expected) {
     console.warn("[ongi/callback] 금액 불일치", { orderId: order.id, paid, expected });
     // 입금액이 다르면 확인 전까지 재고와 쿠폰 선점을 유지한다.
-    await prisma.order.updateMany({
-      where: { id: order.id, status: "PENDING", paymentStatus: "PENDING", pgProvider: "ongi", pgTid: null },
-      data: { pgTid: paymentCode },
-    });
+    await holdForReview();
     await logPayment({
       orderId: order.id,
       provider: "ongi",

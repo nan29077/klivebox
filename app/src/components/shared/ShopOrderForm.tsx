@@ -882,6 +882,7 @@ export default function ShopOrderForm({
                 orderType={tab}
                 value={quickItems}
                 onChange={setQuickItems}
+                address={address.trim() ? fullAddress : ""}
                 onProductsLoaded={handleProductsLoaded}
                 viaMo={viaMo}
                 autoOpenOptionProductId={unresolvedOptionPresets[0]?.id ?? null}

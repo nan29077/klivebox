@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { voidPendingOrder } from "@/lib/orderStock";
+import { canAbandonPayment } from "@/lib/paymentAbandon";
 import { canAccessOrder } from "@/lib/guestOrder";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +15,7 @@ export async function POST(_request: Request, { params }: { params: { id: string
 
   const order = await prisma.order.findUnique({
     where: { id: params.id },
-    select: { id: true, userId: true, guestToken: true },
+    select: { id: true, userId: true, guestToken: true, pgProvider: true, pgTid: true, paidAt: true },
   });
   if (!order) {
     return NextResponse.json({ error: "주문을 찾을 수 없습니다." }, { status: 404 });
@@ -23,7 +24,10 @@ export async function POST(_request: Request, { params }: { params: { id: string
     return NextResponse.json({ error: "본인 주문만 취소할 수 있습니다." }, { status: 403 });
   }
 
-  const result = await voidPendingOrder(order.id);
+  // 간편계좌·해외결제는 결제창을 연 표시(pgProvider)가 있어도 결제 통지가 없으면 구매자가 그만둘 수 있다.
+  // 그 뒤에 결제 통지가 오면 주문을 되살리지 않고 최고관리자에게 환불하라고 알린다.
+  const opened = order.pgProvider && canAbandonPayment(order) ? order.pgProvider : null;
+  const result = await voidPendingOrder(order.id, opened ? { cancelReason: "구매자가 결제를 그만둠" } : {}, opened);
 
   if (result === "VERIFY") {
     return NextResponse.json({ code: "VERIFY", error: "승인 여부를 확인 중이에요. 주문 상태를 먼저 확인해 주세요." }, { status: 409 });

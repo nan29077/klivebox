@@ -420,7 +420,7 @@ async function main() {
     await buyer.setViewport({ width: 360, height: 740, isMobile: true, hasTouch: true });
     await go(buyer, `/products/${product.id}?embedded=true`);
     await buyer.waitForFunction(() => [...document.images].some(i => i.src.endsWith("/live-thumbnail.png") && i.naturalWidth));
-    ok("셀러 사진·설명·상세정보 표시 및 재고 0개 품절", (await body()).includes("셀러가 직접 쓴 설명") && (await body()).includes("직접 입력한 상세정보") && await buyer.$eval('[data-testid="voice-product-detail"] button[disabled]', (b: any) => b.innerText.trim() === "품절"));
+    ok("셀러 사진·설명·상세정보 표시 및 재고 0개 품절", (await body()).includes("셀러가 직접 쓴 설명") && (await body()).includes("직접 입력한 상세정보") && await buyer.$$eval('[data-testid="voice-product-detail"] button[disabled]', (bs: any) => bs.some((b: any) => b.innerText.trim() === "품절")));
     history.past[product.id] = Date.now() - 1000;
     await prisma.setting.update({ where: { key: manualKey }, data: { value: JSON.stringify(history) } });
     await prisma.product.update({ where: { id: product.id }, data: { totalStock: 10 } });

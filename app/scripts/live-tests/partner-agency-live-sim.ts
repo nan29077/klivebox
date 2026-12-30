@@ -614,7 +614,7 @@ async function main() {
     const slot = await lc.slotOf(slotId);
     for (const who of [first, second]) {
       await lc.saveHostSeller(hostType, hostId, { sellerId: who, appearRate: 10 });
-      const show = await prisma.liveStream.create({ data: { sellerId: slotId, title: "출연료 회귀", shareCode: uid(), status: "ENDED", endedAt: new Date(),
+      const show = await prisma.liveStream.create({ data: { sellerId: slotId, title: "출연료 회귀", shareCode: uid(), status: "ENDED", startedAt: new Date(Date.now()-3600000), endedAt: new Date(),
         products: { create: { productId: product.id, isVisible: true } } } });
       await lc.setAppearance(show.id, slot, who);
       const line = { productId: product.id, variantId: variant.id, sellerId: slotId, quantity: 1, liveStreamId: show.id };
@@ -625,9 +625,9 @@ async function main() {
     check(hostType + " 방송별 줄 분리", rows[0].cartItemId !== rows[1].cartItemId);
     const missing = await post(cartApi, "/api/cart", { ...rows[0], variantId: null });
     check(hostType + " 필수 옵션 누락 거절", missing.status === 400 && missing.body.code === "OPTION_REQUIRED");
-    const order = async (lines, extra = {}) => post(ordersApi, "/api/orders", {
-      sellerId: slotId, items: lines, shippingName: "검증", shippingPhone: "01000000000", shippingAddress: "시험 주소", ...extra,
-    });
+    const order = async (lines, extra = {}) => { const b = { sellerId: slotId, items: lines, shippingName: "검증", shippingPhone: "01000000000", shippingAddress: "시험 주소" + (extra.addr||""), ...extra }; delete b.addr;
+      const { expectedTotal, ...qb } = b; const q = await post(ordersApi, "/api/orders", { ...qb, quoteOnly: true });
+      return post(ordersApi, "/api/orders", { ...b, expectedQuote: q.body.quote, attempt: crypto.randomUUID() }); };
     const coupon = await prisma.liveCoupon.create({ data: { liveStreamId: rows[0].liveStreamId, code: uid().toUpperCase(),
       discountType: "AMOUNT", discountValue: 3000, validDays: 1, maxCount: 1 } });
     const validated = await json(await require("@/app/api/coupons/validate/route").GET(req("/api/coupons/validate?code=" + coupon.code + "&totalAmount=30000&sellerId=" + slotId, "GET")));
@@ -643,18 +643,18 @@ async function main() {
     const direct = await order([{ ...rows[0], cartItemId: undefined }]);
     await prisma.order.update({ where: { id: direct.body.order.id }, data: { paymentStatus: "COMPLETED", status: "PAID" } });
     check(hostType + " 바로구매 시 기존 장바구니 보존", await clearPaidCartItems(direct.body.order.id) === 0 && await prisma.cartItem.count({ where: { id: { in: rows.map(r => r.cartItemId) } } }) === 2);
-    const purchase = await order(rows, { expectedTotal: 60000 });
-    check(hostType + " 혼합 주문 한 건 생성", purchase.status === 201, purchase);
-    const id = purchase.body.order.id;
-    await prisma.order.update({ where: { id }, data: { paymentStatus: "COMPLETED", status: "PAID", paidAt: new Date() } });
-    for (const who of [first, second]) {
-      const fee = (await lc.appearanceFees({ orderIds: [id], appearSellerId: who })).get(id);
-      check(hostType + " 각 진행자에게 자기 상품의 출연료 735원", fee?.fee === 735 && fee.net === 7350, fee);
+    const mixed = await order(rows, {}); check(hostType + " 다른 회차 혼합 결제 거절", mixed.status === 400, mixed);
+    const ids = [];
+    for (const [i, who] of [first, second].entries()) {
+      const purchase = await order([rows[i]], { expectedTotal: 30000 });
+      check(hostType + " 회차별 주문 생성", purchase.status === 201, purchase);
+      const oid = purchase.body.order.id; ids.push(oid);
+      await prisma.order.update({ where: { id: oid }, data: { paymentStatus: "COMPLETED", status: "PAID", paidAt: new Date() } });
+      const fee = (await lc.appearanceFees({ orderIds: [oid], appearSellerId: who })).get(oid);
+      check(hostType + " 진행자 출연료 735원", fee?.fee === 735 && fee.net === 7350, fee);
     }
-    const gross = (await lc.appearanceFees({ orderIds: [id] })).get(id);
-    check(hostType + " 총 출연료 및 복수 진행자", gross?.fee === 1470 && gross.appearSellerId === null);
     await Promise.all([post(cartApi, "/api/cart", rows[0]), post(cartApi, "/api/cart", rows[0])]);
-    await Promise.all([clearPaidCartItems(id), clearPaidCartItems(id)]);
+    await Promise.all(ids.flatMap(id => [clearPaidCartItems(id), clearPaidCartItems(id)]));
     const remainder = await prisma.cartItem.findUnique({ where: { id: rows[0].cartItemId } });
     check(hostType + " 동시 추가와 중복 결제 콜백 후 추가 수량만 보존", remainder?.quantity === 2 && !await prisma.cartItem.findUnique({ where: { id: rows[1].cartItemId } }));
     await prisma.liveStream.update({ where: { id: rows[0].liveStreamId }, data: { endedAt: new Date(Date.now() - 3 * 86400000) } });

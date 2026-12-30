@@ -217,11 +217,11 @@ async function main() {
   let txt = await productPage(s.own.id, liveQ);
   ok(!txt.includes("방송 특가") && txt.includes("30,000원"), "상품 상세: 정가 30,000원, 방송 특가 표시 없음");
   txt = await checkoutPage(`productId=${s.own.id}&sellerId=${s.sellerA.id}&quantity=2&live=${liveId}`);
-  ok(txt.includes("방송 상품을 확인하지 못했어요"), "예정 방송은 결제 전 차단");
+  ok(!txt.includes("방송 특가") && txt.includes("60,000원"), "예정 방송 결제 화면: 정가 30,000원 × 2");
   r = await order(BUYER, s.sellerA.id, [{ productId: s.own.id, quantity: 1, liveStreamId: liveId, livePrice: 25000 }]);
   ok(r.status === 409 && !r.json?.order, "예정 방송 특가 주문 거절", r.json);
   r = await order(BUYER, s.sellerA.id, [{ productId: s.own.id, quantity: 1, liveStreamId: liveId }]);
-  ok(r.status === 409 && !r.json?.order, "예정 방송 주문을 상점 주문으로 전환하지 않음", r.json);
+  ok(r.status === 201 && r.json?.order?.totalAmount === 30000 && !r.json?.order?.liveStreamId, "예정 방송 상품은 평소 가격 30,000원으로 주문", r.json);
 
   console.log("\n[5] 방송 시작 — 방송 중 특가");
   r = await call(A, "POST", "/api/live", { action: "start", liveId });
@@ -361,11 +361,11 @@ async function main() {
   ok(r.status === 201 && r.json?.order?.totalAmount === 25000, "종료 직후(24시간 안) 주문: 특가 25,000원", r.json);
   await db.liveStream.update({ where: { id: liveId }, data: { endedAt: new Date(Date.now() - 24 * 60 * 60_000) } });
   txt = await checkoutPage(`productId=${s.own.id}&sellerId=${s.sellerA.id}&quantity=1&live=${liveId}`);
-  ok(txt.includes("방송 상품을 확인하지 못했어요"), "종료 24시간 뒤 결제 차단");
+  ok(!txt.includes("방송 상품을 확인하지 못했어요") && txt.includes("30,000원"), "종료 24시간 뒤 결제 화면: 정가 30,000원");
   d = await detail();
   ok(dp(d, s.own.id).livePrice === null && !d?.priceGraceUntil, "종료 24시간 뒤 방송 화면: 특가 없음");
   txt = await productPage(s.own.id, liveQ);
-  ok(!txt.includes("방송 특가") && txt.includes("30,000원"), "종료 24시간 뒤 상품 상세: 정가 30,000원");
+  ok(txt.includes("방송 특가 기간이 끝나") && !txt.includes("25,000원") && txt.includes("30,000원"), "종료 24시간 뒤 상품 상세: 정가 30,000원과 특가 종료 안내");
   r = await order(BUYER, s.sellerA.id, [{ productId: s.own.id, quantity: 1, liveStreamId: liveId, livePrice: 25000 }]);
   ok(r.status === 409, "종료 24시간 뒤 예전 화면에서 주문 차단", r.json);
   r = await order(BUYER, s.sellerA.id, [{ productId: s.own.id, quantity: 1 }]);

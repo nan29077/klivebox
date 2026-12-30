@@ -18,6 +18,7 @@ import { computeSellerMargin } from "@/lib/margin";
 import { computePartnerCommissions } from "@/lib/partnerCommission";
 import { toShippingItem } from "@/lib/shipping";
 import { planBundleShipping, type ShippingItem } from "@/lib/quickProductShipping";
+import { outsideLiveWindow } from "@/lib/cartLive";
 import { ShippingBundleChangedError, loadShippingBundle, lockShippingBundle, liveShippingBundle, PendingCheckoutError, addressKey, inLiveWindow } from "@/lib/shippingBundle";
 import { getPlatformFees, productSettlementRecipient } from "@/lib/settlement";
 import { recordShortformOrders, shortformUnitPrice, type ShortformLinePrice } from "@/lib/shortform/order";
@@ -242,6 +243,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "장바구니가 변경됐어요. 다시 확인해 주세요." }, { status: 409 });
   }
   const basket = new Map(cartRows.map((row) => [row.id, row]));
+  // 바로 구매: 예정 방송·끝난 지 24시간이 지난 방송의 일반 상품은 평소 상품으로 주문한다.
+  // 화면에 방송 특가가 보였던 주문은 바꾸지 않고 아래에서 가격을 다시 확인받는다.
+  const directLives = new Set(items.map(i => i.liveStreamId || null));
+  if (!cartIds.length && directLives.size === 1 && !directLives.has(null) && items.every(i => i.livePrice == null && i.itemType !== "DIRECT") &&
+      await outsideLiveWindow([...directLives][0], sellerId, items.map(i => String(i.productId)))) {
+    items.forEach(i => { i.liveStreamId = null; });
+  }
   const origins = new Set(items.map(i => (i.cartItemId ? basket.get(i.cartItemId)?.liveStreamId : i.liveStreamId) || null));
   if (origins.size !== 1 || (!origins.has(null) && items.some(i => i.shortFormItemId || i.itemType === "DIRECT"))) {
     return NextResponse.json({ error: "방송별로 나눠 결제해 주세요." }, { status: 400 });
@@ -264,7 +272,7 @@ export async function POST(request: Request) {
     select: { productId: true, livePrice: true, liveStream:{select:{status:true, startedAt:true, endedAt:true}} },
   }) : [];
   if (liveOrigin && (liveProducts.length !== ids.length || !inLiveWindow(liveProducts[0].liveStream,new Date()))) {
-    return NextResponse.json({ error: "방송 상품을 다시 확인해 주세요." }, { status: 409 });
+    return NextResponse.json({ error: "방송 판매가 끝났거나 상품이 바뀌었어요. 가격을 다시 확인해 주세요.", code: "LIVE_PRICE_ENDED" }, { status: 409 });
   }
   const listPrices: number[] = [];
   for (const item of items) {

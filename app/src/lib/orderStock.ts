@@ -15,6 +15,7 @@ import { transactionWithRetry } from "@/lib/txRetry";
 import type { Prisma } from "@/generated/prisma";
 import { prisma } from "@/lib/prisma";
 import { partnerTablesReady } from "@/lib/partnerCommission";
+import { REDIRECT_PROVIDERS } from "@/lib/paymentAbandon";
 import { restoreOrderCoupons } from "@/lib/orderCoupon";
 
 /** 재고 선점 실패(동시 주문으로 재고 소진) — 트랜잭션을 롤백시키고 409 로 응답한다. */
@@ -134,11 +135,13 @@ export async function claimApproval(orderId: string, pgProvider: string, pgTid: 
  * 롤백을 진행한다. SeedPay 결제창이 /result 를 두 번 호출하거나 이탈 처리와 실패 콜백이
  * 겹쳐 들어와도 재고가 두 번 복원되지 않는다.
  * 결제 완료 주문은 어떤 경로로도 무효화하지 않는다(환불은 취소 API 담당).
+ * 간편계좌·해외결제는 결제사 거래번호가 있으면(입금액 불일치 등) 최고관리자가 확인한 경우(reviewed)에만 무효화한다.
  */
 export async function voidPendingOrder(
   orderId: string,
   extraData: Prisma.OrderUpdateManyMutationInput = {},
   confirmedProvider: string | null = null,
+  reviewed = false,
 ): Promise<VoidOrderResult> {
   const order = await prisma.order.findUnique({
     where: { id: orderId },
@@ -152,7 +155,7 @@ export async function voidPendingOrder(
     const flipped = await tx.order.updateMany({
       where: {
         id: orderId, status: "PENDING", paymentStatus: "PENDING", paidAt: null,
-        pgProvider: confirmedProvider, ...(!confirmedProvider || confirmedProvider === "ongi" ? { pgTid: null } : {}),
+        pgProvider: confirmedProvider, ...(!reviewed && (!confirmedProvider || REDIRECT_PROVIDERS.includes(confirmedProvider)) ? { pgTid: null } : {}),
       },
       data: {
         status: "CANCELLED",

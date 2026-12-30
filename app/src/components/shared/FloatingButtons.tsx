@@ -7,6 +7,8 @@ import { useSession } from "next-auth/react";
 import { useShopChrome } from "@/components/shared/ShopChromeProvider";
 import { X, Mail, Bot, User, Coffee, Loader2} from 'lucide-react';
 
+// 휴대폰에서는 삭제 버튼·합계·입력칸을 가리므로 장바구니와 결제 화면에는 떠 있는 버튼을 두지 않는다
+const CLEAR_PATHS = [/^\/cart$/, /^\/checkout$/];
 const DETAIL_PATHS = [/^\/products\/[^/]+$/, /^\/cart$/];
 
 const DEFAULT_FAQ_DATA = [
@@ -143,6 +145,7 @@ ${contactSettings.operatingHours} | ${contactSettings.lunchBreak}
   }, [chatMessages]);
 
   const isDetailPage = DETAIL_PATHS.some((p) => p.test(pathname));
+  const clearOnMobile = CLEAR_PATHS.some((p) => p.test(pathname)) ? "max-sm:hidden" : "";
   const scrollToTop = () => window.scrollTo({ top: 0, behavior: "smooth" });
 
   // 상품/캠페인 상세 페이지: 구매 바(bottom-14=56px + 높이~72px = ~128px)보다 위에 위치
@@ -444,7 +447,7 @@ ${contactSettings.operatingHours} | ${contactSettings.lunchBreak}
 
       {/* Scroll to top — PC: 사이드바 왼쪽에 위치 */}
       <button onClick={scrollToTop}
-        className="fixed z-[55] w-10 h-10 bg-white rounded-full shadow-lg border border-gray-100 flex items-center justify-center text-gray-500 hover:text-gray-900 hover:shadow-xl transition-all"
+        className={`fixed z-[55] w-10 h-10 bg-white rounded-full shadow-lg border border-gray-100 flex items-center justify-center text-gray-500 hover:text-gray-900 hover:shadow-xl transition-all ${clearOnMobile}`}
         style={{ bottom: isDesktop ? `calc(${pcBottomOffset} + 3rem)` : scrollTopBottom, right: rightPosition }} aria-label="맨 위로">
         <Icon name="ArrowRight" size={18} strokeWidth={1.5} className="-rotate-90" />
       </button>
@@ -456,7 +459,7 @@ ${contactSettings.operatingHours} | ${contactSettings.lunchBreak}
           else if (showInquiry) { setShowInquiry(false); }
           else { setShowContact(!showContact); }
         }}
-        className={`fixed z-[55] w-10 h-10 lg:hidden rounded-full shadow-lg flex items-center justify-center transition-all ${
+        className={`fixed z-[55] w-10 h-10 lg:hidden ${clearOnMobile} rounded-full shadow-lg flex items-center justify-center transition-all ${
           showContact || showChat || showInquiry ? "bg-gray-900 text-white tone-on" : "bg-brand-600 text-white hover:bg-brand-700 hover:shadow-xl"
         }`}
         style={{ bottom: isDesktop ? pcBottomOffset : bottomOffset, right: rightPosition }} aria-label="문의하기">

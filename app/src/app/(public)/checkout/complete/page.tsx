@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getShopAwareLoginPath } from "@/lib/shopLoginRedirect";
 import { verifyGuestOrderCookie } from "@/lib/guestOrder";
 import { orderShippingNotice } from "@/lib/shippingBundle";
+import { canAbandonPayment } from "@/lib/paymentAbandon";
 import CheckoutCompleteClient from "./CheckoutCompleteClient";
 
 export const dynamic = "force-dynamic";
@@ -57,6 +58,8 @@ export default async function CheckoutCompletePage({
       shippingNotice={await orderShippingNotice(order.id)}
       initialStatusQuery={order.paymentStatus === "PENDING" && order.pgProvider ? null : status ?? null}
       initialMsg={msg ?? null}
+      // 간편계좌·해외 결제창만 열고 아직 결제하지 않은 주문은 여기서 바로 그만둘 수 있다
+      canAbort={order.paymentStatus === "PENDING" && !!order.pgProvider && canAbandonPayment(order)}
       isGuest={isGuestOrder}
     />
   );

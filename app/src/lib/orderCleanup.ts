@@ -28,6 +28,10 @@ const STALE_MINUTES = 30;
 // 주문 행은 지우지 않으므로, 그 뒤에 입금 통지가 오면 결제 기록에 '환불 확인 필요'로 남고 관리자에게 알림이 간다.
 const ONGI_EXPIRE_HOURS = 24;
 
+// 해외결제(알리페이·유니온페이) 결제창을 열고 결제하지 않은 주문의 만료 기준(2026-12-30).
+// 결제창에서 바로 결제하는 방식이라 1시간이면 충분하다. 그 뒤에 승인 통지가 오면 최고관리자에게 환불하라고 알린다.
+const ARON_EXPIRE_HOURS = 1;
+
 // 정리 트랜잭션 도중 결제 콜백이 도착해 주문이 완료되었음을 알리는 내부 신호.
 // 이 예외로 트랜잭션을 롤백하되, 상위에서는 '오류'가 아닌 '안전한 건너뜀'으로 처리한다.
 class PaymentCompletedDuringCleanup extends Error {
@@ -141,19 +145,25 @@ export async function cleanupStalePendingOrders(): Promise<number> {
   }
 
   deleted += await expireStaleOngiOrders();
+  deleted += await expireOpenedOrders("aron", ARON_EXPIRE_HOURS, "해외결제");
+  await import("@/lib/paymentReview").then((m) => m.notifyPaymentReviews()).catch((e) => console.error("[orderCleanup] 결제 확인 필요 알림 실패:", e));
   return deleted;
 }
 
 /** 간편계좌 결제창을 연 뒤 하루가 지나도 입금이 없는 주문을 결제 실패로 바꾸고 재고를 되돌린다. @returns 처리한 주문 수 */
 export async function expireStaleOngiOrders(): Promise<number> {
-  const cutoff = new Date(Date.now() - ONGI_EXPIRE_HOURS * 60 * 60 * 1000);
+  return expireOpenedOrders("ongi", ONGI_EXPIRE_HOURS, "간편계좌 입금");
+}
+
+async function expireOpenedOrders(provider: "ongi" | "aron", hours: number, label: string): Promise<number> {
+  const cutoff = new Date(Date.now() - hours * 60 * 60 * 1000);
   const stale = await prisma.order
     .findMany({
       where: {
         status: "PENDING",
         paymentStatus: "PENDING",
         paidAt: null,
-        pgProvider: "ongi", pgTid: null,
+        pgProvider: provider, pgTid: null,
         createdAt: { lt: cutoff },
       },
       select: { id: true, orderNumber: true },
@@ -163,10 +173,10 @@ export async function expireStaleOngiOrders(): Promise<number> {
   let n = 0;
   for (const o of stale) {
     try {
-      const r = await voidPendingOrder(o.id, { cancelReason: `간편계좌 입금 기한(${ONGI_EXPIRE_HOURS}시간) 지남 — 자동 취소` } as Prisma.OrderUpdateManyMutationInput, "ongi");
+      const r = await voidPendingOrder(o.id, { cancelReason: `${label} 기한(${hours}시간) 지남 — 자동 취소` }, provider);
       if (r === "VOIDED") n++;
     } catch (e) {
-      console.error(`[orderCleanup] 간편계좌 미입금 주문 만료 실패: ${o.orderNumber}`, e);
+      console.error(`[orderCleanup] ${label} 미결제 주문 만료 실패: ${o.orderNumber}`, e);
     }
   }
   return n;

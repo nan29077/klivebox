@@ -304,9 +304,9 @@ export default async function MyPage() {
                       {formatPrice(Number(order.finalAmount))}
                     </p>
                     <span className={`text-[10px] px-2 py-0.5 rounded-full ${
-                      order.status === "DELIVERED" ? "bg-green-50 text-green-600"
-                        : order.status === "SHIPPING" ? "bg-blue-50 text-blue-600"
-                        : order.status === "CANCELLED" ? "bg-red-50 text-red-600"
+                      order.status === "DELIVERED" ? "bg-green-50 text-green-700"
+                        : order.status === "SHIPPING" ? "bg-blue-50 text-blue-700"
+                        : order.status === "CANCELLED" ? "bg-red-50 text-red-700"
                         : "bg-gray-50 text-gray-600"
                     }`}>
                       {order.status === "PENDING" && "결제대기"}

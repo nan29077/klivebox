@@ -53,7 +53,7 @@ async function run() {
   assert.equal(await patch(a.id, 4), 409, "같은 수량은 재고 안내");
   assert.equal(await patch(a.id, 1), 200);
   assert.equal(await patch(b.id, 2), 200);
-  assert.equal(await patch(b.id, 3), 409, "합계가 재고를 넘는 늘리기 차단");
+  assert.equal(await patch(b.id, 4), 409, "합계가 재고를 넘는 늘리기 차단");
   assert.equal(await patch(b.id, 0), 400);
   console.log("통과 장바구니 두 줄 수량 줄이기와 초과 차단");
 

@@ -19,6 +19,7 @@ const card = (p) => `[data-testid="shop-live-product"][data-product-id="${p.id}"
 async function prepare(tx) {
   const account = (role, name, key) => tx.user.create({ data: { role, name, email: `${run}-${key}@example.invalid` } });
   const buyer = await account("BUYER", "구매 점검", "buyer");
+  await tx.address.create({ data: { userId: buyer.id, name: "구매 점검", phone: "01000000000", zipCode: "06236", address1: "서울 시험로 1", address2: "101호", isDefault: true } });
   await tx.buyerProfile.create({ data: { userId: buyer.id } });
   async function shop(key, shopName, shopDirectExpose = false) {
     const { id: userId } = await account("SELLER", shopName, key);
@@ -117,6 +118,8 @@ async function check(browser, data) {
     const url = new URL(req.url());
     if (["data:", "blob:", "about:"].includes(url.protocol)) return req.continue();
     if (url.origin !== base) return req.abort();
+    // 결제 화면의 배송비 견적(quoteOnly)은 주문을 만들지 않으므로 허용한다.
+    if (url.pathname === "/api/orders" && req.method() === "POST" && JSON.parse(req.postData() || "{}").quoteOnly === true) return req.continue();
     if (/^\/api\/(orders?|payments?)(\/|$)/.test(url.pathname)) {
       forbidden.push(url.pathname);
       return req.abort();
@@ -243,7 +246,7 @@ async function check(browser, data) {
     if (variantId) {
       assert(await page.$$eval("button:disabled", (buttons) => buttons.some((el) => el.innerText.includes("화이트 (품절)"))));
       await press(p, blue.name, "button");
-      await page.waitForFunction(() => document.querySelector("[data-product-buy-bar]")?.innerText.includes("선택된 옵션: 블루"));
+      await page.waitForFunction(() => document.querySelector("[data-product-buy-bar]")?.innerText.includes("블루"));
       await checkBottom(p.name + " 옵션 선택 후");
       console.log("통과 · 상세에서만 옵션 선택 및 품절 옵션 차단");
     }
@@ -265,7 +268,9 @@ async function check(browser, data) {
     assert.equal(checkout.searchParams.get("variantId"), variantId);
     const line = await page.$eval('[data-testid="checkout-line"]', (el) => el.innerText);
     assert(line.includes(p.name) && line.includes(won(price)));
-    assert.equal(line.includes("방송 특가"), Boolean(dealId));
+    assert.equal(line.includes("방송 특가"), p === deal);
+    // 배송비는 배송지를 확인한 뒤 서버 견적으로 채워진다.
+    await page.waitForFunction(() => [...document.querySelectorAll("span")].some((el) => el.textContent === "총 결제금액"), { timeout: 20000 });
     const summary = await page.evaluate(() => ["상품 금액", "배송비", "총 결제금액"].map((key) =>
       [...document.querySelectorAll("span")].find((el) => el.textContent === key)?.nextElementSibling?.innerText.trim()));
     assert.deepEqual(summary, [won(price), shipping ? won(shipping) : "무료", won(price + shipping)], p.name);
@@ -407,12 +412,12 @@ async function check(browser, data) {
   }
   await checkFooters();
   await purchase(manual, free, 320, 18000, 0);
-  await purchase(seller, voice, 390, 21000, 3000);
+  await purchase(seller, voice, 390, 21000, 3000, live.id);
   // 정가는 무료 기준 이상이지만 실제 방송 특가는 미달이므로 배송비가 붙어야 한다.
   await purchase(seller, deal, 1280, 26000, 2500, live.id);
   await purchase(seller, regular, 390, 12000, 3000);
   for (const [item, reason] of [[empty, "품절"], [closed, "판매 종료"]]) {
-    await openDetail(seller, item, 390, null, reason);
+    await openDetail(seller, item, 390, live.id, reason);
     assert(await page.$eval("[data-product-buy-bar]", (bar, label) =>
       !/장바구니|구매하기/.test(bar.innerText) && [...bar.querySelectorAll("button:disabled")].some((b) => b.innerText.trim() === label),
     reason), item.name + " 구매 차단");

@@ -9,6 +9,7 @@ import {
   resolvePaymentMethod,
 } from "@/lib/seedpay";
 import { logPayment } from "@/lib/paymentLog";
+import { flagPaymentReview } from "@/lib/paymentReview";
 import { claimApproval, voidPendingOrder } from "@/lib/orderStock";
 import { notifyOrderPaid } from "@/lib/notifications";
 import { clearPaidCartItems } from "@/lib/cartLive";
@@ -221,6 +222,7 @@ export async function POST(request: Request) {
       ? await requestNetCancel(netCancelUrl, tid, mId, "승인 요청 오류 망취소")
       : null;
     if (netCancel?.ok) await markOrderFailed(order.id, "망취소 확인", true);
+    else await flagPaymentReview(order);
     await logPayment({
       orderId: order.id,
       provider: "seedpay",

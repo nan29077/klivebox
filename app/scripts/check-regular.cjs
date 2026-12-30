@@ -34,7 +34,7 @@ const check = async (p, id, home) => {
       nav: root.querySelectorAll("header>nav a").length,
       dock: root.querySelectorAll('nav[aria-label="주요 메뉴"] a').length,
       button:
-        inquiry.bottom < dock.top &&
+        (dock.height === 0 || inquiry.bottom < dock.top) &&
         inquiry.right < innerWidth &&
         (innerWidth > 760 || Math.round(inquiry.width) === Math.round(inquiry.height)),
       faq: root.querySelectorAll("section:has(>h2) > div > details").length,

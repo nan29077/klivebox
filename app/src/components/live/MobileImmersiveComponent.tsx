@@ -221,9 +221,9 @@ export default function MobileImmersiveComponent({
               <ArrowLeft size={17} />
             </button>
             <Link href={`/shop/${seller?.slug}`} className="flex min-w-0 flex-1 items-center gap-1.5">
-              <LiveSellerAvatar seller={seller} appear={presenter} className="h-9 w-9 shrink-0 ring-2 ring-white/60" />
+              <LiveSellerAvatar seller={seller} appear={presenter} className="h-9 w-9 shrink-0 ring-2 ring-white/60 max-[340px]:h-7 max-[340px]:w-7" />
               <div className="min-w-0 leading-tight drop-shadow">
-                <span className="block truncate text-[13px] font-bold" title={roomName}>{roomName}</span>
+                <span className="block truncate text-[13px] font-bold max-[340px]:text-xs" title={roomName}>{roomName}</span>
                 {presenter && <span className="block truncate text-[11px] font-medium text-blue-100" data-testid="appear-seller-chip">진행 {presenter.shopName}</span>}
                 {seller?.fanCount != null && (
                   <span className="block truncate text-[10px] tabular-nums text-white/85" aria-label={`전체 팬 ${seller.fanCount.toLocaleString("ko-KR")}명`}>전체 팬 {fmt(seller.fanCount)}명</span>

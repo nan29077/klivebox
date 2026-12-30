@@ -25,6 +25,28 @@ export async function cartLiveOrigin(liveStreamId: unknown, sellerId: string, pr
   }
 }
 
+/**
+ * 방송 판매 기간(방송 중 + 종료 후 24시간)이 아닌 방송 링크를 평소 상품으로 이어 줄 수 있는지 확인한다(2026-12-30).
+ *  · 예정 방송과 끝난 지 24시간이 지난 방송은 방송 특가·방송 묶음 배송 없이 평소 가격으로 판다
+ *  · 방송 전용 상품, 셀러가 방송에서 숨긴 상품, 다른 셀러의 방송은 해당하지 않는다
+ * 돌려주는 값: 이어 줄 수 없으면 null, 있으면 특가가 끝난 방송인지(안내용)
+ */
+export async function outsideLiveWindow(liveStreamId: unknown, sellerId: string, productIds: string[]): Promise<{ priceEnded: boolean } | null> {
+  const id = typeof liveStreamId === "string" ? liveStreamId.trim() : "";
+  const ids = [...new Set(productIds)];
+  if (!id || !sellerId || !ids.length) return null;
+  const live = await prisma.liveStream.findFirst({
+    where: { id, sellerId },
+    select: {
+      status: true, startedAt: true, endedAt: true,
+      products: { where: { isVisible: true, productId: { in: ids } }, select: { livePrice: true, product: { select: { isLiveOnly: true } } } },
+    },
+  }).catch(() => null);
+  if (!live || inLiveWindow(live, new Date())) return null;
+  if (live.products.length !== ids.length || live.products.some(p => p.product.isLiveOnly)) return null;
+  return { priceEnded: live.status === "ENDED" && live.products.some(p => p.livePrice != null) };
+}
+
 /** 같은 상품이 다른 방송에 다시 등장해도 원래 담은 회차만 확인한다. */
 export async function cartSessions(rows: { id:string; sellerId:string; productId:string; liveStreamId:string|null }[]) {
   const ids = [...new Set(rows.flatMap(row => row.liveStreamId ? [row.liveStreamId] : []))];
