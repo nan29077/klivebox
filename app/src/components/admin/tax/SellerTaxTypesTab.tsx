@@ -128,7 +128,7 @@ export default function SellerTaxTypesTab() {
       </div>
 
       <div className="bg-white rounded-xl border border-gray-100 overflow-x-auto">
-        <table className="w-full text-[13px]">
+        <table className="[&_th]:whitespace-nowrap w-full text-[13px]">
           <thead>
             <tr className="border-b border-gray-100 text-gray-500 text-xs">
               <th className="text-left px-3 py-2.5 font-medium">셀러명</th>

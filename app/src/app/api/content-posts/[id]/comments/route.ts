@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { canViewContent } from "@/lib/contentAccess";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +11,8 @@ export async function GET(
   { params }: { params: { id: string } }
 ) {
   const contentId = params.id;
+  const target = await prisma.contentPost.findUnique({ where: { id: contentId }, select: { isPublished: true, isApproved: true, sellerId: true } });
+  if (!target || !(await canViewContent(target, (await auth())?.user))) return NextResponse.json({ error: "콘텐츠 없음" }, { status: 404 });
 
   const comments = await prisma.contentComment.findMany({
     where: { contentId, parentId: null },
@@ -63,10 +66,11 @@ export async function POST(
   }
 
   const post = await prisma.contentPost.findUnique({ where: { id: contentId } });
-  if (!post) return NextResponse.json({ error: "콘텐츠 없음" }, { status: 404 });
+  if (!post || !(await canViewContent(post, session.user))) return NextResponse.json({ error: "콘텐츠 없음" }, { status: 404 });
 
   // parentId가 있으면 대댓글 확인
   if (parentId) {
+    if (typeof parentId !== "string") return NextResponse.json({ error: "원댓글을 찾을 수 없습니다" }, { status: 400 });
     const parent = await prisma.contentComment.findUnique({ where: { id: parentId } });
     if (!parent || parent.contentId !== contentId) {
       return NextResponse.json({ error: "원댓글을 찾을 수 없습니다" }, { status: 400 });

@@ -156,7 +156,7 @@ export default function FeeConsole() {
             본사가 공급한 상품이 {SELLER_SERVICE_NAME}에서 팔리면 결제한 상품 금액(할인 뒤, 배송비 제외)의 몇 %를 본사가 {SELLER_SERVICE_NAME}에 주는지예요. 아무 값도 넣지 않으면 모든 카테고리 3%예요. 바꾸려면 카테고리 칸이나 ‘기타 카테고리’ 칸에 넣어 주세요(카테고리 값 → 위 카테고리 값 → 기타 값 → 기본 3% 순서). 셀러가 직접 올린 상품·파트너가 직접 소싱한 상품은 계산하지 않아요. 파트너 추가 수수료·{AGENCY_LABEL} 수수료는 본사가 따로 내요.
           </p>
           <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[520px] text-sm">
+            <table className="[&_th]:whitespace-nowrap w-full min-w-[520px] text-sm">
               <thead className="text-left text-xs text-gray-500">
                 <tr className="border-b border-gray-100"><th className="py-2">카테고리</th><th>지금 적용</th><th className="w-36">직접 정하기(%)</th></tr>
               </thead>
@@ -263,7 +263,7 @@ export default function FeeConsole() {
           </div>
         </div>
         {rep.main && rep.main.byCategory.length > 0 && (
-          <table className="mt-3 w-full text-xs">
+          <table className="[&_th]:whitespace-nowrap mt-3 w-full text-xs">
             <thead className="text-gray-500"><tr className="border-b border-gray-100"><th className="py-1.5 text-left font-medium">카테고리</th><th className="text-right font-medium">매출</th><th className="text-right font-medium">수수료율</th><th className="text-right font-medium">본사 → {SELLER_SERVICE_NAME}</th></tr></thead>
             <tbody className="divide-y divide-gray-50">
               {rep.main.byCategory.map((r) => (

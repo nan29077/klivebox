@@ -5,6 +5,8 @@ import { SHIPPING_STATUS_PAID, canAutoMarkShippingPaid } from "@/lib/shopOrderFo
 import { BUYER_NOTICE, sendBuyerOrderNotice } from "@/lib/buyerOrderNotify";
 import { formShippingNotice } from "@/lib/shippingBundle";
 import { notifyDepositConfirmedToBuyer } from "@/lib/alimtalkTriggers";
+import { isCardOrder } from "@/lib/shopOrderSettlement";
+import { transactionWithRetry } from "@/lib/txRetry";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 
 export const dynamic = "force-dynamic";
@@ -72,6 +74,11 @@ export async function POST(
     if (order.sellerId !== seller.id) {
       return NextResponse.json({ error: "본인 주문서만 처리할 수 있습니다." }, { status: 403 });
     }
+    // 카드 주문서는 결제창에서 실제로 결제돼야만 '결제 완료'가 된다.
+    // 여기서 입금 확인을 허용하면 결제되지 않은 돈이 셀러 정산금(본사 지급액)으로 잡힌다.
+    if (isCardOrder(order.orderType)) {
+      return NextResponse.json({ error: "카드 결제 주문서는 구매자가 결제하면 자동으로 결제 완료가 돼요. 입금 확인은 계좌 입금 주문서에만 할 수 있어요." }, { status: 400 });
+    }
     // 대기 주문서는 재고를 잡고 있지 않다. 여기서 입금 확정을 허용하면
     // 재고 없이 판매가 확정되어 초과 판매가 된다.
     if (order.isWaiting) {
@@ -90,7 +97,14 @@ export async function POST(
 
     const quantity = Number(order.quantity) || 1;
 
-    await prisma.$transaction(async (tx) => {
+    const confirmed = await transactionWithRetry(prisma, async (tx) => {
+      // 버튼을 두 번 누르거나 같은 순간에 취소돼도, 잠근 뒤의 상태를 다시 보고 한 번만 확정한다.
+      await tx.$queryRaw`SELECT id FROM social_orders WHERE id = ${orderId} FOR UPDATE`;
+      const current = await tx.socialOrder.findUnique({
+        where: { id: orderId },
+        select: { orderType: true, status: true, paymentStatus: true, cancelStatus: true, isWaiting: true },
+      });
+      if (!current || isCardOrder(current.orderType) || current.isWaiting || current.cancelStatus === "COMPLETED" || current.status === "CONFIRMED" || current.paymentStatus === "PAID") return false;
       // 과거 상품 연결 주문서만 재고 차감 (0 미만 불가)
       if (order.productId) {
         await tx.$executeRawUnsafe(
@@ -114,7 +128,11 @@ export async function POST(
             : {}),
         },
       });
+      return true;
     });
+    if (!confirmed) {
+      return NextResponse.json({ error: "방금 주문서 상태가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요." }, { status: 409 });
+    }
 
     // 구매자에게 알림 — 실패해도 입금 확인은 이미 끝났으므로 무시한다
     const shop = await prisma.sellerProfile

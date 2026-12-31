@@ -167,8 +167,8 @@ export default function SettingsClient() {
       toast.error("새 비밀번호가 일치하지 않습니다.");
       return;
     }
-    if (pwForm.next.length < 6) {
-      toast.error("새 비밀번호는 6자 이상이어야 합니다.");
+    if (pwForm.next.length < 8) {
+      toast.error("새 비밀번호는 8자 이상이어야 합니다.");
       return;
     }
     setPwSaving(true);
@@ -528,7 +528,7 @@ export default function SettingsClient() {
 
             {(["current", "next", "confirm"] as const).map((field) => {
               const labels = { current: "현재 비밀번호", next: "새 비밀번호", confirm: "새 비밀번호 확인" };
-              const placeholders = { current: "현재 비밀번호 입력", next: "6자 이상 입력", confirm: "새 비밀번호 재입력" };
+              const placeholders = { current: "현재 비밀번호 입력", next: "8자 이상 입력", confirm: "새 비밀번호 재입력" };
               return (
                 <div key={field}>
                   <label className="block text-xs font-semibold text-gray-700 mb-1.5">{labels[field]}</label>

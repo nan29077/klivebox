@@ -370,7 +370,7 @@ export default function UserListClient({ users, defaultRole }: { users: User[]; 
       {/* Desktop Table View */}
       <div className="hidden lg:block bg-white rounded-xl border border-gray-100 overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-sm">
+          <table className="[&_th]:whitespace-nowrap w-full text-sm">
             <thead>
               <tr className="border-b border-gray-100 bg-gray-50">
                 <th className="text-left px-4 py-3 font-medium text-gray-500">이름</th>

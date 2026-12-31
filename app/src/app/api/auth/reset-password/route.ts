@@ -13,21 +13,29 @@ export async function POST(req: NextRequest) {
     }
 
     const { newPassword } = (await req.json()) as { newPassword?: string };
-    if (!newPassword || newPassword.length < 6) {
+    if (typeof newPassword !== "string" || newPassword.length < 8) {
       return NextResponse.json(
-        { error: "새 비밀번호는 6자 이상이어야 합니다." },
+        { error: "새 비밀번호는 8자 이상이어야 합니다." },
         { status: 400 },
       );
     }
 
     const user = await prisma.user.findUnique({
       where: { id: session.user.id },
-      select: { password: true },
+      select: { password: true, mustResetPassword: true },
     });
     if (!user?.password) {
       return NextResponse.json(
         { error: "소셜 로그인 계정은 비밀번호를 설정할 수 없습니다." },
         { status: 400 },
+      );
+    }
+
+    // 임시 비밀번호로 로그인한 계정만 — 그 외에는 현재 비밀번호를 확인하는 변경 화면을 쓴다
+    if (!user.mustResetPassword) {
+      return NextResponse.json(
+        { error: "비밀번호 변경은 내 정보 화면에서 현재 비밀번호를 확인한 뒤 할 수 있어요." },
+        { status: 403 },
       );
     }
 

@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { auth } from "@/lib/auth";
+import { canViewContent } from "@/lib/contentAccess";
 import { prisma } from "@/lib/prisma";
 import { parseJsonArray } from "@/lib/utils";
 
@@ -25,7 +27,7 @@ export async function GET(
     },
   });
 
-  if (!post) return NextResponse.json({ error: "콘텐츠 없음" }, { status: 404 });
+  if (!post || !(await canViewContent(post, (await auth())?.user))) return NextResponse.json({ error: "콘텐츠 없음" }, { status: 404 });
 
   // 조회수 증가
   await prisma.contentPost.update({

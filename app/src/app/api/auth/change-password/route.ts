@@ -16,9 +16,9 @@ export async function POST(req: NextRequest) {
     if (!currentPassword || !newPassword) {
       return NextResponse.json({ error: "모든 필드를 입력해주세요" }, { status: 400 });
     }
-    // 최고관리자는 플랫폼 전체 권한을 가지므로 최소 길이를 8자로 강화
-    const minLength = session.user.role === "SUPER_ADMIN" ? 8 : 6;
-    if (newPassword.length < minLength) {
+    // 가입할 때와 같은 기준(8자)
+    const minLength = 8;
+    if (typeof currentPassword !== "string" || typeof newPassword !== "string" || newPassword.length < minLength) {
       return NextResponse.json(
         { error: `새 비밀번호는 ${minLength}자 이상이어야 합니다` },
         { status: 400 }

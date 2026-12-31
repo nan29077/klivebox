@@ -1,3 +1,5 @@
+import { auth } from "@/lib/auth";
+import { canViewContent } from "@/lib/contentAccess";
 import { prisma } from "@/lib/prisma";
 import { parseJsonArray } from "@/lib/utils";
 import { notFound } from "next/navigation";
@@ -29,7 +31,7 @@ export default async function ContentDetailPage({
     },
   });
 
-  if (!post || (!post.isPublished && !post.isApproved)) {
+  if (!post || !(await canViewContent(post, (await auth())?.user))) {
     notFound();
   }
 

@@ -57,7 +57,9 @@ export async function POST(request: NextRequest) {
     const address1Trimmed = typeof address1 === "string" ? address1.trim() : "";
     if (!nameTrimmed) return NextResponse.json({ error: "이름을 입력해주세요." }, { status: 400 });
     if (!emailTrimmed) return NextResponse.json({ error: "이메일을 입력해주세요." }, { status: 400 });
+    if (emailTrimmed.length > 190 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrimmed)) return NextResponse.json({ error: "이메일 형식을 확인해주세요. (예: email@example.com)" }, { status: 400 });
     if (typeof password !== "string" || !password) return NextResponse.json({ error: "비밀번호를 입력해주세요." }, { status: 400 });
+    if (password.length < 8) return NextResponse.json({ error: "비밀번호는 8자 이상으로 입력해주세요." }, { status: 400 });
     // 이메일 가입은 휴대전화번호 필수(폐쇄몰 '전화번호 1개당 회원 1명' 확인용) — 관리자 항목 설정과 무관
     if (!phoneDigits) return NextResponse.json({ error: "휴대전화번호를 입력해주세요." }, { status: 400 });
     if (!/^01[016789][0-9]{7,8}$/.test(phoneDigits)) return NextResponse.json({ error: "휴대전화번호를 정확히 입력해주세요. (예: 01012345678)" }, { status: 400 });

@@ -194,8 +194,10 @@ export async function POST(
         // 다른 요청이 이미 취소했다 — 재고는 그쪽에서 되돌렸으므로 여기선 아무것도 하지 않는다.
         if (flipped.count !== 1) return [];
         // 대기 주문서는 애초에 재고를 잡지 않았으므로 되돌릴 것이 없다.
-        if (order.isWaiting) return [];
-        const ops = toQuickStockOps(parseQuickProductItems(order.quickProductItems));
+        // 방금 구매자가 '주문 진행'을 눌러 재고를 잡았을 수 있으므로, 취소로 잠근 뒤의 값을 다시 읽는다.
+        const current = await tx.socialOrder.findUnique({ where: { id }, select: { isWaiting: true, quickProductItems: true } });
+        if (!current || current.isWaiting) return [];
+        const ops = toQuickStockOps(parseQuickProductItems(current.quickProductItems));
         if (ops.length === 0) return [];
         return await releaseQuickStockInTx(tx, ops);
       });

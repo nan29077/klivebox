@@ -117,7 +117,7 @@ export async function PATCH(
 
     const order = await prisma.order.findUnique({
       where: { id: orderId },
-      select: { id: true, deliveryTracking: true, deliveryStatus: true, sellerId: true, status: true },
+      select: { id: true, deliveryTracking: true, deliveryStatus: true, sellerId: true, status: true, cancelStatus: true },
     });
 
     if (!order) {
@@ -134,6 +134,13 @@ export async function PATCH(
     // 바뀌는 값만 본다(이미 배송 중이던 주문을 그대로 저장하는 것은 막지 않음).
     const shippingMove = (["PREPARING", "SHIPPED", "DELIVERING", "DELIVERED"].includes(String(deliveryStatus ?? "")) && deliveryStatus !== order.deliveryStatus)
       || (deliveryTracking !== undefined && !!String(deliveryTracking ?? "").trim() && String(deliveryTracking).trim() !== String(order.deliveryTracking ?? "").trim());
+    // 취소 상태는 결제취소 처리의 결과로만 정해진다(직접 바꾸면 환불 없이 '취소 완료'로 보이게 된다).
+    if (["CANCELLED", "CANCEL_REQUESTED", "CANCEL_COMPLETED"].includes(String(deliveryStatus ?? "")) && deliveryStatus !== order.deliveryStatus) {
+      return NextResponse.json({ error: "취소 상태는 직접 바꿀 수 없어요. 결제취소 요청으로 진행해 주세요." }, { status: 400 });
+    }
+    if (shippingMove && ["REQUESTED", "DEPOSIT_CONFIRMED", "APPROVED", "PROCESSING", "COMPLETED"].includes(String(order.cancelStatus ?? ""))) {
+      return NextResponse.json({ error: "결제취소를 처리 중이거나 취소된 주문은 배송을 진행할 수 없어요." }, { status: 409 });
+    }
     if (shippingMove && order.status === "PENDING") {
       return NextResponse.json({ error: "결제가 끝나지 않은 주문은 배송을 진행할 수 없어요." }, { status: 409 });
     }

@@ -9,7 +9,7 @@ import { cnt, kstDateTime, rate, won } from "@/components/admin/kpi/format";
 
 export const dynamic = "force-dynamic";
 
-const th = "px-2 py-1.5 text-left text-[11px] font-semibold text-gray-500";
+const th = "whitespace-nowrap px-2 py-1.5 text-left text-[11px] font-semibold text-gray-500";
 const td = "px-2 py-1.5 text-[12px] text-gray-800";
 
 function Waterfall({ p }: { p: MarginPart }) {

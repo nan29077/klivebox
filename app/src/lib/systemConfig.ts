@@ -10,7 +10,10 @@ export const DEFAULT_NODE_ENABLED = true;
 export const DEFAULT_SELLER_ONLY_FEE = false;
 
 // 단일 레코드(id=1) 를 보장하며 조회. 없으면 기본값으로 생성.
+// 읽을 때마다 쓰기(upsert)를 하면 동시에 여러 화면이 열릴 때 행 잠금이 겹쳐 오류가 난다. 없을 때만 만든다.
 async function getOrCreateConfig() {
+  const existing = await (prisma as any).systemConfig.findUnique({ where: { id: 1 } });
+  if (existing) return existing;
   return (prisma as any).systemConfig.upsert({
     where: { id: 1 },
     update: {},

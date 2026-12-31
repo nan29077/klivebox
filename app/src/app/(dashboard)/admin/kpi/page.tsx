@@ -20,7 +20,7 @@ function Box({ id, title, desc, children }: { id: string; title: string; desc?: 
   );
 }
 
-const th = "px-2 py-1.5 text-left text-[11px] font-semibold text-gray-500";
+const th = "whitespace-nowrap px-2 py-1.5 text-left text-[11px] font-semibold text-gray-500";
 const td = "px-2 py-1.5 text-[12px] text-gray-800";
 
 export default async function AdminKpiPage() {

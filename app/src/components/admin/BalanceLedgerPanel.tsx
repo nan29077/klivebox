@@ -141,7 +141,7 @@ export default function BalanceLedgerPanel({
 
           {/* 날짜별 */}
           <div className="overflow-x-auto -mx-1">
-            <table className="w-full min-w-[560px] text-[12.5px]">
+            <table className="[&_th]:whitespace-nowrap w-full min-w-[560px] text-[12.5px]">
               <thead>
                 <tr className="text-[11px] text-gray-400 border-b border-gray-100">
                   <th className="text-left font-medium py-2 px-1">날짜</th>

@@ -61,7 +61,7 @@ export async function POST(
 
     await transactionWithRetry(prisma, async (tx) => {
       const flipped = await tx.socialOrder.updateMany({
-        where: { id, isWaiting: true },
+        where: { id, isWaiting: true, OR: [{ cancelStatus: null }, { cancelStatus: { not: "COMPLETED" } }] },
         data: { isWaiting: false },
       });
       // 이미 다른 요청이 진행시켰다 — 재고를 두 번 차감하지 않는다.

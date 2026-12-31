@@ -269,7 +269,24 @@ export async function PATCH(
       });
     }
 
-    const updated = await prisma.socialOrder.update({ where: { id }, data });
+    // 위에서 확인한 상태가 저장하는 순간에도 그대로일 때만 바꾼다.
+    // (금액을 고치는 사이 구매자가 결제를 끝내면, 실제 결제액과 정산 금액이 달라질 수 있다)
+    const notPaid = data.amount !== undefined || !isSeller;
+    const notCancelled = notPaid || data.shippingStatus !== undefined || data.deliveryTracking !== undefined;
+    const saved = await prisma.socialOrder.updateMany({
+      where: {
+        id,
+        AND: [
+          ...(notPaid ? [{ OR: [{ paymentStatus: null }, { paymentStatus: { not: "PAID" } }] }] : []),
+          ...(notCancelled ? [{ OR: [{ cancelStatus: null }, { cancelStatus: { not: "COMPLETED" } }] }] : []),
+        ],
+      },
+      data,
+    });
+    if (saved.count !== 1) {
+      return NextResponse.json({ error: "방금 주문서 상태가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요." }, { status: 409 });
+    }
+    const updated = await prisma.socialOrder.findUniqueOrThrow({ where: { id } });
     // 송장 최초 입력 — 발송일을 '아직 없을 때만' 찍는다. 이 요청이 찍은 경우에만 알림톡 대상.
     let shippedAtClaimed = false;
     let shippedAtValue: Date | null = updated.shippedAt ?? null;

@@ -301,7 +301,7 @@ function SummaryTab({ ready, q, onGo }: { ready: boolean; q: string; onGo: (t: T
             </div>
           ))}
         </div>
-        <table className="mt-4 w-full text-xs">
+        <table className="[&_th]:whitespace-nowrap mt-4 w-full text-xs">
           <thead className="text-gray-500"><tr><th className="py-1 text-left font-medium">월</th><th className="text-right font-medium">주문</th><th className="text-right font-medium">판매 금액</th><th className="text-right font-medium">내 수익</th></tr></thead>
           <tbody className="divide-y divide-gray-50">
             {[...data.months].reverse().map((m) => (

@@ -71,9 +71,22 @@ export async function POST(
       order.title ||
       buildOrderTitle({ date: order.createdAt, nickname: order.snsNickname, name: order.name });
 
-    const updated = await prisma.socialOrder.update({
-      where: { id },
+    // 저장하는 순간에 이미 결제·취소됐다면 금액을 바꾸지 않는다(실제 결제액과 정산 금액이 달라지지 않게)
+    const saved = await prisma.socialOrder.updateMany({
+      where: {
+        id,
+        AND: [
+          { OR: [{ paymentStatus: null }, { paymentStatus: { not: "PAID" } }] },
+          { OR: [{ cancelStatus: null }, { cancelStatus: { not: "COMPLETED" } }] },
+        ],
+      },
       data: { amount, payToken, title, sellerMemo },
+    });
+    if (saved.count !== 1) {
+      return NextResponse.json({ error: "방금 주문서 상태가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요." }, { status: 409 });
+    }
+    const updated = await prisma.socialOrder.findUniqueOrThrow({
+      where: { id },
       select: { id: true, title: true, amount: true, payToken: true, sellerMemo: true },
     });
 

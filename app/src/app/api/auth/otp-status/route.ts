@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
+import { loginLockKeys, loginLockRemaining, recordLoginFail } from "@/lib/loginLock";
 import {
   buildOtpauthUrl,
   buildQrDataUrl,
@@ -21,6 +22,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ otpRequired: false });
     }
 
+    // 비밀번호가 맞는지 알려 주는 API 라서 로그인과 같은 횟수 제한을 둔다(5번 틀리면 10분).
+    // 로그인 실패 직후 이어서 부르므로 실패 횟수는 따로 센다(같은 시도를 두 번 세지 않게).
+    const keys = loginLockKeys(String(email), request);
+    const probeKeys = { account: "otp:" + keys.account, ip: keys.ip ? "otp:" + keys.ip : null };
+    if (Math.max(loginLockRemaining(keys), loginLockRemaining(probeKeys)) > 0) return NextResponse.json({ otpRequired: false });
+
     const user = (await prisma.user.findUnique({
       where: { email: String(email) },
       select: {
@@ -39,10 +46,14 @@ export async function POST(request: Request) {
       user.role !== "SUPER_ADMIN" ||
       !user.password
     ) {
+      recordLoginFail(probeKeys);
       return NextResponse.json({ otpRequired: false });
     }
     const valid = await bcrypt.compare(String(password), user.password);
-    if (!valid) return NextResponse.json({ otpRequired: false });
+    if (!valid) {
+      recordLoginFail(probeKeys);
+      return NextResponse.json({ otpRequired: false });
+    }
 
     if (resolveTotpSecret(user.id, user.totpSecret)) {
       return NextResponse.json({ otpRequired: true, enrolled: true });

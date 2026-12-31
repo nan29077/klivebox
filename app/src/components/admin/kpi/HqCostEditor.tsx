@@ -170,7 +170,7 @@ export default function HqCostEditor() {
       {msg && <p className={`text-[12px] ${msg.ok ? "text-green-600" : "text-red-500"}`}>{msg.text}</p>}
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[600px]">
+        <table className="[&_th]:whitespace-nowrap w-full min-w-[600px]">
           <thead>
             <tr>
               {["구분", "상품명", "판매가", "공급가", "원가(1개)"].map((h, i) => (

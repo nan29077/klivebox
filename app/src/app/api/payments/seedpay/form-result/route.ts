@@ -149,6 +149,8 @@ export async function POST(request: Request) {
       data: {
         paymentStatus: "PAID",
         status: "CONFIRMED",
+        // 승인하는 사이 셀러가 금액을 고쳤더라도 정산은 실제로 결제된 금액으로 한다
+        amount: Math.round(Number(amount)),
         pgTid: approval.tid ?? tid,
         // 할부개월("00"=일시불) — 할부 건 부분취소 제한 안내에 쓴다 (lib/socialOrderInstallment.ts)
         pgQuotaMon: /^\d{1,2}$/.test(String(approval.quotaMon ?? "").trim())
