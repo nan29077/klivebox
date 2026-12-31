@@ -15,6 +15,7 @@ let pass = 0;
 const ok = (m) => { pass++; console.log("✓ " + m); };
 
 (async () => {
+  assert.ok(process.env.AWS_ACCESS_KEY_ID && process.env.IVS_WEBHOOK_SECRET, ".env에 시험용 AWS_ACCESS_KEY_ID·IVS_WEBHOOK_SECRET 필요");
   let browser, seller, before, createdIds = [];
   const started = new Date();
   try {

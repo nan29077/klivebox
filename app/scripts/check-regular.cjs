@@ -139,6 +139,11 @@ async function run() {
         await visit(test, "/main-preview?layout=regular&regular=" + id);
         await check(test, id, true);
         // 개발 서버의 상시 연결과 무관하게 화면 전환과 이벤트 등록이 끝난 뒤 조작한다.
+        // 개발 서버가 화면을 처음 만들 때는 연결이 늦어, 화면이 조작을 받을 준비가 된 뒤 시작한다.
+        await test.waitForFunction(() => {
+          const el = document.querySelector('[aria-label="서비스 슬라이드"]');
+          return el && Object.keys(el).some((k) => k.startsWith("__reactProps"));
+        });
         await pause(700);
         const links = await test.$$eval("header>nav a", (nodes) =>
           nodes.map((n) => [n.getAttribute("href"), n.textContent]),

@@ -52,6 +52,7 @@ const MOCK = `
 })();`;
 
 async function run() {
+  assert.ok(require("node:fs").existsSync(require("node:path").join(__dirname, "../../public/uploads/kbtest-live.webm")), "시험용 영상 public/uploads/kbtest-live.webm 필요(맨 위 준비 참고)");
   let browser, live, product, sellerBefore;
   const errors = [];
   const results = [];
