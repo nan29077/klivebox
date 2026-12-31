@@ -128,6 +128,9 @@ export default function PickSellerButton({ sellerId, sellerName, variant = "defa
       });
       const d = await r.json();
       if (r.ok && typeof d.picked === "boolean") setSt((s) => ({ ...s, alert: d.picked }));
+      else await appAlert({ message: d.error || "알림 설정을 바꾸지 못했어요.", type: "warning" });
+    } catch {
+      await appAlert({ message: "알림 설정을 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.", type: "warning" });
     } finally {
       setBusy("");
     }

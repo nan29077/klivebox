@@ -1,3 +1,4 @@
+import { webHref } from "@/lib/webLink";
 import { Icon } from '@/components/shared/Icon';
 import Link from "next/link";
 import { liveRoomPath } from "@/lib/live/share";
@@ -112,7 +113,7 @@ export default async function HomeMyShopBar() {
               const liveStream = s.liveStreams?.[0] as { id: string; shareCode: string; externalUrl: string | null } | undefined;
               // 진행중 인앱 라이브는 항상 K 라이브 박스 시청페이지로 연결 (외부 URL 직접연결 금지)
               const inAppLiveUrl = liveStream ? liveRoomPath(s.id, "channel") : null;
-              const manualLink = (s as any).liveLink || null;
+              const manualLink = webHref((s as any).liveLink);
               // 최종 링크: 1) 진행중 라이브 → 인앱 시청페이지 2) (인앱 라이브 없는 수동표시) 수동 liveLink
               const liveHref = live ? (inAppLiveUrl || manualLink || null) : null;
               const href = liveHref || `/shop/${s.slug}`;

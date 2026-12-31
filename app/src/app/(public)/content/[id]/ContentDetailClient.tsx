@@ -1,5 +1,6 @@
 "use client";
 
+import { useSave } from "@/components/shared/useSave";
 import ProductImage from "@/components/shared/ProductImage";
 import { Icon } from '@/components/shared/Icon';
 import { useState, useEffect, useRef } from "react";
@@ -48,6 +49,7 @@ interface Comment {
 }
 
 export default function ContentDetailClient({ post }: { post: ContentPost }) {
+  const save = useSave();
   const { data: session } = useSession();
   const router = useRouter();
   const [activeImg, setActiveImg] = useState(0);
@@ -104,8 +106,8 @@ export default function ContentDetailClient({ post }: { post: ContentPost }) {
     if (!session) { router.push("/auth/login"); return; }
     setLoadingLike(true);
     try {
-      const res = await fetch(`/api/content-posts/${post.id}/like`, { method: "POST" });
-      const data = await res.json();
+      const data = await save(`/api/content-posts/${post.id}/like`, "POST", undefined, "좋아요를 저장하지 못했어요. 다시 눌러 주세요.");
+      if (!data) return;
       setIsLiked(data.isLiked);
       setLikeCount(data.likeCount);
     } catch {} finally { setLoadingLike(false); }
@@ -116,12 +118,8 @@ export default function ContentDetailClient({ post }: { post: ContentPost }) {
     if (!commentText.trim()) return;
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/content-posts/${post.id}/comments`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: commentText, parentId: replyTo?.id || null }),
-      });
-      const data = await res.json();
+      const data = await save(`/api/content-posts/${post.id}/comments`, "POST", { text: commentText, parentId: replyTo?.id || null }, "댓글을 올리지 못했어요. 다시 시도해 주세요.");
+      if (!data) return; // 쓰던 글은 그대로 둔다
       if (data.comment) {
         if (replyTo) {
           setComments((prev) => prev.map((c) =>
@@ -139,7 +137,7 @@ export default function ContentDetailClient({ post }: { post: ContentPost }) {
 
   const deleteComment = async (commentId: string) => {
     try {
-      await fetch(`/api/content-posts/${post.id}/comments?commentId=${commentId}`, { method: "DELETE" });
+      if (!(await save(`/api/content-posts/${post.id}/comments?commentId=${commentId}`, "DELETE", undefined, "댓글을 지우지 못했어요."))) return;
       setComments((prev) => prev.filter((c) => c.id !== commentId).map((c) => ({
         ...c,
         replies: c.replies.filter((r) => r.id !== commentId),

@@ -72,6 +72,13 @@ export async function DELETE(req: NextRequest) {
   const id = searchParams.get("id");
   if (!id) return NextResponse.json({ error: "ID 필요" }, { status: 400 });
 
+  // 지우면 상품의 카테고리가 말없이 비고 하위 카테고리는 상위로 올라오므로, 연결된 것이 있으면 막는다(2026-12-31)
+  const [products, children] = await Promise.all([
+    prisma.product.count({ where: { categoryId: id } }),
+    prisma.category.count({ where: { parentId: id } }),
+  ]);
+  if (children) return NextResponse.json({ error: `하위 카테고리 ${children}개가 있어 삭제할 수 없어요. 하위 카테고리를 먼저 정리해 주세요.` }, { status: 409 });
+  if (products) return NextResponse.json({ error: `이 카테고리에 연결된 상품이 ${products}개 있어 삭제할 수 없어요. 상품의 카테고리를 먼저 바꿔 주세요.` }, { status: 409 });
   try {
     await prisma.category.deleteMany({ where: { id } });
     return NextResponse.json({ message: "삭제 완료" });

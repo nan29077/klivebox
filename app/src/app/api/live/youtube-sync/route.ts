@@ -26,7 +26,7 @@ const MAX_INSERT = 80; // 한 번에 저장할 최대 메시지 수
 // YouTube URL → videoId 추출 (watch?v=, youtu.be/, /live/, /embed/ 지원)
 function extractYoutubeVideoId(url: string): string | null {
   const patterns = [
-    /youtube\.com\/watch\?v=([^&?]+)/,
+    /youtube\.com\/watch\?(?:[^#]*&)?v=([^&?#]+)/,
     /youtu\.be\/([^?]+)/,
     /youtube\.com\/live\/([^?/]+)/,
     /youtube\.com\/embed\/([^?/]+)/,

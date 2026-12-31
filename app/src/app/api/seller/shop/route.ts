@@ -6,6 +6,7 @@ import { writePreviewSellerDesign } from "@/lib/hq/seller-preview-design";
 import { isReadonlyPreview } from "@/lib/hq/readonly";
 import { getSellerShopMargin } from "@/lib/shopAppearanceSettings";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
+import { parseSocialLinks, parseWebLink, webLinkError } from "@/lib/webLink";
 import { transactionWithRetry } from "@/lib/txRetry";
 import { endManualLiveTx, lockManualLive } from "@/lib/live/manualLive";
 import { mergeManualProducts } from "@/lib/live/manualProducts";
@@ -43,7 +44,13 @@ export async function PUT(req: NextRequest) {
     if (!body || typeof body !== "object" || Array.isArray(body)) {
       return NextResponse.json({ error: "샵 설정을 확인해 주세요." }, { status: 400 });
     }
-    const { shopName, category, mood, shopDescription, instagramUrl, youtubeUrl, tiktokUrl, facebookUrl, twitterUrl, youtubeChannelId, shopLogo } = body;
+    const { category, mood, shopDescription, youtubeChannelId, shopLogo } = body;
+    const shopName = typeof body.shopName === "string" ? body.shopName.trim() : undefined;
+    if (body.shopName !== undefined && (!shopName || shopName.length > 100)) {
+      return NextResponse.json({ error: "샵 이름은 1~100자로 입력해 주세요." }, { status: 400 });
+    }
+    const social = parseSocialLinks(body);
+    if (social.error) return NextResponse.json({ error: social.error }, { status: 400 });
     const shopBanner = normalizeShopImage(body.shopBanner, 191);
     const shopMargin = normalizeShopImage(body.shopMargin);
     if (body.shopBanner !== undefined && shopBanner === undefined) {
@@ -77,11 +84,7 @@ export async function PUT(req: NextRequest) {
           ...(category !== undefined && { category }),
           ...(mood !== undefined && { mood }),
           ...(shopDescription !== undefined && { shopDescription }),
-          ...(instagramUrl !== undefined && { instagramUrl }),
-          ...(youtubeUrl !== undefined && { youtubeUrl }),
-          ...(tiktokUrl !== undefined && { tiktokUrl }),
-          ...(facebookUrl !== undefined && { facebookUrl }),
-          ...(twitterUrl !== undefined && { twitterUrl }),
+          ...social.data,
           ...(youtubeChannelId !== undefined && { youtubeChannelId: youtubeChannelId || null }),
           ...(shopLogo !== undefined && { shopLogo: shopLogo || null }),
           ...(shopBanner !== undefined && { shopBanner }),
@@ -99,7 +102,7 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ success: true, seller: updated });
   } catch (error: any) {
     console.error("Shop update error:", error);
-    return NextResponse.json({ error: "Failed to update live settings" }, { status: 500 });
+    return NextResponse.json({ error: "샵 설정을 저장하지 못했어요. 입력한 내용을 확인해 주세요." }, { status: 500 });
   }
 }
 
@@ -137,8 +140,9 @@ export async function PATCH(req: NextRequest) {
       data.livePlatform = ALLOWED_PLATFORMS.includes(p) ? p : null;
     }
     if (liveLink !== undefined) {
-      const link = typeof liveLink === "string" ? liveLink.trim() : "";
-      data.liveLink = link.length > 0 ? link : null;
+      const link = parseWebLink(liveLink);
+      if (link === undefined) return NextResponse.json({ error: webLinkError("라이브") }, { status: 400 });
+      data.liveLink = link;
     }
     if (manualLiveProductIds !== undefined) {
       if (Array.isArray(manualLiveProductIds)) {
@@ -171,6 +175,6 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ success: true, seller: updated });
   } catch (error: any) {
     console.error("Shop PATCH error:", error);
-    return NextResponse.json({ error: "Failed to update" }, { status: 500 });
+    return NextResponse.json({ error: "저장하지 못했어요. 잠시 뒤 다시 시도해 주세요." }, { status: 500 });
   }
 }

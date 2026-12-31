@@ -1,5 +1,6 @@
 "use client";
 
+import { useSave } from "@/components/shared/useSave";
 import { pickSellerAvatar } from "@/lib/defaults";
 import { Icon } from '@/components/shared/Icon';
 import { useState, useEffect, useRef } from "react";
@@ -38,6 +39,7 @@ const ROLE_COLORS: Record<string, { bg: string; text: string; label: string }> =
 };
 
 export default function ProductSellerChatPanel({ productId, productName, currentUserId, sellers, className }: Props) {
+  const save = useSave();
   const [isOpen, setIsOpen] = useState(false);
   const [selectedSeller, setSelectedSeller] = useState<Seller | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -98,12 +100,7 @@ export default function ProductSellerChatPanel({ productId, productName, current
     if (!input.trim() || sending) return;
     setSending(true);
     try {
-      const res = await fetch("/api/products/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productId, message: input.trim() }),
-      });
-      if (res.ok) {
+      if (await save("/api/products/chat", "POST", { productId, message: input.trim() }, "메시지를 보내지 못했어요. 다시 보내 주세요.")) {
         setInput("");
         await fetchMessages();
       }

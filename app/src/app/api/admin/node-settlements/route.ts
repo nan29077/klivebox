@@ -42,6 +42,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "nodeUserId, periodLabel, totalAmount 필수" }, { status: 400 });
     }
 
+    const amount = Number(totalAmount);
+    if (!Number.isFinite(amount) || amount <= 0 || amount >= 1e10) {
+      return NextResponse.json({ error: "정산 금액을 확인해 주세요." }, { status: 400 });
+    }
+
     // 총판 계정 확인
     const nodeUser = await prisma.user.findUnique({
       where: { id: nodeUserId },
@@ -58,7 +63,7 @@ export async function POST(req: NextRequest) {
       data: {
         nodeUserId,
         periodLabel,
-        totalAmount: Number(totalAmount),
+        totalAmount: amount,
         memo: memo || null,
         status: "PENDING",
       },

@@ -1,5 +1,6 @@
 "use client";
 
+import { useSave } from "@/components/shared/useSave";
 import { Icon } from '@/components/shared/Icon';
 import { useState, useMemo } from "react";
 import {X, Save, Loader2, // 카테고리 아이콘 모음 (50개+)
@@ -141,6 +142,7 @@ function suggestIcon(slug: string, name: string): string {
 
 export default function CategoryManager({ initialCategories }: { initialCategories: Category[] }) {
   const { appConfirm, appAlert } = useAppDialog();
+  const save = useSave();
   const [categories, setCategories] = useState(initialCategories);
   const [editing, setEditing] = useState<any>(null);
   const [showForm, setShowForm] = useState(false);
@@ -268,12 +270,7 @@ export default function CategoryManager({ initialCategories }: { initialCategori
 
   const handleToggleActive = async (cat: Category) => {
     try {
-      const res = await fetch("/api/admin/categories", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: cat.id, isActive: !cat.isActive }),
-      });
-      if (res.ok) {
+      if (await save("/api/admin/categories", "PATCH", { id: cat.id, isActive: !cat.isActive })) {
         setCategories(prev => prev.map(c => c.id === cat.id ? { ...c, isActive: !c.isActive } : c));
       }
     } catch {}
@@ -285,28 +282,14 @@ export default function CategoryManager({ initialCategories }: { initialCategori
     const swapIdx = direction === "up" ? idx - 1 : idx + 1;
     if (swapIdx < 0 || swapIdx >= sorted.length) return;
 
-    const swapCat = sorted[swapIdx];
-    const tempOrder = cat.sortOrder;
-
-    try {
-      await Promise.all([
-        fetch("/api/admin/categories", {
-          method: "PATCH", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: cat.id, sortOrder: swapCat.sortOrder }),
-        }),
-        fetch("/api/admin/categories", {
-          method: "PATCH", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: swapCat.id, sortOrder: tempOrder }),
-        }),
-      ]);
-      setCategories(prev =>
-        prev.map(c => {
-          if (c.id === cat.id) return { ...c, sortOrder: swapCat.sortOrder };
-          if (c.id === swapCat.id) return { ...c, sortOrder: tempOrder };
-          return c;
-        }).sort((a, b) => a.sortOrder - b.sortOrder)
-      );
-    } catch {}
+    [sorted[idx], sorted[swapIdx]] = [sorted[swapIdx], sorted[idx]];
+    // 순서 값이 같은 카테고리(기본 0)가 있어도 움직이게 전체를 다시 번호 매긴다
+    const moved = new globalThis.Map<string, number>();
+    for (const [sortOrder, c] of sorted.entries()) {
+      if (c.sortOrder !== sortOrder && !(await save("/api/admin/categories", "PATCH", { id: c.id, sortOrder }))) break;
+      moved.set(c.id, sortOrder);
+    }
+    setCategories(prev => prev.map(c => ({ ...c, sortOrder: moved.get(c.id) ?? c.sortOrder })).sort((a, b) => a.sortOrder - b.sortOrder));
   };
 
   const activeCount = categories.filter(c => c.isActive).length;

@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { transactionWithRetry } from "@/lib/txRetry";
+import { brandSupplyTotals, settledSupplyTotals } from "@/lib/middleBrandSupply";
 
 // ─── 공통: 파트너 인증 헬퍼 ───────────────────────
 async function requireMiddleAdmin() {
@@ -34,33 +36,10 @@ export async function GET() {
   const brandIds = brands.map((b) => b.id);
 
   // 브랜드별 누적 주문 공급가 집계
-  const brandSupplyMap = new Map<string, { totalSales: number; orderCount: number; totalSupply: number }>();
-  if (brandIds.length > 0) {
-    const products = await prisma.product.findMany({
-      where: { brandId: { in: brandIds }, middleAdminId },
-      select: { id: true, brandId: true, supplyPrice: true },
-    });
-    const productMap = new Map(products.map((p) => [p.id, p]));
-    const items = await prisma.orderItem.findMany({
-      where: {
-        productId: { in: products.map((p) => p.id) },
-        order: {
-          paymentStatus: "COMPLETED",
-          status: { notIn: ["CANCELLED", "REFUNDED", "REFUND_REQUESTED"] },
-        },
-      },
-      select: { productId: true, quantity: true, price: true },
-    });
-    for (const item of items) {
-      const product = productMap.get(item.productId);
-      if (!product?.brandId) continue;
-      const cur = brandSupplyMap.get(product.brandId) ?? { totalSales: 0, orderCount: 0, totalSupply: 0 };
-      cur.totalSales += Number(item.price) * item.quantity;
-      cur.totalSupply += Number(product.supplyPrice ?? 0) * item.quantity;
-      cur.orderCount += item.quantity;
-      brandSupplyMap.set(product.brandId, cur);
-    }
-  }
+  const [brandSupplyMap, settledMap] = await Promise.all([
+    brandSupplyTotals(prisma, middleAdminId, brandIds),
+    settledSupplyTotals(prisma, brandIds),
+  ]);
 
   // 기존 정산 내역 — raw SQL (Prisma 클라이언트가 middleAdminId 미인식)
   let rawSettlements: any[] = [];
@@ -99,6 +78,8 @@ export async function GET() {
       orderCount: agg.orderCount,
       unpaidAmount: Math.max(0, agg.totalSupply - paid),
       paidAmount: paid,
+      // 아직 정산을 만들지 않은 공급가 — [정산 생성] 창의 기본값이자 한도
+      remainingAmount: Math.max(0, agg.totalSupply - (settledMap.get(b.id) ?? 0)),
     };
   });
 
@@ -131,9 +112,18 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: auth_result.error }, { status: auth_result.status });
   const { middleAdminId } = auth_result;
 
-  const { brandId, periodLabel, totalSupply, totalSales, orderCount, memo } = await req.json();
+  const body = await req.json().catch(() => null);
+  const brandId = typeof body?.brandId === "string" ? body.brandId : "";
+  const periodLabel = typeof body?.periodLabel === "string" ? body.periodLabel.trim().slice(0, 100) : "";
   if (!brandId || !periodLabel)
-    return NextResponse.json({ error: "brandId, periodLabel이 필요합니다." }, { status: 400 });
+    return NextResponse.json({ error: "브랜드와 정산 기간을 입력해 주세요." }, { status: 400 });
+  const totalSupply = Math.floor(Number(body.totalSupply));
+  const totalSales = Math.floor(Number(body.totalSales ?? 0));
+  const orderCount = Math.floor(Number(body.orderCount ?? 0));
+  if (!Number.isFinite(totalSupply) || totalSupply <= 0)
+    return NextResponse.json({ error: "공급가 합계를 1원 이상으로 입력해 주세요." }, { status: 400 });
+  if (![totalSales, orderCount].every((n) => Number.isFinite(n) && n >= 0) || totalSales >= 1e10 || orderCount > 1e9)
+    return NextResponse.json({ error: "매출액과 주문 수량을 확인해 주세요." }, { status: 400 });
 
   // 해당 브랜드가 이 파트너 소속인지 확인
   const brand = await prisma.brandProfile.findFirst({
@@ -142,25 +132,22 @@ export async function POST(req: Request) {
   });
   if (!brand) return NextResponse.json({ error: "브랜드를 찾을 수 없습니다." }, { status: 404 });
 
-  // 1) 기본 레코드 생성 (Prisma 클라이언트가 아는 필드만)
-  const settlement = await prisma.brandSettlement.create({
-    data: {
-      brandId,
-      periodLabel,
-      totalSupply: totalSupply ?? 0,
-      totalSales: totalSales ?? 0,
-      orderCount: orderCount ?? 0,
-      memo: memo || null,
-      isPaid: false,
-    },
+  // 실제로 팔린 공급가보다 많이 만들지 못하게, 브랜드 줄을 잠그고 남은 금액을 다시 계산한다(2026-12-31)
+  return transactionWithRetry(prisma, async (tx) => {
+    await tx.$queryRaw`SELECT id FROM brand_profiles WHERE id = ${brandId} FOR UPDATE`;
+    const supply = (await brandSupplyTotals(tx, middleAdminId, [brandId])).get(brandId)?.totalSupply ?? 0;
+    const remaining = Math.max(0, Math.floor(supply - ((await settledSupplyTotals(tx, [brandId])).get(brandId) ?? 0)));
+    if (totalSupply > remaining)
+      return NextResponse.json({ error: `정산할 수 있는 공급가는 ${remaining.toLocaleString("ko-KR")}원까지예요.` }, { status: 400 });
+    const settlement = await tx.brandSettlement.create({
+      data: {
+        brandId, middleAdminId, periodLabel, totalSupply, totalSales, orderCount,
+        memo: typeof body.memo === "string" && body.memo.trim() ? body.memo.trim() : null,
+        isPaid: false,
+      },
+    });
+    return NextResponse.json({ success: true, id: settlement.id, message: "정산이 생성되었습니다." });
   });
-
-  // 2) middleAdminId raw UPDATE (Prisma 클라이언트가 모르는 컬럼)
-  await prisma.$executeRaw`
-    UPDATE brand_settlements SET middleAdminId = ${middleAdminId} WHERE id = ${settlement.id}
-  `;
-
-  return NextResponse.json({ success: true, id: settlement.id, message: "정산이 생성되었습니다." });
 }
 
 // ─── PATCH: 정산 상태 변경 (지급완료 처리 / 세금계산서 요청) ─
@@ -205,3 +192,16 @@ export async function PATCH(req: Request) {
 }
 
 // ─── DELETE: 정산 레코드 삭제 (미지급 상태만) ───
+export async function DELETE(req: Request) {
+  const auth_result = await requireMiddleAdmin();
+  if ("error" in auth_result)
+    return NextResponse.json({ error: auth_result.error }, { status: auth_result.status });
+  const { middleAdminId } = auth_result;
+
+  const body = await req.json().catch(() => null);
+  const id = typeof body?.id === "string" ? body.id : "";
+  if (!id) return NextResponse.json({ error: "삭제할 정산을 확인해 주세요." }, { status: 400 });
+  const gone = await prisma.brandSettlement.deleteMany({ where: { id, middleAdminId, isPaid: false } });
+  if (!gone.count) return NextResponse.json({ error: "지급 전인 정산만 삭제할 수 있어요." }, { status: 409 });
+  return NextResponse.json({ success: true });
+}

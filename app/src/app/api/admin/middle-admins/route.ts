@@ -58,6 +58,10 @@ export async function POST(request: Request) {
       );
     }
 
+    if (typeof password !== "string" || password.length < 8) {
+      return NextResponse.json({ error: "비밀번호는 8자 이상으로 입력해 주세요." }, { status: 400 });
+    }
+
     const hashedPassword = await bcrypt.hash(password, 12);
 
     const user = await prisma.user.create({

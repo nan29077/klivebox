@@ -1,5 +1,6 @@
 "use client";
 
+import { useSave } from "@/components/shared/useSave";
 import { NO_IMAGE } from "@/lib/defaults";
 import NoImagePlaceholder from "@/components/shared/NoImagePlaceholder";
 import { useState } from "react";
@@ -53,6 +54,7 @@ const ROLE_LABEL: Record<string, string> = {
 };
 
 export default function AdminPackageProductsClient({ packages }: { packages: PackageProduct[] }) {
+  const save = useSave();
   const [filter, setFilter] = useState("ALL");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [processingId, setProcessingId] = useState<string | null>(null);
@@ -64,12 +66,7 @@ export default function AdminPackageProductsClient({ packages }: { packages: Pac
   const handleApprove = async (id: string) => {
     setProcessingId(id);
     try {
-      const res = await fetch(`/api/package-products/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "approve" }),
-      });
-      if (res.ok) window.location.reload();
+      if (await save(`/api/package-products/${id}`, "PATCH", { action: "approve" })) window.location.reload();
     } finally {
       setProcessingId(null);
     }
@@ -78,12 +75,7 @@ export default function AdminPackageProductsClient({ packages }: { packages: Pac
   const handleReject = async (id: string) => {
     setProcessingId(id);
     try {
-      const res = await fetch(`/api/package-products/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "reject", rejectReason }),
-      });
-      if (res.ok) {
+      if (await save(`/api/package-products/${id}`, "PATCH", { action: "reject", rejectReason })) {
         setRejectTargetId(null);
         setRejectReason("");
         window.location.reload();

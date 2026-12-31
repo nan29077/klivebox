@@ -145,6 +145,9 @@ export default function ProductRegisterForm({ brands, mode, buttonLabel, marginP
           const nc = form.detailContent.substring(0, s) + ins + form.detailContent.substring(s);
           setForm({ ...form, detailContent: nc });
         }
+      } else {
+        const d = await res.json().catch(() => ({}));
+        await appAlert({ message: d.error || "이미지를 올리지 못했어요.", type: "warning" });
       }
     } catch {} finally { setDetailImgUploading(false); if (detailImgRef.current) detailImgRef.current.value = ""; }
   };

@@ -10,15 +10,18 @@ export default function PrintSettlementPage() {
   const start = sp?.get("start") || "";
   const end = sp?.get("end") || "";
   const [data, setData] = useState<any>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (!sellerId || !start || !end) return;
     const params = new URLSearchParams({ sellerId, start: new Date(start).toISOString(), end: new Date(end).toISOString() });
     fetch(`/api/admin/tax/settlements?${params}`)
-      .then((r) => r.json())
-      .then(setData);
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then(setData)
+      .catch(() => setFailed(true));
   }, [sellerId, start, end]);
 
+  if (failed || !sellerId || !start || !end) return <div className="p-10 text-center text-gray-500 text-sm">정산 내역을 불러오지 못했어요. 세무 화면에서 셀러와 기간을 고른 뒤 다시 열어 주세요.</div>;
   if (!data) return <div className="p-10 text-center text-gray-400 text-sm">불러오는 중…</div>;
 
   const row = data.rows?.[0];

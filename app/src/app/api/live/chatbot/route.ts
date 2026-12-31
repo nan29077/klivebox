@@ -35,7 +35,7 @@ function parseJson<T>(value: string | null | undefined, fallback: T): T {
 
 function extractYoutubeVideoId(url: string): string | null {
   const patterns = [
-    /youtube\.com\/watch\?v=([^&?]+)/,
+    /youtube\.com\/watch\?(?:[^#]*&)?v=([^&?#]+)/,
     /youtu\.be\/([^?]+)/,
     /youtube\.com\/live\/([^?/]+)/,
     /youtube\.com\/embed\/([^?/]+)/,

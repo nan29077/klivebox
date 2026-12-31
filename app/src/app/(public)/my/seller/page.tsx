@@ -1,3 +1,4 @@
+import { webHref } from "@/lib/webLink";
 import BackLink from "@/components/shared/BackLink";
 import { Icon } from "@/components/shared/Icon";
 import { redirect } from "next/navigation";
@@ -214,9 +215,9 @@ export default async function MySellerPage() {
                         >
                           라이브 바로가기
                         </Link>
-                      ) : seller.liveLink ? (
+                      ) : webHref(seller.liveLink) ? (
                         <a
-                          href={seller.liveLink}
+                          href={webHref(seller.liveLink)!}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="w-full flex items-center justify-center gap-1.5 bg-black text-white text-sm font-bold py-2.5 rounded-xl hover:bg-gray-900"

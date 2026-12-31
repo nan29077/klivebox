@@ -9,6 +9,7 @@ import {
   normalizeHeader,
 } from "@/lib/bulkProductColumns";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
+import { DIRECT_PRICE_MAX, ProductInputError, checkProductName, parsePositivePrice, parseStock } from "@/lib/productInput";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,12 +21,6 @@ const MAX_ROWS = 1000;
 function toMoney(value: any, fallback = 0): number {
   const n = parseFloat(String(value ?? "").replace(/,/g, ""));
   return isNaN(n) || n < 0 ? fallback : n;
-}
-function toMoneyOrNull(value: any): number | null {
-  const s = String(value ?? "").trim();
-  if (s === "") return null;
-  const n = parseFloat(s.replace(/,/g, ""));
-  return isNaN(n) || n < 0 ? null : n;
 }
 
 // 셀러 일반상품(빠른상품, DirectProduct) 엑셀 대량 등록
@@ -131,11 +126,10 @@ export async function POST(req: NextRequest) {
       if (name.startsWith(EXAMPLE_PREFIX)) continue;
 
       try {
-        if (!name) throw new Error("상품명은 필수입니다");
+        checkProductName(name);
 
         // 판매가 (일반상품 양식에서는 '판매가(원)' → basePrice 키로 매핑됨)
-        const price = toMoneyOrNull(rec.basePrice);
-        if (price === null) throw new Error("판매가는 필수이며 0 이상 숫자여야 합니다");
+        const price = parsePositivePrice(rec.basePrice, "판매가", DIRECT_PRICE_MAX);
 
         // 이미지 (쉼표 구분, 첫 장이 대표 이미지)
         const images = (rec.images || "")
@@ -143,7 +137,7 @@ export async function POST(req: NextRequest) {
           .map((s) => s.trim())
           .filter(Boolean);
 
-        const stock = Math.max(0, parseInt(rec.stock || "0") || 0);
+        const stock = parseStock(rec.stock);
         const shippingFee = toMoney(rec.shippingFee, 0);
 
         await prisma.directProduct.create({
@@ -162,7 +156,8 @@ export async function POST(req: NextRequest) {
         success++;
         results.push({ row: excelRow, name, ok: true });
       } catch (e: any) {
-        results.push({ row: excelRow, name: name || "(이름없음)", ok: false, error: e?.message || "등록 실패" });
+        if (!(e instanceof ProductInputError)) console.error("[direct-products/bulk-register] 줄 저장 실패:", excelRow, e?.code, e?.message);
+        results.push({ row: excelRow, name: name || "(이름없음)", ok: false, error: e instanceof ProductInputError ? e.message : "저장하지 못했어요. 이 줄의 값을 확인해 주세요." });
       }
     }
 

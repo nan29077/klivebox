@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { parseSocialLinks } from "@/lib/webLink";
 
 // GET: 셀러 설정 통합 조회 (브랜드 설정 구조와 동일한 형태로 반환)
 export const dynamic = "force-dynamic";
@@ -81,7 +82,6 @@ export async function PUT(req: NextRequest) {
       businessRegistrationNo, representativeName, businessAddress,
       businessType, businessCategory, telecomSalesLicenseNo,
       csHours,
-      instagramUrl, youtubeUrl, tiktokUrl, facebookUrl, twitterUrl,
       userName, userPhone, bankName, bankAccount, bankHolder,
       shippingAlimtalkEnabled, orderPlacedAlimtalkEnabled,
     } = body;
@@ -101,14 +101,16 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ success: true, ...alimtalkSwitches });
     }
 
-    if (!shopName) {
-      return NextResponse.json({ error: "셀러명은 필수입니다" }, { status: 400 });
+    if (typeof shopName !== "string" || !shopName.trim() || shopName.trim().length > 100) {
+      return NextResponse.json({ error: "셀러명은 1~100자로 입력해 주세요." }, { status: 400 });
     }
+    const social = parseSocialLinks(body);
+    if (social.error) return NextResponse.json({ error: social.error }, { status: 400 });
 
     await prisma.sellerProfile.update({
       where: { id: seller.id },
       data: {
-        shopName,
+        shopName: shopName.trim(),
         shopDescription: shopDescription || null,
         shopLogo: shopLogo || null,
         shopBanner: shopBanner || null,
@@ -123,11 +125,7 @@ export async function PUT(req: NextRequest) {
         ...(telecomSalesLicenseNo !== undefined && { telecomSalesLicenseNo: telecomSalesLicenseNo || null }),
         // 고객센터 운영시간 — 구매자 화면 전화 버튼 아래에 그대로 표시
         ...(csHours !== undefined && { csHours: String(csHours).trim() || null }),
-        ...(instagramUrl !== undefined && { instagramUrl: instagramUrl || null }),
-        ...(youtubeUrl !== undefined && { youtubeUrl: youtubeUrl || null }),
-        ...(tiktokUrl !== undefined && { tiktokUrl: tiktokUrl || null }),
-        ...(facebookUrl !== undefined && { facebookUrl: facebookUrl || null }),
-        ...(twitterUrl !== undefined && { twitterUrl: twitterUrl || null }),
+        ...social.data,
         ...alimtalkSwitches,
       },
     });

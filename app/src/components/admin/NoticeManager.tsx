@@ -1,5 +1,6 @@
 "use client";
 
+import { useSave } from "@/components/shared/useSave";
 import { useState, useRef } from "react";
 import { Plus, Pencil, Trash2, X, Pin, Upload, Link as LinkIcon, Paperclip } from "lucide-react";
 
@@ -118,6 +119,7 @@ function FileInput({ value, fileName, onChange }: { value: string; fileName: str
 }
 
 export default function NoticeManager({ initialNotices }: NoticeManagerProps) {
+  const save = useSave();
   const [notices, setNotices] = useState<Notice[]>(initialNotices);
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -181,7 +183,7 @@ export default function NoticeManager({ initialNotices }: NoticeManagerProps) {
   async function handleDelete(id: number) {
     if (!confirm("공지사항을 삭제하시겠습니까?")) return;
     setDeletingId(id);
-    try { await fetch(`/api/admin/notices/${id}`, { method: "DELETE" }); await reload(); }
+    try { await save(`/api/admin/notices/${id}`, "DELETE", undefined, "삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요."); await reload(); }
     finally { setDeletingId(null); }
   }
 

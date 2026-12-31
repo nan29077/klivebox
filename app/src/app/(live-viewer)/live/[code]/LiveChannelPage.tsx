@@ -1,4 +1,5 @@
 "use client";
+import { webHref } from "@/lib/webLink";
 import {RoomLayer, type EffectSource} from "@/components/live/RoomEffect";
 import {useLiveProductEvents} from "@/lib/live/useLiveProductEvents";
 
@@ -499,8 +500,8 @@ export default function LiveChannelPage({ code, roomId, roomTitle }: { code: str
                 }
               >
                 {siteSettings.previewImage ? (
-                  siteSettings.previewImageLink ? (
-                    <a href={siteSettings.previewImageLink} target="_blank" rel="noopener noreferrer" className="absolute inset-0">
+                  webHref(siteSettings.previewImageLink, true) ? (
+                    <a href={webHref(siteSettings.previewImageLink, true)!} target="_blank" rel="noopener noreferrer" className="absolute inset-0">
                       <img src={siteSettings.previewImage} alt="" className="w-full h-full object-cover" />
                     </a>
                   ) : (

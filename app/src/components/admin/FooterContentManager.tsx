@@ -1,5 +1,6 @@
 "use client";
 
+import { useSave } from "@/components/shared/useSave";
 import { Icon } from '@/components/shared/Icon';
 import { useEffect, useState } from "react";
 import { X } from 'lucide-react';
@@ -23,6 +24,7 @@ interface FooterItem {
 }
 
 export default function FooterContentManager() {
+  const save = useSave();
   const [items, setItems] = useState<FooterItem[]>([]);
   const [editing, setEditing] = useState<FooterItem | null>(null);
   const [adding, setAdding] = useState<FooterItem | null>(null);
@@ -95,7 +97,7 @@ export default function FooterContentManager() {
     if (!confirm("이 콘텐츠를 삭제하시겠습니까?")) return;
     setSaving(true);
     try {
-      await fetch(`/api/admin/footer-content/${slug}`, { method: "DELETE" });
+      await save(`/api/admin/footer-content/${slug}`, "DELETE", undefined, "삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
       await load();
     } finally {
       setSaving(false);

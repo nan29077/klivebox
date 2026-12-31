@@ -13,7 +13,7 @@ export async function GET(_: Request, { params }: { params: { sellerId: string }
   const account = await prisma.alimtalkAccount.findUnique({
     where: { sellerId: params.sellerId },
     include: {
-      seller: { include: { user: { select: { name: true, email: true } } } },
+      seller: { select: { id: true, shopName: true, slug: true, user: { select: { name: true, email: true } } } },
       charges: { orderBy: { createdAt: "desc" } },
       logs: { orderBy: { createdAt: "desc" } },
     },

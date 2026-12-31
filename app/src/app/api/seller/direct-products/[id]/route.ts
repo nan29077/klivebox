@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { parseQuickProductOptions, validateQuickProductOptionsInput } from "@/lib/quickProduct";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
+import { DIRECT_PRICE_MAX, ProductInputError, checkProductName, parsePositivePrice, parseStock } from "@/lib/productInput";
 
 export const dynamic = "force-dynamic";
 
@@ -29,23 +30,20 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   const body = await req.json().catch(() => ({}));
   const data: any = {};
 
-  if (typeof body.name === "string") {
-    const name = body.name.trim();
-    if (!name) return NextResponse.json({ error: "상품명을 입력해주세요." }, { status: 400 });
-    data.name = name;
-  }
-  if (body.price !== undefined) {
-    const price = Number(body.price);
-    if (!Number.isFinite(price) || price < 0) return NextResponse.json({ error: "올바른 판매가격을 입력해주세요." }, { status: 400 });
-    data.price = price;
+  try {
+    if (body.name !== undefined) data.name = checkProductName(body.name);
+    if (body.price !== undefined) data.price = parsePositivePrice(body.price, "판매가", DIRECT_PRICE_MAX);
+    if (body.stock !== undefined) data.stock = parseStock(body.stock);
+    if (body.shippingFee !== undefined) data.shippingFee = parseStock(body.shippingFee, "배송비");
+  } catch (e) {
+    if (e instanceof ProductInputError) return NextResponse.json({ error: e.message }, { status: 400 });
+    throw e;
   }
   if (body.description !== undefined) data.description = typeof body.description === "string" ? body.description : null;
   if (body.images !== undefined) {
     const images = Array.isArray(body.images) ? body.images.filter((u: any) => typeof u === "string") : [];
     data.images = images.length > 0 ? JSON.stringify(images) : null;
   }
-  if (body.stock !== undefined) data.stock = Number.isFinite(Number(body.stock)) ? Math.max(0, Math.floor(Number(body.stock))) : 0;
-  if (body.shippingFee !== undefined) data.shippingFee = Number.isFinite(Number(body.shippingFee)) ? Math.max(0, Number(body.shippingFee)) : 0;
   if (typeof body.isActive === "boolean") data.isActive = body.isActive;
   if (body.options !== undefined) {
     const optionsError = validateQuickProductOptionsInput(body.options);

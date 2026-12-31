@@ -161,8 +161,9 @@ export default function MiddleAdminManagementClient({
   const handleDelete = async (middleAdminId: string) => {
     if (!(await appConfirm({ message: "이 파트너를 비활성화하시겠습니까?", type: "warning" }))) return;
     try {
-      const res = await fetch("/api/admin/middle-admins", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ middleAdminId }) });
+      const res = await fetch("/api/admin/middle-admins", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ middleAdminId, isActive: false }) });
       if (res.ok) router.refresh();
+      else appAlert({ message: "비활성화에 실패했습니다.", type: "warning" });
     } catch { appAlert({ message: "비활성화에 실패했습니다.", type: "warning" }); }
   };
 
@@ -171,6 +172,7 @@ export default function MiddleAdminManagementClient({
     try {
       const res = await fetch("/api/admin/middle-admins", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ middleAdminId, isActive: true }) });
       if (res.ok) router.refresh();
+      else appAlert({ message: "활성화에 실패했습니다.", type: "warning" });
     } catch { appAlert({ message: "활성화에 실패했습니다.", type: "warning" }); }
   };
 

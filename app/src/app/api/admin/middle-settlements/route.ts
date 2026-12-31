@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { transactionWithRetry } from "@/lib/txRetry";
 import { getMiddleSettleDays } from "@/lib/settings";
 import { loadPendingMiddleCommissions, sumBy } from "@/lib/commissionRules";
 
@@ -139,7 +140,7 @@ export async function POST(req: NextRequest) {
 
   // 정산 생성과 마진 상태 변경은 하나의 트랜잭션으로 묶는다.
   // (중간에 실패하면 정산만 남고 마진이 PENDING 으로 남아 이중 지급될 수 있다)
-  const settlement = await prisma.$transaction(async (tx) => {
+  const settlement = await transactionWithRetry(prisma, async (tx) => {
     const created = await (tx as any).middleAdminSettlement.create({
       data: {
         middleAdminId,
@@ -153,14 +154,22 @@ export async function POST(req: NextRequest) {
       },
     });
 
-    await tx.middleAdminCommission.updateMany({
+    const paid = await tx.middleAdminCommission.updateMany({
       // 조회 시점 이후 이미 PAID 로 바뀐 건은 건드리지 않는다 (동시 요청 방어)
       where: { id: { in: commissions.map((c) => c.id) }, status: "PENDING" },
       data: { status: "PAID" },
     });
+    // 두 화면에서 동시에 눌러 그 사이 일부가 지급됐으면 이 정산은 통째로 되돌린다(이중 지급 방지, 2026-12-31)
+    if (paid.count !== commissions.length) throw new Error("CONCURRENT");
 
     return created;
+  }).catch((e) => {
+    if (e?.message === "CONCURRENT") return null;
+    throw e;
   });
+  if (!settlement) {
+    return NextResponse.json({ error: "방금 다른 화면에서 정산이 처리됐어요. 새로고침한 뒤 확인해 주세요." }, { status: 409 });
+  }
 
   return NextResponse.json({ success: true, settlement });
 }

@@ -17,6 +17,8 @@ export const PRODUCT_NAME_MAX = 190;
 export const VARIANT_NAME_MAX = 190;
 const STOCK_MAX = 10_000_000;
 const PRICE_MAX = 1_000_000_000;
+/** 일반상품(direct_products) 가격 칸은 8자리까지 */
+export const DIRECT_PRICE_MAX = 99_999_999;
 
 /** 재고 글자 → 정수. 빈 값은 fallback. 음수·글자·소수는 오류 */
 export function parseStock(v: unknown, label = "재고", fallback = 0): number {
@@ -29,10 +31,18 @@ export function parseStock(v: unknown, label = "재고", fallback = 0): number {
 }
 
 /** 가격 글자 → 숫자. 1원 이상만 */
-export function parsePositivePrice(v: unknown, label: string): number {
+export function parsePositivePrice(v: unknown, label: string, max = PRICE_MAX): number {
   const n = Number(String(v ?? "").trim().replace(/,/g, ""));
   if (!Number.isFinite(n) || n < 1) throw new ProductInputError(`${label}는 1원 이상으로 넣어 주세요.`);
-  if (n > PRICE_MAX) throw new ProductInputError(`${label}가 너무 커요.`);
+  if (n > max) throw new ProductInputError(`${label}가 너무 커요.`);
+  return n;
+}
+
+/** 셀러 수수료율(%) — 수수료 제공 상품은 꼭 있어야 하고 100%를 넘을 수 없다 */
+export function parseCommissionRate(v: unknown): number {
+  const s = String(v ?? "").trim().replace(/%$/, "");
+  const n = Number(s);
+  if (!s || !Number.isFinite(n) || n < 0 || n > 100) throw new ProductInputError("셀러 수수료율은 0~100% 사이로 넣어 주세요.");
   return n;
 }
 

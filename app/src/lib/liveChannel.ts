@@ -17,6 +17,7 @@ import { calcOrderItems, loadSplitRateBook, type ItemCalc } from "@/lib/partnerS
 import { resolveApprover } from "@/lib/productApprover";
 import { resolveSellerAvatar } from "@/lib/defaults";
 import { sellerProfileImage } from "@/lib/sellerLive";
+import { transactionWithRetry } from "@/lib/txRetry";
 
 // 셀러샵에서 보여 주는 사진·캐릭터와 같은 우선순위와 기본 캐릭터를 사용한다.
 const presenterSelect = {
@@ -335,7 +336,7 @@ async function createSlot(hostType: HostType, hostId: string, n: number, name: s
   const now = new Date();
   const metered = new Date(now);
   metered.setSeconds(0, 0);
-  const sellerId = await prisma.$transaction(async (tx: any) => {
+  const sellerId = await transactionWithRetry(prisma, async (tx: any) => {
     const email = slotEmail(hostType, hostId, n);
     // 예전에 만들다 실패한 계정이 남아 있으면 그대로 이어 쓴다
     let user = await tx.user.findUnique({ where: { email }, include: { sellerProfile: { select: { id: true } } } });
@@ -395,7 +396,13 @@ export async function ensureSlots(hostType: HostType, hostId: string): Promise<C
     const first = rows.find((r) => r.slotNo === 1);
     const template = first ? await prisma.sellerShopProduct.findMany({ where: { sellerId: first.sellerId }, select: { productId: true, isApproved: true, isActive: true, approverType: true, approverId: true, rejectionReason: true } }) : [];
     for (const n of missing) {
-      const sid = await createSlot(hostType, hostId, n, name);
+      // 처음 여는 화면에서 요청이 겹치면 한쪽이 먼저 만든다 — 진 쪽은 오류 대신 만들어진 방송실을 쓴다(2026-12-31)
+      const sid = await createSlot(hostType, hostId, n, name).catch(async (e) => {
+        if (e?.code !== "P2002") throw e;
+        const made = await db.kliveboxLiveChannelSlot.findFirst({ where: { hostType, hostId, slotNo: n }, select: { sellerId: true } });
+        if (!made) throw e;
+        return made.sellerId as string;
+      });
       if (template.length) {
         await prisma.sellerShopProduct.createMany({
           data: template.map((t) => ({ sellerId: sid, productId: t.productId, isApproved: t.isApproved, isActive: t.isActive, approverType: t.approverType, approverId: t.approverId, rejectionReason: t.rejectionReason })),

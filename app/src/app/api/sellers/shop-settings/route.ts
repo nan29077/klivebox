@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { studioAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
+import { parseSocialLinks } from "@/lib/webLink";
 
 // POST: Update seller shop settings (theme color, etc.)
 export async function POST(req: NextRequest) {
@@ -13,7 +14,9 @@ export async function POST(req: NextRequest) {
     { const __inf = await influencerApiBlock(session); if (__inf) return __inf; }
 
     const body = await req.json();
-    const { shopThemeColor, shopName, shopDescription, category, mood, instagramUrl, youtubeUrl } = body;
+    const { shopThemeColor, shopName, shopDescription, category, mood } = body;
+    const social = parseSocialLinks(body);
+    if (social.error) return NextResponse.json({ error: social.error }, { status: 400 });
 
     const seller = await prisma.sellerProfile.findUnique({
       where: { userId: session.user!.id },
@@ -33,8 +36,7 @@ export async function POST(req: NextRequest) {
     if (shopDescription !== undefined) updateData.shopDescription = shopDescription;
     if (category !== undefined) updateData.category = category;
     if (mood !== undefined) updateData.mood = mood;
-    if (instagramUrl !== undefined) updateData.instagramUrl = instagramUrl;
-    if (youtubeUrl !== undefined) updateData.youtubeUrl = youtubeUrl;
+    Object.assign(updateData, social.data);
 
     const updated = await prisma.sellerProfile.update({
       where: { id: seller.id },

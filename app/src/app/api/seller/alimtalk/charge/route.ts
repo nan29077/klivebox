@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   if (!session?.user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const user = await prisma.user.findUnique({
-    where: { email: session.user.email! },
+    where: { id: session.user.id },
     include: { sellerProfile: true },
   });
   if (!user?.sellerProfile) return NextResponse.json({ error: "Seller not found" }, { status: 404 });

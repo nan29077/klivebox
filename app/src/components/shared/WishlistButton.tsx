@@ -1,5 +1,6 @@
 "use client";
 
+import { useSave } from "@/components/shared/useSave";
 import { Icon } from '@/components/shared/Icon';
 import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
@@ -19,6 +20,7 @@ export default function WishlistButton({
   size = 14,
   initialLiked = false,
 }: WishlistButtonProps) {
+  const save = useSave();
   const { data: session } = useSession();
   const router = useRouter();
   const [liked, setLiked] = useState(initialLiked);
@@ -62,17 +64,8 @@ export default function WishlistButton({
     setAnimating(true);
 
     try {
-      const res = await fetch("/api/wishlist", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productId }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setLiked(data.liked);
-      }
-    } catch {
-      // silent fail
+      const data = await save("/api/wishlist", "POST", { productId }, "찜하지 못했어요. 다시 눌러 주세요.");
+      if (data) setLiked(data.liked);
     } finally {
       setLoading(false);
       setTimeout(() => setAnimating(false), 300);

@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { readPreviewSellerDesign, writePreviewSellerDesign } from "@/lib/hq/seller-preview-design";
 import { isReadonlyPreview } from "@/lib/hq/readonly";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
+import { webHref, webLinkError } from "@/lib/webLink";
 
 import { getLiveMarginDesign, parseLiveSiteSettings, serializeLiveSiteSettings, type LiveSiteSettings } from "@/lib/liveSiteSettings";
 
@@ -48,12 +49,15 @@ export async function POST(req: NextRequest) {
   if (marginDesign !== undefined && marginDesign !== "" && !getLiveMarginDesign(marginDesign)) {
     return NextResponse.json({ error: "등록된 여백 디자인을 선택해 주세요." }, { status: 400 });
   }
+  if (typeof body.previewImageLink === "string" && body.previewImageLink.trim() && !webHref(body.previewImageLink, true)) {
+    return NextResponse.json({ error: webLinkError("미리보기 이미지 링크") }, { status: 400 });
+  }
   const updated: LiveSiteSettings = {
     marginDesign: marginDesign ?? current.marginDesign,
     siteTitle: typeof body.siteTitle === "string" ? body.siteTitle.trim() : current.siteTitle,
     liveIntro: typeof body.liveIntro === "string" ? body.liveIntro : current.liveIntro,
     previewImage: typeof body.previewImage === "string" ? body.previewImage.trim() : current.previewImage,
-    previewImageLink: typeof body.previewImageLink === "string" ? body.previewImageLink.trim() : current.previewImageLink,
+    previewImageLink: typeof body.previewImageLink === "string" ? (webHref(body.previewImageLink, true) ?? "") : current.previewImageLink,
     previewBgColor: typeof body.previewBgColor === "string" ? body.previewBgColor.trim() : current.previewBgColor,
     themeColor: typeof body.themeColor === "string" ? body.themeColor.trim() : current.themeColor,
     buttonColor: typeof body.buttonColor === "string" ? body.buttonColor.trim() : current.buttonColor,

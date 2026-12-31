@@ -53,7 +53,7 @@ function underRateLimit(liveId: string): boolean {
 // YouTube URL → videoId 추출 (youtube-sync 와 동일 패턴)
 function extractYoutubeVideoId(url: string): string | null {
   const patterns = [
-    /youtube\.com\/watch\?v=([^&?]+)/,
+    /youtube\.com\/watch\?(?:[^#]*&)?v=([^&?#]+)/,
     /youtu\.be\/([^?]+)/,
     /youtube\.com\/live\/([^?/]+)/,
     /youtube\.com\/embed\/([^?/]+)/,

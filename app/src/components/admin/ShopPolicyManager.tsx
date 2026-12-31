@@ -1,5 +1,6 @@
 "use client";
 
+import { useSave } from "@/components/shared/useSave";
 import { Icon } from '@/components/shared/Icon';
 import { useState, useEffect } from "react";
 import {Save, Loader2} from 'lucide-react';
@@ -39,6 +40,7 @@ const POLICIES = [
 ];
 
 export default function ShopPolicyManager() {
+  const save = useSave();
   const [values, setValues] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<Record<string, boolean>>({});
   const [saved, setSaved] = useState<Record<string, boolean>>({});
@@ -68,27 +70,15 @@ export default function ShopPolicyManager() {
     const next = !snsLive;
     setSnsLive(next);
     setSnsSaving(true);
-    try {
-      await fetch("/api/admin/site-config", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ key: "enableSnsLive", value: next ? "true" : "false" }),
-      });
-    } catch {
-      setSnsLive(!next); // 롤백
-    } finally {
-      setSnsSaving(false);
-    }
+    const ok = await save("/api/admin/site-config", "PUT", { key: "enableSnsLive", value: next ? "true" : "false" });
+    if (!ok) setSnsLive(!next); // 저장 실패 — 스위치를 되돌린다
+    setSnsSaving(false);
   };
 
   const handleSave = async (key: string) => {
     setSaving((s) => ({ ...s, [key]: true }));
     try {
-      await fetch("/api/admin/site-config", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ key, value: values[key] ?? "" }),
-      });
+      if (!(await save("/api/admin/site-config", "PUT", { key, value: values[key] ?? "" }))) return;
       setSaved((s) => ({ ...s, [key]: true }));
       setTimeout(() => setSaved((s) => ({ ...s, [key]: false })), 2000);
     } finally {

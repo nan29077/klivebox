@@ -1,5 +1,6 @@
 "use client";
 
+import { useSave } from "@/components/shared/useSave";
 import { Icon } from '@/components/shared/Icon';
 import { useState, useEffect, useRef } from "react";
 import {X, Loader2} from 'lucide-react';
@@ -29,6 +30,7 @@ const ROLE_COLORS: Record<string, { bg: string; text: string; label: string }> =
 };
 
 export default function ProductChatPanel({ productId, productName, currentUserId, className, buttonOnly }: Props) {
+  const save = useSave();
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
@@ -75,12 +77,7 @@ export default function ProductChatPanel({ productId, productName, currentUserId
     if (!input.trim() || sending) return;
     setSending(true);
     try {
-      const res = await fetch("/api/products/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ productId, message: input.trim() }),
-      });
-      if (res.ok) {
+      if (await save("/api/products/chat", "POST", { productId, message: input.trim() }, "메시지를 보내지 못했어요. 다시 보내 주세요.")) {
         setInput("");
         await fetchMessages();
       }

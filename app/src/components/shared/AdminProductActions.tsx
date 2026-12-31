@@ -1,5 +1,6 @@
 "use client";
 
+import { useSave } from "@/components/shared/useSave";
 import { Icon } from '@/components/shared/Icon';
 import { useState } from "react";
 import {X, Link2, Loader2, ChevronDown} from 'lucide-react';
@@ -18,6 +19,7 @@ interface AdminProductActionsProps {
 }
 
 export default function AdminProductActions({ type, brands, shopProductId, productId }: AdminProductActionsProps) {
+  const save = useSave();
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
   const [showRejectModal, setShowRejectModal] = useState(false);
@@ -30,12 +32,7 @@ export default function AdminProductActions({ type, brands, shopProductId, produ
   const handleApproveShopProduct = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/products/approve", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "approve_shop_product", shopProductId }),
-      });
-      if (res.ok) {
+      if (await save("/api/admin/products/approve", "POST", { action: "approve_shop_product", shopProductId })) {
         setDone(true);
         setTimeout(() => window.location.reload(), 500);
       }
@@ -46,14 +43,11 @@ export default function AdminProductActions({ type, brands, shopProductId, produ
   const handleRejectShopProduct = async (rejectionReason: string) => {
     setLoading(true);
     try {
-      await fetch("/api/admin/products/approve", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "reject_shop_product", shopProductId, rejectionReason }),
-      });
+      if (await save("/api/admin/products/approve", "POST", { action: "reject_shop_product", shopProductId, rejectionReason })) {
       setShowRejectModal(false);
       setDone(true);
       setTimeout(() => window.location.reload(), 500);
+      }
     } catch {}
     setLoading(false);
   };
@@ -61,12 +55,7 @@ export default function AdminProductActions({ type, brands, shopProductId, produ
   const handleApproveProduct = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/products/approve", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "approve_product", productId, adminMargin }),
-      });
-      if (res.ok) {
+      if (await save("/api/admin/products/approve", "POST", { action: "approve_product", productId, adminMargin })) {
         setDone(true);
         setTimeout(() => window.location.reload(), 500);
       }
@@ -78,13 +67,10 @@ export default function AdminProductActions({ type, brands, shopProductId, produ
     if (!selectedBrand) return;
     setLoading(true);
     try {
-      await fetch("/api/admin/products/approve", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "link_brand", productId, brandId: selectedBrand }),
-      });
+      if (await save("/api/admin/products/approve", "POST", { action: "link_brand", productId, brandId: selectedBrand })) {
       setDone(true);
       setTimeout(() => window.location.reload(), 500);
+      }
     } catch {}
     setLoading(false);
   };
@@ -93,17 +79,12 @@ export default function AdminProductActions({ type, brands, shopProductId, produ
     if (!form.name || !form.basePrice) return;
     setLoading(true);
     try {
-      const res = await fetch("/api/products/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      if (await save("/api/products/register", "POST", {
           name: form.name,
           basePrice: parseFloat(form.basePrice),
           description: form.description,
           brandId: form.brandId || null,
-        }),
-      });
-      if (res.ok) {
+        })) {
         setShowForm(false);
         window.location.reload();
       }

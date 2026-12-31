@@ -3,6 +3,8 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { editVoiceImages } from "@/lib/live/nameCardEdit";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
+import { ProductInputError, checkProductName, nextProductStock, parsePositivePrice, parseStock } from "@/lib/productInput";
+import { transactionWithRetry } from "@/lib/txRetry";
 
 export const dynamic = "force-dynamic";
 
@@ -64,15 +66,17 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   const body = await req.json().catch(() => ({}));
   const data: any = {};
 
-  if (typeof body.name === "string") {
-    const name = body.name.trim();
-    if (!name) return NextResponse.json({ error: "상품명을 입력해주세요." }, { status: 400 });
-    data.name = name;
-  }
-  if (body.basePrice !== undefined) {
-    const price = Number(body.basePrice);
-    if (!Number.isFinite(price) || price < 0) return NextResponse.json({ error: "올바른 판매가격을 입력해주세요." }, { status: 400 });
-    data.basePrice = price;
+  let stockInput: number | undefined;
+  let stockBase: number | null = null;
+  try {
+    if (body.name !== undefined) data.name = checkProductName(body.name);
+    if (body.basePrice !== undefined) data.basePrice = parsePositivePrice(body.basePrice, "판매가");
+    if (body.totalStock !== undefined) stockInput = parseStock(body.totalStock);
+    if (body.totalStockBase !== undefined && body.totalStockBase !== null && String(body.totalStockBase).trim() !== "") stockBase = parseStock(body.totalStockBase);
+    if (body.shippingFee !== undefined) data.shippingFee = parseStock(body.shippingFee, "배송비");
+  } catch (e) {
+    if (e instanceof ProductInputError) return NextResponse.json({ error: e.message }, { status: 400 });
+    throw e;
   }
   if (body.comparePrice !== undefined) {
     if (body.comparePrice === null || body.comparePrice === "") {
@@ -103,22 +107,6 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
   }
 
   if (body.description !== undefined) data.description = typeof body.description === "string" && body.description.trim() ? body.description.trim() : null;
-  if (body.totalStock !== undefined) {
-    // 2026-12-03: 옵션 상품은 옵션 재고 합계라 여기서 바꾸지 않는다. 창을 연 뒤 팔린 수량은 덮어쓰지 않는다(바뀐 만큼만 반영).
-    const submitted = Number.isFinite(Number(body.totalStock)) ? Math.max(0, Math.floor(Number(body.totalStock))) : 0;
-    const activeVariants = await prisma.productVariant.count({ where: { productId: id, isActive: true } });
-    if (activeVariants === 0) {
-      const base = body.totalStockBase !== undefined && body.totalStockBase !== null && String(body.totalStockBase).trim() !== "" && Number.isFinite(Number(body.totalStockBase))
-        ? Math.max(0, Math.floor(Number(body.totalStockBase)))
-        : null;
-      if (base === null) data.totalStock = submitted;
-      else {
-        const cur = await prisma.product.findUnique({ where: { id }, select: { totalStock: true } });
-        data.totalStock = Math.max(0, (cur?.totalStock ?? 0) + (submitted - base));
-      }
-    }
-  }
-  if (body.shippingFee !== undefined) data.shippingFee = Number.isFinite(Number(body.shippingFee)) ? Math.max(0, Number(body.shippingFee)) : 0;
   if (typeof body.freeShipping === "boolean") data.freeShipping = body.freeShipping;
 
   // 이미지: 배열로 전달되면 갤러리 전체 교체 + 첫 장을 썸네일로 지정
@@ -129,12 +117,19 @@ export async function PUT(req: NextRequest, { params }: { params: Promise<{ id: 
     data.thumbnail = arr.length > 0 ? arr[0] : null;
   }
 
-  if (Object.keys(data).length === 0 && newImages === null) {
+  if (Object.keys(data).length === 0 && newImages === null && stockInput === undefined) {
     return NextResponse.json({ error: "변경할 내용이 없습니다." }, { status: 400 });
   }
 
   // 상품 필드 업데이트 + 갤러리 이미지 재구성을 트랜잭션으로 처리
-  await prisma.$transaction(async (tx) => {
+  await transactionWithRetry(prisma, async (tx) => {
+    // 저장하는 순간에 들어온 주문이 재고에서 빠지지 않게 상품 줄을 잠그고 읽는다(2026-12-31)
+    await tx.$queryRaw`SELECT id FROM products WHERE id = ${id} FOR UPDATE`;
+    // 옵션 상품은 옵션 재고 합계라 여기서 바꾸지 않는다. 창을 연 뒤 팔린 수량은 덮어쓰지 않는다(바뀐 만큼만 반영).
+    if (stockInput !== undefined && (await tx.productVariant.count({ where: { productId: id, isActive: true } })) === 0) {
+      const cur = await tx.product.findUnique({ where: { id }, select: { totalStock: true } });
+      data.totalStock = nextProductStock(cur?.totalStock ?? 0, stockInput, stockBase);
+    }
     const product = await tx.product.findUniqueOrThrow({ where: { id }, select: { id: true, name: true, basePrice: true, thumbnail: true, isVoiceRegistered: true } });
     const imagesToSet = product.isVoiceRegistered ? await editVoiceImages(tx, product, data, newImages) : newImages;
     if (Object.keys(data).length > 0) {

@@ -58,7 +58,7 @@ export async function GET(request: Request) {
   }
 
   const user = await prisma.user.findUnique({
-    where: { email: session.user.email! },
+    where: { id: session.user.id },
     include: { sellerProfile: true },
   });
   if (!user?.sellerProfile) return errorPage("셀러 계정만 충전할 수 있습니다.");

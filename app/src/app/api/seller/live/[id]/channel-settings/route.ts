@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
+import { parseWebLink, webLinkError } from "@/lib/webLink";
 
 // PATCH: 채널 OFF 썸네일·링크 설정 (셀러 본인 라이브만)
 export async function PATCH(
@@ -40,10 +41,9 @@ export async function PATCH(
           : null;
     }
     if (Object.prototype.hasOwnProperty.call(body, "offLinkUrl")) {
-      data.offLinkUrl =
-        typeof body.offLinkUrl === "string" && body.offLinkUrl.trim().length > 0
-          ? body.offLinkUrl.trim()
-          : null;
+      const link = parseWebLink(body.offLinkUrl, true);
+      if (link === undefined) return NextResponse.json({ error: webLinkError("링크") }, { status: 400 });
+      data.offLinkUrl = link;
     }
     if (Object.prototype.hasOwnProperty.call(body, "offLinkText")) {
       data.offLinkText =

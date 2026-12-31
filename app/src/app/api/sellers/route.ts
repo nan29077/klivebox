@@ -1,3 +1,4 @@
+import { webHref } from "@/lib/webLink";
 import { channelSlotIds } from "@/lib/liveChannel";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
@@ -40,8 +41,8 @@ export async function GET(request: Request) {
       shopLogo: s.shopLogo,
       category: s.category,
       mood: s.mood,
-      instagramUrl: s.instagramUrl,
-      youtubeUrl: s.youtubeUrl,
+      instagramUrl: webHref(s.instagramUrl),
+      youtubeUrl: webHref(s.youtubeUrl),
       totalFans: s.totalFans,
       _count: s._count,
     })),

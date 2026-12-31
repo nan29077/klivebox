@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { brandSupplyTotals, settledSupplyTotals } from "@/lib/middleBrandSupply";
 import MiddleBrandSettlementClient from "@/components/middle/MiddleBrandSettlementClient";
 
 export const dynamic = "force-dynamic";
@@ -32,33 +33,10 @@ export default async function MiddleBrandSettlementsPage() {
   const brandIds = brands.map((b) => b.id);
 
   // 브랜드별 주문 집계
-  const brandSupplyMap = new Map<string, { totalSales: number; orderCount: number; totalSupply: number }>();
-  if (brandIds.length > 0) {
-    const products = await prisma.product.findMany({
-      where: { brandId: { in: brandIds }, middleAdminId },
-      select: { id: true, brandId: true, supplyPrice: true },
-    });
-    const productMap = new Map(products.map((p) => [p.id, p]));
-    const items = await prisma.orderItem.findMany({
-      where: {
-        productId: { in: products.map((p) => p.id) },
-        order: {
-          paymentStatus: "COMPLETED",
-          status: { notIn: ["CANCELLED", "REFUNDED", "REFUND_REQUESTED"] },
-        },
-      },
-      select: { productId: true, quantity: true, price: true },
-    });
-    for (const item of items) {
-      const product = productMap.get(item.productId);
-      if (!product?.brandId) continue;
-      const cur = brandSupplyMap.get(product.brandId) ?? { totalSales: 0, orderCount: 0, totalSupply: 0 };
-      cur.totalSales += Number(item.price) * item.quantity;
-      cur.totalSupply += Number(product.supplyPrice ?? 0) * item.quantity;
-      cur.orderCount += item.quantity;
-      brandSupplyMap.set(product.brandId, cur);
-    }
-  }
+  const [brandSupplyMap, settledMap] = await Promise.all([
+    brandSupplyTotals(prisma, middleAdminId, brandIds),
+    settledSupplyTotals(prisma, brandIds),
+  ]);
 
   // 이 파트너가 생성한 정산 내역 (raw SQL - Prisma 클라이언트가 middleAdminId 미인식)
   let rawSettlements: any[] = [];
@@ -101,6 +79,7 @@ export default async function MiddleBrandSettlementsPage() {
       orderCount: agg.orderCount,
       unpaidAmount: Math.max(0, agg.totalSupply - paid),
       paidAmount: paid,
+      remainingAmount: Math.max(0, agg.totalSupply - (settledMap.get(b.id) ?? 0)),
     };
   });
 

@@ -1,3 +1,4 @@
+import { webHref } from "@/lib/webLink";
 import { isShopOpen, shopPreviewer } from "@/lib/shopOpen";
 import { notFound, redirect } from "next/navigation";
 import { liveRoomPath } from "@/lib/live/share";
@@ -131,7 +132,7 @@ export default async function SellerShopPage({
   ]);
   const currentLiveRaw = onAir[0];
   const manualLiveOn = (seller as any).isManualLive ?? false;
-  const manualLiveLink = (seller as any).liveLink || null;
+  const manualLiveLink = webHref((seller as any).liveLink);
   // 진행중 라이브는 항상 K 라이브 박스 시청페이지로 연결 (외부 URL 직접연결 금지).
   //   라이브 커머스 스위치가 꺼져 있어도 방송 중이면 수동 liveLink(유튜브 등)보다 시청페이지를 우선한다.
   const inAppLiveHref = currentLiveRaw ? liveRoomPath(seller.id, "channel") : null;
@@ -282,11 +283,11 @@ export default async function SellerShopPage({
           shopBanner: seller.shopBanner,
           shopDescription: seller.shopDescription,
           themeColor: shopTheme(seller.shopThemeColor),
-          instagramUrl: seller.instagramUrl,
-          youtubeUrl: seller.youtubeUrl,
-          tiktokUrl: seller.tiktokUrl,
-          facebookUrl: seller.facebookUrl,
-          twitterUrl: seller.twitterUrl,
+          instagramUrl: webHref(seller.instagramUrl),
+          youtubeUrl: webHref(seller.youtubeUrl),
+          tiktokUrl: webHref(seller.tiktokUrl),
+          facebookUrl: webHref(seller.facebookUrl),
+          twitterUrl: webHref(seller.twitterUrl),
           csPhone: seller.user?.phone ?? null,
           csHours: seller.csHours,
         }}

@@ -4,6 +4,7 @@ import { editVoiceImages } from "@/lib/live/nameCardEdit";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { transactionWithRetry } from "@/lib/txRetry";
 import { formatProductNameForSeller } from "@/lib/productName";
 import { MallLinkError, canLinkMall, linkedMallView, parseMallLinkInput, precheckMallLink, syncLinkedMall } from "@/lib/mall/linkedProduct";
 import { ProductInputError, checkProductName, nextProductStock, parseOptionGroups, parsePositivePrice, parseStock, parseVariants, syncVariantsInTx } from "@/lib/productInput";
@@ -39,7 +40,8 @@ export async function GET(
       where: { id: params.id },
       include: {
         category: true,
-        brand: true,
+        // 브랜드의 정산 계좌·사업자 정보는 보내지 않는다(2026-12-31)
+        brand: { select: { id: true, brandName: true, brandLogo: true, middleAdminId: true } },
         variants: { orderBy: { sortOrder: "asc" } },
         images: { orderBy: { sortOrder: "asc" } },
         sellerProducts: {
@@ -117,9 +119,14 @@ export async function GET(
     // 셀러 노출 공급가 = 정산에 쓰는 공급가 그대로(공급가 없으면 판매가). 셀러 몫은 판매가 − 공급가로 정산된다.
     const sellerSupply = product.supplyPrice != null ? Number(product.supplyPrice) : Number(product.basePrice);
 
+    // 본사 매입 원가와 다른 단계의 마진은 최고관리자만 본다(2026-12-31)
+    const { hqCostPrice, nodeMargin, nodeMarginType, ...visible } = product;
+    const hqOnly = role === "SUPER_ADMIN" ? { hqCostPrice: hqCostPrice != null ? Number(hqCostPrice) : null, nodeMargin, nodeMarginType } : {};
+
     return NextResponse.json({
       product: {
-        ...product,
+        ...visible,
+        ...hqOnly,
         name: isSeller ? formatProductNameForSeller(product.name, product.middleAdminId) : product.name,
         basePrice: isBrand ? null : Number(product.basePrice),
         comparePrice: isBrand ? null : (product.comparePrice ? Number(product.comparePrice) : null),
@@ -332,7 +339,10 @@ export async function PUT(
     // 저장 (2026-12-03)
     //  · 옵션: 지우고 다시 만들지 않고 있는 옵션을 고쳐 쓴다 — 지난 주문의 옵션 연결·재고 복원이 그대로 맞는다
     //  · 재고: 수정 화면을 연 뒤 팔린 수량을 덮어쓰지 않게 '바뀐 만큼만' 반영한다(stockBase 가 올 때)
-    const updated = await prisma.$transaction(async (tx) => {
+    const updated = await transactionWithRetry(prisma, async (tx) => {
+      // 저장하는 순간에 들어온 주문이 재고에서 빠지지 않게 상품·옵션 줄을 잠그고 읽는다(2026-12-31)
+      await tx.$queryRaw`SELECT id FROM products WHERE id = ${params.id} FOR UPDATE`;
+      if (variantInputs !== null) await tx.$queryRaw`SELECT id FROM product_variants WHERE productId = ${params.id} FOR UPDATE`;
       if (variantInputs !== null) {
         const sum = await syncVariantsInTx(tx, params.id, variantInputs);
         if (sum !== null) updateData.totalStock = sum;

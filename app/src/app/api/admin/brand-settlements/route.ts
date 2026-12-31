@@ -5,8 +5,10 @@ import {
   getPlatformFees,
   getRecipientSettlementSummary,
   feeMultiplier,
+  getSupplierPaidAmounts,
 } from "@/lib/settlement";
 import { getBrandSettleDays } from "@/lib/settings";
+import { transactionWithRetry } from "@/lib/txRetry";
 
 export async function GET() {
   const session = await auth();
@@ -113,7 +115,11 @@ export async function POST(request: Request) {
       fees,
       settleDays,
     });
-    const maxAmount = summary.withdrawableAmount;
+    // 이미 나간 금액은 브랜드 줄을 잠근 뒤 다시 읽는다 — 동시에 두 번 눌러도 가용액을 넘겨 만들지 않는다(2026-12-31)
+    return await transactionWithRetry(prisma, async (tx) => {
+    await tx.$queryRaw`SELECT id FROM brand_profiles WHERE id = ${brandId} FOR UPDATE`;
+    const paid = await getSupplierPaidAmounts("BRAND", brandId, tx as any);
+    const maxAmount = Math.max(0, Math.floor(summary.availableTotal - paid.reserved - paid.inProgress));
     if (maxAmount <= 0) {
       return NextResponse.json(
         { error: "지급 가능한 정산 금액이 없습니다. (이미 전액 지급되었거나 정산일 미도래)" },
@@ -137,7 +143,7 @@ export async function POST(request: Request) {
     // 표시용 공급가 = 수수료 차감 전 환산액 (settlementAmount 와 단위를 맞춘다)
     const grossEquivalent = Math.round(settlementAmount / feeMultiplier(fees.brandFeeRate));
 
-    const settlement = await (prisma as any).brandSettlement.create({
+    const settlement = await (tx as any).brandSettlement.create({
       data: {
         brandId,
         periodLabel,
@@ -150,6 +156,7 @@ export async function POST(request: Request) {
       },
     });
     return NextResponse.json({ success: true, settlement });
+    });
   } catch (error) {
     console.error("Brand settlement POST error:", error);
     return NextResponse.json({ error: "정산 생성에 실패했습니다." }, { status: 500 });

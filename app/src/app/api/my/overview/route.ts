@@ -36,20 +36,22 @@ export async function GET() {
         },
       },
       orders: {
-        include: { seller: true, items: true },
+        select: {
+          id: true, orderNumber: true, status: true, paymentStatus: true, deliveryStatus: true, finalAmount: true, discountAmount: true, createdAt: true,
+          // 셀러 줄을 통째로 보내면 유튜브 연결 정보·송출 키가 구매자에게 나간다(2026-12-31) — 화면에 쓰는 칸만
+          seller: { select: { shopName: true, slug: true } },
+          items: { select: { id: true, productName: true, variantName: true, quantity: true } },
+        },
         orderBy: { createdAt: "desc" },
         take: 3,
       },
       wishlists: {
         include: {
           product: {
-            include: {
-              brand: true,
-              sellerProducts: {
-                where: { isActive: true },
-                include: { seller: true },
-                take: 1,
-              },
+            select: {
+              id: true, name: true, thumbnail: true, basePrice: true, comparePrice: true, badges: true,
+              brand: { select: { brandName: true } },
+              sellerProducts: { where: { isActive: true }, select: { seller: { select: { shopName: true, slug: true } } }, take: 1 },
             },
           },
         },

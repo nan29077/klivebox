@@ -1,5 +1,6 @@
 "use client";
 
+import { useSave } from "@/components/shared/useSave";
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/shared/Icon";
 
@@ -22,6 +23,7 @@ const LEVEL_STYLE: Record<string, { badge: string; card: string }> = {
 };
 
 export default function TaxCalendarPanel() {
+  const save = useSave();
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState(false);
@@ -39,11 +41,7 @@ export default function TaxCalendarPanel() {
   }, []);
 
   const toggleDone = async (e: CalendarEvent) => {
-    await fetch("/api/admin/tax/calendar", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ year: e.year, eventKey: e.key, isDone: !e.isDone }),
-    });
+    await save("/api/admin/tax/calendar", "POST", { year: e.year, eventKey: e.key, isDone: !e.isDone });
     load();
   };
 

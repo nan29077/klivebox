@@ -14,12 +14,14 @@ import {
   normalizeHeader,
 } from "@/lib/bulkProductColumns";
 import { partnerPendingResponse } from "@/lib/partnerSignup";
+import { ProductInputError, checkProductName, parseCommissionRate, parsePositivePrice, parseStock, parseVariants } from "@/lib/productInput";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 // 한 번에 처리 가능한 최대 행 수 (과도한 요청 방지)
 const MAX_ROWS = 1000;
+const ROW_SAVE_ERROR = "저장하지 못했어요. 이 줄의 값(사진 주소 길이·금액 등)을 확인해 주세요.";
 
 // 금액 파싱 (콤마 허용, 음수/NaN은 기본값)
 function toMoney(value: any, fallback = 0): number {
@@ -65,8 +67,8 @@ function normalizeBadges(raw: string): string[] {
   return out;
 }
 
-// 옵션 문자열 → variant 배열 ("옵션명:판매가:재고" 세미콜론 구분)
-function parseVariants(raw: string): { name: string; price: string; stock: string }[] {
+// 옵션 문자열 → 옵션 목록 ("옵션명:판매가:재고" 세미콜론 구분). 값 확인은 단일 등록과 같은 parseVariants 가 한다
+function splitOptions(raw: string): { name: string; price: string; stock: string }[] {
   if (!raw) return [];
   const list: { name: string; price: string; stock: string }[] = [];
   for (const part of raw.split(";")) {
@@ -227,7 +229,7 @@ export async function POST(req: NextRequest) {
       if (name.startsWith(EXAMPLE_PREFIX)) continue;
 
       try {
-        if (!name) throw new Error("상품명은 필수입니다");
+        if (!name) throw new ProductInputError("상품명은 필수입니다");
 
         // 가격 결정 (단일 등록 폼과 동일한 의미)
         let parsedBasePrice: number;
@@ -235,36 +237,31 @@ export async function POST(req: NextRequest) {
         let commissionRate: number | null = null;
         let sellerCommissionAmount: number | null = null;
         if (mode === "seller") {
-          const bp = toMoneyOrNull(rec.basePrice);
-          if (bp === null) throw new Error("판매가는 필수이며 0 이상 숫자여야 합니다");
-          parsedBasePrice = bp;
+          parsedBasePrice = parsePositivePrice(rec.basePrice, "판매가");
         } else if (priceType === "COMMISSION") {
           // 수수료 제공: 판매가(소비자가) + 셀러수수료율(%) → 수수료 금액 계산
-          const bp = toMoneyOrNull(rec.basePrice);
-          if (bp === null) throw new Error("판매가(소비자가)는 필수이며 0 이상 숫자여야 합니다");
-          parsedBasePrice = bp;
-          const cr = toMoneyOrNull(rec.sellerCommissionRate);
-          if (cr === null) throw new Error("셀러수수료율(%)은 필수이며 0 이상 숫자여야 합니다");
-          commissionRate = cr;
-          sellerCommissionAmount = Math.round((bp * cr) / 100);
+          parsedBasePrice = parsePositivePrice(rec.basePrice, "판매가(소비자가)");
+          commissionRate = parseCommissionRate(rec.sellerCommissionRate);
+          sellerCommissionAmount = Math.round((parsedBasePrice * commissionRate) / 100);
         } else {
           const sp = toMoneyOrNull(rec.supplyPrice);
-          if (sp === null) throw new Error("공급가는 필수이며 0 이상 숫자여야 합니다");
+          if (sp === null) throw new ProductInputError("공급가는 필수이며 0 이상 숫자여야 합니다");
           supplyPrice = sp;
           if (mode === "brand") {
             parsedBasePrice = sp; // 브랜드: 판매가는 파트너가 설정 → 공급가로 임시 저장
           } else {
             // 관리자/파트너: 판매가를 직접 확정 (셀러는 이 판매가로만 판매)
-            const bp = toMoneyOrNull(rec.basePrice);
-            if (bp === null) throw new Error("판매가는 필수이며 0 이상 숫자여야 합니다");
-            if (bp < sp) throw new Error(`공급가(${sp.toLocaleString()}원)가 판매가(${bp.toLocaleString()}원)보다 클 수 없어요`);
+            const bp = parsePositivePrice(rec.basePrice, "판매가");
+            if (bp < sp) throw new ProductInputError(`공급가(${sp.toLocaleString()}원)가 판매가(${bp.toLocaleString()}원)보다 클 수 없어요`);
             parsedBasePrice = bp;
           }
         }
 
         // 0원 상품은 등록하지 않는다(2026-12-03 — 단일 등록과 같은 규칙)
-        if (!(parsedBasePrice >= 1)) throw new Error("판매가는 1원 이상이어야 합니다");
-        if (String(rec.name ?? "").trim().length > 190) throw new Error("상품명은 190자까지 넣을 수 있어요");
+        parsedBasePrice = parsePositivePrice(parsedBasePrice, "판매가");
+        checkProductName(name);
+        const comparePrice = toMoneyOrNull(rec.comparePrice);
+        if (comparePrice !== null && comparePrice < parsedBasePrice) throw new ProductInputError("정가는 판매가보다 낮을 수 없습니다");
 
         // 파트너 마진 (수수료 방식에서는 미사용)
         let resolvedMiddleAdminMargin: number | null = null;
@@ -282,7 +279,7 @@ export async function POST(req: NextRequest) {
           const bn = rec.brandName;
           if (bn) {
             const found = brandByName.get(bn);
-            if (!found) throw new Error(`브랜드 '${bn}'를 찾을 수 없습니다`);
+            if (!found) throw new ProductInputError(`브랜드 '${bn}'를 찾을 수 없습니다`);
             actualBrandId = found.id;
             productMiddleAdminId = found.middleAdminId;
           }
@@ -290,12 +287,12 @@ export async function POST(req: NextRequest) {
           productMiddleAdminId = middleAdminId;
         }
 
-        if (campaign?.saleChannel === "GROUP" && productMiddleAdminId) throw new Error("공동구매 채널은 본사 상품으로 등록해 주세요.");
+        if (campaign?.saleChannel === "GROUP" && productMiddleAdminId) throw new ProductInputError("공동구매 채널은 본사 상품으로 등록해 주세요.");
         // 카테고리
         let categoryId: string | null = null;
         if (rec.categoryName) {
           const cid = categoryByName.get(rec.categoryName);
-          if (!cid) throw new Error(`카테고리 '${rec.categoryName}'를 찾을 수 없습니다`);
+          if (!cid) throw new ProductInputError(`카테고리 '${rec.categoryName}'를 찾을 수 없습니다`);
           categoryId = cid;
         }
 
@@ -307,11 +304,11 @@ export async function POST(req: NextRequest) {
         const thumbnail = rec.thumbnail || images[0] || null;
 
         // 옵션 → variants
-        const variants = parseVariants(rec.options);
+        const variants = parseVariants(splitOptions(rec.options), parsedBasePrice);
         const totalStock =
           variants.length > 0
-            ? variants.reduce((acc, v) => acc + Math.max(0, parseInt(v.stock || "0") || 0), 0)
-            : Math.max(0, parseInt(rec.stock || String(campaign?.groupLimit || 0)) || 0);
+            ? variants.reduce((acc, v) => acc + v.stock, 0)
+            : parseStock(rec.stock, "재고", campaign?.groupLimit || 0);
 
         // 배지
         const badges = normalizeBadges(rec.badges);
@@ -336,7 +333,7 @@ export async function POST(req: NextRequest) {
               description: rec.description || null,
               detailContent: rec.detailContent || null,
               basePrice: parsedBasePrice,
-              comparePrice: toMoneyOrNull(rec.comparePrice),
+              comparePrice,
               supplyPrice: mode === "seller" || priceType === "COMMISSION" ? null : supplyPrice,
               middleAdminMargin: resolvedMiddleAdminMargin,
               priceModel: priceType === "COMMISSION" ? "COMMISSION" : "SUPPLY",
@@ -360,8 +357,8 @@ export async function POST(req: NextRequest) {
                     variants: {
                       create: variants.map((v, idx) => ({
                         name: v.name,
-                        price: v.price && parseFloat(v.price.replace(/,/g, "")) > 0 ? parseFloat(v.price.replace(/,/g, "")) : parsedBasePrice,
-                        stock: Math.max(0, parseInt(v.stock || "0") || 0),
+                        price: v.price,
+                        stock: v.stock,
                         sortOrder: idx,
                       })),
                     },
@@ -401,7 +398,8 @@ export async function POST(req: NextRequest) {
         success++;
         results.push({ row: excelRow, name, ok: true });
       } catch (e: any) {
-        results.push({ row: excelRow, name: name || "(이름없음)", ok: false, error: e?.message || "등록 실패" });
+        if (!(e instanceof ProductInputError)) console.error("[products/bulk-register] 줄 저장 실패:", excelRow, e?.code, e?.message);
+        results.push({ row: excelRow, name: name || "(이름없음)", ok: false, error: e instanceof ProductInputError ? e.message : ROW_SAVE_ERROR });
       }
     }
 

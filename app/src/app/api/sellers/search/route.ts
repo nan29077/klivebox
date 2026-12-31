@@ -1,3 +1,4 @@
+import { webHref } from "@/lib/webLink";
 import { channelSlotIds } from "@/lib/liveChannel";
 import { liveRoomPath } from "@/lib/live/share";
 import { NextResponse } from "next/server";
@@ -63,11 +64,10 @@ export async function GET(request: Request) {
         const live = s.liveStreams?.[0];
         // 진행중 인앱 라이브는 항상 K 라이브 박스 시청페이지로 연결 (외부 URL 직접연결 금지)
         if (live) return liveRoomPath(s.id, "channel");
-        if (s.liveLink) return s.liveLink;
-        return null;
+        return webHref(s.liveLink);
       })(),
       // 인앱 라이브가 없고 수동 liveLink만 있을 때에만 외부 링크로 처리
-      isExternalLive: !s.liveStreams?.[0] && !!s.liveLink,
+      isExternalLive: !s.liveStreams?.[0] && !!webHref(s.liveLink),
     })),
   });
 }

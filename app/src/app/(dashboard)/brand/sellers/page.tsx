@@ -1,3 +1,4 @@
+import { webHref } from "@/lib/webLink";
 import { Icon } from '@/components/shared/Icon';
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
@@ -50,7 +51,7 @@ export default async function BrandSellersPage() {
     category: s.category ?? null,
     isApproved: s.isApproved,
     totalFans: s.totalFans,
-    instagramUrl: s.instagramUrl ?? null,
+    instagramUrl: webHref(s.instagramUrl),
     user: { name: s.user.name, email: s.user.email },
     authProviders: [...new Set((s.user.accounts ?? []).map((a: any) => a.provider))] as string[],
     productCount: s.productCount,

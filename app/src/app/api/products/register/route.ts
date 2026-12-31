@@ -7,7 +7,7 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 import { MallLinkError, canLinkMall, parseMallLinkInput, precheckMallLink, syncLinkedMall } from "@/lib/mall/linkedProduct";
-import { ProductInputError, checkProductName, parseOptionGroups, parsePositivePrice, parseStock, parseVariants } from "@/lib/productInput";
+import { ProductInputError, checkProductName, parseCommissionRate, parseOptionGroups, parsePositivePrice, parseStock, parseVariants } from "@/lib/productInput";
 import { partnerPendingResponse } from "@/lib/partnerSignup";
 import { checkLivePrice } from "@/lib/live/price";
 import { lockLiveProducts } from "@/lib/live/productLock";
@@ -183,7 +183,8 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "소속 브랜드만 고를 수 있어요" }, { status: 403 });
       }
     }
-    if (role === "BRAND_ADMIN" && !brandId) {
+    // 브랜드 계정은 보낸 값과 상관없이 항상 자기 브랜드로 등록한다(2026-12-31)
+    if (role === "BRAND_ADMIN") {
       const brandProfile = await prisma.brandProfile.findUnique({
         where: { userId: session.user!.id },
       });
@@ -216,10 +217,8 @@ export async function POST(req: NextRequest) {
     let resolvedCommissionRate: number | null = null;
     let resolvedSellerCommissionAmount: number | null = null;
     if (resolvedPriceModel === "COMMISSION") {
-      resolvedCommissionRate = toMoneyOrNull(sellerCommissionRate);
-      if (resolvedCommissionRate != null) {
-        resolvedSellerCommissionAmount = Math.round(parsedBasePrice * resolvedCommissionRate / 100);
-      }
+      resolvedCommissionRate = parseCommissionRate(sellerCommissionRate);
+      resolvedSellerCommissionAmount = Math.round(parsedBasePrice * resolvedCommissionRate / 100);
     }
 
     // 정산 귀속: 브랜드가 파트너 소속이면 상품도 해당 파트너에 귀속시킨다.

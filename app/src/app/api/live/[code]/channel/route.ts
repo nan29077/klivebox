@@ -1,3 +1,4 @@
+import { webHref } from "@/lib/webLink";
 import { readRoomEffect } from "@/lib/live/roomEffectServer";
 import { NextRequest, NextResponse } from "next/server";
 import { canViewOriginalVod } from "@/lib/vodAccess";
@@ -207,7 +208,7 @@ export async function GET(
         previewPlaybackUrl: live.status === "LIVE" && !paused && live.platform === "IVS" ? (live.seller.ivsPlaybackUrl ?? null) : null,
         platform: live.platform,
         offThumbnailUrl: live.offThumbnailUrl,
-        offLinkUrl: live.offLinkUrl,
+        offLinkUrl: webHref(live.offLinkUrl, true),
         offLinkText: live.offLinkText,
         seller: {
           id: live.seller.id,

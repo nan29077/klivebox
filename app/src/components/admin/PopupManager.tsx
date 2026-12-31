@@ -1,5 +1,6 @@
 "use client";
 
+import { useSave } from "@/components/shared/useSave";
 import { useBrandAsset } from "@/components/shared/BrandProvider";
 import { useState, useRef } from "react";
 import { ChevronUp, ChevronDown, Pencil, Trash2, Plus, X, ExternalLink, Upload, Link as LinkIcon } from "lucide-react";
@@ -87,6 +88,7 @@ function ImageInput({ value, onChange }: { value: string; onChange: (url: string
 }
 
 export default function PopupManager({ initialPopups }: PopupManagerProps) {
+  const save = useSave();
   const mark = useBrandAsset("mark.svg");
   const [popups, setPopups] = useState<Popup[]>(initialPopups);
   const [showForm, setShowForm] = useState(false);
@@ -144,7 +146,7 @@ export default function PopupManager({ initialPopups }: PopupManagerProps) {
     if (!confirm("팝업을 삭제하시겠습니까?")) return;
     setDeletingId(id);
     try {
-      await fetch(`/api/admin/popups/${id}`, { method: "DELETE" });
+      await save(`/api/admin/popups/${id}`, "DELETE", undefined, "삭제하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
       await reload();
     } finally {
       setDeletingId(null);
@@ -152,11 +154,7 @@ export default function PopupManager({ initialPopups }: PopupManagerProps) {
   }
 
   async function handleToggleActive(p: Popup) {
-    await fetch(`/api/admin/popups/${p.id}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ isActive: !p.isActive }),
-    });
+    await save(`/api/admin/popups/${p.id}`, "PUT", { isActive: !p.isActive });
     await reload();
   }
 
@@ -165,11 +163,11 @@ export default function PopupManager({ initialPopups }: PopupManagerProps) {
     const idx = sorted.findIndex((x) => x.id === p.id);
     const swapIdx = dir === "up" ? idx - 1 : idx + 1;
     if (swapIdx < 0 || swapIdx >= sorted.length) return;
-    const other = sorted[swapIdx];
-    await Promise.all([
-      fetch(`/api/admin/popups/${p.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ order: other.order }) }),
-      fetch(`/api/admin/popups/${other.id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ order: p.order }) }),
-    ]);
+    [sorted[idx], sorted[swapIdx]] = [sorted[swapIdx], sorted[idx]];
+    // 순서 값이 같은 팝업이 있어도 움직이게 전체를 다시 번호 매긴다
+    for (const [order, x] of sorted.entries()) {
+      if (x.order !== order && !(await save(`/api/admin/popups/${x.id}`, "PUT", { order }))) break;
+    }
     await reload();
   }
 

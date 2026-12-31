@@ -17,6 +17,7 @@ interface BrandPayout {
   orderCount: number;
   unpaidAmount: number;
   paidAmount: number;
+  remainingAmount: number;
 }
 
 interface Settlement {
@@ -64,7 +65,7 @@ function CreateSettlementModal({
   const defaultPeriod = `${now.getFullYear()}년 ${now.getMonth() + 1}월`;
   const [form, setForm] = useState({
     periodLabel: defaultPeriod,
-    totalSupply: brand.unpaidAmount.toFixed(0),
+    totalSupply: Math.floor(brand.remainingAmount).toString(),
     totalSales: brand.totalSales.toFixed(0),
     orderCount: brand.orderCount.toString(),
     memo: "",

@@ -3,7 +3,7 @@
 // 지난 방송 시청 페이지에서 "노시그널" 화면을 띄울지 판단하는 데 쓴다.
 
 const YT_ID_PATTERNS = [
-  /youtube\.com\/watch\?v=([^&?]+)/,
+  /youtube\.com\/watch\?(?:[^#]*&)?v=([^&?#]+)/,
   /youtu\.be\/([^?]+)/,
   /youtube\.com\/live\/([^?/]+)/,
   /youtube\.com\/embed\/([^?/]+)/,

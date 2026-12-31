@@ -63,6 +63,10 @@ export async function POST(request: Request) {
       );
     }
 
+    if (typeof password !== "string" || password.length < 8) {
+      return NextResponse.json({ error: "비밀번호는 8자 이상으로 입력해 주세요." }, { status: 400 });
+    }
+
     // 이메일 중복 확인
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {

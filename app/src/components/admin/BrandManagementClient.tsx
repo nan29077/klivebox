@@ -240,6 +240,7 @@ export default function BrandManagementClient({
         body: JSON.stringify({ brandId, isApproved: !isApproved }),
       });
       if (res.ok) router.refresh();
+      else appAlert({ message: "상태 변경에 실패했습니다.", type: "warning" });
     } catch {
       appAlert({ message: "상태 변경에 실패했습니다.", type: "warning" });
     }
@@ -260,6 +261,7 @@ export default function BrandManagementClient({
         body: JSON.stringify({ brandId }),
       });
       if (res.ok) router.refresh();
+      else appAlert({ message: "비활성화에 실패했습니다.", type: "warning" });
     } catch {
       appAlert({ message: "삭제에 실패했습니다.", type: "warning" });
     }

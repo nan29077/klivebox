@@ -88,11 +88,12 @@ export default function SellerMallCodes({ ready }: { ready: boolean }) {
     load();
   };
   const toggle = async (c: Code) => {
-    await fetch("/api/seller/mall/codes", {
+    const r = await fetch("/api/seller/mall/codes", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: c.id, isActive: !c.isActive }),
-    });
+    }).catch(() => null);
+    if (!r?.ok) setError("바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.");
     load();
   };
   const link = (code: string) => `${window.location.origin}/mall/j/${code}`;

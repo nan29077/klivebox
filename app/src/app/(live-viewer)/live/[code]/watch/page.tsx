@@ -959,7 +959,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
       if (typeof data.picked === "boolean") {
         setFollowed(data.picked);
         showToast(data.picked ? "라이브 알림을 켰어요!" : "라이브 알림을 껐어요");
-      }
+      } else showToast(data.error || "잠시 후 다시 시도해주세요");
     } catch {
       showToast("잠시 후 다시 시도해주세요");
     }

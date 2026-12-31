@@ -124,7 +124,7 @@ export function EntryPlayer({ id, preview = false, children }: { id: string; pre
 }
 
 export function youtubeEmbedUrl(url: string) {
-  const match = url.match(/(?:youtube\.com\/(?:watch\?v=|live\/|embed\/)|youtu\.be\/)([\w-]+)/);
+  const match = url.match(/(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|live\/|embed\/)|youtu\.be\/)([\w-]+)/);
   return match ? `https://www.youtube-nocookie.com/embed/${match[1]}?enablejsapi=1&autoplay=1&mute=0&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1` : null;
 }
 
