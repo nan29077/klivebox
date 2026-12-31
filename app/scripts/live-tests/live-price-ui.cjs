@@ -105,7 +105,7 @@ async function checkLiveRecovery(browser, s, token) {
   }
 }
 
-async function openWatch(browser, token, s, viewport, ua) {
+async function openWatch(browser, token, s, viewport, ua, ended = false) {
   const page = await browser.newPage();
   await page.setViewport(viewport);
   if (ua) await page.setUserAgent(ua);
@@ -114,7 +114,9 @@ async function openWatch(browser, token, s, viewport, ua) {
   page.on("request", (req) => (req.url().startsWith(BASE) || req.url().startsWith("data:") || req.url().startsWith("blob:") ? req.continue() : req.abort()));
   await page.setCookie({ name: "klivebox.session", value: token, url: BASE, httpOnly: true });
   await page.goto(`${BASE}/live/${s.code}/watch`, { waitUntil: "domcontentloaded", timeout: 120000 });
-  const loaded = await waitText(page, s.product.name, 120000);
+  // 끝난 방송은 소개 중 상품이 없어 [라이브상품] 목록을 열어야 상품이 보인다
+  if (ended && (await waitText(page, "방송 종료", 120000))) await clickButton(page, "라이브상품");
+  const loaded = await waitText(page, s.product.name, ended ? 15000 : 120000);
   return { page, loaded };
 }
 const buyFrame = async (page) => {
@@ -192,25 +194,23 @@ async function main() {
         if (row) { row.click(); return "row"; }
         return btns.length ? "x" : "";
       }, s.product.name);
-      ok(!!opened && (await waitText(page, "배송비 포함 예상 금액", 30000)), "PC 구매창이 열림", opened);
+      ok(!!opened && (await waitText(page, "예상 결제액", 30000)), "PC 구매창이 열림", opened);
       let t = await textOf(page);
       ok(t.includes("바로 구매") && (await visibleButtons(page, "장바구니")) > 0, "PC 구매창: 바로 구매와 장바구니 버튼 표시");
-      // 수량 + 버튼: 수량 숫자 바로 다음 버튼
-      const plus = await page.evaluate(() => {
-        const label = [...document.querySelectorAll("span")].find((x) => x.offsetParent !== null && x.innerText.trim() === "수량");
-        const btns = label?.parentElement?.querySelectorAll("button");
-        if (!btns || btns.length < 2) return false;
-        btns[1].click();
-        return true;
-      });
-      await sleep(400);
+      const plus = await page.evaluate((name) => {
+        const btn = [...document.querySelectorAll("button")].find((b) => b.offsetParent !== null && !b.disabled && b.getAttribute("aria-label") === `${name} 수량 늘리기`);
+        btn?.click();
+        return !!btn;
+      }, s.product.name);
+      // 예상액은 서버 견적을 받아 표시하므로 기다린다
+      const estimated = await waitText(page, "예상 결제액 50,000원", 15000);
       t = await textOf(page);
-      ok(plus && t.includes("50,000원"), "수량 2 → 배송비 포함 예상 금액 50,000원(특가 × 2)", t.slice(t.indexOf("배송비 포함 예상 금액"), t.indexOf("배송비 포함 예상 금액") + 60));
+      ok(plus && estimated, "수량 2 → 예상 결제액 50,000원(특가 × 2)", t.slice(t.indexOf("예상 결제액"), t.indexOf("예상 결제액") + 60));
       ok(await clickButton(page, "바로 구매"), "바로 구매 누름");
       const frame = await buyFrame(page);
       const src = await iframeSrc(page);
       ok(!!frame && src.includes(`live=${s.live.id}`) && src.includes("qty=2"), "상품 상세 창이 열리고 방송 ID·수량 2 가 넘어감", src);
-      ok(!(await textOf(page)).includes("배송비 포함 예상 금액"), "PC 구매창은 닫힘");
+      ok(!(await textOf(page)).includes("예상 결제액"), "PC 구매창은 닫힘");
       ok(!!frame && (await waitText(frame, "방송 특가")), "상품 상세: 방송 특가 표시");
       const { clicked, cf } = await goCheckout(page, frame);
       ok(clicked, "상품 상세의 구매하기 누름");
@@ -241,11 +241,12 @@ async function main() {
       await sleep(800);
       const shopHrefs = await page.evaluate(() => [...document.querySelectorAll('a[href*="/products/"]')].map((a) => a.getAttribute("href")));
       const withLive = shopHrefs.filter((h) => h.includes("live="));
-      ok(shopLoaded && withLive.length > 0 && withLive.every((h) => h.includes(`live=${s.live.id}`) && h.includes(s.product.id)), "셀러샵 '지금 라이브 중': 특가 상품 링크에만 방송 ID 포함", shopHrefs);
+      // 방송 회차별 장바구니 때문에 특가가 없는 방송 상품도 방송 ID 를 함께 넘긴다
+      ok(shopLoaded && withLive.length === shopHrefs.length && withLive.every((h) => h.includes(`live=${s.live.id}`)) && [s.product.id, s.plain.id].every((id) => withLive.some((h) => h.includes(id))), "셀러샵 '현재 라이브 중 상품': 방송 상품 링크마다 방송 ID 포함", shopHrefs);
       await page.close();
     }
 
-    console.log("\n[방송 종료 후] 30분 특가 유예, 그 뒤 정가");
+    console.log("\n[방송 종료 후] 24시간 특가 유예, 그 뒤 정가");
     {
       // 구매 창을 열어 둔 채 방송이 끝나는 경우 — 열려 있던 창(결제 중일 수 있음)은 그대로여야 한다
       const MOBILE_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
@@ -259,16 +260,16 @@ async function main() {
       ok(srcBefore.includes(`live=${s.live.id}`) && srcAfter === srcBefore, "구매 창을 연 뒤 방송이 끝나도 열려 있던 창의 주소는 바뀌지 않음(결제 중 화면 유지)", { srcBefore, srcAfter });
       await open.page.close();
       const { page, loaded } = await openWatch(browser, token, s, { width: 390, height: 844, isMobile: true, hasTouch: true },
-        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1");
+        "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", true);
       const t = loaded ? await textOf(page) : "";
-      // 끝난 뒤 30분은 특가로 살 수 있다(LIVE_PRICE_GRACE_MINUTES) — 방송 화면도 특가를 보여 준다
-      ok(loaded && t.includes("25,000원"), "끝난 지 30분 안: 방송 화면에 특가 25,000원 유지", t.slice(0, 300));
+      // 끝난 뒤 24시간은 특가로 살 수 있다(LIVE_PRICE_GRACE_MINUTES) — 방송 화면도 특가를 보여 준다
+      ok(loaded && t.includes("25,000원"), "끝난 지 24시간 안: 방송 화면에 특가 25,000원 유지", t.slice(0, 300));
       await page.close();
-      await db.liveStream.update({ where: { id: s.live.id }, data: { endedAt: new Date(Date.now() - 31 * 60_000) } });
+      await db.liveStream.update({ where: { id: s.live.id }, data: { endedAt: new Date(Date.now() - (24 * 60 + 1) * 60_000) } });
       await sleep(2500); // 방송 정보 짧은 캐시(2초)가 지나도록
-      const late = await openWatch(browser, token, s, { width: 390, height: 844, isMobile: true, hasTouch: true }, MOBILE_UA);
+      const late = await openWatch(browser, token, s, { width: 390, height: 844, isMobile: true, hasTouch: true }, MOBILE_UA, true);
       const t2 = late.loaded ? await textOf(late.page) : "";
-      ok(late.loaded && t2.includes("30,000원") && !t2.includes("25,000원"), "끝난 지 30분 뒤: 정가 30,000원만 보임", t2.slice(0, 300));
+      ok(late.loaded && t2.includes("30,000원") && !t2.includes("25,000원"), "끝난 지 24시간 뒤: 정가 30,000원만 보임", t2.slice(0, 300));
       await late.page.close();
     }
   } finally {
