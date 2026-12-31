@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { formatPrice } from "@/lib/utils";
+import { kstDayRange, kstYm } from "@/lib/kstDate";
 
 interface AggRow {
   sellerId: string;
@@ -19,20 +20,25 @@ interface AggRow {
   unpaidBalance: number;
 }
 
-function monthRange(base: Date) {
-  const start = new Date(base.getFullYear(), base.getMonth(), 1);
-  const end = new Date(base.getFullYear(), base.getMonth() + 1, 1);
-  return { start, end };
+// 화면에 보이는 종료일까지 포함한다(12월 = 12/1 ~ 12/31).
+function rangeOf(monthStart: number, months: number, year: number) {
+  const day = (m: number, d: number) => new Date(Date.UTC(year, m, d)).toISOString().slice(0, 10);
+  return { start: day(monthStart, 1), end: day(monthStart + months, 0) };
 }
-function toInput(d: Date) {
-  return d.toISOString().slice(0, 10);
+function preset(type: "month" | "quarter" | "year") {
+  const [y, m] = kstYm().split("-").map(Number);
+  if (type === "month") return rangeOf(m - 1, 1, y);
+  if (type === "quarter") return rangeOf(Math.floor((m - 1) / 3) * 3, 3, y);
+  return rangeOf(0, 12, y);
+}
+function rangeQuery(start: string, end: string) {
+  const range = kstDayRange(start, end);
+  return { start: range.start.toISOString(), end: range.end.toISOString() };
 }
 
 export default function SettlementsTab() {
-  const now = new Date();
-  const initial = monthRange(now);
-  const [start, setStart] = useState(toInput(initial.start));
-  const [end, setEnd] = useState(toInput(initial.end));
+  const [start, setStart] = useState(() => preset("month").start);
+  const [end, setEnd] = useState(() => preset("month").end);
   const [sellerId, setSellerId] = useState("");
   const [sellerOptions, setSellerOptions] = useState<{ id: string; shopName: string }[]>([]);
   const [rows, setRows] = useState<AggRow[]>([]);
@@ -45,9 +51,11 @@ export default function SettlementsTab() {
       .then((d) => setSellerOptions((d.sellers || []).map((s: any) => ({ id: s.id, shopName: s.shopName }))));
   }, []);
 
+  const validRange = !!start && !!end && start <= end;
   const load = () => {
+    if (!validRange) return setRows([]);
     setLoading(true);
-    const params = new URLSearchParams({ start: new Date(start).toISOString(), end: new Date(end).toISOString() });
+    const params = new URLSearchParams(rangeQuery(start, end));
     if (sellerId) params.set("sellerId", sellerId);
     fetch(`/api/admin/tax/settlements?${params}`)
       .then((r) => r.json())
@@ -64,19 +72,9 @@ export default function SettlementsTab() {
   }, [start, end, sellerId]);
 
   const setPreset = (type: "month" | "quarter" | "year") => {
-    const n = new Date();
-    if (type === "month") {
-      const { start: s, end: e } = monthRange(n);
-      setStart(toInput(s));
-      setEnd(toInput(e));
-    } else if (type === "quarter") {
-      const q = Math.floor(n.getMonth() / 3);
-      setStart(toInput(new Date(n.getFullYear(), q * 3, 1)));
-      setEnd(toInput(new Date(n.getFullYear(), q * 3 + 3, 1)));
-    } else {
-      setStart(toInput(new Date(n.getFullYear(), 0, 1)));
-      setEnd(toInput(new Date(n.getFullYear() + 1, 0, 1)));
-    }
+    const next = preset(type);
+    setStart(next.start);
+    setEnd(next.end);
   };
 
   const totals = useMemo(
@@ -124,7 +122,7 @@ export default function SettlementsTab() {
           ))}
         </select>
         <a
-          href={`/api/admin/tax/export?type=settlement-all&start=${new Date(start).toISOString()}&end=${new Date(end).toISOString()}`}
+          href={validRange ? `/api/admin/tax/export?${new URLSearchParams({ type: "settlement-all", ...rangeQuery(start, end) })}` : undefined}
           className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-white border border-gray-200 text-gray-600"
         >
           전체 엑셀 다운로드

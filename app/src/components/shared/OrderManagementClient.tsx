@@ -1,10 +1,12 @@
 "use client";
 
+import { kstYmd } from "@/lib/kstDate";
 import { orderShippingText } from "@/lib/shipping";
 import { roomFetch } from "@/lib/live/roomClient";
 import NoImagePlaceholder from "@/components/shared/NoImagePlaceholder";
 import { Icon } from '@/components/shared/Icon';
-import { useState, useMemo } from "react";
+import { useState, useMemo, useTransition } from "react";
+import type { OrderListInfo, OrderSalesSummary } from "@/lib/orderListShared";
 import { useRouter } from "next/navigation";
 import {X, Truck, CheckCircle2, RotateCcw, Share2, Printer, Calculator, Building2, Loader2, Phone, Ban, ExternalLink, Download, Eye, Package, ChevronDown, User as UserIcon} from 'lucide-react';
 import { useAppDialog } from "@/components/shared/AppDialog";
@@ -288,6 +290,10 @@ interface Props {
    * 총 건수·금액 요약은 매출 카드 위 한 줄로 보여 준다.
    */
   embedded?: boolean;
+  /** 목록을 일부만 불러오는 화면(본사·파트너·브랜드·총판)에서만 넘긴다 — 더 보기·전체 주문에서 찾기 */
+  listInfo?: OrderListInfo;
+  /** 목록을 일부만 불러왔을 때의 전체 주문 매출(서버 계산). 없으면 불러온 주문으로 계산한다 */
+  salesSummary?: OrderSalesSummary | null;
   /** 처음 열 때 검색창에 넣어 둘 값 — 대시보드 '최근 주문'에서 눌러 들어온 주문번호 */
   initialSearch?: string;
   /**
@@ -1089,12 +1095,15 @@ export default function OrderManagementClient({
   initialSearch = "",
   shippingAlimtalkEnabled,
   onDeliveryChange,
+  listInfo,
+  salesSummary = null,
 }: Props) {
   const { appAlert, appConfirm, appPrompt } = useAppDialog();
   const toast = useToast();
   const router = useRouter();
-  const [searchQuery, setSearchQuery] = useState(initialSearch);
-  const [sellerFilter, setSellerFilter] = useState("all");
+  const [listMoving, startListMove] = useTransition();
+  const [searchQuery, setSearchQuery] = useState(listInfo?.q || initialSearch);
+  const [sellerFilter, setSellerFilter] = useState(listInfo?.seller || "all");
   const [brandFilter, setBrandFilter] = useState("all");
   // ── 발주서 구분 필터 상태 ──
   // 파트너: 전체 / 내가 등록한 상품(mine) / 하위 브랜드별(brand)
@@ -1110,8 +1119,8 @@ export default function OrderManagementClient({
   const [expandedOrder, setExpandedOrder] = useState<string | null>(null);
   const [showDetail, setShowDetail] = useState<string | null>(null);
   const [poOrderId, setPoOrderId] = useState<string | null>(null);
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
+  const [dateFrom, setDateFrom] = useState(listInfo?.from ?? "");
+  const [dateTo, setDateTo] = useState(listInfo?.to ?? "");
   const [showBulkSheet, setShowBulkSheet] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [deliveryOrderId, setDeliveryOrderId] = useState<string | null>(null);
@@ -1129,8 +1138,8 @@ export default function OrderManagementClient({
   const [partialCancelReqOrder, setPartialCancelReqOrder] = useState<Order | null>(null); // 부분취소 요청 모달용 (셀러)
   const [partialReqProcessing, setPartialReqProcessing] = useState<string | null>(null); // 철회/반려 처리 중인 orderId
   // ── 날짜 필터 "적용" 전 임시 상태 ──
-  const [pendingDateFrom, setPendingDateFrom] = useState("");
-  const [pendingDateTo, setPendingDateTo] = useState("");
+  const [pendingDateFrom, setPendingDateFrom] = useState(listInfo?.from ?? "");
+  const [pendingDateTo, setPendingDateTo] = useState(listInfo?.to ?? "");
   // ── 배송상태 필터 (취소/부분취소 옵션 포함) ──
   const [deliveryStatusFilter, setDeliveryStatusFilter] = useState("all");
 
@@ -1139,6 +1148,24 @@ export default function OrderManagementClient({
     () => ordersProp.map(o => (deliveryUpdates[o.id] ? { ...o, ...deliveryUpdates[o.id] } : o)),
     [ordersProp, deliveryUpdates],
   );
+
+  // ── 서버에서 불러온 범위 (listInfo 가 있는 화면만) ──
+  const serverFiltered = !!listInfo && !!(listInfo.q || listInfo.from || listInfo.to || listInfo.seller);
+  const openList = (cond: Partial<Record<"q" | "from" | "to" | "seller" | "n", string>>) => {
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(cond)) if (v) params.set(k, v);
+    const query = params.toString();
+    startListMove(() => router.replace(query ? `?${query}` : window.location.pathname, { scroll: false }));
+  };
+  const listConditions = () => ({
+    q: searchQuery.trim(), from: dateFrom, to: dateTo, seller: sellerFilter === "all" ? "" : sellerFilter,
+  });
+  /** 화면의 조건이 서버에 걸린 조건과 다른가 — 불러오지 않은 주문이 있으면 전체에서 다시 찾아야 한다 */
+  const conditionChanged = !!listInfo && (() => {
+    const c = listConditions();
+    return c.q !== listInfo.q || c.from !== listInfo.from || c.to !== listInfo.to || c.seller !== listInfo.seller;
+  })();
+  const conditionOn = Object.values(listConditions()).some(Boolean);
 
   // 서버 데이터가 바뀌는 처리(부분취소·승인·반려 등) 뒤 — 페이지 전체를 새로 고치지 않고 목록만 다시 불러온다
   const refreshAfter = (message: string) => {
@@ -1293,6 +1320,7 @@ export default function OrderManagementClient({
     setSellerFilter("all");
     setBrandFilter("all");
     setSort("date_desc");
+    if (serverFiltered) openList({});
   };
 
   const filtered = useMemo(() => {
@@ -1315,9 +1343,13 @@ export default function OrderManagementClient({
     [socialSales]
   );
   // 상단 "총 N건 · 금액"은 필터 적용 결과라, 필터가 걸리지 않은 전체 보기일 때만 합산
-  const includeSocialInHeader = socialSales.length > 0 && filtered.length === orders.length;
-  const headerCount = filtered.length + (includeSocialInHeader ? socialSales.length : 0);
-  const headerAmount = totalAmount + (includeSocialInHeader ? socialTotalAmount : 0);
+  const wholeView = filtered.length === orders.length && !serverFiltered;
+  const includeSocialInHeader = socialSales.length > 0 && wholeView;
+  // 일부만 불러왔어도 전체 보기에서는 전체 주문 수·금액을 보여 준다
+  const baseCount = wholeView && salesSummary ? salesSummary.count : filtered.length;
+  const baseAmount = wholeView && salesSummary ? salesSummary.totalAll : totalAmount;
+  const headerCount = baseCount + (includeSocialInHeader ? socialSales.length : 0);
+  const headerAmount = baseAmount + (includeSocialInHeader ? socialTotalAmount : 0);
 
   // Period sales summary
   const periodSales = useMemo(() => {
@@ -1347,8 +1379,17 @@ export default function OrderManagementClient({
     const month1 = calcTotal(month1Start) + calcSocial(month1Start);
     const month3 = calcTotal(month3Start) + calcSocial(month3Start);
 
+    if (salesSummary) {
+      return {
+        totalAll: salesSummary.totalAll + calcSocial(new Date(0)),
+        today: salesSummary.today + calcSocial(todayStart),
+        week1: salesSummary.week1 + calcSocial(weekStart),
+        month1: salesSummary.month1 + calcSocial(month1Start),
+        month3: salesSummary.month3 + calcSocial(month3Start),
+      };
+    }
     return { totalAll, today, week1, month1, month3 };
-  }, [orders, socialSales]);
+  }, [orders, socialSales, salesSummary]);
 
   const getTypeBadge = (order: Order) => {
     const t = classifyOrder(order);
@@ -1660,7 +1701,7 @@ export default function OrderManagementClient({
       ];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, "주문서");
-      const stamp = new Date().toISOString().slice(0, 10);
+      const stamp = kstYmd();
       XLSX.writeFile(wb, `주문서_${stamp}.xlsx`);
     } catch {
       appAlert({ type: "warning", message: "엑셀 파일을 만들지 못했습니다. 잠시 후 다시 시도해 주세요." });
@@ -1795,7 +1836,10 @@ export default function OrderManagementClient({
       <FilterPanel>
         <FilterSearchInput
           value={searchQuery}
-          onChange={setSearchQuery}
+          onChange={v => {
+            setSearchQuery(v);
+            if (!v && listInfo?.q) openList({ ...listConditions(), q: "" });
+          }}
           placeholder={
             role === "SELLER"
               ? "주문번호 · 구매자 · 연락처 · 주소 · 상품명으로 검색"
@@ -1863,6 +1907,25 @@ export default function OrderManagementClient({
         </FilterRow>
         {dateDirty && (
           <p className="mt-1.5 text-[11px] text-brand-700">[적용]을 눌러야 목록에 반영됩니다 · 주문일 기준</p>
+        )}
+
+        {/* 일부만 불러온 목록 — 지금 조건으로 전체 주문에서 다시 찾기 */}
+        {listInfo && (serverFiltered || listInfo.more) && (
+          <div role="status" className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-gray-200 bg-gray-50 px-3 py-2 text-[11.5px] text-gray-700">
+            <span className="min-w-0 flex-1 basis-52">
+              {conditionOn && conditionChanged
+                ? "지금 보이는 결과는 불러온 주문 안에서 찾은 거예요. 오래된 주문까지 찾으려면 눌러 주세요."
+                : serverFiltered
+                  ? `전체 주문에서 찾은 결과예요.${listInfo.more ? ` 최근 ${listInfo.limit.toLocaleString("ko-KR")}건까지 표시 중이에요.` : ""}`
+                  : `최근 주문 ${listInfo.limit.toLocaleString("ko-KR")}건과 처리할 주문을 보여 드려요. 매출은 전체 주문 기준이에요.`}
+            </span>
+            {conditionOn && conditionChanged && (
+              <Button size="sm" loading={listMoving} onClick={() => openList(listConditions())}>전체 주문에서 찾기</Button>
+            )}
+            {serverFiltered && (
+              <Button size="sm" variant="secondary" disabled={listMoving} onClick={resetFilters}>최근 주문 목록으로</Button>
+            )}
+          </div>
         )}
 
         {/* 내려받기 · 출력 — 4개 탭 공통 모양 */}
@@ -2376,6 +2439,13 @@ export default function OrderManagementClient({
             );
           })}
           <Pagination currentPage={page} totalPages={totalPages} onPageChange={setPage} />
+        </div>
+      )}
+      {listInfo?.more && listInfo.limit < listInfo.max && (
+        <div className="mt-3 text-center">
+          <Button variant="secondary" loading={listMoving} onClick={() => openList({
+            q: listInfo.q, from: listInfo.from, to: listInfo.to, seller: listInfo.seller, n: String(listInfo.limit + listInfo.step),
+          })}>지난 주문 더 불러오기</Button>
         </div>
       )}
 

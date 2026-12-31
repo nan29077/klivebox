@@ -211,7 +211,7 @@ export default function FooterContentManager() {
       <div className="flex items-center justify-between gap-3 mb-4">
         <p className="text-xs text-gray-400">지원 페이지(이용약관, FAQ, 배송안내 등)의 내용을 관리합니다.</p>
         <div className="flex items-center gap-2">
-          <button onClick={load} className="p-2 text-gray-400 hover:text-gray-700">
+          <button onClick={load} aria-label="새로고침" className="p-2 text-gray-400 hover:text-gray-700">
             <Icon name="Reorder" size={16} />
           </button>
           <button

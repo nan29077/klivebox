@@ -194,7 +194,7 @@ export async function POST(request: Request) {
         pgTid: approval.tid ?? tid,
         payload: { approval, cancel: c },
       });
-      if (c.resultCd !== "0000") await flagCardRefund({ what: `취소된 주문 ${order.orderNumber}`, tid: approval.tid ?? tid, linkUrl: "/admin/orders" });
+      if (c.resultCd !== "0000") await flagCardRefund({ what: `취소된 주문 ${order.orderNumber}`, tid: approval.tid ?? tid, linkUrl: `/admin/orders?q=${encodeURIComponent(order.orderNumber)}` });
       return htmlRedirect(failRedirect(order.id, c.resultCd === "0000" ? "주문이 이미 취소돼 결제를 취소했어요. 다시 주문해 주세요." : "주문이 이미 취소됐어요. 결제 취소는 고객센터에서 도와드릴게요."));
     }
     // 결제 완료 → 해당 샵 셀러에게 주문접수 알림톡 (실패해도 결제 처리에 영향 없음)

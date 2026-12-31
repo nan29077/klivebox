@@ -982,7 +982,7 @@ export async function expireMallPoints(db: Db) {
   const days = Math.floor(rates.pointExpiryDays || 0);
   if (days <= 0) return 0;
   const cutoff = new Date(Date.now() - days * 86_400_000);
-  const members = await db.mallMember.findMany({ where: { pointBalance: { gt: 0 } }, select: { userId: true }, take: 2000 });
+  const members = await db.mallMember.findMany({ where: { pointBalance: { gt: 0 } }, select: { userId: true } });
   let expired = 0;
   for (const m of members) {
     try {

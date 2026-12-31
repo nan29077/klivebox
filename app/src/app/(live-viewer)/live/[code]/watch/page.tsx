@@ -163,7 +163,7 @@ function BottomSheet({ title, onClose, children }: { title: string; onClose: () 
         </div>
         <div className="px-5 py-3 flex items-center justify-between border-b border-brand-50">
           <h3 className="text-[15px] font-bold text-gray-900">{title}</h3>
-          <button onClick={onClose} className="w-8 h-8 rounded-full bg-brand-50 flex items-center justify-center">
+          <button onClick={onClose} aria-label="닫기" className="w-8 h-8 rounded-full bg-brand-50 flex items-center justify-center">
             <X size={16} className="text-brand-500" />
           </button>
         </div>
@@ -1653,7 +1653,7 @@ export default function LiveWatchPage({ params }: { params: { code: string; room
                 {mobileInfoSheet === "intro"    && <><Info size={15} style={{ color: PRIMARY }} /> 라이브 소개</>}
                 {mobileInfoSheet === "benefits" && <><Gift size={15} style={{ color: PRIMARY }} /> 혜택</>}
               </span>
-              <button onClick={() => setMobileInfoSheet(null)} className="w-8 h-8 rounded-full bg-brand-50 flex items-center justify-center">
+              <button onClick={() => setMobileInfoSheet(null)} aria-label="닫기" className="w-8 h-8 rounded-full bg-brand-50 flex items-center justify-center">
                 <X size={16} className="text-brand-500" />
               </button>
             </div>

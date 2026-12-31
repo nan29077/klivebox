@@ -31,7 +31,7 @@ export function formatDiscount(original: number, sale: number): number {
 }
 
 export function generateOrderNumber(): string {
-  const now = new Date();
+  const now = new Date(Date.now() + 9 * 3600_000); // 한국 날짜
   const dateStr = now.toISOString().slice(0, 10).replace(/-/g, "");
   const random = Math.random().toString(36).substring(2, 8).toUpperCase();
   return `KB${dateStr}${random}`;

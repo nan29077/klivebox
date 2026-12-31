@@ -22,7 +22,6 @@ export async function GET(req: NextRequest) {
         category: { select: { name: true } },
         variants: { where: { isActive: true }, orderBy: { sortOrder: "asc" } },
         images: { orderBy: { sortOrder: "asc" } },
-        reviews: { where: { isVisible: true, isHidden: false }, select: { rating: true }, take: 100 },
         sellerProducts: {
           where: { isActive: true },
           select: {
@@ -43,10 +42,10 @@ export async function GET(req: NextRequest) {
     // 판매가는 관리자가 확정한 basePrice (주문 결제가와 동일). 과거 셀러 입력 판매가는 사용하지 않음.
     const displayPrice = basePrice;
 
-    const avgRating =
-      product.reviews.length > 0
-        ? product.reviews.reduce((s: number, r: any) => s + r.rating, 0) / product.reviews.length
-        : 0;
+    const reviews = await prisma.review.aggregate({
+      where: { productId: id, isVisible: true, isHidden: false }, _avg: { rating: true }, _count: true,
+    });
+    const avgRating = reviews._avg.rating ?? 0;
 
     const allImages =
       product.images.length > 0
@@ -73,7 +72,7 @@ export async function GET(req: NextRequest) {
       brandName: product.brand?.brandName || null,
       categoryName: product.category?.name || null,
       avgRating: Math.round(avgRating * 10) / 10,
-      reviewCount: product.reviews.length,
+      reviewCount: reviews._count,
       // optionGroups: 다차원 그룹 메타데이터 (있을 경우)
       optionGroups: (product as any).optionGroups
         ? (() => { try { return JSON.parse((product as any).optionGroups); } catch { return null; } })()

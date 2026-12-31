@@ -132,7 +132,7 @@ export async function POST(
       await writeAdminNotifications(tx, {
         title: "주문 결제취소 요청",
         message: `${sellerProfile.shopName} 셀러가 주문 ${order.orderNumber}의 결제취소(${cancelAmount.toLocaleString("ko-KR")}원)를 요청했습니다.`,
-        type: "cancel_request", linkUrl: "/admin/orders",
+        type: "cancel_request", linkUrl: `/admin/orders?q=${encodeURIComponent(order.orderNumber)}`,
       });
       return true;
     });

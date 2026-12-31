@@ -3,26 +3,23 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { cleanupStalePendingOrders, VISIBLE_ORDER_FILTER } from "@/lib/orderCleanup";
 import { parseSnsAccounts } from "@/lib/utils";
+import { loadOrderList, orderSalesTotals } from "@/lib/orderList";
 import OrderManagementClient from "@/components/shared/OrderManagementClient";
 
 export const dynamic = "force-dynamic";
 
-export default async function NodeOrdersPage() {
+export default async function NodeOrdersPage({ searchParams }: { searchParams?: Record<string, string | string[] | undefined> }) {
   const session = await auth();
   if ((session?.user as any)?.role !== "NODE") redirect("/");
 
   await cleanupStalePendingOrders().catch(() => {});
 
-  const orders = await prisma.order.findMany({
-    where: { ...VISIBLE_ORDER_FILTER },
-    include: {
-      user: { select: { name: true, email: true } },
-      seller: { select: { id: true, shopName: true } },
-      items: { include: { variant: { select: { name: true } } } },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 200,
+  const { orders, info, partial } = await loadOrderList(VISIBLE_ORDER_FILTER, searchParams, {
+    user: { select: { name: true, email: true } },
+    seller: { select: { id: true, shopName: true } },
+    items: { include: { variant: { select: { name: true } } } },
   });
+  const salesSummary = partial ? await orderSalesTotals(VISIBLE_ORDER_FILTER) : null;
 
   const allProductIds = [...new Set(orders.flatMap((o) => o.items.map((i) => i.productId)))];
   const products = await prisma.product.findMany({
@@ -56,6 +53,7 @@ export default async function NodeOrdersPage() {
       brandName: firstBrand?.brandName || null,
       brandId: firstBrand?.id || null,
       finalAmount: Number(o.finalAmount),
+      partialCancelAmount: Number(o.partialCancelAmount ?? 0),
       totalAmount: Number(o.totalAmount),
       shippingFee: Number(o.shippingFee),
       discountAmount: Number(o.discountAmount),
@@ -102,6 +100,8 @@ export default async function NodeOrdersPage() {
         sellers={sellers.map((s) => ({ id: s.id, name: s.shopName }))}
         brands={brands.map((b) => ({ id: b.id, name: b.brandName }))}
         canManageDelivery={true}
+        listInfo={info}
+        salesSummary={salesSummary}
       />
     </div>
   );

@@ -1312,7 +1312,7 @@ function BottomSheet({ title, icon, onClose, children, maxHeight = "80vh", isOpe
           <h3 className="flex items-center gap-1.5 text-[15px] font-extrabold" style={{ color: BROWN }}>
             {icon} {title}
           </h3>
-          <button onClick={onClose} className="w-8 h-8 rounded-full bg-brand-50 flex items-center justify-center">
+          <button onClick={onClose} aria-label="닫기" className="w-8 h-8 rounded-full bg-brand-50 flex items-center justify-center">
             <X size={16} style={{ color: GOLD }} />
           </button>
         </div>

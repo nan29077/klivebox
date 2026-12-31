@@ -165,6 +165,7 @@ export default function WatchMyPageSheet({ open, onClose }: Props) {
           </div>
           <button
             onClick={onClose}
+            aria-label="닫기"
             className="w-8 h-8 rounded-full bg-gray-800 flex items-center justify-center"
           >
             <X size={16} className="text-gray-300" />

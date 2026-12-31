@@ -3,6 +3,7 @@
 import { Icon } from '@/components/shared/Icon';
 import { useState, useMemo } from "react";
 import { useRouter } from "next/navigation";
+import { kstYm } from "@/lib/kstDate";
 import {Building2, X, Loader2} from 'lucide-react';
 import { useAppDialog } from "@/components/shared/AppDialog";
 import Pagination, { usePagination } from "@/components/shared/Pagination";
@@ -96,7 +97,7 @@ export default function AdminBrandSettlementsClient({
   const { pageItems, page, setPage, totalPages } = usePagination(filtered, 20);
 
   const handleCreateSettlement = async (brand: BrandRow) => {
-    const period = newPeriod[brand.id] || new Date().toISOString().slice(0, 7);
+    const period = newPeriod[brand.id] || kstYm();
     const memo = newMemo[brand.id] || "";
     const amount = brand.availableAmount;
 
@@ -324,6 +325,7 @@ export default function AdminBrandSettlementsClient({
 
                     <button
                       onClick={() => setExpandedId(isExpanded ? null : brand.id)}
+                      aria-label={isExpanded ? "상세 접기" : "상세 펼치기"}
                       className="text-gray-400 hover:text-gray-600 flex-shrink-0 mt-1"
                     >
                       {isExpanded ? <Icon name="ChevronDown" size={16} className="rotate-180" /> : <Icon name="ChevronDown" size={16} />}
@@ -340,7 +342,7 @@ export default function AdminBrandSettlementsClient({
                       <div className="flex gap-2">
                         <input
                           type="month"
-                          value={newPeriod[brand.id] || new Date().toISOString().slice(0, 7)}
+                          value={newPeriod[brand.id] || kstYm()}
                           onChange={(e) => setNewPeriod((prev) => ({ ...prev, [brand.id]: e.target.value }))}
                           className="input-field text-xs flex-1"
                         />

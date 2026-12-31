@@ -64,27 +64,36 @@ const LUNAR_HOLIDAYS: Record<number, string[]> = {
 };
 
 // 대체공휴일 적용 대상 (양력 고정 공휴일 중)
-// 삼일절·어린이날·광복절·개천절·한글날·성탄절은 토/일/타공휴일과 겹치면 대체공휴일 발생.
+// 삼일절·노동절·어린이날·제헌절·광복절·개천절·한글날·성탄절은 토/일/타공휴일과 겹치면 대체공휴일 발생.
 // 신정·현충일은 대체공휴일 대상이 아니다.
 interface FixedHoliday {
   mmdd: string; // "MM-DD"
   name: string;
   substitute: boolean;
+  since?: number; // 이 연도부터 공휴일(없으면 처음부터)
 }
 
 const FIXED_HOLIDAYS: FixedHoliday[] = [
   { mmdd: "01-01", name: "신정", substitute: false },
   { mmdd: "03-01", name: "삼일절", substitute: true },
+  { mmdd: "05-01", name: "노동절", substitute: true, since: 2026 }, // 2026년 공휴일 지정
   { mmdd: "05-05", name: "어린이날", substitute: true },
   { mmdd: "06-06", name: "현충일", substitute: false },
+  { mmdd: "07-17", name: "제헌절", substitute: true, since: 2026 }, // 2026년 공휴일 재지정
   { mmdd: "08-15", name: "광복절", substitute: true },
   { mmdd: "10-03", name: "개천절", substitute: true },
   { mmdd: "10-09", name: "한글날", substitute: true },
   { mmdd: "12-25", name: "성탄절", substitute: true },
 ];
 
-// 음력 표에서 대체공휴일 대상(설날·추석·부처님오신날)은 모두 substitute=true.
-// (설/추석은 3일 연휴 중 일요일/중복과 겹치면 대체 발생)
+// 임기 만료 선거일(날짜가 정해진 것만). 대체공휴일 대상이 아니다.
+const ELECTION_DAYS: Record<number, string[]> = {
+  2026: ["2026-06-03"], // 전국동시지방선거
+  2028: ["2028-04-12"], // 국회의원선거
+};
+
+// 음력 표의 설날·추석 연휴(3일)는 일요일이나 다른 공휴일과 겹칠 때만, 부처님오신날(5월)은 토요일도 대체공휴일이 생긴다.
+const isHolidayRun = (ymd: string) => ymd.slice(5, 7) !== "05";
 
 // 연도별 공휴일 집합 캐시
 const holidayCache: Record<number, Set<string>> = {};
@@ -102,7 +111,8 @@ export function getKoreanHolidays(year: number): Set<string> {
   const eligible = new Set<string>(); // 대체공휴일 대상인 본 공휴일 날짜
   const base = new Set<string>();
 
-  for (const h of FIXED_HOLIDAYS) {
+  const fixed = FIXED_HOLIDAYS.filter((h) => year >= (h.since ?? 0));
+  for (const h of fixed) {
     const ymd = `${year}-${h.mmdd}`;
     base.add(ymd);
     if (h.substitute) eligible.add(ymd);
@@ -111,31 +121,22 @@ export function getKoreanHolidays(year: number): Set<string> {
     base.add(ymd);
     eligible.add(ymd); // 음력 명절·석탄일은 모두 대체 대상
   }
+  for (const ymd of ELECTION_DAYS[year] ?? []) base.add(ymd);
+  const lunar = LUNAR_HOLIDAYS[year] ?? [];
 
   // 대체공휴일 계산:
   // 대상 공휴일이 일요일이거나(설/추석은 일요일), 다른 공휴일과 겹치면
   // 그 다음 "공휴일이 아닌 평일"을 대체공휴일로 지정한다.
-  // (현행 한국 규정 근사: 토요일도 대체 대상에 포함 — 어린이날·광복절·개천절 등)
+  // (현행 규정: 설날·추석은 일요일만, 나머지 대상 공휴일은 토요일도 포함)
   const result = new Set(base);
   const sorted = Array.from(eligible).sort();
   for (const ymd of sorted) {
     const date = dateFromYmd(ymd);
     const dow = date.getDay(); // 0=일,6=토
-    // 토/일이거나, 같은 날 다른 공휴일이 있을 때(겹침) 대체 발생
-    const overlaps =
-      dow === 0 ||
-      dow === 6 ||
-      // 다른 본 공휴일과 같은 날인지: base에는 한 키만 들어가므로
-      // 겹침은 음력+고정이 같은 날일 때만 의미. 그 경우는 한 항목으로 합쳐지므로
-      // 일/토 판정으로 충분하지만, 평일 겹침(예: 어린이날=석탄일)도 대체 발생시킨다.
-      false;
-
-    // 평일 겹침 판정: 동일 mmdd가 fixed와 lunar 양쪽에 존재하는지
-    const isWeekdayOverlap = FIXED_HOLIDAYS.some(
-      (f) => `${year}-${f.mmdd}` === ymd && f.substitute,
-    )
-      ? (LUNAR_HOLIDAYS[year] ?? []).includes(ymd)
-      : false;
+    // 일요일이거나 토요일(설날·추석 연휴의 토요일은 제외)이면 대체 발생
+    const overlaps = dow === 0 || (dow === 6 && !(lunar.includes(ymd) && isHolidayRun(ymd)));
+    // 평일이라도 양력·음력 공휴일이 같은 날이면(예: 개천절=추석) 대체 발생
+    const isWeekdayOverlap = lunar.includes(ymd) && fixed.some((h) => `${year}-${h.mmdd}` === ymd);
 
     if (overlaps || isWeekdayOverlap) {
       // 다음 평일·비공휴일 찾기

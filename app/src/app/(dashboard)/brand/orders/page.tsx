@@ -4,11 +4,12 @@ import { prisma } from "@/lib/prisma";
 import { cleanupStalePendingOrders, VISIBLE_ORDER_FILTER } from "@/lib/orderCleanup";
 import { parseSnsAccounts } from "@/lib/utils";
 import { buildOrderFeeInfoMap } from "@/lib/orderFee";
+import { loadOrderList, summarizeSales } from "@/lib/orderList";
 import OrderManagementClient from "@/components/shared/OrderManagementClient";
 
 export const dynamic = "force-dynamic";
 
-export default async function BrandOrdersPage() {
+export default async function BrandOrdersPage({ searchParams }: { searchParams?: Record<string, string | string[] | undefined> }) {
   const session = await auth();
   if (session?.user?.role !== "BRAND_ADMIN") redirect("/");
 
@@ -22,22 +23,13 @@ export default async function BrandOrdersPage() {
   await cleanupStalePendingOrders().catch(() => {});
 
   const productIds = brand.products.map((p) => p.id);
-  const orders = await prisma.order.findMany({
-    where: {
-      // 미결제 PENDING + 결제 전 이탈한 CANCELLED(pgTid 없음) 제외
-      ...VISIBLE_ORDER_FILTER,
-      items: { some: { itemType: "PRODUCT", productId: { in: productIds } } },
-    },
-    include: {
-      user: { select: { name: true, email: true } },
-      seller: { select: { id: true, shopName: true } },
-      items: {
-        where: { itemType: "PRODUCT", productId: { in: productIds } },
-        include: { variant: { select: { name: true } } },
-      },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 100,
+  const ownItems = { itemType: "PRODUCT", productId: { in: productIds } };
+  // 미결제 PENDING + 결제 전 이탈한 CANCELLED(pgTid 없음) 제외
+  const scope = { ...VISIBLE_ORDER_FILTER, items: { some: ownItems } };
+  const { orders, info, partial } = await loadOrderList(scope, searchParams, {
+    user: { select: { name: true, email: true } },
+    seller: { select: { id: true, shopName: true } },
+    items: { where: ownItems, include: { variant: { select: { name: true } } } },
   });
 
   // 상품 썸네일 매핑 (브랜드 상품만)
@@ -48,10 +40,10 @@ export default async function BrandOrdersPage() {
   const productThumbMap = Object.fromEntries(products.map((p) => [p.id, p.thumbnail]));
 
   // Get sellers who sell this brand's products
-  const sellerIds = [...new Set(orders.map(o => o.seller.id))];
   const sellers = await prisma.sellerProfile.findMany({
-    where: { id: { in: sellerIds } },
+    where: { orders: { some: scope } },
     select: { id: true, shopName: true },
+    orderBy: { shopName: "asc" },
   });
 
   // 주문별 정산 수수료 안내(브랜드 공급자 관점) 계산 — 본인 공급 상품만
@@ -73,6 +65,15 @@ export default async function BrandOrdersPage() {
   });
 
   const prices = new Map(brand.products.map(p => [p.id, p.supplyPrice]));
+  const salesSummary = partial
+    ? summarizeSales((await prisma.order.findMany({
+        where: scope,
+        select: { status: true, createdAt: true, items: { where: ownItems, select: { productId: true, quantity: true, supplyPriceSnap: true } } },
+      })).map(o => ({
+        status: o.status, createdAt: o.createdAt,
+        amount: o.items.reduce((sum, i) => sum + Number(i.supplyPriceSnap ?? prices.get(i.productId) ?? 0) * i.quantity, 0),
+      })))
+    : null;
   const serialized = orders.map(o => {
     const items = o.items.map(i => {
       const price = Number(i.supplyPriceSnap ?? prices.get(i.productId) ?? 0);
@@ -133,6 +134,8 @@ export default async function BrandOrdersPage() {
         brands={[{ id: brand.id, name: brand.brandName }]}
         role="BRAND_ADMIN"
         canManageDelivery={true}
+        listInfo={info}
+        salesSummary={salesSummary}
       />
     </div>
   );

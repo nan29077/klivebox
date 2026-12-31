@@ -48,6 +48,72 @@ export interface SellerPeriodAggregate {
   unpaidBalance: number; // 미출금 잔액(정산채무)
 }
 
+export interface TaxCancelEvent {
+  kind: "주문" | "주문서";
+  sellerId: string;
+  label: string;
+  at: Date;
+  amount: number;
+}
+
+/**
+ * 기간 안에 환불이 끝난 내역(전액·부분). 결제한 달과 상관없이 환불한 날에 잡는다.
+ * 전액 환불된 주문은 paymentStatus 가 REFUNDED 로 바뀌므로 COMPLETED 만 보면 안 된다.
+ */
+export async function getCancelEvents(
+  prisma: any,
+  { start, end, sellerId }: { start: Date; end: Date; sellerId?: string }
+): Promise<TaxCancelEvent[]> {
+  const sellerWhere = sellerId ? { sellerId } : {};
+  const inRange = (d: Date) => d >= start && d < end;
+  const [orders, socials, partials] = await Promise.all([
+    // refundedAt 은 마지막 환불 시각이다. 여러 번 나눠 환불했으면 앞선 환불은 pgAuthData.cancels 에 남는다.
+    prisma.order.findMany({
+      where: { ...sellerWhere, paidAt: { not: null }, paymentStatus: { in: ["COMPLETED", "REFUNDED"] }, refundedAt: { gte: start } },
+      select: { sellerId: true, orderNumber: true, finalAmount: true, partialCancelAmount: true, paymentStatus: true, refundedAt: true, pgAuthData: true },
+    }),
+    // 결제하지 않고 취소한 주문서는 환불한 돈이 없다(paidAt 없음).
+    prisma.socialOrder.findMany({
+      where: { ...sellerWhere, paidAt: { not: null }, cancelledAt: { gte: start, lt: end } },
+      select: { sellerId: true, title: true, cancelAmount: true, cancelledAt: true },
+    }),
+    // 카드 주문서 부분취소 — cancelledAt 은 전액취소 때만 찍히므로 승인된 요청(processedAt)으로 센다.
+    prisma.partialCancelRequest.findMany({
+      where: { ...sellerWhere, status: "APPROVED", socialOrderId: { not: null }, processedAt: { gte: start, lt: end } },
+      select: { sellerId: true, amount: true, processedAt: true, socialOrder: { select: { title: true } } },
+    }),
+  ]);
+  const events: TaxCancelEvent[] = [];
+  for (const o of orders) {
+    const add = (at: Date, amount: number) => {
+      if (amount > 0 && inRange(at)) events.push({ kind: "주문", sellerId: o.sellerId, label: o.orderNumber, at, amount });
+    };
+    let left = Number((o.paymentStatus === "REFUNDED" ? o.finalAmount : o.partialCancelAmount) || 0);
+    let history: { at?: string; ccAmt?: number }[] = [];
+    try {
+      const saved = JSON.parse(o.pgAuthData || "{}")?.cancels;
+      if (Array.isArray(saved)) history = saved;
+    } catch {}
+    for (const h of history) {
+      const at = new Date(h?.at ?? "");
+      const amount = Math.min(left, Number(h?.ccAmt) || 0);
+      if (Number.isNaN(at.getTime()) || amount <= 0) continue;
+      left -= amount;
+      add(at, amount);
+    }
+    add(o.refundedAt, left);
+  }
+  for (const s of socials) {
+    const amount = Number(s.cancelAmount || 0);
+    if (amount > 0) events.push({ kind: "주문서", sellerId: s.sellerId, label: s.title || "주문서", at: s.cancelledAt, amount });
+  }
+  for (const p of partials) {
+    const amount = Number(p.amount || 0);
+    if (amount > 0) events.push({ kind: "주문서", sellerId: p.sellerId, label: `${p.socialOrder?.title || "주문서"} (부분취소)`, at: p.processedAt, amount });
+  }
+  return events.sort((a, b) => a.at.getTime() - b.at.getTime());
+}
+
 /**
  * 기간 내 셀러별 결제/취소 집계. sellerId를 주면 해당 셀러만, 없으면 전체 셀러를 그룹으로 집계한다.
  * 원시 Order/SocialOrder에서 직접 집계하며 기존 Settlement 로직은 건드리지 않는다(세무 보조자료 전용, 단순화된 5%/10% 기준).
@@ -80,56 +146,27 @@ export async function getSellerPeriodAggregates(
 
   const sellerWhere = sellerId ? { sellerId } : {};
 
-  const [orders, cancelledOrders, socialOrders, cancelledSocialOrders, payouts] = await Promise.all([
+  // 결제는 결제한 날에 전부 잡고(나중에 환불했어도), 환불은 환불한 날에 뺀다.
+  // 환불된 주문을 결제 쪽에서 빼 버리면 이미 신고한 달의 금액이 바뀌거나 환불액이 두 번 빠진다.
+  const [orders, socialOrders, cancels, payouts] = await Promise.all([
     prisma.order.findMany({
-      where: { ...sellerWhere, paymentStatus: "COMPLETED", paidAt: { gte: start, lt: end } },
+      where: { ...sellerWhere, paymentStatus: { in: ["COMPLETED", "REFUNDED"] }, paidAt: { gte: start, lt: end } },
       select: { sellerId: true, finalAmount: true },
     }),
-    // 결제 시점과 무관하게, 해당 기간에 취소/환불이 "확정"된 건을 차감 대상으로 본다
-    prisma.order.findMany({
-      where: {
-        ...sellerWhere,
-        paymentStatus: "COMPLETED",
-        OR: [
-          { cancelApprovedAt: { gte: start, lt: end } },
-          { AND: [{ cancelApprovedAt: null }, { refundedAt: { gte: start, lt: end } }] },
-        ],
-      },
-      select: { sellerId: true, cancelAmount: true, partialCancelAmount: true },
-    }),
     prisma.socialOrder.findMany({
-      where: { ...sellerWhere, paymentStatus: "PAID", paidAt: { gte: start, lt: end } },
+      where: { ...sellerWhere, paymentStatus: { in: ["PAID", "REFUNDED", "CANCELLED"] }, paidAt: { gte: start, lt: end } },
       select: { sellerId: true, amount: true },
     }),
-    prisma.socialOrder.findMany({
-      where: { ...sellerWhere, cancelledAt: { gte: start, lt: end } },
-      select: { sellerId: true, cancelAmount: true },
-    }),
+    getCancelEvents(prisma, { start, end, sellerId }),
     prisma.payoutRequest.findMany({
       where: { ...sellerWhere, status: "PAID", processedAt: { gte: start, lt: end } },
       select: { sellerId: true, amount: true },
     }),
   ]);
-  // 카드 주문서 부분취소 — SocialOrder.cancelledAt 은 전액취소 때만 찍히므로,
-  // 해당 기간에 "승인"된 부분취소 요청(processedAt)을 따로 모아 차감한다. (전액취소와 같은 확정일 기준)
-  const partialCancelledSocial = await prisma.partialCancelRequest
-    .findMany({
-      where: {
-        ...sellerWhere,
-        status: "APPROVED",
-        socialOrderId: { not: null },
-        processedAt: { gte: start, lt: end },
-      },
-      select: { sellerId: true, amount: true },
-    })
-    .catch(() => [] as { sellerId: string; amount: any }[]);
 
   for (const o of orders) ensure(o.sellerId).totalPaid += Number(o.finalAmount || 0);
-  for (const o of cancelledOrders)
-    ensure(o.sellerId).cancelAmount += Number(o.cancelAmount || 0) + Number(o.partialCancelAmount || 0);
   for (const s of socialOrders) ensure(s.sellerId).totalPaid += Number(s.amount || 0);
-  for (const s of cancelledSocialOrders) ensure(s.sellerId).cancelAmount += Number(s.cancelAmount || 0);
-  for (const r of partialCancelledSocial) ensure(r.sellerId).cancelAmount += Number(r.amount || 0);
+  for (const c of cancels) ensure(c.sellerId).cancelAmount += c.amount;
   for (const p of payouts) ensure(p.sellerId).paidOut += Number(p.amount || 0);
 
   // 셀러별 수수료율(%) — SellerProfile.commissionRate. 고정 5%가 아니라 셀러마다 다를 수 있다.
@@ -273,8 +310,9 @@ function endOfMonth(year: number, month1to12: number): Date {
 }
 
 /** 오늘(today) 기준 다음 도래하는 마감일과, 그 마감일이 속하는 "귀속 연도"를 계산한다. */
-export function nextOccurrence(def: TaxCalendarEventDef, today: Date): { due: Date; year: number } {
-  const y = today.getFullYear();
+export function nextOccurrence(def: TaxCalendarEventDef, now: Date): { due: Date; year: number } {
+  const y = now.getFullYear();
+  const today = new Date(y, now.getMonth(), now.getDate()); // 마감일 당일은 D-Day 로 보인다
 
   if (def.recur === "MONTHLY_10") {
     const thisMonth10 = new Date(y, today.getMonth(), 10);

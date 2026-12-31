@@ -409,7 +409,7 @@ const [sellers, setSellers] = useState<SellerRate[]>([]);
           return (
             <div key={seller.id} className={`bg-white rounded-xl border overflow-hidden transition-all ${isSelected ? "border-brand-300 ring-1 ring-brand-200" : "border-gray-100"}`}>
               <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-50">
-                <button onClick={() => toggleSelect(seller.id)} className="flex-shrink-0">
+                <button onClick={() => toggleSelect(seller.id)} aria-label={`${seller.shopName} 선택`} className="flex-shrink-0">
                   {isSelected ? <Icon name="Check" size={18} className="text-brand-600" /> : <Square size={18} className="text-gray-300" />}
                 </button>
                 <div className="w-10 h-10 rounded-full bg-gray-100 overflow-hidden flex-shrink-0">

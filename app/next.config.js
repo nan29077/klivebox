@@ -1,3 +1,6 @@
+// 서버 시계가 UTC(클라우드 기본값)여도 "오늘·이번 달"과 화면 날짜가 한국 시간으로 나오게 한다.
+process.env.TZ = "Asia/Seoul";
+
 // 개발 서버 실시간 갱신(웹소켓) 주소. 운영 도메인이 정해지면 NEXT_PUBLIC_APP_URL 만 바꾸면 된다.
 const appUrl = new URL(process.env.NEXT_PUBLIC_APP_URL || "http://127.0.0.1:3099");
 const socketOrigins =

@@ -38,7 +38,7 @@ export async function flagLatePayment(order: { id: string; orderNumber: string }
     title: "취소된 주문 결제 환불 필요",
     message: `취소된 주문 ${order.orderNumber}에 결제 승인(${detail})이 뒤늦게 왔어요. 결제사 관리자 화면에서 확인하고 환불해 주세요.`,
     type: "system",
-    linkUrl: "/admin/orders",
+    linkUrl: `/admin/orders?q=${encodeURIComponent(order.orderNumber)}`,
     eventKey: `late-payment:${order.id}`,
   });
 }

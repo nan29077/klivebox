@@ -4,6 +4,7 @@ import { roomFetch } from "@/lib/live/roomClient";
 import NoImagePlaceholder from "@/components/shared/NoImagePlaceholder";
 import { Icon } from '@/components/shared/Icon';
 import { useEffect, useMemo, useRef, useState } from "react";
+import { kstYmd } from "@/lib/kstDate";
 import {Sparkles, Printer, Loader2, X, Phone, MapPin, Landmark, List, PackagePlus, Trash2, SlidersHorizontal, AlertTriangle, MessageSquare, Check as CheckIcon, Hourglass, Truck, CreditCard, Smartphone, Ban, RotateCcw, Clock, CalendarDays, ArrowUpDown, ExternalLink, Bell} from 'lucide-react';
 import { cancelStatusLabel, canSellerRequestCardCancel, canSellerWithdrawCancel } from "@/lib/socialOrderCancel";
 import OrderManagementClient, { type DeliveryUpdate } from "@/components/shared/OrderManagementClient";
@@ -1208,7 +1209,7 @@ function SocialOrderPanel({
     ];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, LABEL);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = kstYmd();
     XLSX.writeFile(wb, `${LABEL.replace(/ /g, "")}_${sellerName}_${today}.xlsx`);
     } catch {
       await appAlert({ type: "warning", title: "엑셀을 만들지 못했습니다", message: "잠시 후 다시 시도해 주세요." });
@@ -3615,7 +3616,7 @@ function CartPanel({
     ws["!cols"] = [{ wch: 14 }, { wch: 22 }, { wch: 28 }, { wch: 14 }, { wch: 6 }, { wch: 12 }, { wch: 18 }];
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "장바구니");
-    const today = new Date().toISOString().slice(0, 10);
+    const today = kstYmd();
     XLSX.writeFile(wb, `장바구니_${sellerName}_${today}.xlsx`);
     } catch {
       await appAlert({ type: "warning", title: "엑셀을 만들지 못했습니다", message: "잠시 후 다시 시도해 주세요." });

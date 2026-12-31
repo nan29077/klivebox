@@ -843,6 +843,7 @@ export default function AdminProductsClient({ products, pendingShopProducts, sol
           <button
             onClick={() => setPage((p) => Math.max(1, p - 1))}
             disabled={currentPage <= 1}
+            aria-label="이전 페이지"
             className="p-2 rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Icon name="ChevronDown" size={16} className="rotate-90" />
@@ -855,6 +856,7 @@ export default function AdminProductsClient({ products, pendingShopProducts, sol
           <button
             onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
             disabled={currentPage >= totalPages}
+            aria-label="다음 페이지"
             className="p-2 rounded-lg border border-gray-200 text-gray-500 hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed"
           >
             <Icon name="ChevronDown" size={16} className="-rotate-90" />

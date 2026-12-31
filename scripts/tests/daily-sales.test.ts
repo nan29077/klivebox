@@ -130,7 +130,7 @@ function main() {
   ok("셀러 전체보기 카드 탭 링크", seller.includes(`href="/seller/orders?tab=card"`));
   ok("주문서 관리 id 필터 API", read("src/app/api/admin/social-orders/route.ts").includes("...(idFilter ? [{ id: idFilter }] : [])"));
   ok("주문서 관리 id 초기값", read("src/app/(dashboard)/admin/social-orders/page.tsx").includes("initialId="));
-  ok("주문관리 검색어 초기값", read("src/app/(dashboard)/admin/orders/page.tsx").includes("initialSearch="));
+  ok("주문관리 검색어 초기값", read("src/app/(dashboard)/admin/orders/page.tsx").includes("listInfo={info}"));
   const soc = read("src/app/(dashboard)/admin/social-orders/AdminSocialOrdersClient.tsx");
   ok("모바일 검색칸 줄어듦(min-w-0)", soc.includes("flex-1 min-w-0 w-full bg-transparent"));
   ok("모바일 검색 버튼 작게", soc.includes("shrink-0 h-10 sm:h-11 px-3.5 sm:px-5"));

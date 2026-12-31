@@ -59,7 +59,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
       if (sellerUserId) {
         await writeNotifications(tx, [{ userId: sellerUserId, title: TITLE, message, type: "cancel_request", linkUrl: "/seller/orders" }]);
       }
-      await writeAdminNotifications(tx, { title: TITLE, message: `${order.seller?.shopName ?? "셀러"} 샵 ${message}`, type: "cancel_request", linkUrl: "/admin/orders" });
+      await writeAdminNotifications(tx, { title: TITLE, message: `${order.seller?.shopName ?? "셀러"} 샵 ${message}`, type: "cancel_request", linkUrl: `/admin/orders?q=${encodeURIComponent(order.orderNumber)}` });
 
       return NextResponse.json({ ok: true, kind });
     });

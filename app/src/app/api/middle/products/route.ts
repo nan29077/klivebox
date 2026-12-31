@@ -40,7 +40,7 @@ export async function GET() {
       category: { select: { name: true } },
     },
     orderBy: { createdAt: "desc" },
-    take: 300,
+    take: 3000, // 상품이 300개를 넘으면 오래된 상품을 찾거나 고칠 수 없었다
   });
 
   return NextResponse.json({

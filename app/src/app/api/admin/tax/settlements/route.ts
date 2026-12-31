@@ -51,16 +51,16 @@ export async function GET(req: NextRequest) {
   if (sellerId) {
     const [orders, socialOrders] = await Promise.all([
       prisma.order.findMany({
-        where: { sellerId, paymentStatus: "COMPLETED", paidAt: { gte: startDate, lt: endDate } },
-        select: { id: true, orderNumber: true, paidAt: true, finalAmount: true, cancelAmount: true, partialCancelAmount: true },
+        where: { sellerId, paymentStatus: { in: ["COMPLETED", "REFUNDED"] }, paidAt: { gte: startDate, lt: endDate } },
+        select: { id: true, orderNumber: true, paidAt: true, paymentStatus: true, finalAmount: true, partialCancelAmount: true },
         orderBy: { paidAt: "desc" },
-        take: 200,
+        take: 5000, // 명세서 합계와 내역이 어긋나지 않게 기간 전체를 싣는다
       }),
       prisma.socialOrder.findMany({
-        where: { sellerId, paymentStatus: "PAID", paidAt: { gte: startDate, lt: endDate } },
+        where: { sellerId, paymentStatus: { in: ["PAID", "REFUNDED", "CANCELLED"] }, paidAt: { gte: startDate, lt: endDate } },
         select: { id: true, title: true, paidAt: true, amount: true, cancelAmount: true, partialCancelledAmount: true },
         orderBy: { paidAt: "desc" },
-        take: 200,
+        take: 5000, // 명세서 합계와 내역이 어긋나지 않게 기간 전체를 싣는다
       }),
     ]);
     detail = {
@@ -69,14 +69,14 @@ export async function GET(req: NextRequest) {
         label: o.orderNumber,
         date: o.paidAt,
         amount: Number(o.finalAmount),
-        cancelled: Number(o.cancelAmount || 0) + Number(o.partialCancelAmount || 0),
+        cancelled: Number((o.paymentStatus === "REFUNDED" ? o.finalAmount : o.partialCancelAmount) || 0),
       })),
       socialOrders: socialOrders.map((o) => ({
         id: o.id,
         label: o.title || "주문서",
         date: o.paidAt,
         amount: Number(o.amount || 0),
-        // 전액취소액 + 부분취소 누적액 (일반 주문의 cancelAmount + partialCancelAmount 와 같은 구성)
+        // 전액취소액 + 부분취소 누적액
         cancelled: Number(o.cancelAmount || 0) + Number(o.partialCancelledAmount || 0),
       })),
     };

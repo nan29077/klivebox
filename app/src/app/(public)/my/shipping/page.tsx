@@ -20,7 +20,7 @@ export default async function MyShippingPage() {
   const [orders, forms, mall, def] = await Promise.all([
     prisma.order.findMany({
       where: { userId: uid, paymentStatus: "COMPLETED", status: { in: ["PAID", "CONFIRMED", "SHIPPING", "DELIVERED"] } },
-      include: { seller: { select: { shopName: true } }, items: { select: { productName: true }, take: 3 } },
+      include: { seller: { select: { shopName: true } }, items: { select: { productName: true }, take: 1 }, _count: { select: { items: true } } },
       orderBy: { createdAt: "desc" },
       take: 200,
     }),
@@ -37,7 +37,7 @@ export default async function MyShippingPage() {
       })
       .catch(() => [] as any[]),
     (prisma as any).mallOrder
-      .findMany({ where: { userId: uid, OR: [{ status: { in: ["PAID", "PREPARING", "SHIPPING"] } }, { status: "DELIVERED", deliveredAt: { gte: since } }] }, include: { items: { select: { productName: true }, take: 3 } }, orderBy: { createdAt: "desc" }, take: 50 })
+      .findMany({ where: { userId: uid, OR: [{ status: { in: ["PAID", "PREPARING", "SHIPPING"] } }, { status: "DELIVERED", deliveredAt: { gte: since } }] }, include: { items: { select: { productName: true }, take: 1 }, _count: { select: { items: true } } }, orderBy: { createdAt: "desc" }, take: 50 })
       .catch(() => [] as any[]),
     prisma.address.findFirst({ where: { userId: uid }, orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }] }).catch(() => null),
   ]);
@@ -52,7 +52,7 @@ export default async function MyShippingPage() {
     const step = k === "delivered" ? 4 : k === "shipping" ? ((o as any).deliveryStatus === "SHIPPED" ? 2 : 3) : k === "preparing" ? 1 : 0;
     // 배송 완료는 최근 14일 것만
     if (step === 4 && +((o as any).deliveryUpdatedAt ?? o.deliveredAt ?? o.updatedAt) < +since) continue;
-    list.push({ key: `o-${o.id}`, kind: "상품 주문", title: `${o.items[0]?.productName ?? "주문 상품"}${o.items.length > 1 ? ` 외 ${o.items.length - 1}건` : ""}`, seller: o.seller.shopName, step, courier: courierLabel((o as any).deliveryCourier), tracking: (o as any).deliveryTracking ?? null, trackUrl: courierTrackUrl((o as any).deliveryCourier, (o as any).deliveryTracking), date: o.createdAt, href: `/my/orders/${o.id}`, address: o.shippingAddress ?? null });
+    list.push({ key: `o-${o.id}`, kind: "상품 주문", title: `${o.items[0]?.productName ?? "주문 상품"}${o._count.items > 1 ? ` 외 ${o._count.items - 1}건` : ""}`, seller: o.seller.shopName, step, courier: courierLabel((o as any).deliveryCourier), tracking: (o as any).deliveryTracking ?? null, trackUrl: courierTrackUrl((o as any).deliveryCourier, (o as any).deliveryTracking), date: o.createdAt, href: `/my/orders/${o.id}`, address: o.shippingAddress ?? null });
   }
   for (const f of forms as any[]) {
     const st = f.shippingStatus as string | null;
@@ -61,7 +61,7 @@ export default async function MyShippingPage() {
   }
   for (const m of mall as any[]) {
     const step = m.status === "DELIVERED" ? 4 : m.status === "SHIPPING" ? 3 : m.status === "PREPARING" ? 1 : 0;
-    list.push({ key: `m-${m.id}`, kind: MALL_NAME, title: `${m.items[0]?.productName ?? "주문 상품"}${m.items.length > 1 ? ` 외 ${m.items.length - 1}건` : ""}`, seller: MALL_NAME, step, courier: courierLabel(m.courier), tracking: m.trackingNo ?? null, trackUrl: courierTrackUrl(m.courier, m.trackingNo), date: m.createdAt, href: `/mall/my/orders/${m.id}`, address: [m.address1, m.address2].filter(Boolean).join(" ") || null });
+    list.push({ key: `m-${m.id}`, kind: MALL_NAME, title: `${m.items[0]?.productName ?? "주문 상품"}${m._count.items > 1 ? ` 외 ${m._count.items - 1}건` : ""}`, seller: MALL_NAME, step, courier: courierLabel(m.courier), tracking: m.trackingNo ?? null, trackUrl: courierTrackUrl(m.courier, m.trackingNo), date: m.createdAt, href: `/mall/my/orders/${m.id}`, address: [m.address1, m.address2].filter(Boolean).join(" ") || null });
   }
   list.sort((a, b) => Number(a.step === 4) - Number(b.step === 4) || +b.date - +a.date);
   const moving = list.filter((x) => x.step < 4).length;

@@ -336,6 +336,7 @@ export default function AdminMiddleSettlementClient({ rows }: { rows: Row[] }) {
                     )}
                     <button
                       onClick={() => setExpandedId(isExpanded ? null : r.middleAdminId)}
+                      aria-label={isExpanded ? "상세 접기" : "상세 펼치기"}
                       className="p-1.5 rounded-lg hover:bg-gray-100 transition-colors"
                     >
                       {isExpanded ? <Icon name="ChevronDown" size={16} className="text-gray-400 rotate-180" /> : <Icon name="ChevronDown" size={16} className="text-gray-400" />}

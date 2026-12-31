@@ -74,7 +74,7 @@ export default async function ProductDetailPage({
           where: { isVisible: true, isHidden: false },
           include: { user: { select: { name: true, avatar: true } } },
           orderBy: { createdAt: "desc" },
-          take: 10,
+          take: 50, // 화면에는 최근 50개, 개수·평점은 아래에서 전체 리뷰로 계산
         },
         sellerProducts: {
           where: { isActive: true },
@@ -123,9 +123,10 @@ export default async function ProductDetailPage({
       ? [product.thumbnail]
       : [];
 
-  const avgRating = product.reviews.length > 0
-    ? product.reviews.reduce((sum, r) => sum + r.rating, 0) / product.reviews.length
-    : 0;
+  const reviewStats = await prisma.review.aggregate({
+    where: { productId: product.id, isVisible: true, isHidden: false }, _avg: { rating: true }, _count: true,
+  });
+  const avgRating = reviewStats._avg.rating ?? 0, reviewCount = reviewStats._count;
 
   // 라이브에서 진입 시 sellerIdFromUrl을 최우선 적용 (셀러 미등록 상품도 구매 가능하도록)
   // 방송 전용 상품은 만든 셀러만 판다
@@ -229,7 +230,8 @@ export default async function ProductDetailPage({
       </div>
       <p class="text-sm text-gray-700 leading-relaxed">${escapeHtml(r.content)}</p>
     </div>
-  `).join('');
+  `).join('') + (reviewCount > product.reviews.length
+    ? `<p class="py-2 text-center text-[12px] text-gray-500">최근 리뷰 ${product.reviews.length}개를 보여 드려요.</p>` : "");
 
   const header = !hideChrome && (
     <div className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-gray-100">
@@ -484,7 +486,7 @@ export default async function ProductDetailPage({
             )}
             {product.reviews.length > 0 && (
               <details className="py-4">
-                <summary className="cursor-pointer text-sm font-bold">리뷰 {product.reviews.length}개 · 평점 {avgRating.toFixed(1)}</summary>
+                <summary className="cursor-pointer text-sm font-bold">리뷰 {reviewCount}개 · 평점 {avgRating.toFixed(1)}</summary>
                 <div className="mt-4" dangerouslySetInnerHTML={{ __html: reviewsHtml }} />
               </details>
             )}
@@ -543,7 +545,7 @@ export default async function ProductDetailPage({
       <ProductDetailTabs
         description={product.description}
         detailContent={product.detailContent}
-        reviewCount={product.reviews.length}
+        reviewCount={reviewCount}
         reviewsHtml={reviewsHtml}
         embedded={hideChrome}
       />
@@ -578,7 +580,7 @@ export default async function ProductDetailPage({
             </div>
             <span className="text-xs text-gray-500">{avgRating.toFixed(1)}</span>
             <span className="text-xs text-gray-300">|</span>
-            <span className="text-xs text-gray-400">리뷰 {product.reviews.length}</span>
+            <span className="text-xs text-gray-400">리뷰 {reviewCount}</span>
           </div>
         )}
       </div>

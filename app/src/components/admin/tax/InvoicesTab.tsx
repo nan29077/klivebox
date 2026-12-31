@@ -51,7 +51,7 @@ export default function InvoicesTab() {
 
   const unissuedCount = rows.filter((r) => r.status !== "ISSUED").length;
   const due = invoiceDueDate(yearMonth);
-  const isOverdue = new Date() > due;
+  const isOverdue = new Date() >= new Date(due.getFullYear(), due.getMonth(), due.getDate() + 1); // 10일 당일까지는 기한 안
 
   const issue = async (targets: InvoiceRow[]) => {
     if (targets.length === 0) return;

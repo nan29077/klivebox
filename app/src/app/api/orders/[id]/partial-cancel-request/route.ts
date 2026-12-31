@@ -111,7 +111,7 @@ export async function POST(request: Request, { params }: Params) {
       await writeAdminNotifications(tx, {
         title: "부분취소 요청",
         message: `${sellerProfile.shopName} 셀러가 주문 ${order.orderNumber}의 ${amount.toLocaleString("ko-KR")}원 부분취소를 요청했습니다.`,
-        type: "partial_cancel_request", linkUrl: "/admin/orders", eventKey: `partial-refund:${row.id}:requested`,
+        type: "partial_cancel_request", linkUrl: `/admin/orders?q=${encodeURIComponent(order.orderNumber)}`, eventKey: `partial-refund:${row.id}:requested`,
       });
       return row;
     });

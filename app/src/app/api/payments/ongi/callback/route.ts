@@ -185,7 +185,7 @@ export async function POST(request: Request) {
         title: "간편계좌 입금 확인 필요",
         message: `취소된 주문 ${order.orderNumber}에 간편계좌 입금 통지(${Number(payload.payment_amt ?? payload.pay_price ?? 0).toLocaleString("ko-KR")}원)가 왔어요. 온기 관리자에서 입금을 확인하고 구매자에게 환불해 주세요.`,
         type: "system",
-        linkUrl: "/admin/orders",
+        linkUrl: `/admin/orders?q=${encodeURIComponent(order.orderNumber)}`,
       }).catch(() => {});
     }
     return NextResponse.json({ ok: true, ignored: "ORDER_NOT_PENDING" });

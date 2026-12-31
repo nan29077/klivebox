@@ -40,7 +40,7 @@ export default async function MiddleProductsPage() {
         },
       },
       orderBy: { createdAt: "desc" },
-      take: 300,
+      take: 3000, // 상품이 300개를 넘으면 오래된 상품을 찾거나 고칠 수 없었다
     }),
     // 소속 브랜드 목록 (브랜드별 필터용)
     prisma.brandProfile.findMany({

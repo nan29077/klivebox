@@ -2,6 +2,7 @@
 // 본사 원가 입력(최고관리자) — 목록에서 바로 고치기 + 엑셀(CSV) 내려받기·올리기 (2026-12-06)
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { kstYmd } from "@/lib/kstDate";
 
 type Row = { kind: "product" | "mall"; id: string; name: string; price: number | null; supply: number | null; cost: number | null; isActive: boolean };
 const KIND_LABEL = { product: "상품관리", mall: "몰 전용" } as const;
@@ -119,7 +120,7 @@ export default function HqCostEditor() {
               const blob = new Blob(["﻿" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
               const a = document.createElement("a");
               a.href = URL.createObjectURL(blob);
-              a.download = `본사_원가_${new Date().toISOString().slice(0, 10)}.csv`;
+              a.download = `본사_원가_${kstYmd()}.csv`;
               a.click();
               URL.revokeObjectURL(a.href);
             } catch (e: any) {

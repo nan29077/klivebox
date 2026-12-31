@@ -4,12 +4,14 @@ import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import {
   VAT_PERIODS,
+  getCancelEvents,
   getSellerPeriodAggregates,
   vatPeriodRange,
   yearMonthRange,
   yearRange,
 } from "@/lib/taxAdmin";
 import { createZip } from "@/lib/simpleZip";
+import { kstYmd } from "@/lib/kstDate";
 
 async function requireSuperAdmin() {
   const session = await auth();
@@ -64,7 +66,7 @@ async function buildInvoicesSheet(yearMonth: string) {
       inv ? Number(inv.vatAmount) : agg?.vatAmount ?? 0,
       inv ? Number(inv.totalAmount) : agg?.feeTotal ?? 0,
       inv?.status || "PENDING",
-      inv?.issuedAt ? new Date(inv.issuedAt).toISOString().slice(0, 10) : "",
+      inv?.issuedAt ? kstYmd(inv.issuedAt) : "",
     ] as any);
   }
   return sheetFromAoa(`${yearMonth} 세금계산서`, aoa);
@@ -168,39 +170,15 @@ async function buildPaymentStatementSheet(year: number) {
 }
 
 async function buildCancelSheet(start: Date, end: Date) {
-  const [orders, socialOrders] = await Promise.all([
-    prisma.order.findMany({
-      where: {
-        paymentStatus: "COMPLETED",
-        OR: [
-          { cancelApprovedAt: { gte: start, lt: end } },
-          { AND: [{ cancelApprovedAt: null }, { refundedAt: { gte: start, lt: end } }] },
-        ],
-      },
-      select: { orderNumber: true, seller: { select: { shopName: true } }, cancelAmount: true, partialCancelAmount: true, cancelApprovedAt: true, refundedAt: true },
-    }),
-    prisma.socialOrder.findMany({
-      where: { cancelledAt: { gte: start, lt: end } },
-      select: { sellerId: true, title: true, cancelAmount: true, cancelledAt: true },
-    }).catch(() => [] as any[]),
-  ]);
-
-  const socialSellerIds = [...new Set((socialOrders as any[]).map((o) => o.sellerId))];
-  const socialSellers = socialSellerIds.length
-    ? await prisma.sellerProfile.findMany({ where: { id: { in: socialSellerIds } }, select: { id: true, shopName: true } })
+  const events = await getCancelEvents(prisma, { start, end });
+  const sellerIds = [...new Set(events.map((e) => e.sellerId))];
+  const sellers = sellerIds.length
+    ? await prisma.sellerProfile.findMany({ where: { id: { in: sellerIds } }, select: { id: true, shopName: true } })
     : [];
-  const socialSellerMap = new Map(socialSellers.map((s) => [s.id, s.shopName]));
+  const nameMap = new Map(sellers.map((s) => [s.id, s.shopName]));
 
   const aoa = [["구분", "셀러명", "주문", "취소일", "취소금액"]];
-  for (const o of orders) {
-    const amt = Number(o.cancelAmount || 0) + Number(o.partialCancelAmount || 0);
-    if (!amt) continue;
-    aoa.push(["주문", (o as any).seller?.shopName || "", o.orderNumber, (o.cancelApprovedAt || o.refundedAt)?.toISOString().slice(0, 10) || "", amt] as any);
-  }
-  for (const o of socialOrders as any[]) {
-    if (!o.cancelAmount) continue;
-    aoa.push(["주문서", socialSellerMap.get(o.sellerId) || "", o.title || "주문서", o.cancelledAt?.toISOString().slice(0, 10) || "", Number(o.cancelAmount)] as any);
-  }
+  for (const e of events) aoa.push([e.kind, nameMap.get(e.sellerId) || "", e.label, kstYmd(e.at), e.amount] as any);
   return sheetFromAoa("환불_취소 내역", aoa);
 }
 
@@ -222,7 +200,7 @@ async function buildNonBusinessSheet() {
     const annual = aggMap.get(s.id)?.confirmedAmount ?? 0;
     const grade = annual > 24_000_000 ? "위험(사업자등록 필요)" : annual > 0 ? "정상" : "-";
     const notice = lastNotice.get(s.id);
-    aoa.push([s.shopName, s.user?.email || "", annual, grade, notice ? new Date(notice.sentAt).toISOString().slice(0, 10) : "없음"] as any);
+    aoa.push([s.shopName, s.user?.email || "", annual, grade, notice ? kstYmd(notice.sentAt) : "없음"] as any);
   }
   return sheetFromAoa("비사업자 셀러 판매현황", aoa);
 }
@@ -244,8 +222,9 @@ export async function GET(req: NextRequest) {
     if (type === "settlement-all") {
       const start = new Date(sp.get("start") || "");
       const end = new Date(sp.get("end") || "");
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return NextResponse.json({ error: "기간을 확인해 주세요." }, { status: 400 });
       const { ws, name } = await buildSettlementAllSheet(start, end);
-      return fileResponse(buildWorkbookBuffer([{ name, ws }]), `정산집계_${sp.get("start")}_${sp.get("end")}.xlsx`);
+      return fileResponse(buildWorkbookBuffer([{ name, ws }]), `정산집계_${kstYmd(start)}_${kstYmd(new Date(end.getTime() - 1))}.xlsx`);
     }
 
     if (type === "vat-report") {

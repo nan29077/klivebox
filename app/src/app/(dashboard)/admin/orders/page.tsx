@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { cleanupStalePendingOrders, VISIBLE_ORDER_FILTER } from "@/lib/orderCleanup";
 import { parseSnsAccounts } from "@/lib/utils";
 import { buildOrderFeeInfoMap } from "@/lib/orderFee";
+import { loadOrderList, orderSalesTotals } from "@/lib/orderList";
 import PaymentReviewPanel from "@/components/admin/PaymentReviewPanel";
 import { paymentReviewWhere } from "@/lib/paymentReview";
 import OrderManagementClient from "@/components/shared/OrderManagementClient";
@@ -24,21 +25,13 @@ export default async function AdminOrdersPage({
   // 방치된 미결제 주문 정리 (이탈 PENDING 이 목록·DB 에 남지 않도록)
   await cleanupStalePendingOrders().catch(() => {});
 
-  const orders = await prisma.order.findMany({
-    // 미결제 PENDING + 결제 전 이탈한 CANCELLED(pgTid 없음) 제외
-    where: { ...VISIBLE_ORDER_FILTER },
-    include: {
-      user: { select: { name: true, email: true } },
-      seller: { select: { id: true, shopName: true } },
-      items: {
-        include: {
-          variant: { select: { name: true } },
-        },
-      },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 200,
+  // 미결제 PENDING + 결제 전 이탈한 CANCELLED(pgTid 없음) 제외
+  const { orders, info, partial } = await loadOrderList(VISIBLE_ORDER_FILTER, searchParams, {
+    user: { select: { name: true, email: true } },
+    seller: { select: { id: true, shopName: true } },
+    items: { include: { variant: { select: { name: true } } } },
   });
+  const salesSummary = partial ? await orderSalesTotals(VISIBLE_ORDER_FILTER) : null;
 
   // 결제가 됐는지 확인하지 못한 주문 — 아래 목록(미결제 제외)에는 나오지 않으므로 맨 위에 따로 보여 준다
   const reviews = await prisma.order.findMany({
@@ -75,6 +68,7 @@ export default async function AdminOrdersPage({
 
   // 패키지 주문과 연결된 orderId 목록
   const packageOrderItems = await prisma.packageOrderItem.findMany({
+    where: { orderId: { in: orders.map((o) => o.id) } },
     select: { orderId: true },
   });
   const packageOrderIdSet = new Set(packageOrderItems.map((p) => p.orderId).filter(Boolean));
@@ -243,8 +237,9 @@ export default async function AdminOrdersPage({
         brandManagerMap={brandManagerMap}
         canManageDelivery={true}
         socialSales={socialSales}
-        // 대시보드 '최근 주문'에서 눌러 들어온 주문번호로 검색해 연다
-        initialSearch={typeof searchParams?.q === "string" ? searchParams.q.slice(0, 100) : ""}
+        // 대시보드 '최근 주문'·알림에서 눌러 들어온 주문번호(q)로 전체 주문에서 찾아 연다
+        listInfo={info}
+        salesSummary={salesSummary}
       />
     </div>
   );

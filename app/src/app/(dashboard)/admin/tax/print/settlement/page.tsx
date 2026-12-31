@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { formatPrice } from "@/lib/utils";
+import { kstDayRange } from "@/lib/kstDate";
 
 export default function PrintSettlementPage() {
   const sp = useSearchParams();
@@ -14,7 +15,9 @@ export default function PrintSettlementPage() {
 
   useEffect(() => {
     if (!sellerId || !start || !end) return;
-    const params = new URLSearchParams({ sellerId, start: new Date(start).toISOString(), end: new Date(end).toISOString() });
+    const range = kstDayRange(start, end);
+    if (Number.isNaN(range.start.getTime()) || Number.isNaN(range.end.getTime())) return setFailed(true);
+    const params = new URLSearchParams({ sellerId, start: range.start.toISOString(), end: range.end.toISOString() });
     fetch(`/api/admin/tax/settlements?${params}`)
       .then((r) => (r.ok ? r.json() : Promise.reject()))
       .then(setData)

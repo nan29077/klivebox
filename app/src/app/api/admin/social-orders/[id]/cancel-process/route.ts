@@ -339,7 +339,7 @@ export async function POST(
           tid: order.pgTid!,
           ccAmt: amount,
           ccMsg: order.cancelReason || "주문서 취소요청 승인",
-          partCanFlg: "0",
+          partCanFlg: alreadyCancelled > 0 ? "1" : "0", // 부분취소한 적이 있으면 남은 금액도 부분취소로 요청(일반 주문과 동일)
         });
 
         if (result.resultCd !== "0000") {

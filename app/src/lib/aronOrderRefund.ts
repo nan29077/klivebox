@@ -53,7 +53,7 @@ export async function applyAronRefundResult(
         await writeAdminNotifications(tx, {
           title: "이전 해외결제 환불 실패 확인",
           message: `주문 ${order.orderNumber}의 해외결제 환불 실패가 통지됐습니다. 결제사 결과와 기존 주문 상태를 대조해 주세요.`,
-          type: "cancel_request", linkUrl: "/admin/orders", eventKey: `aron:${number}:legacy-failed`,
+          type: "cancel_request", linkUrl: `/admin/orders?q=${encodeURIComponent(order.orderNumber)}`, eventKey: `aron:${number}:legacy-failed`,
         });
         await writeNotifications(tx, refundNotices({ ...recipients, status: "failed", eventKey: `aron:${number}:legacy-failed` }));
       }
@@ -88,7 +88,7 @@ export async function applyAronRefundResult(
       await writeAdminNotifications(tx, {
         title: "해외결제 환불 실패",
         message: `주문 ${order.orderNumber}의 환불이 완료되지 않았습니다. 결제사 결과를 확인해 주세요. (${code})`,
-        type: "cancel_request", linkUrl: "/admin/orders", eventKey: `aron:${number}:failed`,
+        type: "cancel_request", linkUrl: `/admin/orders?q=${encodeURIComponent(order.orderNumber)}`, eventKey: `aron:${number}:failed`,
       });
     }
     await writeNotifications(tx, refundNotices({ ...recipients, status: state, eventKey: `aron:${number}:${state}` }));
@@ -137,7 +137,7 @@ export async function startAronOrderRefund(orderId: string, reason: string, requ
     await notifyAdmins({
       title: "해외결제 환불 결과 확인 필요",
       message: `주문 ${order.orderNumber}의 환불 응답을 확인하지 못했습니다. 결제사에서 환불번호 ${number}의 결과를 확인해 주세요.`,
-      type: "cancel_request", linkUrl: "/admin/orders", eventKey: `aron:${number}:verify`,
+      type: "cancel_request", linkUrl: `/admin/orders?q=${encodeURIComponent(order.orderNumber)}`, eventKey: `aron:${number}:verify`,
     });
     return { pending: true as const };
   };

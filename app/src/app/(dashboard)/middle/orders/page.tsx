@@ -5,12 +5,13 @@ import { prisma } from "@/lib/prisma";
 import { cleanupStalePendingOrders, VISIBLE_ORDER_FILTER } from "@/lib/orderCleanup";
 import { parseSnsAccounts } from "@/lib/utils";
 import { buildOrderFeeInfoMap } from "@/lib/orderFee";
+import { loadOrderList, summarizeSales } from "@/lib/orderList";
 import OrderManagementClient from "@/components/shared/OrderManagementClient";
 
 export const dynamic = "force-dynamic";
 
 // 파트너 주문: 자신이 등록시킨 셀러의 주문 + 자신이 등록시킨 브랜드사 상품이 포함된 주문.
-export default async function MiddleOrdersPage() {
+export default async function MiddleOrdersPage({ searchParams }: { searchParams?: Record<string, string | string[] | undefined> }) {
   const session = await auth();
   if (session?.user?.role !== "MIDDLE_ADMIN") redirect("/");
 
@@ -29,38 +30,52 @@ export default async function MiddleOrdersPage() {
   const sellerIds = middle.sellers.map((s) => s.id);
   const brandProductIds = [...middle.products, ...middle.brands.flatMap(b => b.products)].map(p => p.id);
 
-  const matchingOrders = await prisma.order.findMany({
-    where: {
-      ...VISIBLE_ORDER_FILTER,
-      OR: [
-        ...(sellerIds.length ? [{ sellerId: { in: sellerIds } }] : []),
-        ...(brandProductIds.length ? [{ items: { some: { itemType: "PRODUCT", productId: { in: brandProductIds } } } }] : []),
-        // 소속 셀러/브랜드가 없으면 아무 주문도 보이지 않도록 빈 결과 보장
-        ...(!sellerIds.length && !brandProductIds.length ? [{ id: "__none__" }] : []),
-      ],
-    },
-    include: {
-      user: { select: { name: true, email: true } },
-      seller: { select: { id: true, shopName: true } },
-      items: { orderBy: { id: "asc" }, include: { variant: { select: { name: true } } } },
-    },
-    orderBy: { createdAt: "desc" },
-    take: 200,
+  const scope = {
+    ...VISIBLE_ORDER_FILTER,
+    OR: [
+      ...(sellerIds.length ? [{ sellerId: { in: sellerIds } }] : []),
+      ...(brandProductIds.length ? [{ items: { some: { itemType: "PRODUCT", productId: { in: brandProductIds } } } }] : []),
+      // 소속 셀러/브랜드가 없으면 아무 주문도 보이지 않도록 빈 결과 보장
+      ...(!sellerIds.length && !brandProductIds.length ? [{ id: "__none__" }] : []),
+    ],
+  };
+  const { orders: matchingOrders, info, partial } = await loadOrderList(scope, searchParams, {
+    user: { select: { name: true, email: true } },
+    seller: { select: { id: true, shopName: true } },
+    items: { orderBy: { id: "asc" }, include: { variant: { select: { name: true } } } },
   });
 
   const managedSellers = new Set(sellerIds);
   const managedProducts = new Set(brandProductIds);
-  const orders = matchingOrders.map(order => {
-    if (managedSellers.has(order.sellerId)) return order;
-    const items = order.items.filter(i => i.itemType === "PRODUCT" && managedProducts.has(i.productId));
+  // 소속 셀러가 판 주문은 전체 금액, 상품만 공급한 주문은 그 상품 몫만
+  type SalesRow = Omit<Parameters<typeof netItemAmounts>[0], "items"> & { sellerId: string; items: { id: string; itemType: string; productId: string; totalPrice: unknown }[] };
+  const suppliedPart = (order: SalesRow) => {
+    const ids = new Set(order.items.filter(i => i.itemType === "PRODUCT" && managedProducts.has(i.productId)).map(i => i.id));
     const beforeRefund = netItemAmounts({ ...order, partialCancelAmount: 0 });
     const afterRefund = netItemAmounts(order);
+    const sum = (m: Map<string, number>) => [...ids].reduce((s, id) => s + (m.get(id) ?? 0), 0);
+    return { ids, paid: sum(beforeRefund), net: sum(afterRefund) };
+  };
+  const orders = matchingOrders.map(order => {
+    if (managedSellers.has(order.sellerId)) return order;
+    const { ids, paid, net } = suppliedPart(order);
+    const items = order.items.filter(i => ids.has(i.id));
     const subtotal = items.reduce((sum, i) => sum + Number(i.totalPrice), 0);
-    const paid = items.reduce((sum, i) => sum + (beforeRefund.get(i.id) ?? 0), 0);
-    const net = items.reduce((sum, i) => sum + (afterRefund.get(i.id) ?? 0), 0);
     return { ...order, items, totalAmount: subtotal, finalAmount: paid, discountAmount: subtotal - paid,
       shippingFee: 0, cancelAmount: null, partialCancelAmount: paid - net };
   });
+  const salesSummary = partial
+    ? summarizeSales((await prisma.order.findMany({
+        where: scope,
+        select: {
+          status: true, createdAt: true, sellerId: true, finalAmount: true, partialCancelAmount: true, shippingFee: true,
+          items: { orderBy: { id: "asc" }, select: { id: true, itemType: true, productId: true, totalPrice: true } },
+        },
+      })).map(o => ({
+        status: o.status, createdAt: o.createdAt,
+        amount: managedSellers.has(o.sellerId) ? Number(o.finalAmount) - Number(o.partialCancelAmount ?? 0) : suppliedPart(o).net,
+      })))
+    : null;
 
   // 썸네일 매핑
   const allProductIds = [...new Set(orders.flatMap((o) => o.items.map((i) => i.productId)))];
@@ -166,6 +181,8 @@ export default async function MiddleOrdersPage() {
         poFilter="middle"
         currentMiddleId={middle.id}
         canManageDelivery={true}
+        listInfo={info}
+        salesSummary={salesSummary}
       />
     </div>
   );

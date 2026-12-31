@@ -13,6 +13,8 @@ import { NO_IMAGE } from "@/lib/defaults";
 import { getShopSalesPresentation } from "@/lib/shopSalesModeServer";
 import { SHOP_SALES_MODE } from "@/lib/shopSalesMode";
 import { isInfluencerShop } from "@/lib/kliveboxGuard";
+import ShowMore, { listLimit } from "@/components/klivebox/ShowMore";
+import { courierLabel } from "@/lib/courier";
 
 export const dynamic = "force-dynamic";
 
@@ -84,12 +86,11 @@ export default async function ShopOrdersPage({
   const focusId = one(sp.focus) || undefined;
 
   // ★ 이 셀러샵 것만 — sellerId 로 묶는다
-  const orders = await prisma.order.findMany({
-    where: { userId, sellerId: seller.id },
-    include: { items: true },
-    orderBy: { createdAt: "desc" },
-    take: 50,
-  });
+  const orderWhere = { userId, sellerId: seller.id }, limit = listLimit(sp.n);
+  const [orders, orderCount] = await Promise.all([
+    prisma.order.findMany({ where: orderWhere, include: { items: true }, orderBy: { createdAt: "desc" }, take: limit }),
+    prisma.order.count({ where: orderWhere }),
+  ]);
 
   const formCount = await prisma.socialOrder.count({
     where: { buyerUserId: userId, sellerId: seller.id },
@@ -129,7 +130,7 @@ export default async function ShopOrdersPage({
             }`}
           >
             <Icon name="Package" size={13} /> 상품 주문
-            <span className="ml-0.5 text-[11px] font-semibold text-gray-400">{orders.length}</span>
+            <span className="ml-0.5 text-[11px] font-semibold text-gray-400">{orderCount}</span>
           </Link>
           )}
           {showFormsTab && (
@@ -244,16 +245,17 @@ export default async function ShopOrdersPage({
                         </span>
                       </div>
 
-                      {(order as any).trackingNumber && (
+                      {order.deliveryTracking && (
                         <p className="text-[11.5px] text-gray-500">
-                          운송장 {(order as any).courierName ? `${(order as any).courierName} ` : ""}
-                          {(order as any).trackingNumber}
+                          운송장 {courierLabel(order.deliveryCourier) ? `${courierLabel(order.deliveryCourier)} ` : ""}
+                          {order.deliveryTracking}
                         </p>
                       )}
                     </div>
                   </div>
                 );
               })}
+              <ShowMore more={orderCount > orders.length} limit={limit} params={{ tab: one(sp.tab) }} />
             </div>
           )}
         </div>
