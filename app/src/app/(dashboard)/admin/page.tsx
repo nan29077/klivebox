@@ -104,7 +104,8 @@ export default async function AdminDashboard() {
       where: { AND: [paidSince(todayStartUTC)], status: { in: [...COMPLETED_STATUSES] } },
     }),
     prisma.user.count({
-      where: { createdAt: { gte: todayStartUTC } },
+      // 방송실용 숨은 계정은 전체 회원 수와 같이 빼고 센다
+      where: { createdAt: { gte: todayStartUTC }, ...notRoomUser },
     }),
     prisma.order.count({ where: { status: "PENDING" } }),
     // 오늘 매출

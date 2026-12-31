@@ -123,7 +123,7 @@ export async function POST(
         return NextResponse.json({ error: "이미 처리 대기 중인 부분취소 요청이 있습니다." }, { status: 400 });
       }
 
-      const created = await prisma.$transaction(async (tx) => {
+      const created = await transactionWithRetry(prisma, async (tx) => {
         await tx.$queryRaw`SELECT id FROM social_orders WHERE id = ${order.id} FOR UPDATE`;
         const current = await tx.socialOrder.findUnique({ where: { id }, select: { orderType: true, paymentStatus: true, cancelStatus: true, amount: true, partialCancelledAmount: true } });
         if (!current || !canSellerRequestCardCancel(current).ok || partialAmount > Number(current.amount ?? 0) - Number(current.partialCancelledAmount ?? 0)) return null;
@@ -237,7 +237,7 @@ export async function POST(
         return NextResponse.json({ error: "취소 사유를 입력해 주세요." }, { status: 400 });
       }
 
-      const updated = await prisma.$transaction(async (tx) => {
+      const updated = await transactionWithRetry(prisma, async (tx) => {
         await tx.$queryRaw`SELECT id FROM social_orders WHERE id = ${id} FOR UPDATE`;
         const current = await tx.socialOrder.findUnique({ where: { id }, select: { orderType: true, paymentStatus: true, cancelStatus: true } });
         if (!current || !canSellerRequestCardCancel(current).ok) return null;

@@ -25,6 +25,8 @@ export async function GET(req: NextRequest) {
 
   const startDate = new Date(start);
   const endDate = new Date(end);
+  if ([startDate, endDate].some((d) => Number.isNaN(d.getTime()) || d.getFullYear() < 2000 || d.getFullYear() > 2100))
+    return NextResponse.json({ error: "기간을 확인해 주세요." }, { status: 400 });
 
   const aggMap = await getSellerPeriodAggregates(prisma, { start: startDate, end: endDate, sellerId });
 

@@ -1,3 +1,4 @@
+import { firstParams } from "@/lib/firstParams";
 import Link from "next/link";
 import type { Metadata } from "next";
 import type { CSSProperties } from "react";
@@ -28,6 +29,7 @@ export function generateMetadata({ params }: { params: { floor: string } }): Met
 }
 
 export default async function BuildingFloorPage({ params, searchParams }: { params: { floor: string }; searchParams: { design?: string; preview?: string; q?: string; on?: string; page?: string } }) {
+  searchParams = firstParams(searchParams);
   const floor = buildingV2Floors.find(item=>item.id===params.floor);
   if (!floor) notFound();
   const [settings, account] = await Promise.all([getSettingsMap(), getLandingAccount()]);

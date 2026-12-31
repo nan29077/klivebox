@@ -23,6 +23,7 @@ interface PurchaseOrder {
   packageOrderItem: {
     id: string;
     quantity: number;
+    status?: string;
     packagePrice: number;
     paidAt: string | null;
     buyerName: string | null;
@@ -58,6 +59,9 @@ const NEXT_STEP: Record<string, { status: string; label: string }> = {
   SHIPPED: { status: "COMPLETED", label: "배송 완료" },
 };
 
+/** 취소된 주문의 발주서는 '전체'에서만 보이고 단계별 개수·합계에는 넣지 않는다 */
+const isCancelled = (po: PurchaseOrder) => po.packageOrderItem.status === "CANCELLED";
+
 interface Props {
   purchaseOrders: PurchaseOrder[];
   role: string;
@@ -71,7 +75,7 @@ export default function PackagePurchaseOrdersClient({ purchaseOrders, role }: Pr
   const router = useRouter();
 
   const filtered =
-    filter === "ALL" ? purchaseOrders : purchaseOrders.filter((po) => po.status === filter);
+    filter === "ALL" ? purchaseOrders : purchaseOrders.filter((po) => po.status === filter && !isCancelled(po));
 
   // 페이지 넘기기 — 다른 목록과 같이 20건씩
   const { pageItems, page, setPage, totalPages } = usePagination(filtered, 20);
@@ -121,14 +125,39 @@ export default function PackagePurchaseOrdersClient({ purchaseOrders, role }: Pr
     }
   };
 
-  const totalAmount = filtered.reduce((sum, po) => sum + po.amount, 0);
+  const processOrder = async (po: PurchaseOrder, action: "paid" | "cancel") => {
+    if (updatingId) return;
+    const ok = await appConfirm(action === "paid"
+      ? { title: "입금을 확인했나요?", message: "입금 확인으로 바꾸면 배송 관리에 나타납니다.", confirmText: "입금 확인", cancelText: "닫기" }
+      : { title: "이 주문을 취소할까요?", message: `패키지 재고 ${po.packageOrderItem.quantity}개가 다시 채워집니다. 이미 받은 돈이 있으면 따로 돌려주세요.`, type: "warning", confirmText: "주문 취소", cancelText: "닫기" });
+    if (!ok) return;
+    setUpdatingId(po.id);
+    try {
+      const res = await fetch(`/api/package-orders/${po.packageOrderItem.id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }),
+      });
+      if (res.ok) {
+        toast.success(action === "paid" ? "입금 확인으로 바꿨어요" : "주문을 취소하고 재고를 되돌렸어요");
+        router.refresh();
+        return;
+      }
+      const data = await res.json().catch(() => ({}));
+      await appAlert({ type: "warning", title: "처리하지 못했습니다", message: data?.error || "잠시 후 다시 시도해 주세요." });
+    } catch {
+      await appAlert({ type: "warning", title: "처리하지 못했습니다", message: "네트워크 연결을 확인한 뒤 다시 시도해 주세요." });
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const totalAmount = filtered.filter((po) => po.packageOrderItem.status !== "CANCELLED").reduce((sum, po) => sum + po.amount, 0);
 
   return (
     <div>
       {/* 상단 통계 — 누르면 그 단계만 거른다(아래 필터와 같은 값) */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-4">
         {STATUS_KEYS.map((key) => {
-          const count = purchaseOrders.filter((po) => po.status === key).length;
+          const count = purchaseOrders.filter((po) => po.status === key && !isCancelled(po)).length;
           const Icon = STATUS_ICON[key];
           const active = filter === key;
           return (
@@ -177,7 +206,9 @@ export default function PackagePurchaseOrdersClient({ purchaseOrders, role }: Pr
         <div className="space-y-3">
           {pageItems.map((po) => {
             const statusInfo = getPackageOrderStatus(po.status);
-            const next = NEXT_STEP[po.status];
+            const orderStatus = po.packageOrderItem.status;
+            const cancelled = orderStatus === "CANCELLED";
+            const next = cancelled ? undefined : NEXT_STEP[po.status];
             return (
               <div key={po.id} className="bg-white rounded-xl border border-gray-100 overflow-hidden">
                 <div className="px-4 py-3 border-b border-gray-50">
@@ -194,7 +225,10 @@ export default function PackagePurchaseOrdersClient({ purchaseOrders, role }: Pr
                         {po.productName && (
                           <span className="text-gray-400">· 구성품: {po.productName}</span>
                         )}
-                        <StatusBadge tone={statusInfo.tone}>{statusInfo.label}</StatusBadge>
+                        {!cancelled && <StatusBadge tone={statusInfo.tone}>{statusInfo.label}</StatusBadge>}
+                        {cancelled ? <StatusBadge tone="neutral">주문 취소</StatusBadge>
+                          : orderStatus === "PAID" ? <StatusBadge tone="success">입금 확인</StatusBadge>
+                          : <StatusBadge tone="pending">입금 확인 전</StatusBadge>}
                         {po.recipientType === "CREATOR" && (
                           <StatusBadge tone="neutral">패키지 등록자 발주</StatusBadge>
                         )}
@@ -228,8 +262,19 @@ export default function PackagePurchaseOrdersClient({ purchaseOrders, role }: Pr
                   </div>
                 )}
 
+                {/* 주문 처리(최고관리자) — 같은 주문의 발주서가 함께 바뀐다 */}
+                {role === "SUPER_ADMIN" && !cancelled && po.recipientType === "CREATOR" && (
+                  <div className="px-4 py-3 border-t border-gray-50 flex flex-wrap items-center gap-2">
+                    <span className="text-xs text-gray-500">주문 처리</span>
+                    {orderStatus !== "PAID" && (
+                      <Button size="sm" onClick={() => processOrder(po, "paid")} disabled={updatingId !== null}>입금 확인</Button>
+                    )}
+                    <Button variant="secondary" size="sm" onClick={() => processOrder(po, "cancel")} disabled={updatingId !== null}>주문 취소</Button>
+                  </div>
+                )}
+
                 {/* 상태 변경 — 다음 단계 하나만 주 버튼으로 */}
-                {po.status !== "COMPLETED" && (
+                {po.status !== "COMPLETED" && !cancelled && (
                   <div className="px-4 py-3 border-t border-gray-50 flex items-center gap-2">
                     {next && (
                       <Button

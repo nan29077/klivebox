@@ -9,6 +9,7 @@
 //  - 잔액 갱신과 원장 기록, 커서 이동은 셀러 행을 잠근 한 트랜잭션에서 처리해 잔액 = 원장 합계를 유지한다.
 //  - 차감 포인트 = 원가(USD) × 환율 × (1 + 마진/100). 마진은 셀러별 값이 있으면 그 값, 없으면 관리자 기본 마진.
 
+import { transactionWithRetry } from "@/lib/txRetry";
 import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@/generated/prisma";
 import { ensureSellerIvsChannel, fetchIvsChannelMetrics, getIvsStreamState, isIvsConfigured, revokeSellerIvsStreamKey } from "@/lib/ivs";
@@ -86,7 +87,7 @@ export async function adjustLivePoints(opts: { sellerId: string; amount: number;
   // 채널 방송실에 지급하면 채널 지갑(방송실 1)으로 넣는다
   opts = { ...opts, sellerId: await walletSellerId(opts.sellerId) };
   const type = opts.waive && amount > 0 ? LIVE_POINT_TYPES.WAIVE : amount > 0 ? LIVE_POINT_TYPES.GRANT : LIVE_POINT_TYPES.ADJUST;
-  const result = await prisma.$transaction(async (tx) => {
+  const result = await transactionWithRetry(prisma, async (tx) => {
     await lockSeller(tx, opts.sellerId);
     const seller = await tx.sellerProfile.findUnique({ where: { id: opts.sellerId }, select: { livePointBalance: true, selfStreamEnabled: true } });
     if (!seller) throw new Error("라이브 셀러를 찾을 수 없습니다.");
@@ -184,7 +185,7 @@ export async function meterSellerLivePoints(sellerId: string, opts: { now?: Date
     const hasUsage = m.inputSeconds > 0 || m.deliveredSeconds > 0;
     const liveStreamId = hasUsage ? await attributeLive(sellerId, from, to) : null;
 
-    const applied = await prisma.$transaction(async (tx) => {
+    const applied = await transactionWithRetry(prisma, async (tx) => {
       // 지갑을 먼저 잠그고(채널 방송실끼리 동시에 차감해도 잔액이 맞게) 이 방송실을 잠근다
       if (walletId !== sellerId) await lockSeller(tx, walletId);
       await lockSeller(tx, sellerId);

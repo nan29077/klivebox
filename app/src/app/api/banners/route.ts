@@ -88,7 +88,7 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ error: "id is required" }, { status: 400 });
     }
 
-    await prisma.banner.delete({ where: { id } });
+    await prisma.banner.deleteMany({ where: { id } });
 
     return NextResponse.json({ success: true });
   } catch (error) {

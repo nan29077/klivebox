@@ -1,5 +1,8 @@
 import type { Prisma, PrismaClient } from "@/generated/prisma";
+import { isTxConflict } from "@/lib/dbConflict";
 import { warmTableChecks } from "@/lib/tableReady";
+
+export { isTxConflict };
 
 /**
  * 주문이 한꺼번에 몰릴 때 쓰는 트랜잭션.
@@ -13,17 +16,6 @@ import { warmTableChecks } from "@/lib/tableReady";
 export const ORDER_BUSY_MESSAGE = "주문이 한꺼번에 몰리고 있어요. 잠시 뒤 다시 눌러 주세요.";
 
 const ATTEMPTS = 8;
-// 잠금 대기 초과(1205)·교착(1213)·읽은 뒤 다른 요청이 바꿈(1020, MariaDB 11.6+ 기본값)
-const CONFLICT_DB_CODES = new Set(["1205", "1213", "1020"]);
-const CONFLICT_TEXT = /deadlock|write conflict|record has changed since last read|lock wait timeout/i;
-
-/** 다시 실행하면 풀리는 동시 처리 충돌인가 */
-export function isTxConflict(error: unknown): boolean {
-  const e = error as { code?: string; meta?: { code?: unknown }; message?: string } | null;
-  if (!e) return false;
-  return e.code === "P2034" || CONFLICT_DB_CODES.has(String(e.meta?.code ?? "")) || CONFLICT_TEXT.test(e.message ?? "");
-}
-
 /** 재시도까지 했는데도 DB 가 바빠서 못 끝낸 경우 — 구매자에게 "잠시 뒤 다시"라고 안내할 오류인가 */
 export function isDbBusy(error: unknown): boolean {
   // P2024: 연결을 얻지 못함, P2028: 트랜잭션을 시작·유지하지 못함

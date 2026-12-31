@@ -1,3 +1,4 @@
+import { transactionWithRetry } from "@/lib/txRetry";
 import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@/generated/prisma";
 import { auth } from "@/lib/auth";
@@ -22,7 +23,7 @@ async function changeAddress(req: NextRequest, change: (tx: Prisma.TransactionCl
   if (!userId) return NextResponse.json({ error: "로그인 필요" }, { status: 401 });
   const body = await req.json().catch(() => null);
   if (!body || typeof body !== "object" || Array.isArray(body)) return NextResponse.json({ error: "배송지 정보를 확인해 주세요." }, { status: 400 });
-  return prisma.$transaction(async (tx) => {
+  return transactionWithRetry(prisma, async (tx) => {
     // 첫 배송지 등록도 직렬화할 수 있도록 주소 대신 회원 행을 잠근다.
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
     return change(tx, userId, body);

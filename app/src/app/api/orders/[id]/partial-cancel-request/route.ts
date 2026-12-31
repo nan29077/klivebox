@@ -1,3 +1,4 @@
+import { transactionWithRetry } from "@/lib/txRetry";
 import { NextResponse } from "next/server";
 import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
@@ -90,7 +91,7 @@ export async function POST(request: Request, { params }: Params) {
       return NextResponse.json({ error: "이미 처리 대기 중인 부분취소 요청이 있습니다." }, { status: 400 });
     }
 
-    const created = await prisma.$transaction(async (tx) => {
+    const created = await transactionWithRetry(prisma, async (tx) => {
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`;
       const current = await tx.order.findUnique({ where: { id: orderId }, select: { cancelStatus: true, paymentStatus: true, partialCancelAmount: true, pgAuthData: true } });
       if (!current || current.cancelStatus || current.paymentStatus !== "COMPLETED" ||
@@ -182,7 +183,7 @@ export async function PATCH(request: Request, { params }: Params) {
       return NextResponse.json({ error: "대기 중인 부분취소 요청이 없습니다." }, { status: 404 });
     }
 
-    const changed = await prisma.$transaction(async (tx) => {
+    const changed = await transactionWithRetry(prisma, async (tx) => {
       const result = await tx.partialCancelRequest.updateMany({
         where: { id: pending.id, status: "REQUESTED" },
         data: {

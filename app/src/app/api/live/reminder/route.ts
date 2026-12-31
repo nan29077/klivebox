@@ -1,3 +1,4 @@
+import { transactionWithRetry } from "@/lib/txRetry";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -11,7 +12,7 @@ export async function PUT(req: NextRequest) {
   }
   const buyer = await prisma.buyerProfile.findUnique({ where: { userId }, select: { id: true } });
   if (!buyer) return NextResponse.json({ error: "구매자 계정에서 예약할 수 있어요." }, { status: 403 });
-  return prisma.$transaction(async tx => {
+  return transactionWithRetry(prisma, async tx => {
     // 시작 처리와 같은 행을 잠가 발송 대상 확정 뒤에 신청 성공으로 표시하지 않는다.
     const [live] = await tx.$queryRaw<{ status: string }[]>`SELECT status FROM live_streams WHERE id = ${liveId} FOR UPDATE`;
     if (live?.status !== "SCHEDULED") {

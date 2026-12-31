@@ -159,8 +159,9 @@ export async function PATCH(
       }
     }
 
+    // 확인하는 사이 구매자가 취소를 요청했으면 덮어쓰지 않는다
     const updated = await prisma.order.update({
-      where: { id: orderId },
+      where: { id: orderId, status: order.status, cancelStatus: order.cancelStatus },
       data: {
         ...(deliveryStatus !== undefined && { deliveryStatus } as any),
         ...(deliveryCourier !== undefined && { deliveryCourier: deliveryCourier || null } as any),
@@ -225,6 +226,7 @@ export async function PATCH(
       delivery: { ...(updated as any), shippedAt: shippedAtOut ? shippedAtOut.toISOString() : null },
     });
   } catch (e: any) {
+    if (e?.code === "P2025") return NextResponse.json({ error: "방금 주문 상태가 바뀌었어요. 새로고침한 뒤 다시 확인해 주세요." }, { status: 409 });
     console.error("[delivery PATCH]", e?.message || e);
     return NextResponse.json({ error: "배송 상태 업데이트에 실패했습니다." }, { status: 500 });
   }

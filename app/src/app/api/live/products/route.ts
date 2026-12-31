@@ -1,3 +1,4 @@
+import { transactionWithRetry } from "@/lib/txRetry";
 import { NextRequest, NextResponse } from "next/server";
 import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
@@ -138,7 +139,7 @@ export async function POST(req: NextRequest) {
     }
 
     const liveId = liveProduct.liveStreamId;
-    const result = await prisma.$transaction(async tx => {
+    const result = await transactionWithRetry(prisma, async tx => {
       const live = await tx.liveStream.findUnique({ where: { id: liveId }, select: { sellerId: true } });
       if (!live || await lockLiveProducts(tx, liveId, live.sellerId) !== "LIVE") return null;
       const row = await tx.liveStreamProduct.findUnique({ where: { id: liveProductId } });
@@ -146,7 +147,7 @@ export async function POST(req: NextRequest) {
       await rememberFeatured(tx, liveId);
       if (!row.isActive) await tx.liveStreamProduct.updateMany({ where: { liveStreamId: liveId, isActive: true }, data: { isActive: false } });
       return tx.liveStreamProduct.update({ where: { id: liveProductId }, data: { isActive: !row.isActive } });
-    }, { isolationLevel: "ReadCommitted" });
+    });
     if (!result) return NextResponse.json({ error: "진행 중인 방송의 노출 상품만 소개할 수 있어요." }, { status: 409 });
     notifyLiveProducts(liveId);
     return NextResponse.json({ success: true, isActive: result.isActive });

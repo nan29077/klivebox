@@ -129,6 +129,6 @@ export async function DELETE(req: NextRequest) {
   const id = searchParams.get("id");
   if (!id) return NextResponse.json({ error: "ID 필요" }, { status: 400 });
 
-  await prisma.contentPost.delete({ where: { id } });
+  await prisma.contentPost.deleteMany({ where: { id } });
   return NextResponse.json({ message: "삭제 완료" });
 }

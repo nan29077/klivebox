@@ -13,6 +13,7 @@ import { courierLabel, courierTrackUrl } from "@/lib/courier";
 import { kstYmd, kstMonthRange, currentKstMonth } from "@/lib/dailySales";
 import { Icon } from "@/components/shared/Icon";
 import SellerMallPayout from "@/components/mall/SellerMallPayout";
+import ShowMore, { listLimit } from "@/components/klivebox/ShowMore";
 import GroupMembersPanel from "./GroupMembersPanel";
 import GroupSellerStudio from "./GroupSellerStudio";
 
@@ -44,7 +45,7 @@ async function saveSettings(form: FormData) {
   redirect(routes.settings+"?notice="+encodeURIComponent("설정을 저장했습니다."));
 }
 
-export default async function GroupSellerConsole({ section = "home", query = {} }: { section?: string; query?: { q?: string; notice?: string; status?: string } }) {
+export default async function GroupSellerConsole({ section = "home", query = {} }: { section?: string; query?: { q?: string; notice?: string; status?: string; n?: string } }) {
   if (!Object.hasOwn(sections, section)) notFound();
   if (section === "products" || section === "share") return <GroupSellerStudio section={section} notice={query.notice}/>;
   const store = await myGroupStore();
@@ -55,9 +56,9 @@ export default async function GroupSellerConsole({ section = "home", query = {} 
       <Link href={shopPath(store.seller.slug)} target="_blank" rel="noopener noreferrer" className="rounded-lg border bg-white px-4 py-2 text-sm">내 공동구매 몰 보기 ↗</Link>
     </div>
     {section === "home" && <Summary sellerId={sellerId}/>}
-    {section === "members" && <GroupMembersPanel sellerId={sellerId} query={query.q}/>}
+    {section === "members" && <GroupMembersPanel sellerId={sellerId} query={query.q} n={query.n}/>}
     {section === "settlements" && <SellerMallPayout title="공동구매"/>}
-    {section === "inquiries" && <Inquiries sellerId={sellerId} notice={query.notice}/>}
+    {section === "inquiries" && <Inquiries sellerId={sellerId} notice={query.notice} n={query.n}/>}
     {section === "settings" && <section className="rounded-2xl border border-gray-100 bg-white p-5">
       <h2 className="font-bold">고객 문의 정보</h2>
       {query.notice && <p role="status" className="mt-2 text-sm">{query.notice}</p>}
@@ -68,7 +69,7 @@ export default async function GroupSellerConsole({ section = "home", query = {} 
     </section>}
     {(section === "shipping" || section === "orders") && <>
       {query.notice && <p role="status" className="rounded-lg border bg-white p-3 text-sm">{query.notice}</p>}
-      <OrderManagement sellerId={sellerId} shipping={section==="shipping"} term={query.q} selected={query.status}/>
+      <OrderManagement sellerId={sellerId} shipping={section==="shipping"} term={query.q} selected={query.status} n={query.n}/>
     </>}
   </div>;
 }
@@ -82,9 +83,10 @@ const orderInclude = {
 const orderStatuses: MallOrderStatus[] = ["PENDING","PAID","PREPARING","SHIPPING","DELIVERED","CONFIRMED","CANCELLED","RETURNED"];
 const shippingStatuses: MallOrderStatus[] = ["PAID","PREPARING","SHIPPING","DELIVERED","CONFIRMED"];
 
-async function OrderManagement({sellerId,shipping,term,selected}:{
-  sellerId:string;shipping:boolean;term?:string;selected?:string
+async function OrderManagement({sellerId,shipping,term,selected,n}:{
+  sellerId:string;shipping:boolean;term?:string;selected?:string;n?:string
 }) {
+  const limit=listLimit(n);
   const statuses=shipping ? shippingStatuses : orderStatuses;
   const status=statuses.find(x=>x===selected);
   const search=typeof term==="string" ? term.trim().slice(0,70) : "";
@@ -93,7 +95,7 @@ async function OrderManagement({sellerId,shipping,term,selected}:{
     prisma.mallOrder.findMany({ where:{
       ...where,...(search?{OR:[{orderNumber:{contains:search}},{receiverName:{contains:search}},
         {trackingNo:{contains:search}},{items:{some:{productName:{contains:search}}}}]}:{})
-    },orderBy:{createdAt:"desc"},take:100,include:orderInclude }),
+    },orderBy:{createdAt:"desc"},take:limit+1,include:orderInclude }),
     prisma.mallOrder.groupBy({by:["status"],where:{groupSellerId:sellerId,status:{in:statuses}},_count:{_all:true}})
   ]);
   const cards=(shipping ? shippingStatuses.slice(0,4) : orderStatuses.slice(0,4));
@@ -110,7 +112,8 @@ async function OrderManagement({sellerId,shipping,term,selected}:{
       <input className="input-field max-w-72" name="q" maxLength={70} defaultValue={search} aria-label="주문 검색어" placeholder="주문번호·상품·받는 분·송장 검색"/>
       <button className="rounded-lg border px-4 py-2 text-sm font-semibold">검색</button>
     </form>
-    <OrderList orders={orders} shipping={shipping}/>
+    <OrderList orders={orders.slice(0,limit)} shipping={shipping}/>
+    <ShowMore more={orders.length>limit} limit={limit} params={{status,q:search}}/>
   </>;
 }
 
@@ -204,14 +207,17 @@ const csStatusLabel = (type: string, status: string) => type === "INQUIRY"
   ? ({ RECEIVED: "답변 대기", REQUESTED: "답변 대기", DONE: "답변 완료", REJECTED: "반려" } as Record<string, string>)[status] ?? status
   : ({ RECEIVED: "본사 처리 중", REQUESTED: "본사 처리 중", DONE: "본사 처리 완료", REJECTED: "본사 반려" } as Record<string, string>)[status] ?? status;
 
-async function Inquiries({ sellerId, notice }: { sellerId: string; notice?: string }) {
-  const rows = await prisma.mallCsRequest.findMany({
+async function Inquiries({ sellerId, notice, n }: { sellerId: string; notice?: string; n?: string }) {
+  const limit = listLimit(n);
+  const found = await prisma.mallCsRequest.findMany({
     where: { order: { groupSellerId: sellerId } },
     orderBy: { createdAt: "desc" },
-    take: 100,
+    take: limit + 1,
     select: { id: true, type: true, title: true, content: true, status: true, adminMemo: true, createdAt: true, order: { select: { orderNumber: true, receiverName: true } } },
   });
-  const waiting = rows.filter((r) => r.type === "INQUIRY" && r.status === "RECEIVED").length;
+  const rows = found.slice(0, limit);
+  // 화면에 다 안 보여도 대기 건수는 전체로 센다
+  const waiting = await prisma.mallCsRequest.count({ where: { order: { groupSellerId: sellerId }, type: "INQUIRY", status: "RECEIVED" } });
   return <section className="space-y-3">
     {notice && <p role="status" className="rounded-lg border bg-white p-3 text-sm">{notice}</p>}
     <div className="rounded-2xl border border-gray-100 bg-white p-4 text-sm text-gray-600">
@@ -233,5 +239,6 @@ async function Inquiries({ sellerId, notice }: { sellerId: string; notice?: stri
         <button className="rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white">답변 등록</button>
       </form>}
     </article>)}
+    <ShowMore more={found.length > limit} limit={limit}/>
   </section>;
 }

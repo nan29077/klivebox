@@ -42,7 +42,9 @@ async function getSettings(): Promise<ContactSettings> {
   try {
     if (existsSync(SETTINGS_PATH)) {
       const data = await readFile(SETTINGS_PATH, "utf-8");
-      return JSON.parse(data);
+      const saved = JSON.parse(data);
+      // 값이 비었거나 모양이 다르면 기본값으로 채운다(FAQ 가 목록이 아니면 고객센터 화면이 열리지 않는다)
+      return { ...DEFAULT_SETTINGS, ...saved, faqs: Array.isArray(saved?.faqs) ? saved.faqs : DEFAULT_SETTINGS.faqs };
     }
   } catch {}
   return DEFAULT_SETTINGS;
@@ -85,7 +87,13 @@ export async function PUT(req: NextRequest) {
     if (session?.user?.role !== "SUPER_ADMIN" || session.user.mfaRequired) {
       return NextResponse.json({ error: "권한이 없습니다" }, { status: 403 });
     }
-    const body = await req.json();
+    const body = (await req.json().catch(() => null)) ?? {};
+    const texts = ["phone", "email", "operatingHours", "lunchBreak", "offHoursNotice", "chatTerminationNotice"];
+    if (texts.some((k) => body[k] != null && (typeof body[k] !== "string" || body[k].length > 1000)) ||
+      (body.faqs != null && (!Array.isArray(body.faqs) || body.faqs.length > 200 ||
+        body.faqs.some((f: any) => typeof f?.question !== "string" || typeof f?.answer !== "string")))) {
+      return NextResponse.json({ error: "입력한 내용을 확인해 주세요." }, { status: 400 });
+    }
     const current = await getSettings();
     const updated: ContactSettings = {
       phone: body.phone ?? current.phone,

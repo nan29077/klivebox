@@ -1,3 +1,4 @@
+import { transactionWithRetry } from "@/lib/txRetry";
 import type { Prisma } from "@/generated/prisma";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
@@ -131,7 +132,7 @@ export async function POST(request: Request) {
   }
   const userId = session.user!.id;
   const where = { userId, sellerId, productId, variantId: variantId || null, liveStreamId: liveOrigin };
-  return prisma.$transaction(async tx => {
+  return transactionWithRetry(prisma, async tx => {
     // 옵션이 없는 줄도 포함해 같은 회원의 동시 담기를 직렬화한다.
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
     const problem = await stockProblem(tx, userId, where, productId, where.variantId, quantity);
@@ -157,7 +158,7 @@ export async function PATCH(request: Request) {
   const { itemId, quantity, variantId } = await request.json();
   if (typeof itemId==="string" && typeof variantId === "string" && variantId) {
     const userId = session.user!.id;
-    return prisma.$transaction(async tx => {
+    return transactionWithRetry(prisma, async tx => {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
       const row = await tx.cartItem.findFirst({ where: { id: itemId, userId } });
       if (!row) return NextResponse.json({ error: "항목을 찾을 수 없습니다." }, { status: 404 });
@@ -182,7 +183,7 @@ export async function PATCH(request: Request) {
   }
 
   const userId = session.user!.id;
-  return prisma.$transaction(async tx => {
+  return transactionWithRetry(prisma, async tx => {
     await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
     const row = await tx.cartItem.findFirst({ where: { id: itemId, userId } });
     if (!row) return NextResponse.json({ error: "항목을 찾을 수 없습니다." }, { status: 404 });
@@ -200,7 +201,7 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
   }
 
-  const { itemId } = await request.json();
+  const { itemId } = (await request.json().catch(() => null)) ?? {};
   if (typeof itemId !== "string" || !itemId.trim()) {
     return NextResponse.json({ error: "삭제할 상품을 선택해 주세요." }, { status: 400 });
   }

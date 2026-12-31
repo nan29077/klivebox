@@ -1,3 +1,4 @@
+import { transactionWithRetry } from "@/lib/txRetry";
 import { prisma } from "@/lib/prisma";
 import {
   EMPTY_CHANNEL, EMPTY_ROOM, FLOOD_OPTIONS, FROZEN_NOTICE, SAME_TEXT_WINDOW_MS, SLOW_OPTIONS,
@@ -76,8 +77,8 @@ export function readBannedWords(sellerId: string): Promise<string[]> {
 
 /** 설정 한 건을 잠그고 고친다(두 기기에서 동시에 바꿔도 한쪽이 사라지지 않게) */
 async function mutateSetting<T>(key: string, fallback: T, clean: (v: T) => T, change: (v: T) => T | Promise<T>): Promise<T> {
-  const next = await prisma.$transaction(async tx => {
-    await tx.setting.upsert({ where: { key }, update: {}, create: { key, value: JSON.stringify(fallback) } });
+  const next = await transactionWithRetry(prisma, async tx => {
+    await tx.setting.createMany({ data: [{ key, value: JSON.stringify(fallback) }], skipDuplicates: true });
     const [row] = await tx.$queryRaw<{ value: string }[]>`SELECT value FROM settings WHERE \`key\` = ${key} FOR UPDATE`;
     const value = clean(parse(row?.value, fallback));
     const updated = clean(await change(value));

@@ -18,6 +18,7 @@ export async function GET(req: NextRequest) {
   if (auth_.error) return auth_.error;
 
   const year = Number(req.nextUrl.searchParams.get("year")) || new Date().getFullYear();
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) return NextResponse.json({ error: "연도를 확인해 주세요." }, { status: 400 });
   const { start, end } = yearRange(year);
 
   const payouts = await prisma.payoutRequest.findMany({

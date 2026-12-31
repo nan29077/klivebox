@@ -1,3 +1,4 @@
+import { transactionWithRetry } from "@/lib/txRetry";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
@@ -28,7 +29,7 @@ export async function manageProduct(sellerId: string, liveId: string, body: unkn
   const pricing = intent === "price" || intent === "priceAndFeature";
   const feature = intent === "feature" || intent === "priceAndFeature";
   if (pricing !== (price !== undefined)) return error("변경할 특가를 확인해 주세요.");
-  const result = await prisma.$transaction(async tx => {
+  const result = await transactionWithRetry(prisma, async tx => {
     if (await lockLiveProducts(tx, liveId, sellerId) !== "LIVE") {
       return error("진행 중인 내 방송에서만 변경할 수 있어요.", 409);
     }

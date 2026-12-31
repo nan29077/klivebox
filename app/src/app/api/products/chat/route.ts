@@ -34,11 +34,12 @@ export async function GET(req: NextRequest) {
       if (!product || product.brandId !== brand.id) return NextResponse.json({ error: "권한 없음" }, { status: 403 });
     }
 
-    const messages = await prisma.productChat.findMany({
+    // 가장 최근 100개를 가져와 오래된 순서로 돌려준다(앞에서부터 100개를 가져오면 새 메시지가 안 보인다)
+    const messages = (await prisma.productChat.findMany({
       where: { productId },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: 100,
-    });
+    })).reverse();
 
     // Mark messages as read for this user
     await prisma.productChat.updateMany({
@@ -68,10 +69,12 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "권한 없음" }, { status: 403 });
     }
 
-    const { productId, message } = await req.json();
-    if (!productId || !message?.trim()) {
+    const { productId, message } = (await req.json().catch(() => null)) ?? {};
+    if (typeof productId !== "string" || !productId || typeof message !== "string" || !message.trim()) {
       return NextResponse.json({ error: "productId와 message는 필수입니다" }, { status: 400 });
     }
+
+    if (message.length > 2000) return NextResponse.json({ error: "메시지는 2,000자까지 보낼 수 있어요." }, { status: 400 });
 
     let senderName = session.user!.name || "알 수 없음";
 

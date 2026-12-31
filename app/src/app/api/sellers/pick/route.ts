@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
 
     // 라이브 알림 켜기/끄기 (2026-11-23 PICK·채널 인증 폐지 — 알림만 남김, 채널 인증 기록은 지우지 않고 보존)
     if (existing) {
-      await prisma.sellerFollower.delete({ where: { id: existing.id } });
+      await prisma.sellerFollower.deleteMany({ where: { id: existing.id } });
       await syncSellerFanCount(sellerId);
       return NextResponse.json({ picked: false, alert: false });
     }

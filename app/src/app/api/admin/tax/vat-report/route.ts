@@ -19,6 +19,7 @@ export async function GET(req: NextRequest) {
 
   const sp = req.nextUrl.searchParams;
   const year = Number(sp.get("year")) || new Date().getFullYear();
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) return NextResponse.json({ error: "연도를 확인해 주세요." }, { status: 400 });
   const periodKey = sp.get("period") || VAT_PERIODS[0].key;
   const period = VAT_PERIODS.find((p) => p.key === periodKey) || VAT_PERIODS[0];
   const { start, end } = vatPeriodRange(year, period.key);

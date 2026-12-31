@@ -1,3 +1,4 @@
+import { transactionWithRetry } from "@/lib/txRetry";
 import { NextResponse } from "next/server";
 import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
@@ -47,7 +48,7 @@ export async function POST(req: Request) {
   const effect = id === null ? null : { id, level, until: seconds ? Date.now() + seconds * 1000 : 0 };
   const key = roomKey(liveId),
     value = JSON.stringify(effect);
-  const ok = await prisma.$transaction(async (tx) => {
+  const ok = await transactionWithRetry(prisma, async (tx) => {
     const status = await lockLiveProducts(tx, liveId, live.sellerId);
     if (status !== "SCHEDULED" && status !== "LIVE") return false;
     if (effect) await tx.setting.upsert({ where: { key }, create: { key, value }, update: { value } });

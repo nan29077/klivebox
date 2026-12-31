@@ -1,3 +1,4 @@
+import ShowMore, { listLimit } from "@/components/klivebox/ShowMore";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { PackageCheck, Ticket, ReceiptText } from "lucide-react";
@@ -18,7 +19,8 @@ async function logout(slug:string) {
   redirect(shopPath(slug));
 }
 
-export default async function Page({params,searchParams}:{params:{slug:string};searchParams:{via?:string;tab?:string}}) {
+export default async function Page({params,searchParams}:{params:{slug:string};searchParams:{via?:string;tab?:string;n?:string}}) {
+  const limit=listLimit(searchParams.n);
   const store=await publicStore(params.slug);
   if(!store) notFound();
   const via=searchParams.via==="invite";
@@ -26,11 +28,12 @@ export default async function Page({params,searchParams}:{params:{slug:string};s
   const viewer=await groupViewer(store,via);
   if(!viewer?.member || viewer.member.blocked) redirect(groupLoginPath(params.slug,via,"my"));
   const key={sellerId:store.sellerId,userId:viewer.user.id};
-  const [orders,count]=await Promise.all([
-    prisma.mallOrder.findMany({where:{groupSellerId:key.sellerId,userId:key.userId},orderBy:{createdAt:"desc"},take:100,
+  const [found,count]=await Promise.all([
+    prisma.mallOrder.findMany({where:{groupSellerId:key.sellerId,userId:key.userId},orderBy:{createdAt:"desc"},take:limit+1,
       include:{items:{select:{productName:true,quantity:true}}}}),
     prisma.groupCartItem.count({where:key})
   ]);
+  const orders=found.slice(0,limit);
   const query=viewer.coupon?"&via=invite":"";
   const tabs=[{id:"orders",name:"구매 내역", icon:ReceiptText},{id:"shipping",name:"배송 조회",icon:PackageCheck},{id:"coupons",name:"쿠폰 내역",icon:Ticket}];
   const tab=tabs.find(t=>t.id===searchParams.tab)?.id || "orders";
@@ -52,6 +55,7 @@ export default async function Page({params,searchParams}:{params:{slug:string};s
         <div><strong>{MALL_ORDER_STATUS_LABEL[o.status]}</strong><p>{o.trackingNo ? [o.courier,o.trackingNo].filter(Boolean).join(" · ") : priceText(Number(o.finalAmount))}</p></div>
         <Link href={path+"/my/orders/"+o.id+(viewer.coupon?"?via=invite":"")}>주문 상세 →</Link>
       </article>)}
+      <ShowMore more={found.length>limit} limit={limit} params={{tab,via:viewer.coupon?"invite":undefined}}/>
     </section>}
   </main><StoreFooter seller={store.seller}/></>;
 }

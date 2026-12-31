@@ -6,6 +6,7 @@
 //    출금 신청 줄은 memo 앞에 [출금신청] 표시. 최고관리자가 '파트너·에이전시 출금 요청'에서 지급 완료/반려.
 //  - 신청 중인 건이 있으면 새로 신청할 수 없다(한 번에 1건).
 // 서버 전용.
+import { transactionWithRetry } from "@/lib/txRetry";
 import { prisma } from "@/lib/prisma";
 import { isReadonlyPreview } from "@/lib/hq/readonly";
 import { getMiddleSettleDays } from "@/lib/settings";
@@ -62,7 +63,7 @@ export async function partnerPayoutState(middleAdminId: string, db: Db = prisma)
 export async function withPartnerPayoutBalance<T>(middleAdminId: string, db: Db, reserve: (tx: Db, available: number) => Promise<T>): Promise<T> {
   const [fees, settleDays] = await Promise.all([getPlatformFees(), getMiddleSettleDays()]);
   const summary = await getRecipientSettlementSummary({ role: "MIDDLE_ADMIN", recipientId: middleAdminId, fees, settleDays });
-  return db.$transaction(async (tx: Db) => {
+  return transactionWithRetry(db, async (tx: Db) => {
     await tx.$queryRaw`SELECT id FROM middle_admin_profiles WHERE id = ${middleAdminId} FOR UPDATE`;
     const paid = await getSupplierPaidAmounts("MIDDLE_ADMIN", middleAdminId, tx);
     return reserve(tx, Math.max(0, summary.availableTotal - paid.reserved - paid.inProgress));
@@ -129,7 +130,7 @@ export async function decidePartnerPayout(raw: { id?: unknown; action?: unknown;
   if (!id || !action) throw new PartnerPayoutError("요청이 올바르지 않아요.");
   const reason = typeof raw.reason === "string" ? raw.reason.trim().slice(0, 300) : "";
   if (action === "REJECTED" && !reason) throw new PartnerPayoutError("반려 사유를 입력해 주세요.");
-  return db.$transaction(async (tx: Db) => {
+  return transactionWithRetry(db, async (tx: Db) => {
     const row = await tx.middleManagerSettlement.findUnique({ where: { id }, include: { middleAdmin: { select: { userId: true } } } });
     if (!row || !String(row.memo ?? "").startsWith(PARTNER_PAYOUT_MARK)) throw new PartnerPayoutError("출금 신청을 찾을 수 없어요.", 404);
     const r = await tx.middleManagerSettlement.updateMany({

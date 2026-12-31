@@ -1,3 +1,4 @@
+import { firstParams } from "@/lib/firstParams";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -8,6 +9,7 @@ import { serializeOrder } from "@/lib/mall/orderView";
 import OrderDetailView from "@/components/mall/OrderDetailView";
 import { StoreFooter, StoreHeader } from "@/components/klivebox/GroupStoreChrome";
 export default async function Page({params,searchParams}:{params:{slug:string;id:string};searchParams:{via?:string;paid?:string;payFail?:string}}) {
+  searchParams = firstParams(searchParams);
   const store=await publicStore(params.slug);
   if(!store) notFound();
   const via=searchParams.via==="invite";

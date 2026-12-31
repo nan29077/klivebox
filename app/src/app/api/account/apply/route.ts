@@ -1,4 +1,5 @@
 // 인플루언서·바이어(브랜드사) 가입 신청 (2026-11-22, 2026-11-23) — GET 내 신청 상태 / POST 신청·다시 신청
+import { transactionWithRetry } from "@/lib/txRetry";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -52,7 +53,7 @@ export async function POST(req: NextRequest) {
     if (st.app?.status === "PENDING") throw new ApplyError("이미 가입 신청이 접수되어 승인을 기다리고 있어요.", 409);
     const input = validateApplication(await req.json().catch(() => ({})));
     const userId = session.user.id;
-    const app = await prisma.$transaction(async (tx) => {
+    const app = await transactionWithRetry(prisma, async (tx) => {
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
       return submitApplication(tx, userId, input);
     });

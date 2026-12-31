@@ -41,6 +41,11 @@ export async function PATCH(req: NextRequest) {
 
   if (typeof body.phone === "string") {
     const phone = body.phone.trim();
+    // 기존에 저장된 번호를 그대로 두고 닉네임만 바꾸는 경우는 막지 않는다
+    if (phone && !/^\d{9,15}$/.test(phone.replace(/[\s()+.-]/g, ""))) {
+      const current = await prisma.user.findUnique({ where: { id: session.user.id }, select: { phone: true } });
+      if ((current?.phone ?? "") !== phone) return NextResponse.json({ error: "연락처를 확인해 주세요. (예: 010-1234-5678)" }, { status: 400 });
+    }
     data.phone = phone.length === 0 ? null : phone;
   }
 

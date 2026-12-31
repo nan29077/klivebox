@@ -23,7 +23,8 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ ready: true, products: await listChannelProducts(host.hostType, host.hostId, (url.searchParams.get("q") || "").trim()) });
     }
     if (url.searchParams.get("orders")) {
-      const slot = Math.floor(Number(url.searchParams.get("slot") || 0)) || null;
+      const rawSlot = Math.floor(Number(url.searchParams.get("slot") || 0));
+      const slot = rawSlot >= 1 && rawSlot <= 100 ? rawSlot : null;
       return NextResponse.json({ ready: true, orders: await listChannelOrders(host.hostType, host.hostId, { slotNo: slot }) });
     }
     const [settings, allSlots, sellers] = await Promise.all([getHostSettings(host.hostType, host.hostId), ensureSlots(host.hostType, host.hostId), listHostSellers(host.hostType, host.hostId)]);

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { isOwnUploadUrl } from "@/lib/ownUploadUrl";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { transactionWithRetry } from "@/lib/txRetry";
 
 export const dynamic = "force-dynamic";
 
@@ -88,21 +89,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "상품이 더 이상 판매되지 않아 리뷰를 쓸 수 없어요." }, { status: 404 });
   }
 
-  const existing = await prisma.review.findFirst({ where: { userId, productId }, select: { id: true } });
-  if (existing) {
+  // 두 번 눌러도 하나만 저장되게 회원 줄을 잠그고 확인한다
+  const review = await transactionWithRetry(prisma, async (tx) => {
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+    if (await tx.review.findFirst({ where: { userId, productId }, select: { id: true } })) return null;
+    return tx.review.create({
+      data: { userId, productId, rating, content, images: images.length ? JSON.stringify(images) : null },
+      select: { id: true },
+    });
+  });
+  if (!review) {
     return NextResponse.json({ error: "이미 이 상품의 리뷰를 쓰셨어요. 내 리뷰에서 확인할 수 있어요." }, { status: 409 });
   }
-
-  const review = await prisma.review.create({
-    data: {
-      userId,
-      productId,
-      rating,
-      content,
-      images: images.length ? JSON.stringify(images) : null,
-    },
-    select: { id: true },
-  });
 
   return NextResponse.json({ ok: true, id: review.id });
 }

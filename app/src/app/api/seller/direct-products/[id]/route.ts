@@ -71,6 +71,6 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
   const owned = await getOwnedProduct(session.user!.id, id);
   if ("error" in owned) return NextResponse.json({ error: owned.error }, { status: owned.status });
 
-  await prisma.directProduct.delete({ where: { id } });
+  await prisma.directProduct.deleteMany({ where: { id } });
   return NextResponse.json({ success: true });
 }

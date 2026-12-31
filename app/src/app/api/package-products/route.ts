@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { packagePriceOf, packageStockOf, packageTextProblem, readPackageItems } from "@/lib/packageInput";
 import { influencerApiBlock } from "@/lib/influencerApiGuard";
 import { partnerPendingResponse } from "@/lib/partnerSignup";
 
@@ -102,31 +103,27 @@ export async function POST(request: Request) {
   }
 
   try {
-    const body = await request.json();
+    const body = (await request.json().catch(() => null)) ?? {};
     const { name, description, imageUrl, packagePrice, stock, items } = body;
 
     if (!name || !packagePrice) {
       return NextResponse.json({ error: "패키지명과 판매가는 필수입니다." }, { status: 400 });
     }
 
-    const parsedPrice = parseFloat(packagePrice);
-    if (isNaN(parsedPrice) || parsedPrice <= 0) {
+    const parsedPrice = packagePriceOf(packagePrice);
+    if (parsedPrice === null) {
       return NextResponse.json({ error: "유효한 패키지 판매가를 입력해주세요." }, { status: 400 });
     }
 
-    if (!items || !Array.isArray(items) || items.length < 2) {
-      return NextResponse.json({ error: "구성 상품은 최소 2개 이상 선택해야 합니다." }, { status: 400 });
+    const parsedStock = packageStockOf(stock);
+    if (parsedStock === null) {
+      return NextResponse.json({ error: "재고는 0 이상의 숫자로 입력해 주세요." }, { status: 400 });
     }
+    const textProblem = packageTextProblem({ name, description, imageUrl });
+    if (textProblem) return NextResponse.json({ error: textProblem }, { status: 400 });
 
-    // 구성 상품 유효성 검증 (존재하지 않는 productId로 인한 FK 오류 방지)
-    const productIds = items.map((item: { productId: string }) => item.productId).filter(Boolean);
-    if (productIds.length !== items.length) {
-      return NextResponse.json({ error: "구성 상품 정보가 올바르지 않습니다." }, { status: 400 });
-    }
-    const existingCount = await prisma.product.count({ where: { id: { in: productIds } } });
-    if (existingCount !== new Set(productIds).size) {
-      return NextResponse.json({ error: "존재하지 않는 상품이 포함되어 있습니다. 구성 상품을 다시 선택해주세요." }, { status: 400 });
-    }
+    const checked = await readPackageItems(items);
+    if ("error" in checked) return NextResponse.json({ error: checked.error }, { status: 400 });
 
     // SUPER_ADMIN은 즉시 승인, 나머지는 PENDING
     const status = role === "SUPER_ADMIN" ? "APPROVED" : "PENDING";
@@ -137,16 +134,12 @@ export async function POST(request: Request) {
         description,
         imageUrl,
         packagePrice: parsedPrice,
-        stock: parseInt(stock) || 0,
+        stock: parsedStock,
         status,
         creatorId: userId,
         creatorRole: role,
         items: {
-          create: items.map((item: { productId: string; unitPrice: number; quantity?: number }) => ({
-            productId: item.productId,
-            unitPrice: Number(item.unitPrice) || 0,
-            quantity: item.quantity || 1,
-          })),
+          create: checked.items,
         },
       },
       include: {

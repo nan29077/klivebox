@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { isAvatarUrl } from "@/lib/avatarUrl";
 
 export const dynamic = "force-dynamic";
 
@@ -12,8 +13,8 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "로그인 필요" }, { status: 401 });
   }
 
-  const { avatar } = await req.json();
-  if (!avatar || typeof avatar !== "string") {
+  const { avatar } = (await req.json().catch(() => null)) ?? {};
+  if (!isAvatarUrl(avatar)) {
     return NextResponse.json({ error: "올바른 이미지 URL이 필요합니다" }, { status: 400 });
   }
 

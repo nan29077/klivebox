@@ -1,3 +1,4 @@
+import { clientIp } from "@/lib/simpleRateLimit";
 import { notifyAdmins } from "@/lib/notifications";
 import { NextRequest, NextResponse } from "next/server";
 import {
@@ -89,9 +90,7 @@ export async function POST(req: NextRequest) {
         { status: 400 },
       );
     const key = hash(
-      (req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-        req.headers.get("x-real-ip") ||
-        "unknown") + checked.value.email,
+      (clientIp(req) ?? "unknown") + checked.value.email,
     );
     const now = Date.now(),
       recent = (hits.get(key) || []).filter((t) => now - t < 10 * 60 * 1000);

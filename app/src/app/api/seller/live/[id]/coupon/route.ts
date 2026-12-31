@@ -154,6 +154,6 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
   if (coupon.issuedCount > 0 || claimed > 0) {
     return NextResponse.json({ error: "받은 사람이 있는 쿠폰은 지울 수 없어요. '종료'를 누르면 더 받지 못하게 돼요." }, { status: 400 });
   }
-  await prisma.liveCoupon.delete({ where: { id: coupon.id } });
+  await prisma.liveCoupon.deleteMany({ where: { id: coupon.id } });
   return NextResponse.json({ success: true });
 }

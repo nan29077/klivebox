@@ -6,6 +6,7 @@
 //  · 이미 출금한 뒤 반품되면 그 적립이 '취소'로 바뀌어 확정 적립에서 빠지므로, 다음 출금 가능 금액에서 자동으로 차감된다.
 //  · 결과가 마이너스면 0으로 보여 주고(차감 예정 금액은 따로 표시), 다음 적립으로 메운다.
 // 수수료·원천징수는 K 라이브 박스 셀러 출금과 같은 규칙(lib/payout.ts calcPayoutBreakdown, 설정 payoutFeeRate)을 쓴다.
+import { transactionWithRetry } from "@/lib/txRetry";
 import { prisma } from "@/lib/prisma";
 import { calcPayoutBreakdown } from "@/lib/payout";
 import { getPayoutFeeRate } from "@/lib/settings";
@@ -124,7 +125,7 @@ export async function requestMallPayout(user: { id: string }, input: MallPayoutI
   const feeRate = await getPayoutFeeRate();
   const br = calcPayoutBreakdown(amount, feeRate, isBusiness);
   if (br.actualPayoutAmount <= 0) throw new MallError("수수료·세금을 빼면 받을 금액이 없어요. 금액을 늘려 주세요.");
-  return prisma.$transaction(async (tx) => {
+  return transactionWithRetry(prisma, async (tx) => {
     await tx.$queryRaw`SELECT id FROM seller_profiles WHERE id = ${seller.id} FOR UPDATE`;
     const bal = await mallSellerBalance(tx, seller.id);
     if (amount > bal.withdrawable) throw new MallError(`출금 가능 금액(${won(bal.withdrawable)}원)을 넘었어요.`);
@@ -170,7 +171,7 @@ export async function processMallPayout(adminId: string, id: string, action: str
   const p = await (prisma as Db).mallPayoutRequest.findUnique({ where: { id } });
   if (!p) throw new MallError("출금 신청을 찾을 수 없습니다.", 404);
   const status = TO[action as keyof typeof TO];
-  await prisma.$transaction(async (tx) => {
+  await transactionWithRetry(prisma, async (tx) => {
     await tx.$queryRaw`SELECT id FROM seller_profiles WHERE id = ${p.sellerId} FOR UPDATE`;
     const requests = (tx as Db).mallPayoutRequest;
     const current = await requests.findUnique({ where: { id } });

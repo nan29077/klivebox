@@ -38,6 +38,9 @@ export async function POST(req: NextRequest) {
   if (!title || !content) {
     return NextResponse.json({ error: "제목과 내용을 입력해주세요." }, { status: 400 });
   }
+  if (title.length > 191 || content.length > 10_000) {
+    return NextResponse.json({ error: "제목은 191자, 내용은 10,000자까지 쓸 수 있어요." }, { status: 400 });
+  }
   const notice = await prisma.liveChannelNotice.create({
     data: { sellerId: seller!.id, title, content, isPinned: !!body.isPinned },
   });
@@ -54,6 +57,6 @@ export async function DELETE(req: NextRequest) {
   if (!notice || notice.sellerId !== seller!.id) {
     return NextResponse.json({ error: "권한 없음" }, { status: 403 });
   }
-  await prisma.liveChannelNotice.delete({ where: { id } });
+  await prisma.liveChannelNotice.deleteMany({ where: { id } });
   return NextResponse.json({ success: true });
 }

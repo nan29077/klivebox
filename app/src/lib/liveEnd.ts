@@ -1,3 +1,4 @@
+import { transactionWithRetry } from "@/lib/txRetry";
 import { clearRoomEffect } from "@/lib/live/roomEffectServer";
 import {notifyShow} from "@/lib/klive/events";
 import { prisma } from "@/lib/prisma";
@@ -43,7 +44,7 @@ export function afterLiveEnd(live: { id: string; platform: string | null }) {
 
 /** 진행 중인 방송 하나를 끝낸다. 이미 끝났거나 상태가 바뀌었으면 null. */
 export async function endRunningLive(liveId: string, sellerId: string) {
-  const live = await prisma.$transaction(async tx => {
+  const live = await transactionWithRetry(prisma, async tx => {
     if (await lockLiveProducts(tx, liveId, sellerId) !== "LIVE") return null;
     const before = await tx.liveStream.findUniqueOrThrow({ where: { id: liveId }, select: endFields });
     return tx.liveStream.update({ where: { id: liveId }, data: endedData(before) });

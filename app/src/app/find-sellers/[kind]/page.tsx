@@ -1,3 +1,4 @@
+import { firstParams } from "@/lib/firstParams";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -17,6 +18,7 @@ export function generateMetadata({params}:{params:Params}):Metadata {
 }
 
 export default async function Page({params,searchParams}:{params:Params;searchParams:{q?:string;on?:string;page?:string}}) {
+  searchParams = firstParams(searchParams);
   if (params.kind!=="live" && params.kind!=="group") notFound();
   const isGroup=params.kind==="group";
   const title=kinds[params.kind];

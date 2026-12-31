@@ -1,3 +1,4 @@
+import { firstParams } from "@/lib/firstParams";
 import { notFound, redirect } from "next/navigation";
 import { schemas } from "@/lib/hq/config";
 import { isLocalPreview } from "@/lib/hq/settings";
@@ -8,6 +9,7 @@ export default function LogoPreview({
 }: {
   searchParams: { design?: string };
 }) {
+  searchParams = firstParams(searchParams);
   if (!isLocalPreview()) notFound();
   const design = schemas.design.safeParse(searchParams.design ?? "A");
   if (!design.success) notFound();

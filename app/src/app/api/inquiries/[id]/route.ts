@@ -1,3 +1,4 @@
+import { transactionWithRetry } from "@/lib/txRetry";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -27,7 +28,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   }
 
   try {
-    const result = await prisma.$transaction(async (tx) => {
+    const result = await transactionWithRetry(prisma, async (tx) => {
       const cur = await tx.inquiry.findUnique({ where: { id: params.id }, select: { id: true, status: true } });
       if (!cur) return null;
       const statusChanged = !!nextStatus && nextStatus !== cur.status;

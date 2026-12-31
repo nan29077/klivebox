@@ -1,3 +1,4 @@
+import { transactionWithRetry } from "@/lib/txRetry";
 import { NextResponse } from "next/server";
 import { roomAuth as auth } from "@/lib/live/hostRoom";
 import { prisma } from "@/lib/prisma";
@@ -112,7 +113,7 @@ export async function POST(
       }
     }
 
-    const changed = await prisma.$transaction(async (tx) => {
+    const changed = await transactionWithRetry(prisma, async (tx) => {
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`;
       const current = await tx.order.findUnique({ where: { id: orderId }, select: { paymentStatus: true, cancelStatus: true, deliveryStatus: true, pgAuthData: true } });
       if (!current || current.paymentStatus !== "COMPLETED" || current.cancelStatus) return false;

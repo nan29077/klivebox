@@ -13,6 +13,7 @@ export async function PUT(request: Request, { params }: { params: { id: string }
   if (isNaN(id)) return NextResponse.json({ error: "잘못된 ID입니다." }, { status: 400 });
 
   const { title, imageUrl, linkUrl, isActive, order } = await request.json();
+  if (typeof title === "string" && title.length > 191) return NextResponse.json({ error: "제목은 191자까지 쓸 수 있어요." }, { status: 400 });
   const popup = await prisma.popup.update({
     where: { id },
     data: {
@@ -22,7 +23,8 @@ export async function PUT(request: Request, { params }: { params: { id: string }
       ...(isActive !== undefined && { isActive }),
       ...(order !== undefined && { order }),
     },
-  });
+  }).catch((e) => { if (e?.code === "P2025") return null; throw e; });
+  if (!popup) return NextResponse.json({ error: "이미 삭제된 팝업이에요. 새로고침해 주세요." }, { status: 404 });
   return NextResponse.json(popup);
 }
 
@@ -36,6 +38,6 @@ export async function DELETE(_: Request, { params }: { params: { id: string } })
   const id = parseInt(params.id);
   if (isNaN(id)) return NextResponse.json({ error: "잘못된 ID입니다." }, { status: 400 });
 
-  await prisma.popup.delete({ where: { id } });
+  await prisma.popup.deleteMany({ where: { id } });
   return NextResponse.json({ success: true });
 }

@@ -24,7 +24,8 @@ export async function POST(request: Request) {
     where: { id: userId },
     data: { isActive },
     select: { id: true, isActive: true },
-  });
+  }).catch((e) => { if (e?.code === "P2025") return null; throw e; });
+  if (!user) return NextResponse.json({ error: "회원을 찾을 수 없습니다." }, { status: 404 });
 
   // 2026-12-03: 정지·해제를 로그인 상태 확인에 바로 반영(lib/sessionGuard.ts)
   forgetAccountState(userId);

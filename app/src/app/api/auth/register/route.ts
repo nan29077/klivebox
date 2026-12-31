@@ -1,3 +1,4 @@
+import { transactionWithRetry } from "@/lib/txRetry";
 import { writeAdminNotifications } from "@/lib/notifications";
 import { findDesign, storeDesigns } from "@/lib/klivebox/storefront";
 import { groupCoupon } from "@/lib/klivebox/accounts";
@@ -130,7 +131,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 1) User 생성
-    const createUser = (slug: string) => prisma.$transaction(async (tx) => {
+    const createUser = (slug: string) => transactionWithRetry(prisma, async (tx) => {
       const user = await tx.user.create({
         data: {
           name: nameTrimmed,

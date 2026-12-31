@@ -2,6 +2,7 @@ import { ORDER_BUSY_MESSAGE, isDbBusy, transactionWithRetry } from "@/lib/txRetr
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { PACKAGE_MAX_AMOUNT } from "@/lib/packageInput";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "로그인이 필요합니다." }, { status: 401 });
   }
 
-  const body = await request.json();
+  const body = (await request.json().catch(() => null)) ?? {};
   const { packageId, quantity, buyerName, buyerPhone, buyerAddress, buyerMemo } = body;
 
   if (!packageId || !quantity) {
@@ -27,6 +28,13 @@ export async function POST(request: Request) {
 
   if (![buyerName, buyerPhone, buyerAddress].every((v) => typeof v === "string" && v.trim())) {
     return NextResponse.json({ error: "받는 분, 연락처, 주소를 입력해 주세요." }, { status: 400 });
+  }
+
+  if (buyerName.length > 50 || buyerPhone.length > 30 || buyerAddress.length > 500 || (buyerMemo != null && (typeof buyerMemo !== "string" || buyerMemo.length > 190))) {
+    return NextResponse.json({ error: "배송 정보가 너무 길어요. 짧게 줄여 주세요." }, { status: 400 });
+  }
+  if (!/^\d{9,15}$/.test(buyerPhone.replace(/[\s()+.-]/g, ""))) {
+    return NextResponse.json({ error: "연락처를 확인해 주세요." }, { status: 400 });
   }
 
   const pkg = await prisma.packageProduct.findUnique({
@@ -57,6 +65,10 @@ export async function POST(request: Request) {
 
   if (pkg.stock < quantity) {
     return NextResponse.json({ error: "재고가 부족합니다." }, { status: 400 });
+  }
+
+  if (Number(pkg.packagePrice) * quantity > PACKAGE_MAX_AMOUNT) {
+    return NextResponse.json({ error: "한 번에 주문할 수 있는 금액을 넘었어요. 수량을 나눠 주문해 주세요." }, { status: 400 });
   }
 
   // 주문 생성 및 발주서 자동 생성 (트랜잭션)
@@ -105,7 +117,7 @@ export async function POST(request: Request) {
           recipientType: "BRAND",
           productId: item.product.id,
           productName: item.product.name,
-          amount: Number(item.unitPrice) * quantity,
+          amount: Math.min(PACKAGE_MAX_AMOUNT, Number(item.unitPrice) * item.quantity * quantity), // 구성품이 2개씩 들어가면 그만큼
           status: "PENDING",
         });
       }

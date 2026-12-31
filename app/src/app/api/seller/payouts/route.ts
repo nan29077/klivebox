@@ -1,3 +1,4 @@
+import { transactionWithRetry } from "@/lib/txRetry";
 import { NextResponse } from "next/server";
 import { normalizeResidentNo, saveSellerResidentNo } from "@/lib/residentNo";
 import { auth } from "@/lib/auth";
@@ -123,7 +124,7 @@ export async function POST(request: Request) {
     const EXCEEDS = "PAYOUT_EXCEEDS_AVAILABLE";
     let payout;
     try {
-      payout = await prisma.$transaction(async (tx) => {
+      payout = await transactionWithRetry(prisma, async (tx) => {
         await tx.$queryRaw`SELECT id FROM seller_profiles WHERE id = ${seller.id} FOR UPDATE`;
 
         const activePayouts = await tx.payoutRequest.findMany({

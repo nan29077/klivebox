@@ -1,3 +1,4 @@
+import { transactionWithRetry } from "@/lib/txRetry";
 import { buyerCancelRequestFrom, readOrderPaymentData } from "@/lib/orderCancelData";
 // 구매자 취소·반품 요청 (2026-12-07 점검 보완)
 //
@@ -24,7 +25,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
     const body = (await request.json().catch(() => ({}))) as { reason?: unknown };
     const reason = String(body?.reason ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
 
-    return await prisma.$transaction(async (tx) => {
+    return await transactionWithRetry(prisma, async (tx) => {
       // 같은 주문의 재시도와 중복 접수를 직렬화한다. 관리자와 셀러 알림은 함께 저장한다.
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${id} FOR UPDATE`;
       const order = await tx.order.findUnique({

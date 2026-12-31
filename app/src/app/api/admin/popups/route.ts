@@ -23,6 +23,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "제목과 이미지 URL은 필수입니다." }, { status: 400 });
   }
 
+  if (typeof title === "string" && title.length > 191) return NextResponse.json({ error: "제목은 191자까지 쓸 수 있어요." }, { status: 400 });
+
   const popup = await prisma.popup.create({
     data: { title, imageUrl, linkUrl: linkUrl || null, isActive: isActive ?? true, order: order ?? 0 },
   });

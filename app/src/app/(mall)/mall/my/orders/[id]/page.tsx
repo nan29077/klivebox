@@ -1,3 +1,4 @@
+import { firstParams } from "@/lib/firstParams";
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
 import { ChevronLeft } from "lucide-react";
@@ -10,6 +11,7 @@ import { serializeOrder } from "@/lib/mall/orderView";
 export const dynamic = "force-dynamic";
 
 export default async function MallOrderDetail({ params, searchParams }: { params: { id: string }; searchParams: { paid?: string; payFail?: string } }) {
+  searchParams = firstParams(searchParams);
   const user = await getSessionUser();
   if (!user) redirect(`/mall/login?callbackUrl=/mall/my/orders/${params.id}`);
   let view;

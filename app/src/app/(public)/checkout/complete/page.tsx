@@ -1,3 +1,4 @@
+import { firstParams } from "@/lib/firstParams";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -14,6 +15,7 @@ export default async function CheckoutCompletePage({
 }: {
   searchParams: { orderId?: string; status?: string; msg?: string };
 }) {
+  searchParams = firstParams(searchParams);
   const session = await auth();
 
   const { orderId, status, msg } = searchParams;

@@ -1,3 +1,4 @@
+import { firstParams } from "@/lib/firstParams";
 import Link from "next/link";
 import { ChevronRight, Home, LockKeyhole, SearchX } from "lucide-react";
 import ProductCard from "@/components/mall/ProductCard";
@@ -20,6 +21,7 @@ export default async function MallProducts({
 }: {
   searchParams: Record<string, string | undefined>;
 }) {
+  searchParams = firstParams(searchParams);
   const cat = searchParams.cat || "",
     q = (searchParams.q || "").slice(0, 50),
     sort = searchParams.sort || "";

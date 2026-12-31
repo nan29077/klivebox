@@ -39,7 +39,7 @@ export async function DELETE(req: NextRequest, { params }: Ctx) {
     const owner = await studioOwner(req);
     readOnlyGuard(await shortformDemo());
     await loadOwnedShortForm(params.id, owner);
-    await prisma.shortForm.delete({ where: { id: params.id } });
+    await prisma.shortForm.deleteMany({ where: { id: params.id } });
     await prisma.shortFormStatDaily.deleteMany({ where: { shortFormId: params.id } });
     await prisma.shortFormLike.deleteMany({ where: { shortFormId: params.id } });
     return NextResponse.json({ ok: true });

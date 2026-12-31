@@ -1,3 +1,4 @@
+import { transactionWithRetry } from "@/lib/txRetry";
 import { NextRequest,NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { confirmOrder,markOrderPaid } from "@/lib/mall/core";
@@ -27,7 +28,7 @@ export async function applyBuyerCsRequest(req:NextRequest,userId:string,order:{i
   if (content.length<5) return NextResponse.json({error:"내용을 5자 이상 적어 주세요."},{status:400});
   const open=order ? await prisma.mallCsRequest.count({where:{orderId:order.id,status:{in:["RECEIVED","REQUESTED"]}}}) : 0;
   if(open>=3) return NextResponse.json({error:"처리 중인 요청이 있어요. 답변 후 다시 요청해 주세요."},{status:409});
-  const result=await prisma.$transaction(async tx=>{
+  const result=await transactionWithRetry(prisma, async tx=>{
     const created=await tx.mallCsRequest.create({data:{orderId:order?.id ?? null,userId,type,
       title:String(body.title ?? "").trim().slice(0,100) || (order?.orderNumber ?? "일반")+" 요청",content}});
     await writeAdminNotifications(tx,{title:"몰 CS 요청",message:(order?"주문 "+order.orderNumber+" ":"")+"고객 요청이 들어왔어요.",type:"system",linkUrl:"/admin/mall?tab=cs"});

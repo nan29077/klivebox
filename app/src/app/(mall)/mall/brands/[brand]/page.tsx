@@ -1,3 +1,4 @@
+import { firstParams } from "@/lib/firstParams";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -36,6 +37,7 @@ export default async function MallBrandPage({
   params: { brand: string };
   searchParams: Record<string, string | undefined>;
 }) {
+  searchParams = firstParams(searchParams);
   const name = decode(params.brand);
   const sort = BRAND_SORTS.some((s) => s.key === searchParams.sort) ? (searchParams.sort ?? "") : "";
   const cat = (searchParams.cat ?? "").slice(0, 40);

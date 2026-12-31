@@ -1,3 +1,4 @@
+import { transactionWithRetry } from "@/lib/txRetry";
 import { invalidateHotCache } from "@/lib/hotCache";
 import {notifyShow} from "@/lib/klive/events";
 import { prisma } from "@/lib/prisma";
@@ -93,7 +94,7 @@ export async function sendChatEffect(
   const key = effectKey(liveId);
   // 줄이 없으면 먼저 만든다. 두 곳에서 동시에 만들어도 한쪽은 조용히 넘어간다(INSERT IGNORE, 2026-12-17)
   await prisma.$executeRaw`INSERT IGNORE INTO settings (\`key\`, value, updatedAt) VALUES (${key}, '[]', NOW(3))`;
-  const result = await prisma.$transaction(async tx => {
+  const result = await transactionWithRetry(prisma, async tx => {
     const [row] = await tx.$queryRaw<{ value: string }[]>`SELECT value FROM settings WHERE \`key\` = ${key} FOR UPDATE`;
     const now = Date.now();
     const list = parseEffects(row?.value, now);
@@ -116,7 +117,7 @@ export async function sendChatEffect(
 /** 진행 중인 카운트다운을 멈춘다. 멈춘 기록을 남겨 다른 서버의 시청 화면에서도 사라지게 한다. */
 export async function cancelCountdown(liveId: string): Promise<LiveChatEffectEvent | null> {
   const key = effectKey(liveId);
-  const cancelled = await prisma.$transaction(async tx => {
+  const cancelled = await transactionWithRetry(prisma, async tx => {
     const [row] = await tx.$queryRaw<{ value: string }[]>`SELECT value FROM settings WHERE \`key\` = ${key} FOR UPDATE`;
     const now = Date.now();
     const list = parseEffects(row?.value, now);

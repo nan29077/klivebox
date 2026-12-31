@@ -1,3 +1,4 @@
+import { transactionWithRetry } from "@/lib/txRetry";
 import { withdrawnEmail } from "@/lib/buyerWithdrawal";
 // 셀러 구독 (2026-11-23)
 // - 회원 1명당 구독 셀러는 1명. 구독 셀러가 곧 폐쇄몰 캡틴(레퍼러 적립을 받는 셀러)이다.
@@ -140,7 +141,7 @@ export async function subscribeSeller(
   }
   if (!input.force) await assertCanSubscribe(db, input.userId);
   try {
-    return await db.$transaction(async (tx) => {
+    return await transactionWithRetry(db, async (tx) => {
       const cur = await getMySubscription(tx, input.userId);
       if (cur && cur.sellerId === input.sellerId) {
         if (cur.derived) await writeRow(tx, input.userId, null, input.sellerId, "MIGRATE", input.actorUserId);

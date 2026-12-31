@@ -41,7 +41,7 @@ export async function POST(
     });
 
     if (existing) {
-      await prisma.sellerFollower.delete({ where: { id: existing.id } });
+      await prisma.sellerFollower.deleteMany({ where: { id: existing.id } });
       await syncSellerFanCount(live.sellerId);
       return NextResponse.json({ following: false });
     }

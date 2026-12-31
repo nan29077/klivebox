@@ -1,3 +1,4 @@
+import { transactionWithRetry } from "@/lib/txRetry";
 import { manageProduct } from "@/lib/live/manageProduct";
 import { createSellerLive, updateSellerLiveProducts, parseKstDateTime, scheduledInPast, YOUTUBE_RTMP_URL } from "@/lib/live/manage";
 import {viewerPurchases} from "@/lib/purchaseOverlay";
@@ -490,7 +491,7 @@ async function handlePost(req: NextRequest) {
     // 2026-12-08 2차: 같은 셀러가 두 방송을 동시에 시작하지 못하게 — 진행 셀러(채널 방송) 또는 본인(개인 방송) 행을 잠그고 다시 확인한 뒤 시작
     const lockSellerId = (await appearanceOfLive(body.liveId)) ?? owned.sellerId!;
     // 같은 방송실과 진행 셀러를 고정 순서로 잠근다. 교체 대상은 사용자가 확인한 방송으로 제한한다.
-    const result = await prisma.$transaction(async tx => {
+    const result = await transactionWithRetry(prisma, async tx => {
       for (const id of Array.from(new Set([owned.sellerId!, lockSellerId])).sort()) {
         await tx.$queryRaw`SELECT id FROM seller_profiles WHERE id = ${id} FOR UPDATE`;
       }
@@ -516,7 +517,7 @@ async function handlePost(req: NextRequest) {
         where: { id: live.sellerId }, data: { isManualLive: false, purchaseOverlayResetAt: new Date() },
       });
       return { previous, live };
-    }, { timeout: 15000, maxWait: 10000 });
+    });
     if (!result.live) return NextResponse.json({ error: result.error }, { status: 409 });
     const { live, previous } = result;
     invalidateHotCache("live-room:" + live.sellerId);
@@ -566,7 +567,7 @@ async function handlePost(req: NextRequest) {
     if (owned.error) return owned.error;
     if (typeof body.visible !== "boolean") return NextResponse.json({ error: "노출 상태를 확인해 주세요." }, { status: 400 });
     const vis = body.visible;
-    const result = await prisma.$transaction(async tx => {
+    const result = await transactionWithRetry(prisma, async tx => {
       const status = await lockLiveProducts(tx, body.liveId, owned.sellerId!);
       if (status !== "LIVE" && status !== "SCHEDULED") return null;
       if (status === "LIVE" && !vis) await rememberFeatured(tx, body.liveId, String(body.productId ?? ""));
@@ -666,7 +667,7 @@ async function handlePost(req: NextRequest) {
     // 라이브 중 특정 상품 활성화/비활성화
     const owned = await requireLiveOwner(session.user!.id, session.user?.role, body.liveId);
     if (owned.error) return owned.error;
-    const result = await prisma.$transaction(async tx => {
+    const result = await transactionWithRetry(prisma, async tx => {
       const liveStreamId = body.liveId;
       const status = await lockLiveProducts(tx, liveStreamId, owned.sellerId!);
       if (status !== "LIVE") return NextResponse.json({ error: "진행 중인 방송에서만 소개할 수 있어요." }, { status: 409 });
@@ -848,8 +849,7 @@ async function handlePost(req: NextRequest) {
 
     // 쿠폰 발급 — 2026-12-09 수량 한정 쿠폰을 여러 명이 동시에 받으면 초과 발급되던 문제:
     // 남은 수량이 있을 때만 발급 수를 올리고(조건부 증가), 실패하면 소진으로 돌려보낸다. 같은 사람이 동시에 두 번 누르면 한 장만.
-    const claimResult = await prisma
-      .$transaction(async (tx) => {
+    const claimResult = await transactionWithRetry(prisma, async (tx) => {
         const bumped = await tx.liveCoupon.updateMany({
           where: { id: body.couponId, ...(coupon.maxCount !== null ? { issuedCount: { lt: coupon.maxCount } } : {}) },
           data: { issuedCount: { increment: 1 } },

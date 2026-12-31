@@ -9,7 +9,7 @@ import { AGENCY_LABEL, MALL_NAME, SELLER_SERVICE_NAME } from "@/lib/accountLabel
 
 const ACCENT = "#0050c8";
 const won = (v: number) => `${Math.round(v || 0).toLocaleString("ko-KR")}원`;
-const btn = "rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50";
+const btn = "flex-shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold disabled:opacity-50";
 // 저장·추가 버튼: 연한 톤(앱 버튼 색 통일 2026-11-24)
 const SOFT = "bg-[#e8f1ff] text-[#0050c8] ring-1 ring-inset ring-[#c9dcfb] hover:bg-[#d9e8ff]";
 const box = "rounded-2xl border border-gray-200 bg-white p-5";

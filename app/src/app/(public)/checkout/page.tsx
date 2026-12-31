@@ -1,3 +1,4 @@
+import { firstParams } from "@/lib/firstParams";
 import {lineStock, requested} from "@/lib/purchaseStock";
 import Link from "next/link";
 import { cartSessions, outsideLiveWindow } from "@/lib/cartLive";
@@ -34,6 +35,7 @@ export default async function CheckoutPage({
     cart?: string;
   };
 }) {
+  searchParams = firstParams(searchParams);
   // 비회원 주문 지원 — 세션이 없어도 진행하고, 클라이언트에 isGuest 로 전달한다.
   const session = await auth();
   const isGuest = !session;

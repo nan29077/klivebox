@@ -35,6 +35,6 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     return NextResponse.json({ error: "이미 승인된 상품은 신청 취소할 수 없습니다." }, { status: 400 });
   }
 
-  await prisma.sellerShopProduct.delete({ where: { id } });
+  await prisma.sellerShopProduct.deleteMany({ where: { id } });
   return NextResponse.json({ success: true });
 }

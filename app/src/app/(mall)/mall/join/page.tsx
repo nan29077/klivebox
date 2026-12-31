@@ -1,3 +1,4 @@
+import { firstParams } from "@/lib/firstParams";
 import { redirect } from "next/navigation";
 import JoinView from "@/components/mall/JoinView";
 import { getMallRates, getViewer } from "@/lib/mall/server";
@@ -11,6 +12,7 @@ export default async function MallJoin({
 }: {
   searchParams: { code?: string; next?: string };
 }) {
+  searchParams = firstParams(searchParams);
   const [viewer, rates] = await Promise.all([getViewer(), getMallRates()]);
   const m = viewer.member;
   // 이메일 가입 때 적은 휴대폰 번호를 문자 인증 칸에 미리 채운다(다시 입력하지 않게)

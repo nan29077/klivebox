@@ -1,3 +1,4 @@
+import { firstParams } from "@/lib/firstParams";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { getPlatformRevenue } from "@/lib/revenue";
@@ -10,6 +11,7 @@ export default async function AdminRevenuePage({
 }: {
   searchParams: { period?: string };
 }) {
+  searchParams = firstParams(searchParams);
   const session = await auth();
   if (session?.user?.role !== "SUPER_ADMIN") redirect("/");
 

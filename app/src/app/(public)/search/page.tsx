@@ -1,3 +1,4 @@
+import { firstParams } from "@/lib/firstParams";
 import BackLink from "@/components/shared/BackLink";
 import { publicProductScope } from "@/lib/partnerProducts";
 import { NO_IMAGE } from "@/lib/defaults";
@@ -33,6 +34,7 @@ export default async function SearchPage({
 }: {
   searchParams: { q?: string; category?: string; style?: string; sort?: string };
 }) {
+  searchParams = firstParams(searchParams);
   const { q, category, style, sort } = searchParams;
 
   // Build keyword filter combining q and style
@@ -116,7 +118,7 @@ export default async function SearchPage({
       </div>
 
       {/* Filter / Sort Bar */}
-      <div className="flex items-center justify-between px-4 py-2.5 border-b border-gray-50">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-4 py-2.5 border-b border-gray-50">
         <p className="text-xs text-gray-500">
           {title} <span className="text-gray-400">· {products.length}개</span>
         </p>
@@ -125,7 +127,7 @@ export default async function SearchPage({
             <Link
               key={opt.value}
               href={buildSortUrl(opt.value)}
-              className={`text-[11px] px-2 py-1 rounded-full transition-colors ${
+              className={`whitespace-nowrap text-[11px] px-2 py-1 rounded-full transition-colors ${
                 (sort || "popular") === opt.value
                   ? "bg-gray-900 text-white font-medium tone-on"
                   : "text-gray-400 hover:text-gray-600 hover:bg-gray-50"

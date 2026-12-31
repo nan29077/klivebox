@@ -1,3 +1,4 @@
+import { firstParams } from "@/lib/firstParams";
 import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import HostRoomWorkspace, { type RoomQuery } from "@/components/live/HostRoomWorkspace";
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic";
 
 // 파트너 — 라이브 커머스(파트너 채널 방송실) (K 라이브 박스 2026-12-08)
 export default async function MiddleLivePage({ searchParams }: { searchParams: RoomQuery }) {
+  searchParams = firstParams(searchParams);
   if (!PARTNER_SPLIT_ENABLED) notFound();
   const session = await auth();
   if (!session?.user || session.user.role !== "MIDDLE_ADMIN") redirect("/");

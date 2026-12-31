@@ -30,16 +30,21 @@ export async function PATCH(
     return NextResponse.json({ error: "권한이 없습니다." }, { status: 403 });
   }
 
-  const { status } = await request.json();
+  const { status } = (await request.json().catch(() => null)) ?? {};
   const validStatuses = ["PENDING", "CONFIRMED", "SHIPPED", "COMPLETED"];
   if (!validStatuses.includes(status)) {
     return NextResponse.json({ error: "유효하지 않은 상태입니다." }, { status: 400 });
   }
 
-  const updated = await prisma.packagePurchaseOrder.update({
-    where: { id: params.id },
+  // 확인과 저장 사이에 주문이 취소돼도 배송이 시작되지 않게 저장할 때 다시 확인한다
+  const changed = await prisma.packagePurchaseOrder.updateMany({
+    where: { id: params.id, packageOrderItem: { status: { not: "CANCELLED" } } },
     data: { status },
   });
+  if (changed.count !== 1) {
+    return NextResponse.json({ error: "취소된 주문의 발주서예요." }, { status: 409 });
+  }
+  const updated = await prisma.packagePurchaseOrder.findUniqueOrThrow({ where: { id: params.id } });
 
   return NextResponse.json({
     ...updated,

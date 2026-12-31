@@ -178,7 +178,7 @@ export async function DELETE(
     if (error) return error;
 
     // 이미 제출된 주문서에는 선택 당시의 스냅샷이 남으므로 과거 기록은 영향받지 않는다.
-    await prisma.sellerQuickProduct.delete({ where: { id } });
+    await prisma.sellerQuickProduct.deleteMany({ where: { id } });
     return NextResponse.json({ success: true });
   } catch (e: any) {
     console.error("[seller/quick-products DELETE]", e?.message || e);

@@ -1,3 +1,4 @@
+import { firstParams } from "@/lib/firstParams";
 import { redirect } from "next/navigation";
 import MallSignupView from "@/components/account/MallSignupView";
 import { getSessionUser } from "@/lib/mall/server";
@@ -7,6 +8,7 @@ export const dynamic = "force-dynamic";
 
 // 몰 이메일 회원가입 (2026-11-22): ?mode=buyer&code=XXX (구매자) / ?mode=account (인플루언서·바이어, &code=소속코드)
 export default async function MallSignup({ searchParams }: { searchParams: { mode?: string; code?: string } }) {
+  searchParams = firstParams(searchParams);
   const code = (searchParams.code ?? "").toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 40);
   const mode = searchParams.mode === "account" ? "account" : "buyer";
   const user = await getSessionUser();

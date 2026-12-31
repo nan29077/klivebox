@@ -1,3 +1,4 @@
+import { firstParams } from "@/lib/firstParams";
 import { brandIcons, brandTone } from "@/lib/klivebox/brand";
 import { notFound } from "next/navigation";
 import { auth } from "@/lib/auth";
@@ -15,6 +16,7 @@ export async function generateMetadata({ searchParams }: { searchParams: Record<
 }
 
 export default async function Page({searchParams}:{searchParams:Record<string,string|undefined>}) {
+  searchParams = firstParams(searchParams);
   const session=await auth();
   if(session?.user.role!=="SUPER_ADMIN" || session.user.mfaRequired) notFound();
   const concept=parseMainConcept(searchParams);

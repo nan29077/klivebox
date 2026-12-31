@@ -135,7 +135,7 @@ async function handleTick(req: NextRequest) {
           OR: [{ ytMessageId: null }, { NOT: { ytMessageId: { startsWith: FB_MESSAGE_PREFIX } } }],
         },
         orderBy: { createdAt: "asc" },
-        take: 100,
+        take: 500,
       });
 
   // ── Facebook 댓글 수집 (Facebook 방송일 때) — 늦게 저장된 댓글도 놓치지 않게 30초 넓게 읽고, 처리한 id 는 다시 쓰지 않는다.

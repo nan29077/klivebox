@@ -1,3 +1,4 @@
+import { firstParams } from "@/lib/firstParams";
 import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -31,6 +32,7 @@ export async function generateMetadata({params}:{params:{slug:string}}):Promise<
 export default async function Page({params,searchParams}:{
   params:{slug:string};searchParams:{via?:string;product?:string;error?:string;category?:string;q?:string}
 }) {
+  searchParams = firstParams(searchParams);
   const store=await publicStore(params.slug);
   if (!store) notFound();
   const path=shopPath(params.slug);

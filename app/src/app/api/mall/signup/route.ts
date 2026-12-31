@@ -1,6 +1,7 @@
 // 몰 이메일 회원가입 (2026-11-22) — 소셜 로그인 없이 이메일로만 가입한다.
 //  mode "buyer"   : 구매자. 쿠폰·추천 코드가 있어야만 가입된다(코드 없으면 초대 전용 안내). 가입 후 /mall/join 에서 휴대폰 확인 → 몰 회원 등록
 //  mode "account" : 인플루언서·바이어(브랜드사) 가입 신청(총판·파트너는 최고관리자가 직접 생성). 계정을 만들고 신청서를 함께 접수 → 최고관리자 승인 대기
+import { transactionWithRetry } from "@/lib/txRetry";
 import { NextRequest, NextResponse } from "next/server";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
@@ -51,7 +52,7 @@ export async function POST(req: NextRequest) {
       throw new ApplyError("이미 가입된 이메일이에요. 로그인해 주세요.", 409);
 
     const hash = await bcrypt.hash(password, 12);
-    await prisma.$transaction(async (tx: any) => {
+    await transactionWithRetry(prisma, async (tx: any) => {
       const user = await tx.user.create({
         data: { email, name, password: hash, role: "BUYER", phone, isActive: true },
         select: { id: true },

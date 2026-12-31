@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { packagePriceOf, packageStockOf, packageTextProblem, readPackageItems } from "@/lib/packageInput";
 
 export const dynamic = "force-dynamic";
 
@@ -89,7 +90,7 @@ export async function PATCH(
     return NextResponse.json({ error: "패키지 상품을 찾을 수 없습니다." }, { status: 404 });
   }
 
-  const body = await request.json();
+  const body = (await request.json().catch(() => null)) ?? {};
   const { action } = body;
 
   // 승인 / 거부 (SUPER_ADMIN 전용)
@@ -173,23 +174,29 @@ export async function PATCH(
 
   const { name, description, imageUrl, packagePrice, stock, items } = body;
 
+  const textProblem = packageTextProblem({ name, description, imageUrl });
+  if (textProblem) return NextResponse.json({ error: textProblem }, { status: 400 });
+
   const updateData: any = {};
   if (name !== undefined) updateData.name = name;
   if (description !== undefined) updateData.description = description;
   if (imageUrl !== undefined) updateData.imageUrl = imageUrl;
-  if (packagePrice !== undefined) updateData.packagePrice = parseFloat(packagePrice);
-  if (stock !== undefined) updateData.stock = parseInt(stock);
+  if (packagePrice !== undefined) {
+    const price = packagePriceOf(packagePrice);
+    if (price === null) return NextResponse.json({ error: "유효한 패키지 판매가를 입력해주세요." }, { status: 400 });
+    updateData.packagePrice = price;
+  }
+  if (stock !== undefined) {
+    const parsedStock = packageStockOf(stock);
+    if (parsedStock === null) return NextResponse.json({ error: "재고는 0 이상의 숫자로 입력해 주세요." }, { status: 400 });
+    updateData.stock = parsedStock;
+  }
 
-  // 구성 상품 업데이트 (삭제 후 재생성)
-  if (items && items.length >= 2) {
-    await prisma.packageItem.deleteMany({ where: { packageId: params.id } });
-    updateData.items = {
-      create: items.map((item: { productId: string; unitPrice: number; quantity?: number }) => ({
-        productId: item.productId,
-        unitPrice: item.unitPrice,
-        quantity: item.quantity || 1,
-      })),
-    };
+  // 구성 상품 바꾸기 — 지우기와 새로 넣기를 한 번에 저장한다(중간에 실패해도 기존 구성이 남는다)
+  if (items !== undefined && items !== null) {
+    const checked = await readPackageItems(items);
+    if ("error" in checked) return NextResponse.json({ error: checked.error }, { status: 400 });
+    updateData.items = { deleteMany: {}, create: checked.items };
   }
 
   const updated = await prisma.packageProduct.update({
@@ -241,7 +248,12 @@ export async function DELETE(
     return NextResponse.json({ error: "삭제 권한이 없습니다." }, { status: 403 });
   }
 
-  await prisma.packageProduct.delete({ where: { id: params.id } });
+  // 주문이 있는 패키지는 주문 기록 때문에 지울 수 없다
+  const ordered = await prisma.packageOrderItem.count({ where: { packageId: params.id } });
+  if (ordered > 0) {
+    return NextResponse.json({ error: `주문이 ${ordered}건 있는 패키지는 삭제할 수 없어요. 판매를 멈추려면 재고를 0으로 바꾸거나 최고관리자에게 승인 해제를 요청해 주세요.` }, { status: 409 });
+  }
+  await prisma.packageProduct.deleteMany({ where: { id: params.id } });
 
   return NextResponse.json({ ok: true });
 }

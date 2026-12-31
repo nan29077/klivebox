@@ -1,3 +1,4 @@
+import { firstParams } from "@/lib/firstParams";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { MallShortsFull } from "@/components/mall/MallShorts";
@@ -15,6 +16,7 @@ export default async function MallLivePage({
 }: {
   searchParams: { watch?: string; tab?: string };
 }) {
+  searchParams = firstParams(searchParams);
   // 숏폼 탭: 누구나 볼 수 있다(구매만 회원가). 라이브 전체 송출 화면과 달리 회원 제한 없음.
   if (searchParams.tab === "shorts") {
     const [shortFeed, v] = await Promise.all([getMallShortFeed(), getViewer()]);

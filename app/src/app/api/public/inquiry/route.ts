@@ -3,6 +3,7 @@ import { isReadonlyPreview } from "@/lib/hq/readonly";
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { lookupBlocked } from "@/lib/simpleRateLimit";
 import { cleanPagePath, cleanShopSlug } from "@/lib/inquirySource";
 import { randomUUID } from "node:crypto";
 import {
@@ -83,6 +84,8 @@ export async function POST(req: NextRequest) {
         { error: "올바른 이메일 형식이 아닙니다" },
         { status: 400 },
       );
+    const blocked = lookupBlocked(req, "public-inquiry", 5);
+    if (blocked) return NextResponse.json({ error: blocked }, { status: 429 });
     const session = await auth();
     const shop = await resolveShop(cleanShopSlug(body.shopSlug));
     const receipt = shop ? null : newInquiryReceipt();

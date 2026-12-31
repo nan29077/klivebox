@@ -1,3 +1,4 @@
+import { firstParams } from "@/lib/firstParams";
 import { Icon } from '@/components/shared/Icon';
 import { notFound } from "next/navigation";
 import Link from "next/link";
@@ -28,6 +29,7 @@ export default async function ContentPage({
 }: {
   searchParams: { category?: string; hashtag?: string };
 }) {
+  searchParams = firstParams(searchParams);
   const { brix: FEATURE_BRIX } = await getFeatureFlags();
   if (!FEATURE_BRIX) notFound();
 

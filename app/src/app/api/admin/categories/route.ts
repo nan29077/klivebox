@@ -73,9 +73,9 @@ export async function DELETE(req: NextRequest) {
   if (!id) return NextResponse.json({ error: "ID 필요" }, { status: 400 });
 
   try {
-    await prisma.category.delete({ where: { id } });
+    await prisma.category.deleteMany({ where: { id } });
     return NextResponse.json({ message: "삭제 완료" });
   } catch {
-    return NextResponse.json({ error: "삭제 실패 (연결된 상품이 있을 수 있음)" }, { status: 500 });
+    return NextResponse.json({ error: "이 카테고리에 연결된 상품이 있어 삭제할 수 없어요. 상품의 카테고리를 먼저 바꿔 주세요." }, { status: 409 });
   }
 }

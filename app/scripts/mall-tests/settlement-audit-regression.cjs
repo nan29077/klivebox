@@ -154,7 +154,7 @@ async function run() {
     $queryRaw: async () => [], mallPayoutRequest: requests,
     mallReward: { aggregate: async q => ({ _sum: { amount: q.where.status === "CONFIRMED" ? earned : 0 } }) },
   }) };
-  const payout = load("lib/mall/payout.ts", { "@/lib/prisma": { prisma: payoutDb }, "@/lib/payout": {}, "@/lib/settings": {},
+  const payout = load("lib/mall/payout.ts", { "@/lib/txRetry": { transactionWithRetry: (db, run) => db.$transaction(run) }, "@/lib/prisma": { prisma: payoutDb }, "@/lib/payout": {}, "@/lib/settings": {},
     "@/lib/accountLabels": labels, "@/lib/mall/core": { MallError: Error },
     "@/lib/notifications": { writeNotifications: async () => {} },
     "@/lib/payoutNotifications": { payoutResultNotice: () => ({}) } });

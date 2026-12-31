@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { fmtPhone } from "@/lib/format";
+import { clientIp } from "@/lib/simpleRateLimit";
 import {
   CONSULT_NAME_MAX,
   channelTypeFromUrl,
@@ -24,14 +25,6 @@ const SAME_CONTACT_WINDOW_MS = 10 * 60 * 1000;
 const IP_WINDOW_MS = 10 * 60 * 1000;
 const IP_MAX = 3;
 const ipHits = new Map<string, number[]>();
-
-function clientIp(request: Request): string {
-  return (
-    (request.headers.get("x-forwarded-for") || "").split(",")[0].trim() ||
-    request.headers.get("x-real-ip") ||
-    "unknown"
-  );
-}
 
 // 이번 요청을 세고, 한도를 넘었으면 true
 function ipLimited(ip: string, now: number): boolean {
@@ -95,7 +88,9 @@ export async function POST(request: Request) {
     // 방금 같은 번호로 접수됨 → 다시 저장하지 않고 접수 완료로 안내
     if (sameContact > 0) return NextResponse.json({ ok: true, duplicate: true });
 
-    if (ipLimited(clientIp(request), now)) {
+    // 접속 주소를 모르면 모두를 한 사람으로 세게 되므로 세지 않는다
+    const ip = clientIp(request);
+    if (ip && ipLimited(ip, now)) {
       return NextResponse.json({ error: "짧은 시간에 접수가 많았어요. 잠시 후 다시 시도해주세요." }, { status: 429 });
     }
 

@@ -184,13 +184,11 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: "권한이 없습니다." }, { status: 403 });
   }
 
-  const { brandId } = await request.json();
-  if (!brandId) return NextResponse.json({ error: "brandId 필요" }, { status: 400 });
+  const { brandId } = (await request.json().catch(() => null)) ?? {};
+  if (typeof brandId !== "string" || !brandId) return NextResponse.json({ error: "brandId 필요" }, { status: 400 });
 
-  await prisma.brandProfile.update({
-    where: { id: brandId },
-    data: { isApproved: false },
-  });
+  const changed = await prisma.brandProfile.updateMany({ where: { id: brandId }, data: { isApproved: false } });
+  if (changed.count === 0) return NextResponse.json({ error: "브랜드를 찾을 수 없습니다." }, { status: 404 });
 
   return NextResponse.json({ success: true });
 }

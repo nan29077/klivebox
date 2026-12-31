@@ -1,4 +1,5 @@
 "use server";
+import { transactionWithRetry } from "@/lib/txRetry";
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
@@ -27,7 +28,7 @@ export async function changeCart(slug:string, via:boolean, productId:string, mod
       redirect(path+q+(q?"&":"?")+"error=stock");
     }
     // 구매자 행으로 같은 장바구니의 수량 변경과 주문 접수를 직렬화한다.
-    const saved=await prisma.$transaction(async tx=>{
+    const saved=await transactionWithRetry(prisma, async tx=>{
       await tx.$queryRaw`SELECT id FROM users WHERE id = ${viewer.user.id} FOR UPDATE`;
       const previous=await tx.groupCartItem.findUnique({where:{sellerId_userId_productId_optionLabel:key}});
       const quantity=mode==="add" ? (previous?.quantity || 0)+qty : qty;

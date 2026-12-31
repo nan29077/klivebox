@@ -1,3 +1,4 @@
+import { firstParams } from "@/lib/firstParams";
 import { redirect } from "next/navigation";
 import MallLoginView from "@/components/account/MallLoginView";
 import { getSessionUser } from "@/lib/mall/server";
@@ -10,6 +11,7 @@ export const dynamic = "force-dynamic";
 
 // 몰 로그인 화면 (2026-11-22): 이메일 로그인 / 코드 가입·계정 가입 신청 안내 / 테스트 계정(개발 환경만)
 export default async function MallLogin({ searchParams }: { searchParams: { callbackUrl?: string } }) {
+  searchParams = firstParams(searchParams);
   const raw = searchParams.callbackUrl;
   const explicit = Boolean(raw?.startsWith("/") && !raw.startsWith("//"));
   const cb = explicit ? raw! : "/mall";

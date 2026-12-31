@@ -151,7 +151,7 @@ export async function DELETE(req: NextRequest) {
     return NextResponse.json({ error: "권한 없음" }, { status: 403 });
   }
 
-  await prisma.contentPost.delete({ where: { id: postId } });
+  await prisma.contentPost.deleteMany({ where: { id: postId } });
   return NextResponse.json({ message: "삭제되었습니다" });
 }
 
